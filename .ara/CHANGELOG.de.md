@@ -15,6 +15,13 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.91.0 (2026-11-29)
+
+Kontrakt: bis 15
+
+- **Ein abgelehnter Freigabelauf nennt seinen Grund.** Weist das Gerät den Start eines Laufs mit 400 ab, zeigt das Formular der Vorlage den Satz des Geräts (zum Beispiel „kein aktives Konto, dem die App freigegeben ist“ oder „der Kreis ist leer“) und sagt, was zu tun ist, statt „Das Gerät hat die Anfrage abgelehnt“. Andere Fehler behalten ihre Sätze.
+- **Das Kit sagt vorher, dass zwei Konten Zugang brauchen.** Eine frisch eingespielte App ist niemandem freigegeben, und wer einreicht, entscheidet nie selbst, also braucht ein Lauf mit Freigabe mindestens zwei Konten mit Zugang. `--check` und `--deploy` weisen darauf hin, wenn ein Flow Freigaben anfordert und weniger als zwei Konten Zugang haben (gezählt mit einer Sitzung als Administrator, wo das Gerät den Weg beschreibt, sonst steht der Hinweis ohne Zahl da). Sie halten nie an. Freigeben mit `--share <konto>`; die Schritte stehen in `.ara/knowledge/approval-accounts.de.md`.
+
 ## 0.90.0 (2026-11-29)
 
 Kontrakt: bis 15

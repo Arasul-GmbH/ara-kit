@@ -147,6 +147,25 @@ export function menschensatz(code, { tun = "es", modell = false, abgelaufen = fa
 }
 
 /**
+ * Der Satz zu einem Start, den das Gerät mit 400 abweist: sein eigener Satz
+ * wörtlich, und bei einem fehlenden Konto oder einem leeren Kreis dazu, was zu tun ist.
+ *
+ * Eine frisch eingespielte App ist niemandem freigegeben, und wer einreicht,
+ * entscheidet nie selbst: ein Lauf braucht darum mindestens zwei Konten mit
+ * Zugang. Der Satz des Geräts nennt, woran es gerade fehlt (kein aktives Konto,
+ * oder der Kreis ist leer); die Vorlage rät nichts dazu.
+ */
+export function ablehnungssatz(grund) {
+  const text = satz(grund);
+  const sagt = `Das Gerät hat den Vorgang nicht angenommen: „${text}“.`;
+  if (!/konto|kreis/i.test(text)) return `${sagt} Das richtet, wer die App betreut.`;
+  return (
+    `${sagt} Eine neue App ist noch niemandem freigegeben, und wer einen Vorgang einreicht, entscheidet ihn nie selbst. ` +
+    "Darum muss der Administrator die App mindestens zwei Konten freigeben, dann geht es."
+  );
+}
+
+/**
  * Die technische Zeile zu einem Fehler: ins Protokoll des Containers, nie in
  * eine Antwort an die Oberfläche. Der Schlüssel steht nicht darin.
  */
@@ -331,7 +350,7 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
    * schiefging. Ein Aufruf, der still nichts zurückgibt, wäre hier der
    * teuerste Fehler: die App sähe aus wie eine, auf der niemand entscheidet.
    */
-  async function rufen(schalter, werte, rumpf, { nutzer = null, frist = 30_000, tun = "es", modell = false } = {}) {
+  async function rufen(schalter, werte, rumpf, { nutzer = null, frist = 30_000, tun = "es", modell = false, grundNennen = false } = {}) {
     const ziel = weg(schalter, werte);
     if (!ziel) return { code: null, daten: null, fehler: `Der Kontrakt dieses Geräts nennt den Weg ${schalter} nicht.` };
     try {
@@ -354,7 +373,7 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
       } catch {
         daten = null;
       }
-      return beantwortet(ziel, antwort.status, daten, { tun, modell });
+      return beantwortet(ziel, antwort.status, daten, { tun, modell, grundNennen });
     } catch (fehler) {
       return unbeantwortet(ziel, fehler, { tun, modell });
     }
@@ -364,12 +383,14 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
    * Eine Antwort in der Form, die jeder Aufruf zurückgibt: `fehler` für den
    * Menschen, `technisch` für das Protokoll. Beide `null`, wenn es gelang.
    */
-  function beantwortet(ziel, code, daten, { tun, modell }) {
+  function beantwortet(ziel, code, daten, { tun, modell, grundNennen = false }) {
     if (gelungen(code)) return { code, daten, fehler: null, technisch: null };
     const grund = nachricht(daten);
     const technisch = `${ziel.verb} ${ziel.pfad} wurde mit Status ${code} beantwortet${grund ? `: ${grund}` : ""}.`;
     protokollieren(technisch);
-    return { code, daten, fehler: menschensatz(code, { tun, modell }), technisch };
+    // Ein 400 beim Start eines Laufs nennt den genauen Grund des Geräts, und der hilft dem Menschen.
+    const fehler = grundNennen && code === 400 && grund ? ablehnungssatz(grund) : menschensatz(code, { tun, modell });
+    return { code, daten, fehler, technisch };
   }
 
   /** Keine Antwort: das Netz, oder die Frist dieser App war vorbei. */
@@ -641,7 +662,7 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
             "Ohne sie entschiede jeder, dem die App freigegeben ist; darum startet kein Lauf.",
         };
       }
-      const { code, daten, fehler, technisch } = await rufen("flow_starten", { flow }, rumpf, { tun: "einreichen" });
+      const { code, daten, fehler, technisch } = await rufen("flow_starten", { flow }, rumpf, { tun: "einreichen", grundNennen: true });
       const nummer = gelungen(code) ? laufnummer(daten) : null;
       if (nummer !== null) return { lauf: nummer, fehler: null, technisch: null };
       if (fehler) return { lauf: null, fehler, technisch };

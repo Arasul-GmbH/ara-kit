@@ -11,7 +11,8 @@ Eine App läuft im Kreis, und `/app` steht an jeder Station:
 1. **Planen.** Es gibt keine Akte. Interview nach der Prüfliste unten, dann die Akte aus der
    Vorlage und ein Plan unter `plans/offen/`.
 2. **Bauen.** Ein Plan ist aktiv. Erst seine Annahmen durchgehen, dann bauen, dann packen. Der Bau lässt die Tests laufen und legt den Nachweis des Ablaufs ins Paket: `.ara/knowledge/nachweis.de.md`.
-3. **Test.** Das Paket landet im Teststand; der Fachmensch probiert es mit echter Anmeldung.
+3. **Test.** Das Paket landet im Teststand; der Fachmensch probiert es mit echter Anmeldung. Eine App
+   mit Freigaben braucht zwei Konten: `.ara/knowledge/approval-accounts.de.md`.
 4. **Live.** Ein Mensch schaltet um. Der Plan wandert nach `erledigt/`, die README der App sagt, was
    sie heute kann, in den Worten dessen, der sie benutzt.
 5. **Weiter.** Kein Plan offen: Lage, Interview zur Erweiterung, neuer Plan.

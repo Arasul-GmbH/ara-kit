@@ -13,6 +13,13 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.91.0 (2026-11-29)
+
+Contract: up to 15
+
+- **A refused approval run names its reason.** When the device refuses the start of a run with 400, the scaffold's form shows the device's own sentence (for example "no active account the app is shared with" or "the circle is empty") and says what to do, instead of "The device refused the request". Other errors keep their sentences.
+- **The kit says beforehand that two accounts need access.** A freshly rolled-out app is shared with nobody, and whoever submits never decides, so a run with approval needs at least two accounts with access. `--check` and `--deploy` hint at it when a flow asks for approvals and fewer than two accounts have access (counted with a session as administrator where the device describes the way, otherwise the hint stands without a number). They never stop. Share with `--share <account>`; the steps stand in `.ara/knowledge/approval-accounts.md`.
+
 ## 0.90.0 (2026-11-29)
 
 Contract: up to 15

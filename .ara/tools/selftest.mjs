@@ -6020,6 +6020,68 @@ await checkAsync("Die Vorlage nennt jedem Modellaufruf seinen Menschen, wie der 
   }
 });
 
+await checkAsync("Freigabe braucht zwei Konten: das Formular zeigt den Satz des Geräts, --check weist vorher darauf hin und hält nie an", async () => {
+  const kr = await import("./lib/kreis.mjs");
+  const dir = join(ROOT, "apps", "selftest-kreis");
+  try {
+    const lauf = tool("app.mjs", ["--app", "selftest-kreis", "--new"]);
+    assert(lauf.status === 0, `--new scheitert: ${lauf.stdout}${lauf.stderr}`);
+    assert(kr.nutztFreigaben(dir), "die Vorlage mit ihrem Freigabe-Flow wird nicht als App mit Freigaben erkannt");
+    rmSync(join(dir, "flows"), { recursive: true, force: true });
+    assert(!kr.nutztFreigaben(dir), "eine App ohne Flow gilt als App mit Freigaben");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert(kr.kreisHinweis({ konten: ["anna", "ben"], shareCall: "x" }).length === 0, "bei zwei Konten steht ein Hinweis da");
+  const keine = kr.kreisHinweis({ konten: [], shareCall: "node app.mjs --share <konto>" });
+  assert(keine.length === 1 && keine[0].includes("2") && keine[0].includes("--share"), `ohne Konto fehlt der Hinweis: ${keine}`);
+  assert(kr.kreisHinweis({ konten: ["anna"], shareCall: "x" })[0].includes("anna"), "der Hinweis nennt das eine Konto nicht");
+  assert(kr.kreisHinweis({ konten: null, shareCall: "x" }).length === 1, "ohne lesbare Konten fehlt der Hinweis");
+  const namen = kr.kontenMitZugang([{ app_id: "a", username: "anna" }, { app_id: "a", username: "anna", stand: "test" }, { app_id: "b", username: "ben" }], "a");
+  assert(namen.join() === "anna", `die Konten werden falsch gezählt: ${namen}`);
+
+  // Der Weg zu den Freigaben einer App kommt aus der Beschreibung des Geräts, nicht aus dem Kit.
+  const { shareWays, routeRows } = await import("./lib/adminways.mjs");
+  const zeilen = routeRows(
+    [
+      "| GET | `/api/freigaben` | Alle Freigaben; Filter `?app_id=` und `?benutzer_id=`; mit `username` |",
+      "| POST | `/api/freigaben` | Freigeben: `{ app_id, benutzer_id, stand? }` |",
+      "| DELETE | `/api/freigaben/:appId/:benutzerId` | Freigabe zurücknehmen |",
+      "| GET | `/api/benutzer` | Konten: `id, username` |",
+    ].join("\n")
+  );
+  const wege = shareWays(zeilen);
+  assert(wege.ways?.members?.path === "/api/freigaben" && wege.ways.members.app === "app_id", `der Weg zu den Freigaben fehlt: ${JSON.stringify(wege.ways?.members)}`);
+
+  // Die Vorlage: das Gerät weist den Start mit seinem Satz ab, und die App gibt ihn weiter.
+  const { geraet: anschluss, ablehnungssatz } = await import(join(ROOT, ".ara", "templates", "app", "backend", "arasul.mjs"));
+  let antwort = { code: 400, text: "Der Kreis ist leer: der Einreicher entscheidet nie selbst." };
+  const server = createServer((_anfrage, rueck) => {
+    rueck.writeHead(antwort.code, { "content-type": "application/json" });
+    rueck.end(JSON.stringify({ error: { message: antwort.text } }));
+  });
+  await new Promise((fertig) => server.listen(0, "127.0.0.1", fertig));
+  try {
+    const umgebung = { ARASUL_BASIS_URL: `http://127.0.0.1:${server.address().port}`, ARASUL_APP_KEY: "aras_selbsttest" };
+    const vereinbarung = JSON.parse(arrangementFile(appArrangement(VORLAGE_KONTRAKT, { device: "selbsttest", date: today() })));
+    const g = anschluss(vereinbarung, umgebung, { name: "Probe", flow: "freigabe" });
+    const abgelehnt = await g.flowStarten({ vorgang: "1" }, { einreicher: "anna" });
+    assert(abgelehnt.lauf === null && abgelehnt.fehler.includes("Der Kreis ist leer: der Einreicher entscheidet nie selbst"), `der Satz des Geräts fehlt: ${abgelehnt.fehler}`);
+    assert(abgelehnt.fehler.includes("zwei Konten") && !abgelehnt.fehler.includes("abgelehnt. Das richtet"), `der Hinweis fehlt: ${abgelehnt.fehler}`);
+    antwort = { code: 400, text: "Kein aktives Konto, dem die App probe freigegeben ist." };
+    assert((await g.flowStarten({ vorgang: "1" }, { einreicher: "anna" })).fehler.includes("Kein aktives Konto, dem die App probe freigegeben ist"), "der Satz zum fehlenden Konto fehlt");
+    antwort = { code: 400, text: "Das Argument vorgang fehlt." };
+    const fremd = (await g.flowStarten({}, { einreicher: "anna" })).fehler;
+    assert(fremd.includes("Das Argument vorgang fehlt") && !fremd.includes("zwei Konten"), `ein anderer 400 bekam den Hinweis auf zwei Konten: ${fremd}`);
+    antwort = { code: 403, text: "verboten" };
+    assert((await g.flowStarten({ vorgang: "1" }, { einreicher: "anna" })).fehler === "Der Administrator hat das Einreichen für diese App nicht freigegeben.", "ein 403 hat seinen Satz verloren");
+    assert(ablehnungssatz("x.").startsWith("Das Gerät hat den Vorgang nicht angenommen: „x“."), "der Schlusspunkt des Geräts steht doppelt");
+  } finally {
+    server.close();
+  }
+  return "Satz des Geräts im Formular, Hinweis auf zwei Konten nur dort, wo er stimmt; Hinweis in --check, Weg aus der Beschreibung des Geräts";
+});
+
 await checkAsync("Ein Auslesen, das länger rechnet, als das Gerät wartet, holt die Vorlage ab, und zum Gerät gehen nur so viele zugleich, wie der Kontrakt erlaubt", async () => {
   // Bis 0.43.0 ging ein Auslesen verloren, das nach der Wartezeit des Geräts
   // noch rechnete: das 202 sah aus wie eine Antwort ohne Felder. Das gespielte
