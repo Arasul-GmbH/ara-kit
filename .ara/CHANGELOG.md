@@ -13,6 +13,13 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.90.0 (2026-11-29)
+
+Contract: up to 15
+
+- **The kit knows contract 15: every app names its department.** `app.json` gets the optional field `abteilung` (a short name, at most 40 characters), and the store of the device lists the app under it; without it the app stands under "Weitere". `--new --abteilung <name>` writes it, `--app <app> --abteilung <name>` sets it on an existing app, and `/app` asks for it (Einkauf, Produktion, Vertrieb, Verwaltung or a free answer).
+- **`--check` hints at a missing department and does not stop.** It stops only for a value the device would refuse (empty, too long, control characters) and for the field on a device before contract 15. How to catch up an existing app: `.ara/knowledge/abteilung.md`.
+
 ## 0.89.0 (2026-11-27)
 
 Contract: up to 14

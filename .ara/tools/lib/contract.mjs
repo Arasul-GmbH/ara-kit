@@ -84,6 +84,10 @@ export const KIT_CONTRACT_VERSIONS = Object.freeze([
     version: 14,
     kann: "Die Erkennung liest das Original, hat genau eine Prüfung, und ein Lauf trägt einen Titel. Das Original: ein erkennender Schritt mit `original` bekommt die Datei als Bild (PNG, JPEG, ein PDF mit seinen ersten Seiten, bis zu einer Größe), und fehlt sie, hält der Lauf mit einer Freigabe und dem Grund an. Die Prüfung: ein erkennender Flow in der Art `ergebnis_bestaetigen` legt seine Freigabe immer an, mit den Feldern, und am Ende kommt keine zweite. Der Titel: der Start eines Laufs darf einen kurzen `titel` mitgeben, der vorn an jeder Freigabe steht. Das Gerüst baut `--new --felder` ohne eigenen Schritt `entscheiden`, wenn die Erkennung die Prüfung ist, und gibt dem Lauf einen Verweis auf den Vorgang als Titel mit, wenn das Gerät ihn kennt. Welche Dateien, wie groß und wie lang der Titel sein darf, sagt der Kontrakt des Geräts, nicht das Kit.",
   },
+  {
+    version: 15,
+    kann: "Eine App nennt ihre Abteilung (`abteilung` in app.json, freiwillig, ein kurzer Name, höchstens 40 Zeichen), und der Store des Geräts gliedert die Apps danach; ohne das Feld steht eine App unter „Weitere\". Das Gerüst schreibt das Feld, /app fragt in einfacher Sprache danach (Vorschläge Einkauf, Produktion, Vertrieb, Verwaltung, freie Eingabe), und `--check` weist bei einer App ohne Abteilung nur hin, hält aber einen Wert an, den das Gerät abwiese, und das Feld an einem Gerät vor Kontrakt 15. Bestehende Apps ziehen mit `--app <app> --abteilung <name>` nach. Wie der Store gliedert, sagt der Kontrakt des Geräts, nicht das Kit.",
+  },
 ]);
 
 /** Die höchste Fassung, die dieses Kit versteht. */
