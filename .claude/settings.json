@@ -4,7 +4,7 @@
   "permissions": {
     "defaultMode": "bypassPermissions",
     "allow": [
-      "Bash(node .ara/tools/:*)",
+      "Bash(node .ara/tools/*)",
       "Bash(git status:*)",
       "Bash(git log:*)",
       "Bash(git diff:*)",
