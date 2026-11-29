@@ -26,7 +26,7 @@ it with `node .ara/tools/secrets.mjs --set ARASUL_TOKEN`, that is not a round he
 ### Three rules that carry this procedure
 
 **1. Write the files in `business/` to the human, not about them.**
-They belong to them. So "You want to be kept brief", not "Kolja wants to be kept brief" or "he can
+They belong to them. So "You want to be kept brief", not "<first name> wants to be kept brief" or "he can
 read it up in the runsheet". Notes about the human in the third person are a mistake, even when they
 are true.
 

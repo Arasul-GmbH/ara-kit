@@ -27,7 +27,7 @@ gefragt wird erst, wenn auf einem Gerät Arasul installiert wird, siehe
 ### Drei Regeln, die dieses Verfahren tragen
 
 **1. Schreib die Dateien in `business/` an den Menschen, nicht über ihn.**
-Sie gehören ihm. Also „Du willst kurz gehalten werden", nicht „Kolja will kurz gehalten
+Sie gehören ihm. Also „Du willst kurz gehalten werden", nicht „<Vorname> will kurz gehalten
 werden" oder „er kann im Laufzettel nachlesen". Notizen über den Menschen in der dritten
 Person sind ein Fehler, auch wenn sie stimmen.
 
