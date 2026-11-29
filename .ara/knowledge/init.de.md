@@ -97,6 +97,10 @@ einmal `node .ara/tools/commands.mjs --apply` aus: es legt die Skill-Links wiede
 konnte. Ein Geheimnis kommt in die `.env` (der Schlüsselbund wird nicht angeboten), und der Abgleich einer Wurzel im
 Hintergrund nutzt die Aufgabenplanung: `.ara/knowledge/root.de.md`, „Die Brücke unter Windows“.
 
+Sagt der Bericht, dass der Ordner in Claude Code nicht bestätigt ist, nenn den einen Handgriff in einfachen
+Worten (einmal `claude` im Ordner starten und die Vertrauensfrage mit Ja beantworten): bis dahin werden die
+Befehle des Kits bei `claude -p` überhört. Vorgehen: `.ara/knowledge/trust.de.md`.
+
 Merk dir das Ergebnis, es kommt in Runde 10 in `business/profile.md`.
 
 ### Runde 2: Sprache und Zweig

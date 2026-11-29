@@ -13,6 +13,14 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.92.0 (2026-11-29)
+
+Contract: up to 15
+
+- **A fresh clone says by itself when the agent does not trust the folder.** Claude Code ignores the allowed commands of an unconfirmed folder, and `claude -p` shows no dialog, so a run stood still at the first kit command. `node .ara/tools/trust.mjs` now reads where Claude Code and Codex keep their confirmation (read only, it writes no file of the agents) and names the one handgrip: start `claude` (or `codex`) once in the folder and answer the trust question with yes. `check-environment.mjs` and `/init` report it, and a start hook in `.claude/settings.json` puts it into the agent's context at the start of every Claude Code session, also under `claude -p`. Procedure and reasons: `.ara/knowledge/trust.md`.
+- **The permission for the kit's tools matched nothing.** `Bash(node .ara/tools/:*)` means `node .ara/tools/ *` with a space after `tools/`, so no a kit tool was ever allowed. It is now `Bash(node .ara/tools/*)`; the self-test fails if it goes back.
+- **Proven with a fresh clone on the Mac**: unconfirmed, `claude -p` refused the kit command and the hook named the handgrip; after the handgrip, `remote.mjs --device orin --command hostname` returned the Orin's answer. Codex 0.160.0 in the unconfirmed clone: `ssh` failed with "Operation not permitted", as `.ara/knowledge/codex.md` says. No probe account, no message and no key were created on the Orin.
+
 ## 0.91.0 (2026-11-29)
 
 Contract: up to 15
