@@ -30,6 +30,7 @@ export const FELD_SEIT = Object.freeze({
   zeigt_freigaben: 12,
   routen: 13,
   route_aufrufen: 13,
+  abteilung: 15,
 });
 
 /** Kennt ein Gerät mit dieser Kontraktzahl das Feld noch nicht? Ohne Zahl des Geräts wird nichts behauptet. */

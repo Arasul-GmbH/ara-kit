@@ -3439,12 +3439,43 @@ check("Kein Schlüssel gerät in eine Ausgabe", () => {
   assert(!/aras_[A-Za-z0-9]/.test(text), `Schlüssel steht noch in der Ausgabe: ${text}`);
 });
 
+await checkAsync("Kontrakt 15: das Kit kennt die Abteilung, --new schreibt sie, --check weist nur hin", async () => {
+  assert(KIT_CONTRACT_VERSION >= 15, "das Kit versteht Kontrakt 15 nicht");
+  const fuenfzehn = KIT_CONTRACT_VERSIONS.find((e) => e.version === 15);
+  assert(fuenfzehn && fuenfzehn.kann.length > 40, "Fassung 15 hat keinen kann-Satz");
+  assert(checkVersion({ ...KONTRAKT, kontrakt: 15 }).ok, "ein Gerät mit Kontrakt 15 hält das Kit an");
+  const ab = await import("./lib/abteilung.mjs");
+  assert(ab.parseAbteilung("  Vertrieb ").abteilung === "Vertrieb", "der Wert wird nicht getrimmt");
+  assert(ab.parseAbteilung("").error && ab.parseAbteilung("x".repeat(41)).error && ab.parseAbteilung("a\nb").error && ab.parseAbteilung(true).error, "ein Wert, den das Gerät abwiese, geht durch");
+  assert(!ab.parseAbteilung("ä".repeat(40)).error, "40 Zeichen werden abgewiesen");
+  const mf = { schema: 1, id: "x", beschreibung: "B", symbol: "file-text", frontend: { verzeichnis: "frontend" } };
+  assert(Object.keys(ab.setAbteilung(mf, "Einkauf")).join() === "schema,id,beschreibung,symbol,abteilung,frontend", "Reihenfolge des Feldes");
+  assert(ab.abteilungFindings(mf, 15).length === 0 && ab.abteilungHints(mf, 15).length === 1, "ohne Feld: kein Halt, ein Hinweis");
+  const mit = { ...mf, abteilung: "Einkauf" };
+  assert(ab.abteilungHints(mit, 15).length === 0 && ab.abteilungFindings(mit, 15).length === 0, "mit Feld: weder Hinweis noch Halt");
+  assert(ab.abteilungFindings(mit, 14).length === 1 && ab.abteilungHints(mf, 14).length === 0, "ein Gerät vor Kontrakt 15 wird nicht benannt");
+  assert(ab.abteilungFindings({ ...mf, abteilung: "" }, 15).length === 1 && ab.abteilungFindings({ ...mf, abteilung: 5 }, 15).length === 1, "ein ungültiger Wert hält nicht an");
+  const dir = join(ROOT, "apps", "selftest-kontrakt15");
+  try {
+    const lauf = tool("app.mjs", ["--app", "selftest-kontrakt15", "--new", "--abteilung", "Vertrieb"]);
+    assert(lauf.status === 0, `--new --abteilung scheitert: ${lauf.stdout}${lauf.stderr}`);
+    const manifest = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+    assert(manifest.abteilung === "Vertrieb", "die neue App trägt die Abteilung nicht");
+    const setzen = tool("app.mjs", ["--app", "selftest-kontrakt15", "--abteilung", "Einkauf"]);
+    assert(setzen.status === 0 && JSON.parse(readFileSync(join(dir, "app.json"), "utf8")).abteilung === "Einkauf", "--abteilung setzt das Feld nicht");
+    assert(tool("app.mjs", ["--app", "selftest-kontrakt15", "--abteilung", ""]).status !== 0, "eine leere Abteilung wird angenommen");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return "Fassung 15 bedient: Feld geschrieben und gesetzt, fehlende Abteilung nur ein Hinweis";
+});
+
 await checkAsync("Kontrakt 14: das Kit versteht Original, eine Prüfung und Titel, --new --felder baut ohne zweiten Schritt", async () => {
   assert(KIT_CONTRACT_VERSION >= 14, "das Kit versteht Kontrakt 14 nicht");
   const vierzehn = KIT_CONTRACT_VERSIONS.find((e) => e.version === 14);
   assert(vierzehn && vierzehn.kann.length > 40, "Fassung 14 hat keinen kann-Satz");
   assert(checkVersion({ ...KONTRAKT, kontrakt: 14 }).ok, "ein Gerät mit Kontrakt 14 hält das Kit an");
-  assert(!checkVersion({ ...KONTRAKT, kontrakt: 15 }).ok, "ein Gerät mit Kontrakt 15 hält das Kit nicht an");
+  assert(!checkVersion({ ...KONTRAKT, kontrakt: 16 }).ok, "ein Gerät mit Kontrakt 16 hält das Kit nicht an");
   const f = await import("./lib/felder.mjs");
   const vorlage = readFileSync(join(ROOT, ".ara", "templates", "app", "flows", "freigabe.md"), "utf8");
   const bauen = (opt) => f.applyRecognition(f.applyFlowFields(vorlage, opt), { felder: opt.felder });

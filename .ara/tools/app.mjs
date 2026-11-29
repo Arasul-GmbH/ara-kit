@@ -139,6 +139,7 @@ import { kurzbericht } from "./lib/kurzbericht.mjs";
 import { SCHRITT_AUSROLLEN, fileDigest, lines as proofLines, recordStep, restampPackage, runTests, stampPackage, verify as verifyProof } from "./lib/nachweis.mjs";
 import { agentFindings } from "./lib/agentfield.mjs";
 import { searchHints } from "./lib/search.mjs";
+import { ABTEILUNG_VORSCHLAEGE, abteilungFindings, abteilungHints, parseAbteilung, setAbteilung } from "./lib/abteilung.mjs";
 import { libraryFindings, libraryHints, librarySection, readServed } from "./lib/laufzeit.mjs";
 import { leavesPackage, safeFolder, walkFiles } from "./lib/files.mjs";
 import { sichtbareErsatzfunde, umlautWarnung } from "./lib/umlaute.mjs";
@@ -204,6 +205,7 @@ if (process.argv.length <= 2) {
         '  --beschreibung "<line>"  what the app is for',
         "  --symbol <name>          the picture of the app, an icon name from lucide.dev (file-text). With --new it goes into the new app, without it into app.json of an existing one; --new without it picks the first suggestion",
         '  --symbole "<text>"       three icons from lucide.dev that fit a title and description, for the question in /app',
+        '  --abteilung "<name>"     the department the app stands under in the store (Einkauf, Produktion, Vertrieb, Verwaltung or your own, at most 40 characters). With --new it goes into the new app, without it into app.json of an existing one',
         '  --stufen "<a>,<b>"       with --new: named approval stages of the flow, at most five',
         "  --arten <a>,<b>          with --new: kinds of the flow, autonom and/or ergebnis_bestaetigen",
         `  ${FLAG_AUSLOESER} "<list>"     with --new: triggers, hand, zeitplan:<five fields>, ereignis:<name>`,
@@ -257,6 +259,7 @@ if (process.argv.length <= 2) {
         '  --beschreibung "<satz>"  wozu die App da ist',
         "  --symbol <name>          das Bild der App, ein Bildname von lucide.dev (file-text). Mit --new in die neue App, ohne in die app.json einer bestehenden; --new ohne nimmt den ersten Vorschlag",
         '  --symbole "<text>"       drei Bilder von lucide.dev, die zu Titel und Beschreibung passen, für die Frage in /app',
+        '  --abteilung "<name>"     die Abteilung, unter der die App im Store steht (Einkauf, Produktion, Vertrieb, Verwaltung oder eine eigene, höchstens 40 Zeichen). Mit --new in die neue App, ohne in die app.json einer bestehenden',
         '  --stufen "<a>,<b>"       mit --new: benannte Freigabestufen des Flows, höchstens fünf',
         "  --arten <a>,<b>          mit --new: Arten des Flows, autonom und/oder `ergebnis_bestaetigen`",
         `  ${FLAG_AUSLOESER} "<liste>"    mit --new: Auslöser, hand, zeitplan:<fünf Felder>, ereignis:<name>`,
@@ -520,6 +523,9 @@ function createApp(name) {
   const wunsch = arg.symbol === undefined ? null : parseSymbol(arg.symbol, name, titel, beschreibung);
   if (wunsch?.error) fail(wunsch.error);
   fields.symbol = wunsch?.symbol ?? suggestSymbol(name, titel, beschreibung);
+  // Die Abteilung (Kontrakt 15) ist freiwillig: ohne `--abteilung` steht keine in app.json.
+  const abteilungWunsch = arg.abteilung === undefined ? null : parseAbteilung(arg.abteilung);
+  if (abteilungWunsch?.error) fail(abteilungWunsch.error);
   // `marken` nennt die Fassung des Designsystems, auf der die App steht
   // (Kontrakt 4, freiwillig). Hier steht die der Vorlage; liegt ein Spiegel
   // vor, wird sie gleich darauf berichtigt.
@@ -540,6 +546,10 @@ function createApp(name) {
     const manifestFile = join(dir, "app.json");
     const written = setSymbol(JSON.parse(readFileSync(manifestFile, "utf8")), fields.symbol);
     writeFileSync(manifestFile, `${JSON.stringify(written, null, 2)}\n`);
+  }
+  if (abteilungWunsch) {
+    const manifestFile = join(dir, "app.json");
+    writeFileSync(manifestFile, `${JSON.stringify(setAbteilung(JSON.parse(readFileSync(manifestFile, "utf8")), abteilungWunsch.abteilung), null, 2)}\n`);
   }
   // Hat die Vorlage eine Seite Freigaben, die `?freigabe=<nummer>` öffnet, sagt die App es dem Gerät (Kontrakt 12).
   const zeigtFreigaben = existsSync(join(dir, "frontend", "src", "seiten", "freigaben.tsx"));
@@ -598,6 +608,12 @@ function createApp(name) {
         : t(
             `- Symbol: ${fields.symbol} (chosen by the kit; the three that fit: ${suggestSymbols(name, titel, beschreibung).join(", ")}. Another one with --app ${name} --symbol <name>)`,
             `- Symbol: ${fields.symbol} (vom Kit gewählt; die drei, die passen: ${suggestSymbols(name, titel, beschreibung).join(", ")}. Ein anderes mit --app ${name} --symbol <name>)`
+          ),
+      abteilungWunsch
+        ? `- ${t("Department", "Abteilung")}: ${abteilungWunsch.abteilung}`
+        : t(
+            `- Department: none (the app stands under "Weitere" in the store). Set one with --app ${name} --abteilung <name>, e.g. ${ABTEILUNG_VORSCHLAEGE.join(", ")}`,
+            `- Abteilung: keine (die App steht im Store unter „Weitere“). Eine setzen mit --app ${name} --abteilung <name>, zum Beispiel ${ABTEILUNG_VORSCHLAEGE.join(", ")}`
           ),
       ...(fields.stufen
         ? [
@@ -1173,6 +1189,21 @@ if (!wantsDevice) {
     );
     process.exit(0);
   }
+  // Die Abteilung einer bestehenden App setzen (Kontrakt 15): auch das Nachziehen für Apps von früher.
+  if (arg.abteilung !== undefined && !arg.new) {
+    if (!app.exists || app.manifestProblem) fail(app.manifestProblem || t(`The app ${name} does not exist yet. First --new.`, `Die App ${name} gibt es noch nicht. Zuerst --new.`));
+    const gewaehlt = parseAbteilung(arg.abteilung);
+    if (gewaehlt.error) fail(gewaehlt.error);
+    const manifestFile = join(app.dir, "app.json");
+    writeFileSync(manifestFile, `${JSON.stringify(setAbteilung(JSON.parse(readFileSync(manifestFile, "utf8")), gewaehlt.abteilung), null, 2)}\n`);
+    console.log(
+      t(
+        `Department of ${name}: ${gewaehlt.abteilung}. The store shows the app under it after the next roll-out (a device before contract 15 refuses the field).`,
+        `Abteilung von ${name}: ${gewaehlt.abteilung}. Der Store zeigt die App nach dem nächsten Einspielen dort (ein Gerät vor Kontrakt 15 weist das Feld ab).`
+      )
+    );
+    process.exit(0);
+  }
   if (arg["add-pattern"] !== undefined) {
     if (!app.exists) fail(t(`The app ${name} does not exist yet. First --new.`, `Die App ${name} gibt es noch nicht. Zuerst --new.`));
     if (arg["add-pattern"] === true) {
@@ -1500,6 +1531,7 @@ async function deliveryFindings(dir, manifest, result) {
   return [
     ...checkDelivery(dir, manifest),
     ...symbolFindings(manifest),
+    ...abteilungFindings(manifest, contract?.kontrakt),
     ...checkBuild(dir, manifest),
     ...agentFindings(dir, manifest, result.problems),
     ...connectionFindings(contract, manifest),
@@ -2063,6 +2095,7 @@ async function packageHints(dir, manifest) {
   return [
     ...libraryHints(contract, manifest, { served: await servedLibrary() }),
     ...zeigtFreigabenHints(manifest, frontendDirOf(dir, manifest), contract?.kontrakt),
+    ...abteilungHints(manifest, contract?.kontrakt),
   ];
 }
 

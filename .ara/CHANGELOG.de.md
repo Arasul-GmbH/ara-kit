@@ -15,6 +15,14 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.90.0 (2026-11-29)
+
+Kontrakt: bis 15
+
+- **Das Kit kennt Kontrakt 15: jede App nennt ihre Abteilung.** `app.json` bekommt das freiwillige Feld `abteilung` (ein kurzer Name, höchstens 40 Zeichen), und der Store des Geräts führt die App darunter; ohne das Feld steht sie unter „Weitere“. `--new --abteilung <name>` schreibt es, `--app <app> --abteilung <name>` setzt es an einer bestehenden App, und `/app` fragt danach (Einkauf, Produktion, Vertrieb, Verwaltung oder freie Antwort).
+- **`--check` weist auf eine fehlende Abteilung hin und hält nicht an.** Anhalten tut es nur bei einem Wert, den das Gerät abwiese (leer, zu lang, Steuerzeichen), und beim Feld an einem Gerät vor Kontrakt 15. Wie eine bestehende App nachzieht: `.ara/knowledge/abteilung.de.md`.
+- **Am Gerät belegt**: eine frische App aus der Vorlage mit `--abteilung Einkauf` wurde am Orin (Kontrakt 15) eingespielt und stand im Store unter „Einkauf“; die Probe-App wurde danach entfernt.
+
 ## 0.89.0 (2026-11-27)
 
 Kontrakt: bis 14
