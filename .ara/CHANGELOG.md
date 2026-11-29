@@ -13,6 +13,12 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.94.0 (2026-11-29)
+
+Contract: up to 15
+
+- **The procedures carry no name of the owner either (K17).** The example sentence in `init.md` and `init.de.md` ("... wants to be kept brief") uses the stand-in `<first name>`. The name check of the self-test now also covers `.ara/knowledge`; the legal notice, the licence and `endkundenbedingungen.md` stay out as required places.
+
 ## 0.93.0 (2026-11-29)
 
 Contract: up to 15

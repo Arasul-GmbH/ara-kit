@@ -11491,6 +11491,23 @@ check("Kein Absender von Arasul im Papier des Partners", () => {
   };
   scanCode(join(ROOT, ".ara", "tools"));
 
+  // Auch die Verfahren in .ara/knowledge tragen keinen Inhabernamen (K17). Das Impressum,
+  // die Lizenz und endkundenbedingungen.md nennen ihn als Pflichtstelle und fehlen hier.
+  const scanWissen = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) { scanWissen(path); continue; }
+      if (!/\.md$/.test(entry.name)) continue;
+      if (/^(impressum|licen[cs]e|lizenz|endkundenbedingungen)/i.test(entry.name)) continue;
+      readFileSync(path, "utf8").split(/\r?\n/).forEach((line, index) => {
+        for (const [pattern, what] of codeMarkers) {
+          if (pattern.test(line)) offenders.push(`${relative(ROOT, path)}:${index + 1} ${what}`);
+        }
+      });
+    }
+  };
+  scanWissen(join(ROOT, ".ara", "knowledge"));
+
   assert(
     offenders.length === 0,
     `Arasuls Absender im Papier des Partners:\n    ${offenders.join("\n    ")}`

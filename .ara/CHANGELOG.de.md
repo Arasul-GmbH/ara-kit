@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.94.0 (2026-11-29)
+
+Kontrakt: bis 15
+
+- **Auch die Verfahren tragen keinen Namen des Inhabers mehr (K17).** Der Beispielsatz in `init.md` und `init.de.md` („… will kurz gehalten werden") nutzt den Platzhalter `<Vorname>`. Die Namensprüfung des Selbsttests deckt jetzt auch `.ara/knowledge` ab; Impressum, Lizenz und `endkundenbedingungen.md` bleiben als Pflichtstellen ausgenommen.
+
 ## 0.93.0 (2026-11-29)
 
 Kontrakt: bis 15
