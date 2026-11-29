@@ -657,12 +657,14 @@ function createApp(name) {
         ? t(
             `- Design system: the app loads it from the device at runtime (marken "${library.fassung.split(".")[0]}"), the package carries no copy.\n` +
               `  The copy under frontend/src/marken (version ${library.fassung}, ${library.files.size} files, ` +
-              `${source ? "out of the mirror" : "the copy of the scaffold.\n  node .ara/tools/mirror.mjs --refresh fetches the artifact"}) ` +
-              "is only source: types, npm run dev and a preview without a device.",
+              `${source ? "out of the mirror" : "the copy of the scaffold"}) ` +
+              "is only source: types, npm run dev and a preview without a device." +
+              (source ? "" : "\n  node .ara/tools/mirror.mjs --refresh fetches the artifact."),
             `- Designsystem: die App lädt es zur Laufzeit vom Gerät (marken "${library.fassung.split(".")[0]}"), das Paket trägt keine Kopie.\n` +
               `  Die Kopie unter frontend/src/marken (Fassung ${library.fassung}, ${library.files.size} Dateien, ` +
-              `${source ? "aus dem Spiegel" : "die Kopie der Vorlage.\n  node .ara/tools/mirror.mjs --refresh holt das Artefakt"}) ` +
-              "ist nur Quelltext: Typen, npm run dev und eine Vorschau ohne Gerät."
+              `${source ? "aus dem Spiegel" : "die Kopie der Vorlage"}) ` +
+              "ist nur Quelltext: Typen, npm run dev und eine Vorschau ohne Gerät." +
+              (source ? "" : "\n  node .ara/tools/mirror.mjs --refresh holt das Artefakt.")
           )
         : t("- Design system: none, the scaffold carries no library", "- Designsystem: keines, die Vorlage trägt keine Bibliothek"),
       "",

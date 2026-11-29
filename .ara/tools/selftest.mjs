@@ -1077,10 +1077,10 @@ check("Der Kit-Schluessel und das Startpasswort stehen in beiden Zweigen richtig
     "der Firmenkopf des Partners gilt nicht zuerst"
   );
   assert(
-    deployKeyName({}, { company: "Arasul GmbH", name: "Kolja" }) === "Ara-Kit Arasul GmbH",
+    deployKeyName({}, { company: "Arasul GmbH", name: "Partner" }) === "Ara-Kit Arasul GmbH",
     "im Unternehmens-Zweig kommt der Name nicht aus dem Profil"
   );
-  assert(deployKeyName({}, { name: "Kolja" }) === "Ara-Kit Kolja", "ohne Firma gilt der Name nicht");
+  assert(deployKeyName({}, { name: "Partner" }) === "Ara-Kit Partner", "ohne Firma gilt der Name nicht");
   assert(deployKeyName({}, {}) === "Ara-Kit", "ohne jede Angabe wird ein Name erfunden");
 
   // Fund 4: das Feld wurde nur beim Installieren gesetzt. Ein Geraet, auf dem
@@ -1167,10 +1167,10 @@ check("Die Spurensuche trennt eine laufende Plattform von liegengebliebenen Rest
   // K21, am Orin am 25.09.2026: der Actions-Runner von GitHub heißt nach dem
   // Repo, für das er baut, und die Installation brauchte seinetwegen
   // --despite-traces. Er ist kein Rest der Plattform.
-  const runner = services(parseProbe("@arasul_units=actions.runner.koljaschoepe-arasul-jet.jetson-agx.service"));
+  const runner = services(parseProbe("@arasul_units=actions.runner.beispiel-org-produkt.jetson-agx.service"));
   assert(runner.arasul.state === "none", `der Actions-Runner gilt als Rest: ${runner.arasul.text}`);
   const beide = services(
-    parseProbe("@arasul_units=actions.runner.koljaschoepe-arasul-jet.jetson-agx.service arasul-platform.service")
+    parseProbe("@arasul_units=actions.runner.beispiel-org-produkt.jetson-agx.service arasul-platform.service")
   );
   assert(beide.arasul.state === "traces", "neben dem Runner wird der echte Dienst übersehen");
   assert(!/actions\.runner/.test(beide.arasul.text), `der Runner steht in den Resten: ${beide.arasul.text}`);
@@ -1357,7 +1357,7 @@ check("Ein Rechner ohne passendes Gerät endet hilfreich", () => {
 });
 
 check("Der Kaufweg hängt an /device: Form, Portal, Ablage, Gerät", () => {
-  // Kolja am 28.08.2026: kein Befehl, der /kaufen heißt. Der Weg hängt dort, wo
+  // Vorgabe vom 28.08.2026: kein Befehl, der /kaufen heißt. Der Weg hängt dort, wo
   // das Urteil „unterstützt" fällt, und der eingefügte Token geht über die
   // Leitung hinein, nie als Argument. Geprüft wird gegen ein gespieltes Portal
   // und eine eigene .env, damit die echte Ablage unberührt bleibt.
@@ -2535,7 +2535,7 @@ await checkAsync("Der Kit-Schlüssel entsteht ohne SSH über die Sitzung, und we
 
 await checkAsync("Spiegel holt und packt aus", async () => {
   const work = mkdtempSync(join(tmpdir(), "ara-mirror-"));
-  const source = join(work, "koljaschoepe-arasul-jet-abc1234");
+  const source = join(work, "beispiel-org-produkt-abc1234");
   const targetMirror = join(work, "ziel");
 
   // Ein Tarball, wie ihn GitHub liefert: genau ein Wurzelordner.
@@ -2547,7 +2547,7 @@ await checkAsync("Spiegel holt und packt aus", async () => {
   );
   const tar = spawnSync("tar", [
     "-czf", join(work, "paket.tar.gz"),
-    "-C", work, "koljaschoepe-arasul-jet-abc1234",
+    "-C", work, "beispiel-org-produkt-abc1234",
   ]);
   assert(tar.status === 0, "Testpaket ließ sich nicht bauen");
 
@@ -2703,6 +2703,17 @@ check("Der Stand des Kits ist lesbar und die Aenderungsliste passt dazu", () => 
       `die Aenderungsliste steht nicht absteigend: ${entries[i - 1].version} vor ${entries[i].version}`
     );
   }
+  // Beide Fassungen tragen dieselben Ueberschriften, Eintrag fuer Eintrag. Bei
+  // 0.64.3 fehlte der deutschen am 29.11.2026 ein ganzer Eintrag, unbemerkt.
+  const nummern = (datei) =>
+    parseChangelog(readFileSync(join(ROOT, ".ara", datei), "utf8")).map((e) => `${e.version} ${e.contract}`);
+  const en = nummern("CHANGELOG.md");
+  const de = nummern("CHANGELOG.de.md");
+  const fehlt = en.filter((n) => !de.includes(n)).concat(de.filter((n) => !en.includes(n)));
+  assert(
+    en.length === de.length && fehlt.length === 0,
+    `die beiden Aenderungslisten haben nicht dieselben Eintraege: ${fehlt.join(", ") || `${en.length} gegen ${de.length}`}`
+  );
   return `${version}, ${entries.length} Eintrag${entries.length === 1 ? "" : "e"}`;
 });
 
@@ -9377,11 +9388,11 @@ await checkAsync("transfer.mjs: vorbereiten, uebernehmen mit eigenen Schluesseln
     mkdirSync(join(geraet, ".ssh"), { recursive: true });
     mkdirSync(join(geraet, "arasul", "arasul-jet", "scripts", "util"), { recursive: true });
     const giverHome = bauen("home-giver");
-    keygen(join(giverHome, ".ssh", "kolja"));
+    keygen(join(giverHome, ".ssh", "partner"));
     keygen(join(work, "support"));
     writeFileSync(
       join(geraet, ".ssh", "authorized_keys"),
-      readFileSync(join(giverHome, ".ssh", "kolja.pub"), "utf8") + readFileSync(join(work, "support.pub"), "utf8")
+      readFileSync(join(giverHome, ".ssh", "partner.pub"), "utf8") + readFileSync(join(work, "support.pub"), "utf8")
     );
     writeFileSync(
       state,
@@ -9416,7 +9427,7 @@ await checkAsync("transfer.mjs: vorbereiten, uebernehmen mit eigenen Schluesseln
       address: "localhost",
       ssh_port: "1",
       ssh_user: "probe",
-      ssh_key: "kolja",
+      ssh_key: "partner",
       arasul: "found",
       verdict: "supported",
       api_key_ref: "ARASUL_KEY_ORIN",
@@ -9508,7 +9519,7 @@ await checkAsync("transfer.mjs: vorbereiten, uebernehmen mit eigenen Schluesseln
     const auth = readFileSync(join(geraet, ".ssh", "authorized_keys"), "utf8");
     const pubNeu = readFileSync(join(takerHome, ".ssh", "ara-orin.pub"), "utf8").trim();
     assert(auth.includes(pubNeu), "der neue Schluessel steht nicht in authorized_keys");
-    assert(!auth.includes(readFileSync(join(giverHome, ".ssh", "kolja.pub"), "utf8").trim()), "der alte Anmeldeschluessel steht noch da");
+    assert(!auth.includes(readFileSync(join(giverHome, ".ssh", "partner.pub"), "utf8").trim()), "der alte Anmeldeschluessel steht noch da");
     assert(auth.includes(readFileSync(join(work, "support.pub"), "utf8").trim()), "ein fremder Anmeldeschluessel wurde mit entfernt");
     const akte = readFrontmatter(join(taker, "devices", "orin", "device.md")).fields;
     assert(akte.ssh_key === "ara-orin" && akte.api_key_ref === "ARASUL_KEY_ORIN", `die Akte zeigt nicht auf die neuen Schluessel: ${JSON.stringify(akte)}`);
@@ -10065,7 +10076,7 @@ await checkAsync("upgrade: Fassung am Gerät, Entscheidung, Release, Prüfsumme,
   const summe = "c321c408982555d51aa1a239b60b523d9a95d700ddd5749eadeda92e82819afa";
   assert(parseSha256(`${summe}  arasul-0.8.14.tar.gz\n`) === summe, "die Prüfsumme wird nicht gelesen");
   assert(parseSha256("keine Summe hier") === null, "ein Text ohne Summe ergibt eine");
-  assert(repoFrom("curl -fsSLO https://github.com/koljaschoepe/arasul-jet/releases/download/v1.2.0/a.tar.gz") === "koljaschoepe/arasul-jet", "das Repo wird nicht gelesen");
+  assert(repoFrom("curl -fsSLO https://github.com/beispiel-org/produkt/releases/download/v1.2.0/a.tar.gz") === "beispiel-org/produkt", "das Repo wird nicht gelesen");
   assert(repoFrom("https://github.com/…/releases/download/v0.6.0/a.tar.gz") === null, "ein Platzhalter gilt als Repo");
 
   // Der Rückweg: das Kit zeigt, was die Anleitung sagt, und erfindet keinen.
@@ -11402,10 +11413,20 @@ check("Kein Absender von Arasul im Papier des Partners", () => {
   // Sie geht über den Inhalt, nicht über Dateinamen: eine Vorlage, die ein
   // Partner selbst dazulegt, wird genauso geprüft.
   const markers = [
-    [/DE352463063/i, "USt-IdNr. von Arasul"],
+    [/DE35246306[3]/i, "USt-IdNr. von Arasul"],
     [/Seitenstra(?:ss|ß)e\s*1\b/i, "Anschrift von Arasul"],
-    [/kolja\.schoepe/i, "E-Mail-Adresse von Kolja Schoepe"],
-    [/Kolja\s+Sch/i, "Kolja Schoepe als Unterzeichner"],
+    [/kolj[a]\.schoep/i, "E-Mail-Adresse des Inhabers"],
+    [/Kolj[a]\s+Sch/i, "Inhabername als Unterzeichner"],
+  ];
+  // Dieselben Spuren darf auch der Code nicht tragen (K17): Inhabername, die
+  // Konten des Herstellers bei GitHub, ein Schluessel namens wie der Inhaber,
+  // die LAN-Adresse seines Geraets. Die Muster stehen mit eckigen Klammern,
+  // damit diese Datei sich nicht selbst findet.
+  const codeMarkers = [
+    ...markers,
+    [/\bKolj[a]\b/i, "Vorname des Inhabers"],
+    [/koljaschoep[e]/i, "GitHub-Konto des Inhabers"],
+    [/192\.168\.0\.19[7]/, "LAN-Adresse des Geraets des Herstellers"],
   ];
 
   // Ausgenommen, weil dort Arasul die sprechende Partei ist und beide Orte aus
@@ -11454,6 +11475,21 @@ check("Kein Absender von Arasul im Papier des Partners", () => {
     }
   };
   scan(join(ROOT, ".ara", "vorlagen"));
+
+  const scanCode = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === "node_modules") continue;
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) { scanCode(path); continue; }
+      if (!/\.(mjs|js|json|sh)$/.test(entry.name)) continue;
+      readFileSync(path, "utf8").split(/\r?\n/).forEach((line, index) => {
+        for (const [pattern, what] of codeMarkers) {
+          if (pattern.test(line)) offenders.push(`${relative(ROOT, path)}:${index + 1} ${what}`);
+        }
+      });
+    }
+  };
+  scanCode(join(ROOT, ".ara", "tools"));
 
   assert(
     offenders.length === 0,
@@ -11702,7 +11738,7 @@ check("Nichts Arasul-Eigenes steckt in einer Firmenwurzel", () => {
   // Die Vorlage soll eine zweite Organisation tragen. Steht in ihr ein Name,
   // ein Preis oder ein Ziel des Hauses, aus dem sie stammt, traegt sie nur das.
   // Der Name des Werkzeugs, mit dem sie angelegt wurde, darf in der README stehen.
-  const eigen = /arasul|kolja|schöpe|lissabon|\borin\b|jetson|dresden|unit.?ix|\b\d[\d.]*\s*(euro|eur|€)/i;
+  const eigen = /arasul|kolj[a]|schöpe|lissabon|\borin\b|jetson|dresden|unit.?ix|\b\d[\d.]*\s*(euro|eur|€)/i;
   const funde = [];
   for (const lang of ["en", "de"]) {
     for (const args of [["--name", "Probehaus", "--folders", "sales"], ["--name", "Probehaus", "--method"], ["--example"]]) {
@@ -13223,7 +13259,7 @@ await checkAsync("Die Brücke unter Windows (nachgestellt): Ausweis nur für den
 
 await checkAsync("sync --install prüft aus launchd selbst: ohne lokales Netz eine Zeile mit Ursache und Ausweg, eine zweite Adresse des Dateidienstes springt ein", async () => {
   if (platform() !== "darwin") return "übersprungen: launchd und Schlüsselbund gibt es nur am Mac";
-  // Gemessen am 27.09.2026: node aus launchd erreichte 192.168.0.197 nicht (EHOSTUNREACH), aus dem
+  // Gemessen am 27.09.2026: node aus launchd erreichte 192.0.2.10 nicht (EHOSTUNREACH), aus dem
   // Terminal schon, und die Tailscale-Adresse aus beiden. Das stand nur im Protokoll des Agenten.
   const w = brueckeWurzel();
   const klient = attrappenKlient();

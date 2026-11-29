@@ -1,7 +1,7 @@
 /**
  * Der Kaufweg: Konto, Token, Gerät. Kein eigener Befehl.
  *
- * Kolja am 28.08.2026: „ich will keinen Command haben, der slash kaufen heißt.
+ * Vorgabe vom 28.08.2026: „ich will keinen Command haben, der slash kaufen heißt.
  * Das soll direkt angezeigt werden, wenn ich das Gerät einrichte und das dafür
  * kompatibel ist." Der Weg hängt darum an /device, genau dort, wo das Urteil
  * „unterstützt" fällt: liegt kein Token vor, zeigt das Werkzeug den Link, unter
