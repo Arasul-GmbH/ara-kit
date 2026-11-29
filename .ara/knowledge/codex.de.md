@@ -31,6 +31,10 @@ Codex fragt zweimal, einmal je Sache, und das Kit braucht beide Male ein Ja:
 Ein Git-Worktree des Kits ist dafür kein Klon: im Test hat Codex die Hooks eines Worktrees nicht
 ausgeführt, dessen Hauptordner keine hatte. Nimm einen einfachen Klon.
 
+Ohne diese beiden Antworten sagt `node .ara/tools/trust.mjs` für Codex "NICHT bestätigt" und nennt den
+Handgriff. Claude Code hat denselben Schritt und eine weitere Ursache für ein stilles Stehenbleiben:
+`.ara/knowledge/trust.de.md`.
+
 ## Das Rückfragewerkzeug
 
 `request_user_input`, höchstens drei Fragen mit je zwei oder drei Optionen, keine Mehrfachauswahl.

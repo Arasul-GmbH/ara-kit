@@ -167,7 +167,7 @@ function environment(lang) {
     missing.push(
       t(
         "the folder is not confirmed in Claude Code (one handgrip: start `claude` here once and answer the trust question with yes, see .ara/knowledge/trust.md)",
-        "der Ordner ist in Claude Code nicht bestätigt (ein Handgriff: hier einmal `claude` starten und die Vertrauensfrage mit Ja beantworten, siehe .ara/knowledge/trust.md)",
+        "der Ordner ist in Claude Code nicht bestätigt (ein Handgriff: hier einmal `claude` starten und die Vertrauensfrage mit Ja beantworten, siehe .ara/knowledge/trust.de.md)",
         lang
       )
     );

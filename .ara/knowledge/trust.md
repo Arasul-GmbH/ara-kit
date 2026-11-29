@@ -54,6 +54,23 @@ Trusting a parent folder does not count for the allowed commands.
 - For a script that must run without the dialog, `claude -p --setting-sources user` does not read the
   project's settings at all: the kit's commands must then be allowed in the user settings.
 
+## Two causes, both fixed in 0.92.0
+
+1. **The folder is not confirmed.** The kit now says so (above).
+2. **The rule itself did not match.** `Bash(node .ara/tools/:*)` means `node .ara/tools/ *`, with a
+   space after `tools/`, so `node .ara/tools/remote.mjs` never matched, not even in a confirmed
+   folder (measured: `uname` ran, `node .ara/tools/...` was refused with "This command requires
+   approval"). The rule is now `Bash(node .ara/tools/*)`, and the self-test fails if it goes back.
+
 ## Proof
 
-Measured on 2026-11-29 with a fresh clone on the Mac: see `.ara/CHANGELOG.md`, version 0.92.0.
+Fresh clone of the branch in a new folder, Claude Code 2.1.332, `claude -p`, Orin over `ssh`:
+
+- Not confirmed: the stderr warning "Ignoring 22 permissions.allow entries ... this workspace has not
+  been trusted"; `claude -p` refused the kit command and stopped. The start hook put the handgrip into the
+  agent's context (`hook_response` of `SessionStart`, also under `-p`), so the agent names it.
+- After the handgrip (`claude` once in tmux, "Yes, I trust this folder"): `trust.mjs` said "confirmed",
+  and `node .ara/tools/remote.mjs --device orin --command hostname` returned the Orin's answer with
+  return code 0.
+- Codex 0.160.0 in the same unconfirmed clone: `ssh` failed with "Operation not permitted" (the network
+  setting of `.codex/config.toml` is not loaded), as described in `.ara/knowledge/codex.md`.

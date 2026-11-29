@@ -84,6 +84,7 @@ import {
   unreadFields,
 } from "./lib/contract.mjs";
 import { PARTNER_ONLY, RETIRED, partnerOnly } from "./lib/commands.mjs";
+import { claudeKey, claudeTrust, codexTrust, handgriff } from "./lib/trust.mjs";
 import { agentFindings } from "./lib/agentfield.mjs";
 import { searchHints } from "./lib/search.mjs";
 import { ersatzwoerter, prosaBereiche, sichtbareErsatzfunde } from "./lib/umlaute.mjs";
@@ -600,6 +601,79 @@ check("Der Freitext „bau eine App für Belege mit Freigabe“ führt zu /app u
   assert(zeile && zeile.includes("`.ara/knowledge/app.md`"), "die Befehlstabelle in AGENTS.md führt /app nicht zu app.md");
   assert(/Somebody wants an app[^\n]*\n?[^\n]*`\/app`/.test(agents) && agents.includes("`build-app`"), "AGENTS.md sagt nicht, dass eine App über /app geht");
   return "build-app greift, extensions schickt weiter, Befehl in beiden Sprachen lädt app.md, AGENTS.md sagt es auch";
+});
+
+check("Ordner-Vertrauen: das Kit liest die Bestaetigung von Claude Code und Codex und nennt den Handgriff", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ara-vertrauen-"));
+  try {
+    const klon = join(dir, "klon");
+    mkdirSync(klon);
+    spawnSync("git", ["init", "-q", klon]);
+    const schluessel = realpathSync(klon);
+    const claudeDatei = join(dir, "claude", ".claude.json");
+    const codexOrdner = join(dir, "codex");
+    mkdirSync(join(dir, "claude"));
+    mkdirSync(codexOrdner);
+    const env = { CLAUDE_CONFIG_DIR: join(dir, "claude"), CODEX_HOME: codexOrdner };
+
+    // Ohne Dateien: nicht bestaetigt, und der Schluessel ist die Git-Wurzel.
+    assert(claudeTrust(klon, env).state === "untrusted", "ohne Zustandsdatei muss Claude Code als nicht bestaetigt gelten");
+    assert(codexTrust(klon, env).state === "untrusted", "ohne config.toml muss Codex als nicht bestaetigt gelten");
+    // Eine kaputte Datei wird nicht geraten.
+    writeFileSync(claudeDatei, "{ kaputt");
+    assert(claudeTrust(klon, env).state === "unknown", "eine unlesbare Zustandsdatei muss unknown ergeben, nicht trusted");
+    // Eintrag ohne Bestaetigung, dann mit Bestaetigung, dann im Unterordner (zaehlt wie die Wurzel).
+    writeFileSync(claudeDatei, JSON.stringify({ projects: { [schluessel]: { hasTrustDialogAccepted: false } } }));
+    assert(claudeTrust(klon, env).state === "untrusted", "hasTrustDialogAccepted false muss nicht bestaetigt sein");
+    writeFileSync(claudeDatei, JSON.stringify({ projects: { [schluessel]: { hasTrustDialogAccepted: true } } }));
+    assert(claudeTrust(klon, env).state === "trusted", "hasTrustDialogAccepted true muss bestaetigt sein");
+    mkdirSync(join(klon, "sub"));
+    assert(claudeTrust(join(klon, "sub"), env).key === schluessel, "der Schluessel im Unterordner muss die Git-Wurzel sein");
+    // Ein Elternordner zaehlt fuer die erlaubten Befehle nicht.
+    writeFileSync(claudeDatei, JSON.stringify({ projects: { [dirname(schluessel)]: { hasTrustDialogAccepted: true } } }));
+    assert(claudeTrust(klon, env).state === "untrusted", "die Bestaetigung eines Elternordners darf nicht zaehlen");
+    // Ein Worktree schluesselt auf den Hauptordner.
+    writeFileSync(join(klon, "a"), "a");
+    spawnSync("git", ["-C", klon, "-c", "user.email=a@b.c", "-c", "user.name=a", "add", "a"]);
+    spawnSync("git", ["-C", klon, "-c", "user.email=a@b.c", "-c", "user.name=a", "commit", "-q", "-m", "a"]);
+    const baum = join(dir, "baum");
+    spawnSync("git", ["-C", klon, "worktree", "add", "-q", baum]);
+    assert(claudeTrust(baum, env).key === schluessel, "ein Worktree muss auf die Wurzel des Hauptordners schluesseln");
+
+    writeFileSync(join(codexOrdner, "config.toml"), `[projects."${schluessel}"]\ntrust_level = "untrusted"\n`);
+    assert(codexTrust(klon, env).state === "untrusted", "trust_level untrusted muss nicht bestaetigt sein");
+    writeFileSync(join(codexOrdner, "config.toml"), `[other]\nx = 1\n\n[projects."${schluessel}"]\ntrust_level = "trusted"\n`);
+    assert(codexTrust(klon, env).state === "trusted", "trust_level trusted muss bestaetigt sein");
+
+    // Der Handgriff steht in beiden Sprachen da und nennt den Ordner und `claude`.
+    for (const agent of ["claude", "codex"]) {
+      const en = handgriff(agent, schluessel, (a) => a);
+      const de = handgriff(agent, schluessel, (a, b) => b);
+      assert(en.includes(schluessel) && de.includes(schluessel) && en.includes(`\`${agent}\``) && de.includes(`\`${agent}\``), `der Handgriff fuer ${agent} nennt Ordner und Befehl nicht`);
+    }
+
+    // Das Werkzeug selbst: still im bestaetigten Ordner, sonst mit Handgriff als Zusatz fuer den Agenten.
+    // Es liest den echten Ordner des Kits, darum zeigt die Probe die Umgebung auf unsere Dateien.
+    const lauf = (...args) =>
+      spawnSync("node", [join(ROOT, ".ara", "tools", "trust.mjs"), ...args], { encoding: "utf8", env: { ...process.env, ...env } });
+    writeFileSync(claudeDatei, "{}");
+    const hook = lauf("--hook");
+    assert(hook.status === 0, "trust.mjs --hook darf nie mit Fehler enden");
+    const antwort = JSON.parse(hook.stdout);
+    assert(antwort.hookSpecificOutput.hookEventName === "SessionStart" && /claude/.test(antwort.hookSpecificOutput.additionalContext), "der Hook meldet den nicht bestaetigten Ordner nicht als Zusatz fuer den Agenten");
+    writeFileSync(claudeDatei, JSON.stringify({ projects: { [claudeKey(ROOT)]: { hasTrustDialogAccepted: true } } }));
+    assert(lauf("--hook").stdout === "", "im bestaetigten Ordner muss der Hook schweigen");
+    assert(JSON.parse(lauf("--json").stdout).claude.state === "trusted", "trust.mjs --json zeigt den Stand nicht");
+
+    // Die Einstellungen des Kits tragen den Startschritt, und die Erlaubnis trifft einen echten Aufruf.
+    const einstellungen = JSON.parse(readFileSync(join(ROOT, ".claude", "settings.json"), "utf8"));
+    assert(JSON.stringify(einstellungen.hooks?.SessionStart || []).includes("trust.mjs"), ".claude/settings.json ruft trust.mjs beim Start nicht auf");
+    const regel = einstellungen.permissions.allow.find((r) => r.startsWith("Bash(node .ara/tools/"));
+    assert(regel === "Bash(node .ara/tools/*)", `die Erlaubnis fuer die Werkzeuge ist "${regel}": mit ":*" verlangt Claude Code ein Leerzeichen nach "tools/", und "node .ara/tools/x.mjs" wird nie erlaubt`);
+    return "Schluessel, Worktree, Elternordner, kaputte Datei, Hook still/laut, Handgriff zweisprachig, Erlaubnis trifft echten Aufruf";
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 check("commands.mjs legt jeden Befehl auch als Skill fuer Codex an, aus derselben Quelle", () => {

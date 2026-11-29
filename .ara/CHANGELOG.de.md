@@ -15,6 +15,14 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.92.0 (2026-11-29)
+
+Kontrakt: bis 15
+
+- **Ein frischer Klon sagt von selbst, wenn der Agent dem Ordner nicht vertraut.** Claude Code überhört die erlaubten Befehle eines nicht bestätigten Ordners, und `claude -p` zeigt keinen Dialog, also blieb ein Lauf beim ersten Kit-Befehl stehen. `node .ara/tools/trust.mjs` liest jetzt, wo Claude Code und Codex ihre Bestätigung ablegen (nur lesend, es schreibt keine Datei der Agenten), und nennt den einen Handgriff: einmal `claude` (oder `codex`) im Ordner starten und die Vertrauensfrage mit Ja beantworten. `check-environment.mjs` und `/init` melden es, und ein Startschritt in `.claude/settings.json` legt es dem Agenten zu Beginn jeder Sitzung von Claude Code in den Kontext, auch bei `claude -p`. Vorgehen und Gründe: `.ara/knowledge/trust.md`.
+- **Die Erlaubnis für die Werkzeuge des Kits traf nichts.** `Bash(node .ara/tools/:*)` heißt `node .ara/tools/ *` mit einem Leerzeichen nach `tools/`, also wurde nie ein ein Kit-Werkzeug erlaubt. Jetzt steht dort `Bash(node .ara/tools/*)`; der Selbsttest wird rot, wenn es zurückgeht.
+- **Belegt mit einem frischen Klon am Mac**: nicht bestätigt lehnte `claude -p` den Kit-Befehl ab, und der Startschritt nannte den Handgriff; nach dem Handgriff brachte `remote.mjs --device orin --command hostname` die Antwort des Orin. Codex 0.160.0 im nicht bestätigten Klon: `ssh` scheiterte mit "Operation not permitted", wie `.ara/knowledge/codex.md` es sagt. Am Orin wurden kein Probe-Konto, keine Meldung und kein Schlüssel angelegt.
+
 ## 0.91.0 (2026-11-29)
 
 Kontrakt: bis 15

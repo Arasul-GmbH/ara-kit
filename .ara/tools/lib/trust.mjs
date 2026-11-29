@@ -108,6 +108,6 @@ export function handgriff(agent, key, t) {
     );
   return t(
     `Codex has not been told that this folder is yours, so it loads neither the network setting nor the guard (\`ssh\` and \`npm\` then fail, and nothing stops a dangerous command). One handgrip: open a terminal in the kit folder (${key}), start \`codex\` once and answer "Do you trust this folder?" with yes, then confirm the hooks ("Trust all and continue").`,
-    `Codex weiß noch nicht, dass dieser Ordner Ihnen gehört, und lädt darum weder die Netzfreigabe noch den Riegel (\`ssh\` und \`npm\` scheitern dann, und nichts hält einen gefährlichen Befehl auf). Ein Handgriff: Terminal im Kit-Ordner öffnen (${key}), einmal \`codex\` starten, die Frage "Diesem Ordner vertrauen?" mit Ja beantworten und danach die Hooks bestätigen ("Trust all and continue").`
+    `Codex weiß noch nicht, dass dieser Ordner Ihnen gehört, und lädt darum weder die Netzfreigabe noch den Riegel (\`ssh\` und \`npm\` scheitern dann, und nichts hält einen gefährlichen Befehl auf). Ein Handgriff: Terminal im Kit-Ordner öffnen (${key}), einmal \`codex\` starten, die Frage "Diesem Ordner vertrauen?" mit Ja beantworten und danach die Hooks bestätigen („Trust all“).`
   );
 }

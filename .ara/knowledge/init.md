@@ -96,6 +96,10 @@ git and the OpenSSH client from Windows. Name what is missing and how to get it 
 make there. A secret goes into the `.env` (the keychain choice is not offered), and the sync of a root in the
 background uses the task scheduler: `.ara/knowledge/root.md`, "The bridge on Windows".
 
+If the report says the folder is not confirmed in Claude Code, say the one handgrip in plain words
+(start `claude` once in the folder and answer the trust question with yes): until then the kit's
+commands are ignored under `claude -p`. Procedure: `.ara/knowledge/trust.md`.
+
 Remember the result, it goes into `business/profile.md` in round 10.
 
 ### Round 2: language and branch

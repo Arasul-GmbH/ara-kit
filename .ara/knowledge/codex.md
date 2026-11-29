@@ -29,6 +29,9 @@ Codex asks two things once, and the kit needs both answers to be yes:
 A Git worktree of the kit is no clone for this: in the test, Codex did not run the hooks of a
 worktree whose main checkout had none. Use a plain clone.
 
+Without these two answers `node .ara/tools/trust.mjs` says "NOT confirmed" for Codex and names the
+handgrip. Claude Code has the same step and one more cause of a silent stop: `.ara/knowledge/trust.md`.
+
 ## The interview tool
 
 `request_user_input`, at most three questions with two or three options each, no multiple choice.
