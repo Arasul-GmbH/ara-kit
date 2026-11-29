@@ -33,6 +33,7 @@ import { fileURLToPath } from "node:url";
 import { t } from "./lib/i18n.mjs";
 import { helpOnly } from "./lib/kit.mjs";
 import { hasSecret } from "./lib/secrets.mjs";
+import { claudeTrust, codexTrust } from "./lib/trust.mjs";
 
 helpOnly(import.meta.url);
 
@@ -114,6 +115,7 @@ const nodeMajor = Number(process.versions.node.split(".")[0]);
 const schluessel = sshSchluessel();
 const speicher = freierSpeicher();
 const zugang = tokenHinterlegt();
+const vertrauen = { claude: claudeTrust(ROOT), codex: codexTrust(ROOT) };
 
 const befund = {
   betriebssystem: os.anzeige,
@@ -129,6 +131,10 @@ const befund = {
   ssh_schluessel: schluessel,
   env_datei: zugang.datei,
   token_hinterlegt: zugang.token,
+  // Hat der Mensch den Ordner im Agenten bestätigt? "trusted", "untrusted" oder "unknown".
+  // Ohne die Bestätigung überhört Claude Code die erlaubten Befehle: .ara/knowledge/trust.md
+  claude_ordner_vertraut: vertrauen.claude.state,
+  codex_ordner_vertraut: vertrauen.codex.state,
   // Nur eingebettete Ziele (z. B. Jetson Thor) müssen über Kabel von einem
   // x86-Linux-Rechner geflasht werden. DGX Spark, RTX-Workstation, DGX Station
   // und x86-Server brauchen keinen Flash-Rechner (Werk-OS oder USB-Stick).
@@ -175,6 +181,10 @@ const zeilen = [
           "  (erst nötig, wenn auf einem Gerät Arasul installiert wird)"
         )),
   t(
+    `- Folder confirmed in Claude Code: ${befund.claude_ordner_vertraut}, in Codex: ${befund.codex_ordner_vertraut}`,
+    `- Ordner in Claude Code bestätigt: ${befund.claude_ordner_vertraut}, in Codex: ${befund.codex_ordner_vertraut}`
+  ),
+  t(
     `- Fit as a flash host for embedded targets (Jetson Thor for instance): ${ja(befund.flash_host_geeignet)}`,
     `- Als Flash-Rechner für eingebettete Ziele (z. B. Jetson Thor) geeignet: ${ja(befund.flash_host_geeignet)}`
   ) +
@@ -191,6 +201,16 @@ if (!befund.node_ausreichend) offen.push(t("bring Node to version 20 or newer", 
 if (!befund.git) offen.push(t("install git", "git installieren"));
 if (!befund.ssh) offen.push(t("install ssh", "ssh installieren"));
 if (!befund.tar) offen.push(t("install tar", "tar installieren"));
+if (befund.claude_ordner_vertraut === "untrusted")
+  offen.push(t(
+    "confirm the folder in Claude Code once (start `claude` here, answer the trust question with yes), otherwise the allowed commands are ignored: node .ara/tools/trust.mjs",
+    "den Ordner einmal in Claude Code bestätigen (hier `claude` starten, die Vertrauensfrage mit Ja beantworten), sonst werden die erlaubten Befehle überhört: node .ara/tools/trust.mjs"
+  ));
+if (befund.codex_ordner_vertraut === "untrusted")
+  offen.push(t(
+    "only if you use Codex: confirm the folder and the hooks there once: node .ara/tools/trust.mjs",
+    "nur wenn Sie Codex nutzen: Ordner und Hooks dort einmal bestätigen: node .ara/tools/trust.mjs"
+  ));
 if (!schluessel.length) offen.push(t("create an SSH key", "SSH-Schlüssel anlegen"));
 
 if (offen.length) {

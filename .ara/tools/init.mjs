@@ -163,6 +163,14 @@ function environment(lang) {
   if (!e.node_ausreichend) missing.push(t("Node is too old", "Node ist zu alt", lang));
   if (!e.git) missing.push(t("git is missing", "git fehlt", lang));
   if (!e.ssh) missing.push(t("ssh is missing", "ssh fehlt", lang));
+  if (e.claude_ordner_vertraut === "untrusted")
+    missing.push(
+      t(
+        "the folder is not confirmed in Claude Code (one handgrip: start `claude` here once and answer the trust question with yes, see .ara/knowledge/trust.md)",
+        "der Ordner ist in Claude Code nicht bestätigt (ein Handgriff: hier einmal `claude` starten und die Vertrauensfrage mit Ja beantworten, siehe .ara/knowledge/trust.md)",
+        lang
+      )
+    );
   const text =
     t(
       `As of ${today()}: ${e.betriebssystem}, ${e.architektur}, ${e.arbeitsspeicher_gb} GB memory, ` +
