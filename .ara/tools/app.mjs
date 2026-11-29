@@ -175,6 +175,7 @@ import { startRefName } from "./lib/device.mjs";
 import { hasSecret } from "./lib/secrets.mjs";
 import { cleanLines, logsPath, logsWay } from "./lib/applogs.mjs";
 import { contractRows, fillPath, listOf, routeRows, shareWays } from "./lib/adminways.mjs";
+import { kontenMitZugang, kreisHinweis, nutztFreigaben } from "./lib/kreis.mjs";
 import { addPatterns, wirablePatterns, wiringLines } from "./lib/wiring.mjs";
 import { checkSheet, deriveApp, findSheet, parseSheet, planSections, putSection } from "./lib/process.mjs";
 
@@ -2090,12 +2091,43 @@ function umlautSection(dir, manifest) {
     : [t("Umlaut check: visible texts carry real umlauts, no finding.", "Umlautprüfung: sichtbare Texte tragen echte Umlaute, kein Befund.")];
 }
 
-/** Was am Paket auffällt und nichts anhält, für `--check` und `--deploy`: Bibliothek und Freigabe-Seite. */
+/**
+ * Wer die App schon sehen darf, wenn sie Freigaben anfordert: der Hinweis, dass ein Lauf zwei Konten braucht.
+ *
+ * Gezählt wird nur, wo das Kit lesen darf: mit einer Sitzung als Administrator und einem Weg dafür.
+ * Sonst steht der Hinweis ohne Zahl da. Er hält nie an.
+ */
+async function kreisHints(dir, manifest) {
+  if (!nutztFreigaben(dir)) return [];
+  const shareCall = callFor(manifest, "--share <account>").replace("<account>", t("<account>", "<konto>"));
+  let konten = null;
+  try {
+    const ways = shareSource();
+    const session = ways.members ? adminSession(device, arg) : { ok: false };
+    if (session.ok) {
+      const antwort = await call({
+        base,
+        method: ways.members.verb,
+        path: `${ways.members.path}?${ways.members.app}=${encodeURIComponent(manifest.id)}`,
+        key: `Bearer ${session.bearer}`,
+        keyHeader: "Authorization",
+        insecure: link.insecure,
+      });
+      if (antwort.ok) konten = kontenMitZugang(listOf(antwort.data), manifest.id);
+    }
+  } catch {
+    konten = null;
+  }
+  return kreisHinweis({ konten, shareCall });
+}
+
+/** Was am Paket auffällt und nichts anhält, für `--check` und `--deploy`: Bibliothek, Freigabe-Seite, Konten für die Freigabe. */
 async function packageHints(dir, manifest) {
   return [
     ...libraryHints(contract, manifest, { served: await servedLibrary() }),
     ...zeigtFreigabenHints(manifest, frontendDirOf(dir, manifest), contract?.kontrakt),
     ...abteilungHints(manifest, contract?.kontrakt),
+    ...(await kreisHints(dir, manifest)),
   ];
 }
 

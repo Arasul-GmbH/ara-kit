@@ -15,6 +15,14 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.91.0 (2026-11-29)
+
+Kontrakt: bis 15
+
+- **Ein abgelehnter Freigabelauf nennt seinen Grund.** Weist das Gerät den Start eines Laufs mit 400 ab, zeigt das Formular der Vorlage den Satz des Geräts (zum Beispiel „kein aktives Konto, dem die App freigegeben ist“ oder „der Kreis ist leer“) und sagt, was zu tun ist, statt „Das Gerät hat die Anfrage abgelehnt“. Andere Fehler behalten ihre Sätze.
+- **Das Kit sagt vorher, dass zwei Konten Zugang brauchen.** Eine frisch eingespielte App ist niemandem freigegeben, und wer einreicht, entscheidet nie selbst, also braucht ein Lauf mit Freigabe mindestens zwei Konten mit Zugang. `--check` und `--deploy` weisen darauf hin, wenn ein Flow Freigaben anfordert und weniger als zwei Konten Zugang haben (gezählt mit einer Sitzung als Administrator, wo das Gerät den Weg beschreibt, sonst steht der Hinweis ohne Zahl da). Sie halten nie an. Freigeben mit `--share <konto>`; die Schritte stehen in `.ara/knowledge/approval-accounts.de.md`.
+- **Am Gerät belegt**: eine frische App aus der Vorlage wurde am Orin ausgerollt, `--deploy` zeigte den Hinweis. Mit einem Probe-Konto freigegeben, zeigte der erste Vorgang den Satz des Geräts „der Kreis ist leer“ samt Rat; `--check` nannte „Nur probe-j36-a hat Zugang“. Mit zwei Probe-Konten war der Hinweis weg, und der Lauf startete („wartet auf alle mit Zugang“). Die Probe-App und der Kit-Schlüssel der Probe sind danach entfernt. Ein Start durch ein Konto ohne Zugang erreicht das Formular nie: die Anmeldung des Geräts hält ihn vorher an, mit eigenem Satz. Der Satz „kein aktives Konto, dem die App freigegeben ist“ ist deshalb nur im Selbsttest belegt.
+
 ## 0.90.0 (2026-11-29)
 
 Kontrakt: bis 15

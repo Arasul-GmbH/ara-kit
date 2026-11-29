@@ -12,7 +12,7 @@ An app runs in a circle, and `/app` stands at every station:
    scaffold and a plan under `plans/offen/`.
 2. **Build.** A plan is active. First go through its assumptions, then build, then pack. The build runs the tests and leaves the proof of the flow in the package: `.ara/knowledge/nachweis.md`.
 3. **Test.** The package lands in staging; the person from the business side tries it with a real
-   login.
+   login (approvals: `.ara/knowledge/approval-accounts.md`).
 4. **Live.** A human switches over. The plan moves into `erledigt/`, the app's README says what it
    can do today, in the words of whoever uses it.
 5. **Next.** No plan open: situation, interview about an extension, new plan.

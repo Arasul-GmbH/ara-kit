@@ -163,7 +163,12 @@ export function shareWays(rows) {
     );
   }
 
-  return { ways: { share, accounts, revoke }, missing };
+  // Wer die App schon sehen darf: der GET unter demselben Weg wie das Freigeben, mit dem Filter auf die App.
+  // Er ist freiwillig: ohne ihn zählt das Kit die Konten nur nicht mit, und `missing` bleibt, wie es war.
+  const gelesen = rows.find((r) => r.verb === "GET" && r.path === teilen.path);
+  const members = gelesen ? { verb: "GET", path: gelesen.path, app: share.app } : null;
+
+  return { ways: { share, accounts, revoke, members }, missing };
 }
 
 /** Ein Weg mit Werten statt Platzhaltern. */
