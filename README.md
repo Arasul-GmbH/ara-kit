@@ -2,13 +2,21 @@
 
 *[Deutsche Fassung](.ara/README.de.md) · [Legal notice](#legal-notice-impressum)*
 
+## Start in five minutes
+
+1. **Clone the kit:** `git clone https://github.com/Arasul-GmbH/ara-kit.git`, then `cd ara-kit`. You need Node.js 20 or newer, `ssh`, and Claude Code or Codex.
+2. **Start `claude` or `codex` in that folder and confirm that you trust it.** That one answer is the approval the kit needs. Codex asks a second time, to review the guard.
+3. **Type `/init`** (in Codex `$init`). Ara asks who you are and how you work, and sets everything up.
+
+Everything below is detail. Procedures stand in `.ara/knowledge/`.
+
 Ara-Kit is a toolbox for Claude Code and Codex that helps you set up, hand over and look after self-hosted machines, at your customers or in your own house. A machine here is anything you can reach over `ssh`: a server in the rack, a mini PC under the desk, a board on a shelf, a virtual machine at a hoster. You clone the kit, open the folder in a terminal and start the agent you already have: `git clone https://github.com/Arasul-GmbH/ara-kit.git`, `cd ara-kit`, then `claude` or `codex`. You need one of the two, Node.js 20 or newer and `ssh`. Whether your computer has that, the kit checks itself. On the first start Claude Code asks once whether you trust this folder, and that answer is the only approval the kit needs: accept, and from then on its tools run without a single permission prompt, the browser it brings along included. Codex asks twice, see the next section. The settings that come with the kit switch the questions off, and a guard (`.ara/tools/guard.mjs`) still blocks the few commands that have no way back, before every single call.
 
 The first command is `/init`, in Codex `$init`. Ara asks which language you want to work in (English or German, both are complete), whether you are a partner (you set up machines for customers) or a company (you run your own machine), who you are and how you work. After that your commands are in place and your profile sits in `business/`. If you would rather not click, fill in an answer file after `.ara/templates/init-answers-partner.json` or `init-answers-company.json` and hand it over: `/init <file>`. Every further `/init` first tells you which version you are sitting on, what is new about it and up to which contract version this kit works together with a machine, then it fetches the current version, shows what changes, and offers you new commands. Your folders `business/`, `customers/`, `devices/` and `apps/` belong to you, are excluded from version control and are never touched by an update.
 
 ## Claude Code and Codex
 
-The kit runs in both, from the same files. `AGENTS.md` holds the rules for both, `.claude/` and `.codex/` what each needs besides. Under Codex the commands are skills, so `/init` is `$init`, `/app` is `$app`, and `/device`, `/maintain` and the rest follow the same pattern. The questions go through the interview tool of each agent, and the persona says how much fits into one round. Measured on 01.10.2026 with Codex 0.159.3, interactive, in the normal mode: the rules are read without a hint, `$init` and `$app` ask through the tool with free text, the guard stops `cat .env` and `rm -rf /`, and `remote.mjs` reaches a device over SSH from the sandbox.
+The kit runs in both, from the same files. `AGENTS.md` holds the rules for both, `.claude/` and `.codex/` what each needs besides. Under Codex the commands are skills, so `/init` is `$init`, `/app` is `$app`, and `/device`, `/maintain` and the rest follow the same pattern. The questions go through the interview tool of each agent, and the persona says how much fits into one round.
 
 What is narrower under Codex, said plainly:
 
@@ -51,7 +59,7 @@ The contract templates under `.ara/vorlagen/` and the evidence under `.ara/nachw
 
 ## When something is odd
 
-`node .ara/tools/selftest.mjs` checks, without network and without a machine, whether the kit works on your computer. The whole run takes minutes, measured on 25.09.2026 on a MacBook about seven, because one of its checks runs it a second time in a blank clone; `ARA_SELFTEST_ONLY=<pattern>` runs only the checks whose name matches, and that is no proof before a merge. Every tool answers `--help` with its header help and does nothing else while doing so. The documents are checked by `npx --yes markdownlint-cli2@0.18.1 --config .ara/.markdownlint-cli2.jsonc "**/*.md"`; the kit has no CI, both runs are the proof before a merge. `node .ara/tools/check-docs.mjs --device <device>` checks the other direction: it takes every route that stands in the kit's knowledge, holds it against your machine's contract and asks there. What no longer exists shows up before you work along it.
+`node .ara/tools/selftest.mjs` checks, without network and without a machine, whether the kit works on your computer. The whole run takes several minutes, because one of its checks runs it a second time in a blank clone; `ARA_SELFTEST_ONLY=<pattern>` runs only the checks whose name matches, and that is no proof before a merge. Every tool answers `--help` with its header help and does nothing else while doing so. The documents are checked by `npx --yes markdownlint-cli2@0.18.1 --config .ara/.markdownlint-cli2.jsonc "**/*.md"`; the kit has no CI, both runs are the proof before a merge. `node .ara/tools/check-docs.mjs --device <device>` checks the other direction: it takes every route that stands in the kit's knowledge, holds it against your machine's contract and asks there. What no longer exists shows up before you work along it.
 
 Secrets sit in a `.env` inside the kit or in your operating system's keychain, SSH keys stay in `~/.ssh`. Two things remain your responsibility: switch on disk encryption and set up a backup, `/init` offers you a private repository for that.
 

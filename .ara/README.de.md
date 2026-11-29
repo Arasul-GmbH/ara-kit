@@ -2,13 +2,21 @@
 
 *[English version](../README.md) · [Impressum](#impressum)*
 
+## Start in fünf Minuten
+
+1. **Kit klonen:** `git clone https://github.com/Arasul-GmbH/ara-kit.git`, dann `cd ara-kit`. Du brauchst Node.js ab Version 20, `ssh` und Claude Code oder Codex.
+2. **`claude` oder `codex` in diesem Ordner starten und bestätigen, dass du ihm vertraust.** Diese eine Antwort ist die Freigabe, die das Kit braucht. Codex fragt ein zweites Mal, um den Riegel zu prüfen.
+3. **`/init` eingeben** (in Codex `$init`). Ara fragt, wer du bist und wie du arbeitest, und richtet alles ein.
+
+Alles Weitere sind Einzelheiten. Die Abläufe stehen in `.ara/knowledge/`.
+
 Das Ara-Kit ist ein Werkzeugkasten für Claude Code und Codex, mit dem du selbst betriebene Geräte einrichtest, abnimmst und betreust, bei deinen Kunden oder im eigenen Haus. Ein Gerät ist hier alles, was du über `ssh` erreichst: ein Server im Rack, ein Mini-PC unter dem Schreibtisch, ein Board im Regal, eine virtuelle Maschine beim Hoster. Du klonst es, öffnest den Ordner im Terminal und startest den Agenten, den du schon hast: `git clone https://github.com/Arasul-GmbH/ara-kit.git`, `cd ara-kit`, dann `claude` oder `codex`. Du brauchst einen von beiden, Node.js ab Version 20 und `ssh`. Ob dein Rechner das hat, prüft das Kit selbst. Beim ersten Start fragt Claude Code einmal, ob du diesem Ordner vertraust, und diese Antwort ist die einzige Freigabe, die das Kit braucht: nimm an, und von da an laufen seine Werkzeuge ohne eine einzige Rückfrage, der mitgebrachte Browser eingeschlossen. Codex fragt zweimal, siehe den nächsten Abschnitt. Die Einstellungen, die das Kit mitbringt, schalten die Fragen ab, und ein Riegel (`.ara/tools/guard.mjs`) blockiert weiterhin die wenigen Befehle ohne Rückweg, vor jedem einzelnen Aufruf.
 
 Der erste Befehl ist `/init`, in Codex `$init`. Ara fragt dich, in welcher Sprache du arbeiten willst (Englisch oder Deutsch, beide vollständig), ob du Partner bist (du richtest Geräte für Kunden ein) oder Unternehmen (du betreibst ein eigenes Gerät), wer du bist und wie du arbeitest. Danach liegen deine Befehle bereit und dein Profil steht in `business/`. Wer nicht klicken will, füllt eine Antwortdatei nach `.ara/templates/init-answers-partner.json` oder `init-answers-company.json` und übergibt sie: `/init <datei>`. Jedes weitere `/init` sagt dir zuerst, auf welchem Stand du sitzt, was daran neu ist und bis zu welcher Kontraktfassung dieses Kit mit einem Gerät zusammenarbeitet, dann holt es den aktuellen Stand, zeigt, was sich ändert, und bietet dir neue Befehle an. Deine Ordner `business/`, `customers/`, `devices/` und `apps/` gehören dir, sind von der Versionskontrolle ausgenommen und werden von keinem Update berührt.
 
 ## Claude Code und Codex
 
-Das Kit läuft in beiden, aus denselben Dateien. `AGENTS.md` trägt die Regeln für beide, `.claude/` und `.codex/` das, was jeder darüber hinaus braucht. Unter Codex sind die Befehle Skills, also ist `/init` dort `$init`, `/app` ist `$app`, und `/device`, `/maintain` und der Rest folgen demselben Muster. Die Rückfragen laufen über das Interview-Werkzeug des jeweiligen Agenten, und die Persona sagt, wie viel in eine Runde passt. Gemessen am 01.10.2026 mit Codex 0.159.3, interaktiv, im normalen Modus: die Regeln werden ohne Hinweis gelesen, `$init` und `$app` fragen über das Werkzeug mit Freitext, der Riegel sperrt `cat .env` und `rm -rf /`, und `remote.mjs` erreicht ein Gerät per SSH aus der Sandbox.
+Das Kit läuft in beiden, aus denselben Dateien. `AGENTS.md` trägt die Regeln für beide, `.claude/` und `.codex/` das, was jeder darüber hinaus braucht. Unter Codex sind die Befehle Skills, also ist `/init` dort `$init`, `/app` ist `$app`, und `/device`, `/maintain` und der Rest folgen demselben Muster. Die Rückfragen laufen über das Interview-Werkzeug des jeweiligen Agenten, und die Persona sagt, wie viel in eine Runde passt.
 
 Was unter Codex schmaler ist, ehrlich gesagt:
 
@@ -51,7 +59,7 @@ Das Vertragspapier unter `.ara/vorlagen/` und die Nachweise unter `.ara/nachweis
 
 ## Wenn etwas merkwürdig ist
 
-`node .ara/tools/selftest.mjs` prüft ohne Netz und ohne Gerät, ob das Kit auf deinem Rechner funktioniert. Der ganze Lauf dauert Minuten, gemessen am 25.09.2026 auf einem MacBook rund sieben, weil eine seiner Prüfungen ihn in einem blanken Klon ein zweites Mal startet; `ARA_SELFTEST_ONLY=<muster>` lässt nur die Prüfungen laufen, deren Name passt, und das ist kein Nachweis vor einem Merge. Jedes Werkzeug beantwortet `--help` mit seiner Kopfhilfe und tut dabei nichts weiter. Die Dokumente prüft `npx --yes markdownlint-cli2@0.18.1 --config .ara/.markdownlint-cli2.jsonc "**/*.md"`; das Kit hat keine CI, beide Läufe sind der Nachweis vor einem Merge. `node .ara/tools/check-docs.mjs --device <gerät>` prüft die andere Richtung: es nimmt jede Route, die im Wissen des Kits steht, hält sie gegen den Kontrakt deines Geräts und fragt dort nach. Was es dort nicht mehr gibt, fällt auf, bevor du danach arbeitest.
+`node .ara/tools/selftest.mjs` prüft ohne Netz und ohne Gerät, ob das Kit auf deinem Rechner funktioniert. Der ganze Lauf dauert einige Minuten, weil eine seiner Prüfungen ihn in einem blanken Klon ein zweites Mal startet; `ARA_SELFTEST_ONLY=<muster>` lässt nur die Prüfungen laufen, deren Name passt, und das ist kein Nachweis vor einem Merge. Jedes Werkzeug beantwortet `--help` mit seiner Kopfhilfe und tut dabei nichts weiter. Die Dokumente prüft `npx --yes markdownlint-cli2@0.18.1 --config .ara/.markdownlint-cli2.jsonc "**/*.md"`; das Kit hat keine CI, beide Läufe sind der Nachweis vor einem Merge. `node .ara/tools/check-docs.mjs --device <gerät>` prüft die andere Richtung: es nimmt jede Route, die im Wissen des Kits steht, hält sie gegen den Kontrakt deines Geräts und fragt dort nach. Was es dort nicht mehr gibt, fällt auf, bevor du danach arbeitest.
 
 Geheimnisse liegen in einer `.env` im Kit oder im Schlüsselbund deines Betriebssystems, SSH-Schlüssel bleiben in `~/.ssh`. Zwei Dinge bleiben deine Verantwortung: Festplattenverschlüsselung einschalten und eine Sicherung einrichten, `/init` bietet dir dafür ein privates Repository an.
 

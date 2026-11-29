@@ -15,12 +15,21 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.93.0 (2026-11-29)
+
+Kontrakt: bis 15
+
+- **Das öffentliche Kit trägt keinen Namen des Inhabers und keine internen Spuren mehr (K17).** In `.ara/tools` sind der Name des Inhabers, das GitHub-Konto des Herstellers, ein Schlüssel mit dem Namen des Inhabers und die LAN-Adresse des Herstellergeräts durch neutrale Platzhalter ersetzt (`partner`, `beispiel-org/produkt`, `192.0.2.x`). Die Namensprüfung des Selbsttests deckt jetzt auch den Code in `tools/` ab, nicht nur die Vorlagen, und findet außerhalb von Impressum und Lizenz nichts.
+- **Die README beginnt mit drei nummerierten Schritten** (klonen, `claude` oder `codex` im Ordner starten und Vertrauen bestätigen, `/init`), die Einzelheiten folgen. Datierte Messwerte sind daraus verschwunden.
+- **Beide Änderungslisten tragen dieselben Einträge.** Der deutschen fehlte 0.64.3, jetzt nachgetragen; der Selbsttest wird rot, wenn die Listen abweichen. Tippfehler in 0.92.0 behoben.
+- **Die Ausgabe von `--new` hat keine verrutschte Klammer mehr,** wenn die Kopie des Designsystems aus der Vorlage kommt: der Hinweis, das Artefakt zu holen, steht jetzt hinter der schließenden Klammer.
+
 ## 0.92.0 (2026-11-29)
 
 Kontrakt: bis 15
 
 - **Ein frischer Klon sagt von selbst, wenn der Agent dem Ordner nicht vertraut.** Claude Code überhört die erlaubten Befehle eines nicht bestätigten Ordners, und `claude -p` zeigt keinen Dialog, also blieb ein Lauf beim ersten Kit-Befehl stehen. `node .ara/tools/trust.mjs` liest jetzt, wo Claude Code und Codex ihre Bestätigung ablegen (nur lesend, es schreibt keine Datei der Agenten), und nennt den einen Handgriff: einmal `claude` (oder `codex`) im Ordner starten und die Vertrauensfrage mit Ja beantworten. `check-environment.mjs` und `/init` melden es, und ein Startschritt in `.claude/settings.json` legt es dem Agenten zu Beginn jeder Sitzung von Claude Code in den Kontext, auch bei `claude -p`. Vorgehen und Gründe: `.ara/knowledge/trust.md`.
-- **Die Erlaubnis für die Werkzeuge des Kits traf nichts.** `Bash(node .ara/tools/:*)` heißt `node .ara/tools/ *` mit einem Leerzeichen nach `tools/`, also wurde nie ein ein Kit-Werkzeug erlaubt. Jetzt steht dort `Bash(node .ara/tools/*)`; der Selbsttest wird rot, wenn es zurückgeht.
+- **Die Erlaubnis für die Werkzeuge des Kits traf nichts.** `Bash(node .ara/tools/:*)` heißt `node .ara/tools/ *` mit einem Leerzeichen nach `tools/`, also wurde nie ein Kit-Werkzeug erlaubt. Jetzt steht dort `Bash(node .ara/tools/*)`; der Selbsttest wird rot, wenn es zurückgeht.
 - **Belegt mit einem frischen Klon am Mac**: nicht bestätigt lehnte `claude -p` den Kit-Befehl ab, und der Startschritt nannte den Handgriff; nach dem Handgriff brachte `remote.mjs --device orin --command hostname` die Antwort des Orin. Codex 0.160.0 im nicht bestätigten Klon: `ssh` scheiterte mit "Operation not permitted", wie `.ara/knowledge/codex.md` es sagt. Am Orin wurden kein Probe-Konto, keine Meldung und kein Schlüssel angelegt.
 
 ## 0.91.0 (2026-11-29)
@@ -340,6 +349,12 @@ Kontrakt: bis 7
 Kontrakt: bis 7
 
 - **`status` schickt den Ausweis nie an ein Zertifikat, für das noch niemand gebürgt hat (K20).** Passt das Zertifikat, das ein Gerät vorzeigt, nicht mehr zu dem festgehaltenen, nennt `status` die neue CA mit beiden Fingerabdrücken wie bisher, fragt das Gerät aber nicht mehr, ob es den Ausweis noch kennt. Ein Bearer-Token geht nur an ein Gerät, dessen Zertifikat festgehalten ist. Die Zeile zum Ausweis sagt "nicht geprüft, erst neu anmelden", oder dass er zu Ende ging, wenn sein eigenes Ablaufdatum das schon beantwortet. Der eine `login`-Befehl bleibt. Das ersetzt die eine Anfrage an den Weg der Sitzung, die 0.64.2 beschrieb.
+
+## 0.64.3 (2026-10-02)
+
+Kontrakt: bis 7
+
+- **`status` schickt den Ausweis nie an ein Zertifikat, für das niemand gebürgt hat (K20).** Passt das Zertifikat, das ein Gerät vorzeigt, nicht mehr zu dem gespeicherten, nennt `status` die neue Zertifizierungsstelle wie bisher mit beiden Fingerabdrücken, fragt das Gerät aber nicht mehr, ob es den Ausweis noch kennt. Ein Ausweis geht nur an ein Gerät, dessen Zertifikat gespeichert ist. Die Zeile zum Ausweis lautet „nicht geprüft, erst neu anmelden“, oder sie sagt, er sei abgelaufen, wenn sein eigenes Enddatum das sagt. Der eine Befehl `login` bleibt. Das ersetzt die eine Anfrage an die Sitzungsroute, die 0.64.2 beschrieb.
 
 ## 0.64.2 (2026-10-02)
 

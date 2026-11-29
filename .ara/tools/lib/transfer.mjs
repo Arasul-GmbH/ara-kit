@@ -1,7 +1,7 @@
 /**
  * Die Übergabe des Kits an den Kunden, ohne Netz und ohne Gerät.
  *
- * Kolja richtet das Kit für einen Kunden ein, macht daraus ein Repository und
+ * Der Partner richtet das Kit für einen Kunden ein, macht daraus ein Repository und
  * teilt es. Der Übernehmende klont es und arbeitet mit eigenen Schlüsseln
  * weiter. Was dafür gesagt, geprüft und geschrieben werden muss, steht hier als
  * reine Funktionen, damit der Selbsttest es mit erfundenem Text prüfen kann.
