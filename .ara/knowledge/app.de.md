@@ -154,11 +154,9 @@ In **jedem** Interview von `/app` gestellt, mit Entwürfen als Auswahl. Das Kit 
    Antwort an („receipt, receipt-euro oder file-text?"). Die Wahl geht an `--new --symbol <name>`,
    später an `--app <app> --symbol <name>`. Ohne Antwort nimmt `--new` den ersten. **Ohne gültiges
    Symbol hält `--build` an**, und der Nachweis trägt es.
-   1a. **Die Abteilung.** Der Store des Geräts ordnet die Apps nach Abteilung. Biete Einkauf,
-   Produktion, Vertrieb, Verwaltung als Optionen mit freier Antwort an (jeder kurze Name, höchstens
-   40 Zeichen). Die Wahl geht an `--new --abteilung <name>`, später an `--app <app> --abteilung <name>`.
-   Ohne Antwort kein Feld, die App steht unter „Weitere“, und `--check` weist nur hin. Bestehende
-   Apps: `.ara/knowledge/abteilung.de.md`.
+   1a. **Die Abteilung** im Store des Geräts: Einkauf, Produktion, Vertrieb, Verwaltung oder freie
+   Antwort. Sie geht an `--abteilung <name>` (mit `--new` oder später). Ohne Antwort steht die App
+   unter „Weitere“. Bestehende Apps: `.ara/knowledge/abteilung.de.md`.
 2. **Wer freigibt, in welchen Schritten.** Nur, wo die App eine Freigabe hat. „Eine Person, oder zwei
    hintereinander, erst die Kollegin, die prüft, dann die Leitung?" Die Namen gehen an
    `--stufen "Prüfung,Leitung"`, höchstens fünf. **Wer** je Schritt entscheidet, legt der

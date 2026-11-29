@@ -151,11 +151,9 @@ says what each does on this device.
    free answer ("receipt, receipt-euro or file-text?"). The choice goes to `--new --symbol <name>`,
    later `--app <app> --symbol <name>`. No answer: `--new` takes the first. **Without a valid
    symbol `--build` stops**, and the proof carries it.
-   1a. **The department.** The store of the device lists apps by department. Offer Einkauf,
-   Produktion, Vertrieb, Verwaltung as options with a free answer (any short name, at most 40
-   characters). The choice goes to `--new --abteilung <name>`, later `--app <app> --abteilung <name>`.
-   No answer: no field, the app stands under "Weitere", and `--check` only hints. Existing apps:
-   `.ara/knowledge/abteilung.md`.
+   1a. **The department** in the device's store: Einkauf, Produktion, Vertrieb, Verwaltung or a free
+   answer. It goes to `--abteilung <name>` (with `--new` or later). No answer: the app stands under
+   "Weitere". Existing apps: `.ara/knowledge/abteilung.md`.
 2. **Who approves, in which steps.** Only where the app has an approval. "One person, or two in a
    row, first the colleague who checks, then management?" Names go to `--stufen "Check,Management"`,
    at most five. **Who** decides in each step the administrator sets on the device, not the app: ask
