@@ -202,7 +202,7 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, fstatSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join, relative } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import {
   PROBE,
   VERDICTS,
@@ -1296,7 +1296,7 @@ const key = str(arg.key) || existing.ssh_key || "";
 
 const sshArgs = ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-p", port];
 if (key) {
-  const keyPath = key.startsWith("/") ? key : join(homedir(), ".ssh", key);
+  const keyPath = isAbsolute(key) ? key : join(homedir(), ".ssh", key);
   if (!existsSync(keyPath)) fail(t(`The key ${key} is not at ${keyPath}.`, `Der Schlüssel ${key} liegt nicht unter ${keyPath}.`));
   sshArgs.push("-i", keyPath);
 }

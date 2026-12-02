@@ -711,9 +711,12 @@ export async function ship(sshArgs, transport, target = installTarget(mirrorStat
   // ohne sie ankommt, das schon welche mitbrachte.
   const unpack = `tar -xzf - --exclude '${APPLEDOUBLE}' -C ${target}`;
   if (transport !== "ssh") {
+    // Hier in sh: ein Pfad mit Backslash wäre dort ein Escape, ein Laufwerksbuchstabe
+    // mit Schrägstrich (C:/...) versteht die sh von Git unter Windows.
+    const sh = (pfad) => (process.platform === "win32" ? String(pfad).replaceAll("\\", "/") : pfad);
     const run = spawnSync(
       "sh",
-      ["-c", `mkdir -p ${target} && tar -czf - --exclude '${APPLEDOUBLE}' -C ${JSON.stringify(from)} . | ${unpack}`],
+      ["-c", `mkdir -p ${sh(target)} && tar -czf - --exclude '${APPLEDOUBLE}' -C ${JSON.stringify(sh(from))} . | tar -xzf - --exclude '${APPLEDOUBLE}' -C ${sh(target)}`],
       { encoding: "utf8", env: packEnv() }
     );
     return { ok: run.status === 0, message: (run.stderr || "").trim() };

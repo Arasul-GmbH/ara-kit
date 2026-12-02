@@ -53,7 +53,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, platform, tmpdir } from "node:os";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   PROBE,
@@ -395,6 +395,86 @@ function toolAsync(file, args, env = {}, input = "") {
     child.stdin.end(input);
     child.on("close", (status) => done({ status, stdout, stderr }));
   });
+}
+
+// --- Attrappen, auch unter Windows ------------------------------------------
+//
+// Viele Prüfungen stellen ein Programm nach (ssh, docker, den Klienten des Dateidienstes) und legen
+// dafür ein Skript mit Shebang-Zeile in den PATH. Windows startet keine Datei nach ihrer ersten
+// Zeile, und Node verweigert .cmd ohne Shell. Dort liegt darum neben dem Skript ein kleiner
+// Starter `<name>.exe`, einmal je Lauf mit dem C#-Übersetzer gebaut, der zu jedem Windows mit
+// .NET Framework 4 gehört. Er ruft `sh <name>.sh` oder `node <name>.js` mit denselben Argumenten,
+// Ein- und Ausgabe gehen durch, der Rückgabecode kommt zurück.
+
+const WINDOWS = process.platform === "win32";
+
+const STARTER_QUELLE = `using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+class Starter {
+  static string Q(string s) {
+    // Immer in Anführungszeichen: die Laufzeit von sh entfaltet sonst * und ? selbst.
+    var b = new StringBuilder("\\"");
+    int bs = 0;
+    foreach (var c in s) {
+      if (c == '\\\\') { bs++; continue; }
+      if (c == '"') { b.Append('\\\\', bs * 2 + 1); b.Append('"'); bs = 0; continue; }
+      b.Append('\\\\', bs); bs = 0; b.Append(c);
+    }
+    b.Append('\\\\', bs * 2);
+    b.Append('"');
+    return b.ToString();
+  }
+  static int Main(string[] args) {
+    string self = Process.GetCurrentProcess().MainModule.FileName;
+    string stem = Path.Combine(Path.GetDirectoryName(self), Path.GetFileNameWithoutExtension(self));
+    bool node = File.Exists(stem + ".js");
+    var line = new StringBuilder(Q(stem + (node ? ".js" : ".sh")));
+    foreach (var a in args) line.Append(' ').Append(Q(a));
+    var info = new ProcessStartInfo(node ? "node.exe" : "sh.exe", line.ToString()) { UseShellExecute = false };
+    using (var p = Process.Start(info)) { p.WaitForExit(); return p.ExitCode; }
+  }
+}
+`;
+
+let starter = null;
+function windowsStarter() {
+  if (starter) return starter;
+  const dir = mkdtempSync(join(tmpdir(), "ara-starter-"));
+  process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+  const csc = [process.env.WINDIR || "C:\\Windows"].flatMap((w) => [
+    join(w, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"),
+    join(w, "Microsoft.NET", "Framework", "v4.0.30319", "csc.exe"),
+  ]).find((pfad) => existsSync(pfad));
+  if (!csc) throw new Error("kein C#-Übersetzer (csc.exe) für die Attrappen unter Windows");
+  writeFileSync(join(dir, "starter.cs"), STARTER_QUELLE);
+  const exe = join(dir, "starter.exe");
+  const bau = spawnSync(csc, ["/nologo", `/out:${exe}`, join(dir, "starter.cs")], { encoding: "utf8" });
+  if (bau.status !== 0) throw new Error(`der Starter der Attrappen lässt sich nicht bauen: ${bau.stdout}${bau.stderr}`);
+  starter = exe;
+  return exe;
+}
+
+/**
+ * Legt eine ausführbare Attrappe an und gibt den Pfad zurück, unter dem sie zu starten ist: hier die
+ * Datei selbst, unter Windows `<pfad>.exe` neben `<pfad>.sh` oder `<pfad>.js`.
+ */
+function ausfuehrbar(pfad, inhalt) {
+  if (!WINDOWS) {
+    writeFileSync(pfad, inhalt, { mode: 0o755 });
+    chmodSync(pfad, 0o755);
+    return pfad;
+  }
+  writeFileSync(`${pfad}.${/^#!.*\bnode\b/.test(inhalt) ? "js" : "sh"}`, inhalt);
+  copyFileSync(windowsStarter(), `${pfad}.exe`);
+  return `${pfad}.exe`;
+}
+
+/** Ein Ordner vorn im PATH, mit dem Trenner und dem Namen der Variable, die dieses System kennt. */
+function pfadVorn(dir) {
+  const name = Object.keys(process.env).find((key) => key.toUpperCase() === "PATH") || "PATH";
+  return { [name]: `${dir}${delimiter}${process.env[name] || ""}` };
 }
 
 // --- Riegel -----------------------------------------------------------------
@@ -1727,7 +1807,7 @@ case "$cmd" in
   *) exit 1 ;;
 esac
 `;
-  writeFileSync(join(dir, "docker"), script, { mode: 0o755 });
+  ausfuehrbar(join(dir, "docker"), script);
   return {
     stateOf: (name) => readFileSync(join(state, name), "utf8").split("|")[0],
   };
@@ -1777,7 +1857,7 @@ check("Selbstheilung: der Fehler steht im Protokoll, wird behoben, die Rücknahm
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "device.md"), "---\nname: _selftest-heil\naddress: localhost\nssh_user: probe\nssh_port: 1\n---\n\n## Prüfungen\n");
-  const env = { HOME: home, PATH: `${fake}:${process.env.PATH}` };
+  const env = { HOME: home, ...pfadVorn(fake) };
   try {
     // Erst der Plan: er ändert nichts, und es entsteht kein Protokoll.
     let run = tool("heal.mjs", ["--device", name, "--plan", "--wait", "0"], "", env);
@@ -8957,18 +9037,17 @@ check("Vor der Härtung prüft das Kit, dass der Schlüssel hereinkommt", () => 
   const befund = join(home, "befund.txt");
   const protokoll = join(home, "ssh.log");
   writeFileSync(befund, ATTRAPPEN.thor.replace("@done=ja", "@docker_bin=/usr/bin/docker\n@docker_server=27.0\n@done=ja") + "\n");
-  writeFileSync(
+  ausfuehrbar(
     join(fake, "ssh"),
     `#!/bin/sh\necho "$*" >> ${JSON.stringify(protokoll)}\n` +
       `case "$*" in *PreferredAuthentications=publickey*) echo "probe@10.0.0.9: Permission denied (password)." >&2; exit 255 ;; esac\n` +
-      `cat >/dev/null\ncat ${JSON.stringify(befund)}\n`,
-    { mode: 0o755 }
+      `cat >/dev/null\ncat ${JSON.stringify(befund)}\n`
   );
   const spiegel = attrappenSpiegel({ "thor-128": "emulation" });
   const stateFile = join(ROOT, ".ara", "state.json");
   const savedState = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
   try {
-    const env = { PATH: `${fake}:${process.env.PATH}`, ARA_MIRROR: spiegel };
+    const env = { ...pfadVorn(fake), ARA_MIRROR: spiegel };
     const run = tool("device.mjs", ["--host", "10.0.0.9", "--user", "probe", "--name", name, "--install", "arasul"], "", env);
     assert(run.status !== 0, `trotz Passwort-Zugang wurde installiert: ${run.stdout}`);
     const satz = run.stderr.trim();
@@ -9058,12 +9137,11 @@ await checkAsync("Die Härtung wird angesagt, lässt sich abwählen, und das Mod
   const befund = join(home, "befund.txt");
   const protokoll = join(home, "ssh.log");
   writeFileSync(befund, ATTRAPPEN.thor.replace("@done=ja", "@docker_bin=/usr/bin/docker\n@docker_server=27.0\n@done=ja") + "\n");
-  writeFileSync(
+  ausfuehrbar(
     join(fake, "ssh"),
     `#!/bin/sh\necho "$*" >> ${JSON.stringify(protokoll)}\n` +
       `case "$*" in *PreferredAuthentications=publickey*) echo "probe@10.0.0.9: Permission denied (password)." >&2; exit 255 ;; esac\n` +
-      `cat >/dev/null\ncat ${JSON.stringify(befund)}\n`,
-    { mode: 0o755 }
+      `cat >/dev/null\ncat ${JSON.stringify(befund)}\n`
   );
   const ohne = join(home, "ohne.env");
   const mit = join(home, "mit.env");
@@ -9075,7 +9153,7 @@ await checkAsync("Die Härtung wird angesagt, lässt sich abwählen, und das Mod
   const stateFile = join(ROOT, ".ara", "state.json");
   const savedState = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
   try {
-    const env = { PATH: `${fake}:${process.env.PATH}`, ARA_MIRROR: spiegel };
+    const env = { ...pfadVorn(fake), ARA_MIRROR: spiegel };
     let run = tool("device.mjs", ["--host", "10.0.0.9", "--user", "probe", "--name", name, "--install", "arasul", "--keep-ssh"], "", { ...env, ARA_ENV_FILE: ohne });
     assert(run.status !== 0, `ohne Token wurde installiert: ${run.stdout}`);
     assert(!/nur mit Schlüssel/.test(run.stderr) && /Token/.test(run.stderr), `mit --keep-ssh hält es an der falschen Stelle: ${run.stderr}`);
@@ -10229,8 +10307,7 @@ await checkAsync("upgrade.mjs --ssh: Plan ändert nichts, Gleiches und Älteres 
   mkdirSync(join(fassungOrdner("1.0.0"), "docs", "api"), { recursive: true });
   mkdirSync(join(fassungOrdner("1.0.0"), "docs", "ops"), { recursive: true });
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "docker"), "#!/bin/sh\nexit 1\n");
-  chmodSync(join(bin, "docker"), 0o755);
+  ausfuehrbar(join(bin, "docker"), "#!/bin/sh\nexit 1\n");
   writeFileSync(
     join(fassungOrdner("1.0.0"), "docs", "api", "API_REFERENCE.md"),
     UPGRADE_TOPICS.map((thema) => [thema.verb, thema.path])
@@ -10259,7 +10336,7 @@ await checkAsync("upgrade.mjs --ssh: Plan ändert nichts, Gleiches und Älteres 
     );
   const env = {
     HOME: heim,
-    PATH: `${bin}:${process.env.PATH}`,
+    ...pfadVorn(bin),
     ARA_GITHUB_API: wo,
     ARA_MIRROR: spiegel,
     ARA_TEST_PORT: String(server.address().port),
@@ -11628,7 +11705,7 @@ function dateien(dir, base = dir) {
     if (eintrag.name === ".git") continue;
     const pfad = join(dir, eintrag.name);
     if (eintrag.isDirectory()) out.push(...dateien(pfad, base));
-    else out.push(relative(base, pfad));
+    else out.push(relative(base, pfad).split(sep).join("/"));
   }
   return out.sort();
 }
@@ -11774,7 +11851,7 @@ check("Nichts Arasul-Eigenes steckt in einer Firmenwurzel", () => {
             readFileSync(pfad, "utf8").split(/\r?\n/).forEach((zeile, i) => {
               // Die Brücke zu den Apps trägt den Namen des Produkts, das ist ihr Zweck: die Datei, ihr
               // Skill und jede Nennung von beiden in Regeln, Vorschlag und Prüfskript.
-              if (/^arasul\.mjs$|^\.claude\/skills\/arasul\//.test(relative(root, pfad))) return;
+              if (/^arasul\.mjs$|^\.claude\/skills\/arasul\//.test(relative(root, pfad).split(sep).join("/"))) return;
               if (eigen.test(zeile.replace(/arasul\.mjs|`arasul`|skills\/arasul|\.config\/arasul/g, ""))) funde.push(`${lang} ${relative(root, pfad)}:${i + 1}: ${zeile.trim().slice(0, 80)}`);
             });
           }
@@ -12659,8 +12736,7 @@ await checkAsync("sync --uninstall widerruft den Ausweis dieses Rechners am Ger�
  */
 function attrappenKlient() {
   const dir = wegwerfordner("ara-klient-");
-  const pfad = join(dir, "opencloudcmd");
-  writeFileSync(pfad, `#!/usr/bin/env node
+  const pfad = ausfuehrbar(join(dir, "opencloudcmd"), `#!/usr/bin/env node
 const { appendFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const argv = process.argv.slice(2);
@@ -12708,7 +12784,6 @@ if (process.env.ARA_PROBE_LAGER) {
 }
 process.exit(0);
 `);
-  chmodSync(pfad, 0o755);
   return { pfad, protokoll: join(dir, "protokoll.jsonl") };
 }
 
@@ -13127,17 +13202,14 @@ await checkAsync("Die Brücke gleicht am Mac im Hintergrund ab: Passwort im Schl
  */
 function windowsAttrappen() {
   const dir = wegwerfordner("ara-windows-");
-  const icacls = join(dir, "icacls");
-  writeFileSync(icacls, `#!/usr/bin/env node
+  const icacls = ausfuehrbar(join(dir, "icacls"), `#!/usr/bin/env node
 const { appendFileSync, existsSync } = require("node:fs");
 const argv = process.argv.slice(2);
 appendFileSync(${JSON.stringify(join(dir, "icacls.jsonl"))}, JSON.stringify(argv) + "\\n");
 if (argv.length === 1) process.stdout.write(argv[0] + (existsSync(${JSON.stringify(join(dir, "offen"))}) ? " BUILTIN\\\\Users:(I)(RX)\\n" : " PROBE\\\\anna:(F)\\n") + "\\nSuccessfully processed 1 files; Failed processing 0 files\\n");
 process.exit(0);
 `);
-  chmodSync(icacls, 0o755);
-  const schtasks = join(dir, "schtasks");
-  writeFileSync(schtasks, `#!/usr/bin/env node
+  const schtasks = ausfuehrbar(join(dir, "schtasks"), `#!/usr/bin/env node
 const { appendFileSync, copyFileSync, existsSync, rmSync, writeFileSync } = require("node:fs");
 const argv = process.argv.slice(2);
 appendFileSync(${JSON.stringify(join(dir, "schtasks.jsonl"))}, JSON.stringify(argv) + "\\n");
@@ -13152,12 +13224,9 @@ if (argv[0] === "/Query") process.exit(existsSync(geladen) ? 0 : 1);
 if (argv[0] === "/Delete") { if (!existsSync(geladen)) process.exit(1); rmSync(geladen); process.exit(0); }
 process.exit(0);
 `);
-  chmodSync(schtasks, 0o755);
-  const mitteilung = join(dir, "mitteilung");
-  writeFileSync(mitteilung, `#!/usr/bin/env node
+  const mitteilung = ausfuehrbar(join(dir, "mitteilung"), `#!/usr/bin/env node
 require("node:fs").appendFileSync(${JSON.stringify(join(dir, "mitteilungen.jsonl"))}, JSON.stringify(process.argv.slice(2)) + "\\n");
 `);
-  chmodSync(mitteilung, 0o755);
   const lesen = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8").split("\n").filter(Boolean).map((zeile) => JSON.parse(zeile)) : []);
   return {
     dir,

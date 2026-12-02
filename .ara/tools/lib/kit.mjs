@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { language, t } from "./i18n.mjs";
 
@@ -232,7 +232,7 @@ export function sshArgs(fields, { batch = false } = {}) {
     String(port),
   ];
   if (fields.ssh_key) {
-    const path = fields.ssh_key.startsWith("/")
+    const path = isAbsolute(fields.ssh_key)
       ? fields.ssh_key
       : join(homedir(), ".ssh", fields.ssh_key);
     if (!existsSync(path)) {
