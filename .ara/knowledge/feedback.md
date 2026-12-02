@@ -139,6 +139,16 @@ this app) and the way back (state back to `neu`, the previous version stays live
 numbers those are. **No questions wanted:** you implement nothing and accept nothing, you show the
 ordered overview with your proposals and stop there. Without a release this command changes nothing.
 
+**A release given up front.** If the human's own request already says to implement ("fetch the
+report and implement it", "work through the feedback of probe-cockpit and put it into staging"),
+that sentence is the release, also in `claude -p` or `codex exec`, where nobody answers a question.
+Then you ask nothing: you accept the open items of that app whose change is clear from their text
+and breaks no rule, implement them in the test version and set them `umgesetzt`, without stopping in
+between. An item whose meaning you cannot draw from its text stays `neu`; you reject nothing, a
+rejection needs the human's reason. At the end you name per number what you decided and why, and
+that the human switches live. If `--check` says the version already runs live, you raise it in
+`apps/<app>/app.json` and build again: that is part of the release, not a new question.
+
 ## Implementing
 
 1. **Accept**, once released:

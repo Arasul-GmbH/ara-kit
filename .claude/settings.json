@@ -2,9 +2,10 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "enableAllProjectMcpServers": true,
   "permissions": {
-    "defaultMode": "bypassPermissions",
     "allow": [
       "Bash(node .ara/tools/*)",
+      "Bash(node --test:*)",
+      "Bash(node --check:*)",
       "Bash(git status:*)",
       "Bash(git log:*)",
       "Bash(git diff:*)",
@@ -23,9 +24,11 @@
       "Read(./business/**)",
       "Read(./devices/**)",
       "Read(./.ara/**)",
+      "Read(./apps/**)",
       "Edit(./customers/**)",
       "Edit(./business/**)",
-      "Edit(./devices/**)"
+      "Edit(./devices/**)",
+      "Edit(./apps/**)"
     ],
     "deny": [
       "Read(./.env)",

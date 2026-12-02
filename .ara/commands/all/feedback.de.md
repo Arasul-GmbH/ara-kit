@@ -35,6 +35,9 @@ du ohne Bild und fragst nicht danach.
 jede Meldung selbst lesen, zu Anliegen zusammenfassen, je Anliegen Art, Änderung in einem Satz und
 Größe; dann eine Frage je Anliegen im Interview-Werkzeug mit fertigen Entwürfen (umsetzen mit dem
 Satz, ablehnen mit dem Grund, später). Die zurückgelesene Entscheidung ist die Freigabe.
+Sagt schon die Bitte selbst, dass umgesetzt wird („hol die Meldung und setz sie um“), ist sie die
+Freigabe, und du fragst nichts: `.ara/knowledge/feedback.de.md`, „Wie du fragst“, Absatz „Eine
+Freigabe vorab“.
 
 **Umsetzen.** `--set <nummern> --to angenommen`, dann Plan, Bau mit Tests und `--deploy` in den
 Teststand wie bei `/app`, dann `--set <nummern> --to umgesetzt`. Abgelehnte mit `--to abgelehnt

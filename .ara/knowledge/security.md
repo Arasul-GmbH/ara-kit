@@ -95,8 +95,14 @@ Independently of all levels, some patterns are barred and get blocked by the gua
 root or writing to a system disk. If the guard strikes, do not try to get around it. Tell
 the human what you were about to do and why it was blocked.
 
-**Claude Code starts without asking** (`bypassPermissions` in `.claude/settings.json`), on
-purpose: somebody who has never built software cannot judge a prompt for every shell call, and
-would click yes to all of them. So the three levels above are kept by you, through the interview
-tool, and the deny list in the same file and this guard are the fence. The allow list there has no
-effect in this mode. A house that wants Claude Code to ask itself sets `acceptEdits` there.
+**Claude Code asks only outside the user's folders**, on purpose: somebody who has never built
+software cannot judge a prompt for every shell call, and would click yes to all of them. The allow
+list in `.claude/settings.json` lets through without asking what the work needs: writing under
+`apps/`, `business/`, `devices/` and `customers/`, the kit's tools (`node .ara/tools/*`), the tests
+of an app (`node --test`), reading Git. That is enough for "fetch the report and implement it" to
+run to "implemented" in `claude -p` too. Writing into the kit itself (`.ara/`, `AGENTS.md`) asks,
+and under `claude -p` it is refused. The three levels above are kept by you, through the interview
+tool, and the deny list in the same file and this guard are the fence. Since Claude Code 2.1.257,
+`bypassPermissions` in the project's settings has no effect (measured on 2026-12-02: `claude -p`
+started in mode `default`), so the kit no longer sets it. Under Codex, `.codex/config.toml` lets
+the sandbox write into the kit folder (`sandbox_mode = "workspace-write"`), also in `codex exec`.

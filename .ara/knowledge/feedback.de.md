@@ -142,6 +142,17 @@ welche Nummern das sind. **Keine Fragen gewünscht:** du setzt nichts um und nim
 zeigst die geordnete Übersicht mit deinen Vorschlägen und hörst dort auf. Ohne Freigabe ändert dieser
 Befehl nichts.
 
+**Eine Freigabe vorab.** Sagt schon die Bitte des Menschen selbst, dass umgesetzt wird („hol die
+Meldung und setz sie um“, „arbeite die Rückmeldungen zu probe-cockpit ab und spiel sie in den
+Teststand“), ist dieser Satz die Freigabe, auch in `claude -p` oder `codex exec`, wo niemand eine
+Frage beantwortet. Dann fragst du nichts: du nimmst die offenen Meldungen dieser App an, deren
+Änderung aus ihrem Text klar ist und keine Regel bricht, setzt sie in der Testfassung um und setzt sie
+auf `umgesetzt`, ohne dazwischen anzuhalten. Eine Meldung, deren Sinn du ihrem Text nicht entnehmen
+kannst, bleibt `neu`; du lehnst nichts ab, eine Ablehnung braucht den Grund des Menschen. Am Ende
+nennst du je Nummer, was du entschieden hast und warum, und dass der Mensch live schaltet. Sagt
+`--check`, die Fassung laufe schon live, zählst du sie in `apps/<app>/app.json` hoch und baust neu:
+das gehört zur Freigabe, es ist keine neue Frage.
+
 ## Umsetzen
 
 1. **Annehmen**, sobald freigegeben:

@@ -15,6 +15,15 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.96.0 (2026-12-02)
+
+Kontrakt: bis 15
+
+- **„Hol die Meldung und setz sie um“ läuft ohne Rückfrage bis „umgesetzt“, unter Claude Code und Codex (K29).** Claude Code überhört `defaultMode: bypassPermissions` aus den Projekteinstellungen seit 2.1.257, darum startete `claude -p` im Modus `default` und lehnte das Schreiben unter `apps/` ab. `.claude/settings.json` setzt den Modus nicht mehr und erlaubt stattdessen, was die Arbeit braucht: `Edit(./apps/**)` (deckt auch neue Dateien), `Read(./apps/**)`, `node --test` und `node --check`. Schreiben ins Kit selbst fragt weiter, unter `claude -p` wird es abgelehnt, und der Riegel steht vor jedem Shell-Aufruf. `.codex/config.toml` setzt `sandbox_mode = "workspace-write"`, weil `codex exec` sonst nur lesend startet; ein Modell legt sie nicht fest.
+- **Eine Freigabe vorab (`/feedback`).** Sagt schon die Bitte selbst, dass umgesetzt wird, ist sie die Freigabe: der Agent nimmt an, was aus dem Text klar ist, setzt es in der Testfassung um, setzt `umgesetzt` und fragt dazwischen nichts. Was unklar ist, bleibt `neu`, abgelehnt wird nichts ohne den Grund des Menschen.
+- **`app.mjs --check` hält bei einer Fassung an, die live schon läuft**, mit dem Satz „Fassung hochzählen“ und der nächsten Nummer, statt „nichts hält an“. `--deploy` hält dort vor dem Hochladen an.
+- **Das Einspielen zeigt eine 409 im Klartext und übersteht einen Netzabbruch.** Eine Absage bringt den Satz des Geräts und bei 409 den Weg heraus (Fassung hochzählen). Eine abgebrochene Verbindung (`EPIPE`, `ECONNRESET`) wird einmal selbst wiederholt; bricht auch das ab, sagt das Kit „Netz zum Gerät unterbrochen, noch einmal versuchen“, oder dass die Fassung schon live läuft, wenn es daran lag.
+
 ## 0.95.0 (2026-12-02)
 
 Kontrakt: bis 15

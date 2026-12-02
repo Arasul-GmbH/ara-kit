@@ -42,7 +42,29 @@ export function baseUrl(address) {
   return `https://${text.replace(/\/+$/, "")}`;
 }
 
+/**
+ * Ein Abbruch der Leitung mitten im Aufruf, nicht eine Absage des Geräts: die Gegenseite hat die
+ * Verbindung geschlossen, während das Kit noch schrieb (`EPIPE`) oder las (`ECONNRESET`). Am
+ * 02.12.2026 brachen so zwei Einspielungen über WLAN ab, ein zweiter Versuch geht meist durch.
+ */
+export const NETZABBRUCH = new Set(["EPIPE", "ECONNRESET", "ECONNABORTED"]);
+
+/** Der Code des ursprünglichen Fehlers bleibt am Fehler stehen, damit ein Aufrufer ihn unterscheiden kann. */
 function fehler(error, url) {
+  const meldung = fehlerText(error, url);
+  if (error?.code) meldung.code = error.code;
+  return meldung;
+}
+
+function fehlerText(error, url) {
+  if (NETZABBRUCH.has(error.code)) {
+    return new Error(
+      t(
+        `The connection to ${url} broke off (${error.code}).`,
+        `Die Verbindung zu ${url} ist abgebrochen (${error.code}).`
+      )
+    );
+  }
   if (TLS_HINTS.has(error.code)) {
     return new Error(
       t(
@@ -140,10 +162,32 @@ export async function call({
   };
 
   return new Promise((done, failed) => {
+    // Antwortet das Gerät, während das Kit noch schreibt, und schließt danach die Leitung, scheitert
+    // das Schreiben mit EPIPE. Ist die Antwort schon da, zählt sie und nicht der Schreibfehler. Kommt
+    // der Schreibfehler zuerst, verwirft Node die Antwort; dann bleibt es ein Abbruch der Leitung,
+    // den der Aufrufer einmal wiederholt (`lib/fassung.mjs`).
+    let antwortDa = false;
     const req = send(url, options, (res) => {
+      antwortDa = true;
       const parts = [];
+      let gelesen = false;
       res.on("data", (chunk) => parts.push(chunk));
-      res.on("end", () => {
+      // Bricht die Leitung, bevor die Antwort ganz da ist: eine Absage des Geräts zählt mit dem,
+      // was von ihr ankam (Status und meist der Satz), eine Zusage nicht, sie wäre unvollständig.
+      const abgebrochen = (error) => {
+        if (gelesen) return;
+        if (res.statusCode >= 400) return fertig();
+        gelesen = true;
+        const abbruch = new Error("aborted");
+        abbruch.code = error?.code && NETZABBRUCH.has(error.code) ? error.code : "ECONNRESET";
+        failed(fehler(abbruch, url.origin));
+      };
+      res.on("error", abgebrochen);
+      res.on("close", () => abgebrochen(null));
+      res.on("end", () => fertig());
+      function fertig() {
+        if (gelesen) return;
+        gelesen = true;
         const bytes = Buffer.concat(parts);
         if (binary && res.statusCode >= 200 && res.statusCode < 300) {
           done({ status: res.statusCode, ok: true, data: null, body: null, error: null, raw: "", bytes, type: res.headers["content-type"] || "" });
@@ -170,11 +214,14 @@ export async function call({
           error: parsed?.error ?? (parsed ? null : raw.trim() ? { message: raw.trim().slice(0, 400) } : null),
           raw,
         });
-      });
+      }
     });
 
     req.setTimeout(timeout, () => req.destroy(new Error("zeit")));
-    req.on("error", (error) => failed(fehler(error, url.origin)));
+    req.on("error", (error) => {
+      if (antwortDa && NETZABBRUCH.has(error.code)) return;
+      failed(fehler(error, url.origin));
+    });
 
     if (body) {
       req.end(body);

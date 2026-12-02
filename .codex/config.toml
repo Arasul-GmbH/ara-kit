@@ -2,6 +2,12 @@
 # it asks about that the first time. Whatever you change here, node .ara/tools/update.mjs
 # puts back: this file belongs to the kit, like .claude/settings.json does for Claude Code.
 
+# Write into the kit folder without asking, also in `codex exec`, which otherwise starts read-only:
+# a loop "fetch the report and implement it" must reach apps/<app>/ and .ara/state.json. Outside
+# the folder the sandbox stays shut, and .git/, .agents/ and .codex/ stay read-only inside it.
+# No `model =` here on purpose: which model runs is the human's choice, not the kit's.
+sandbox_mode = "workspace-write"
+
 [features]
 # The interview tool also in the normal mode, not only in the plan mode. Stage "under
 # development" in Codex, so the self-test checks that `codex features list` still knows it.

@@ -15313,11 +15313,31 @@ check("Kit laeuft ohne Rueckfragen", () => {
   // Nach dem Vertrauensschritt beim ersten Start uebernimmt darum dieser
   // Modus, und der Riegel guard.mjs bleibt als PreToolUse-Hook davor: er
   // blockt die Handgriffe ohne Rueckweg, egal in welchem Modus.
+  //
+  // Seit Claude Code 2.1.257 gilt `defaultMode: bypassPermissions` aus den Projekteinstellungen
+  // nicht mehr (code.claude.com/docs/en/settings, „A value you set is ignored“); gemessen am
+  // 02.12.2026: das init-Ereignis von `claude -p` meldete `permissionMode: default`, und Write und
+  // Edit unter apps/ wurden abgelehnt. Getragen wird der Lauf ohne Rückfrage darum von Regeln:
+  // schreiben unter apps/, die Werkzeuge des Kits, die Tests einer App. Außerhalb fragt Claude Code
+  // (oder lehnt unter -p ab), und vor jedem Bash-Aufruf steht der Riegel.
   const settings = JSON.parse(readFileSync(join(ROOT, ".claude", "settings.json"), "utf8"));
+  const allow = settings.permissions?.allow ?? [];
   assert(
-    settings.permissions?.defaultMode === "bypassPermissions",
-    "defaultMode ist nicht bypassPermissions, ein frischer Klon fragt dann bei jedem Werkzeug nach"
+    !["bypassPermissions", "auto"].includes(settings.permissions?.defaultMode),
+    `defaultMode ${settings.permissions?.defaultMode} wirkt aus den Projekteinstellungen nicht, er verspricht einen Lauf ohne Rückfrage, den es nicht gibt`
   );
+  for (const regel of ["Edit(./apps/**)", "Bash(node .ara/tools/*)", "Bash(node --test:*)"]) {
+    assert(allow.includes(regel), `${regel} fehlt in .claude/settings.json, eine Schleife „setz die Meldung um“ hält dann an einer Rückfrage`);
+  }
+  assert(
+    !allow.some((regel) => /^(Edit|Write)\((\.\/)?(\*\*|\.ara\/\*\*|\.claude\/\*\*)?\)$/.test(regel) && !/apps|customers|business|devices/.test(regel)),
+    "eine Schreibregel öffnet mehr als die Ordner des Nutzers, das Kit selbst wäre dann ohne Rückfrage änderbar"
+  );
+  // Codex: schreiben im Kit-Ordner, auch unter `codex exec`, das sonst nur liest. Ein Modell legt
+  // das Kit nie fest, das wählt der Mensch.
+  const codexConfig = readFileSync(join(ROOT, ".codex", "config.toml"), "utf8");
+  assert(/^sandbox_mode\s*=\s*"workspace-write"\s*$/m.test(codexConfig), '.codex/config.toml setzt sandbox_mode = "workspace-write" nicht, codex exec läuft dann nur lesend');
+  assert(!/^\s*model\s*=/m.test(codexConfig), ".codex/config.toml legt ein Modell fest (model =), das wählt der Mensch");
   assert(
     settings.enableAllProjectMcpServers === true,
     "enableAllProjectMcpServers fehlt, der Browser aus .mcp.json loest sonst einen eigenen Dialog aus"
@@ -15327,6 +15347,79 @@ check("Kit laeuft ohne Rueckfragen", () => {
     (eintrag.hooks ?? []).some((h) => /guard\.mjs/.test(h.command ?? ""))
   );
   assert(guarded, "guard.mjs haengt nicht mehr als PreToolUse-Hook vor Bash, der letzte Halt fehlt");
+});
+
+await checkAsync("Einspielen: eine 409 kommt als Satz an, ein Netzabbruch wird einmal wiederholt, eine Fassung, die live läuft, hält vorher an", async () => {
+  const { call } = await import("./lib/arasul.mjs");
+  const { einmalWiederholen, liveKonflikt, naechsteFassung, netzSatz } = await import("./lib/fassung.mjs");
+  const satz409 = "Version 3.2.1 von probe ist der Livestand. Eine neue Fassung braucht eine neue Versionsnummer.";
+  let anfragen = 0;
+  let abbrechen = 0;
+  const server = createServer((request, response) => {
+    anfragen++;
+    if (request.url.startsWith("/livestand")) {
+      // Wie das Gerät: es nimmt das Paket ganz an (multer legt es ab) und weist es danach ab.
+      request.resume();
+      request.on("end", () => {
+        response.writeHead(409, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ error: { message: satz409 } }));
+      });
+      return;
+    }
+    if (abbrechen > 0) {
+      abbrechen--;
+      request.socket.destroy();
+      return;
+    }
+    request.resume();
+    request.on("end", () => {
+      response.writeHead(201, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ data: { app_id: "probe", version: "3.2.2", stand: "test" } }));
+    });
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const work = mkdtempSync(join(tmpdir(), "ara-einspielen-"));
+  const paket = join(work, "paket.tgz");
+  // Groß genug, dass ein Abbruch mitten im Schreiben trifft.
+  writeFileSync(paket, Buffer.alloc(16 * 1024 * 1024, 7));
+  try {
+    const abgewiesen = await call({ base, method: "POST", path: "/livestand", file: paket });
+    assert(abgewiesen.status === 409, `die 409 kam nicht an, Status ${abgewiesen.status}`);
+    assert(abgewiesen.error?.message === satz409, `der Satz des Geräts fehlt: ${JSON.stringify(abgewiesen.error)}`);
+
+    const versuche = [];
+    abbrechen = 1;
+    const zweiter = await einmalWiederholen(() => call({ base, method: "POST", path: "/apps", file: paket }), { warte: 10, meldung: (e) => versuche.push(e.code) });
+    assert(zweiter.status === 201 && versuche.length === 1, `nach einem Abbruch kein zweiter Versuch: ${JSON.stringify({ status: zweiter.status, versuche })}`);
+    assert(["EPIPE", "ECONNRESET", "ECONNABORTED"].includes(versuche[0]), `der Abbruch trägt keinen Code: ${versuche[0]}`);
+
+    abbrechen = 2;
+    anfragen = 0;
+    let fehler = null;
+    try {
+      await einmalWiederholen(() => call({ base, method: "POST", path: "/apps", file: paket }), { warte: 10 });
+    } catch (error) {
+      fehler = error;
+    }
+    assert(fehler?.code && anfragen === 2, `zwei Abbrüche: ${anfragen} Anfragen, Fehler ${fehler?.code}`);
+    assert(["Netz zum Gerät unterbrochen, noch einmal versuchen.", "Network to the device interrupted, try again."].includes(netzSatz()), "der Satz für den zweiten Abbruch fehlt");
+
+    // Eine Absage des Geräts wird nicht wiederholt: sie ist eine Antwort, kein Abbruch.
+    anfragen = 0;
+    await einmalWiederholen(() => call({ base, method: "POST", path: "/livestand", file: paket }), { warte: 10 });
+    assert(anfragen === 1, `eine 409 wurde wiederholt (${anfragen} Anfragen)`);
+  } finally {
+    server.close();
+    rmSync(work, { recursive: true, force: true });
+  }
+
+  assert(naechsteFassung("3.2.1") === "3.2.2" && naechsteFassung("1.0.9") === "1.0.10" && naechsteFassung("x") === null, "die nächste Fassung stimmt nicht");
+  const halt = liveKonflikt({ id: "probe", version: "3.2.1", live: "3.2.1", place: "orin", datei: "apps/probe/app.json" });
+  assert(halt && halt.includes("3.2.2") && halt.includes("apps/probe/app.json") && /hochzählen|Raise the version/.test(halt), `kein Satz „Fassung hochzählen“: ${halt}`);
+  assert(liveKonflikt({ id: "probe", version: "3.2.2", live: "3.2.1", place: "orin" }) === null, "eine neue Fassung hält an");
+  assert(liveKonflikt({ id: "probe", version: "3.2.1", live: null, place: "orin" }) === null, "ohne Livestand hält etwas an");
+  return "409 mit Satz, ein Abbruch wiederholt, zwei mit Satz, 409 nicht wiederholt, Fassung hochzählen";
 });
 
 // --- Sprache ----------------------------------------------------------------
