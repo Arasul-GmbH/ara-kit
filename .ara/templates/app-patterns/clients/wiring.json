@@ -14,7 +14,7 @@
     {
       "file": "backend/server.mjs",
       "seam": "setup",
-      "text": "const mandantenFall = mandantenKern({\n  ablage: mandantAblage(db),\n  verwaltung: verwaltungsRolle(vereinbarung),\n  // true: die Verwaltung sieht alle Mandanten, ohne zugeordnet zu sein. Das Interview fragt danach.\n  alleSehen: false,\n});\nconst mandanten = mandantenWege({\n  mandanten: mandantenFall,\n  // `sicht` ist ein Name, oder `{ benutzer, alle }` für eine Verwaltung, die alle sieht.\n  vorgaenge: (sicht) =>\n    kern({\n      ablage: vorgangsAblage(db, sicht),\n      geraet,\n      name: NAME,\n      regel: mandantenFall.regel,\n      zustaendig: mandantenFall.zustaendig,\n      // Was fehlt, bevor eingereicht wird: true oder der Satz dazu.\n      bereit: () => true,\n      melden,\n    }),\n  angemeldet: (anfrage) => geraet.angemeldet(anfrage.headers),\n});\n"
+      "text": "const mandantenFall = mandantenKern({\n  ablage: mandantAblage(db),\n  verwaltung: verwaltungsRolle(vereinbarung),\n  // true: die Verwaltung sieht alle Mandanten, ohne zugeordnet zu sein. Das Interview fragt danach.\n  alleSehen: false,\n});\n// Der Kern der Vorgänge in einer Sicht, mit der Regel der Mandanten: für die Wege der Mandanten und\n// für das Ziehen in die Freigabe auf dem Board.\nconst vorgangsKernJeSicht = (sicht) =>\n    kern({\n      ablage: vorgangsAblage(db, sicht),\n      geraet,\n      name: NAME,\n      regel: mandantenFall.regel,\n      zustaendig: mandantenFall.zustaendig,\n      // Was fehlt, bevor eingereicht wird: true oder der Satz dazu.\n      bereit: () => true,\n      melden,\n    });\nconst mandanten = mandantenWege({\n  mandanten: mandantenFall,\n  // `sicht` ist ein Name, oder `{ benutzer, alle }` für eine Verwaltung, die alle sieht.\n  vorgaenge: vorgangsKernJeSicht,\n  angemeldet: (anfrage) => geraet.angemeldet(anfrage.headers),\n});\n"
     },
     {
       "file": "backend/server.mjs",
@@ -22,6 +22,20 @@
       "replace": "const suchquellen = [vorgangsQuelle(() => vorgangsAblage(db))];\n",
       "with": "const suchquellen = [vorgangsQuelle((wer) => vorgangsAblage(db, mandantenFall.sicht(wer)))];\n",
       "hand": "die App hat noch keine Suche (GET /suche). Wer sie nachzieht, sucht mit der Ablage in der Sicht dessen, der fragt: vorgangsAblage(db, mandantenFall.sicht(wer)), siehe .ara/knowledge/search.de.md."
+    },
+    {
+      "file": "backend/server.mjs",
+      "optional": true,
+      "replace": "  sicht: () => vorgangsAblage(db),\n",
+      "with": "  sicht: (anfrage) => vorgangsAblage(db, mandantenFall.sicht(geraet.angemeldet(anfrage.headers))),\n",
+      "hand": "die App hat noch nicht die Wege der Fach-App (wege/datensaetze.mjs, Vorlage ab Kit 0.99.0); hat sie sie von Hand, dort `sicht` auf die Sicht der Mandanten setzen."
+    },
+    {
+      "file": "backend/server.mjs",
+      "optional": true,
+      "replace": "  einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),\n",
+      "with": "  einreichen: (anfrage, id, wer) => vorgangsKernJeSicht(mandantenFall.sicht(geraet.angemeldet(anfrage.headers))).einreichen(id, { wer }),\n",
+      "hand": "die App hat noch nicht die Wege der Fach-App (Vorlage ab Kit 0.99.0); hat sie sie von Hand, dort `einreichen` über `vorgangsKernJeSicht` in der Sicht der Mandanten führen."
     },
     {
       "file": "backend/server.mjs",

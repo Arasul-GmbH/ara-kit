@@ -10,8 +10,13 @@
  *   `kern/abschluss.mjs`    was passiert, wenn das Gerät das Ergebnis eines Flows übergibt
  *   `kern/feldlisten.mjs`   die Listen für Felder einer Freigabe, etwa die Konten (`GET /feldlisten`)
  *   `kern/suche.mjs`        was die Suche des Geräts findet (`GET /suche`)
+ *   `kern/stufen.mjs`       die Stufen der Fach-App: Ablauf und Stufen daneben
+ *   `kern/auswahl.mjs`      die Liste, aus der man beim Anlegen wählt
+ *   `kern/datensatz.mjs`    Stufe, Auswahl, Zuständig, Fälligkeit, Positionen, Notizen, Anhänge
+ *   `wege/datensaetze.mjs`  die Wege dazu (`/stufen`, `/auswahl`, `/datensaetze/…`)
  *   `ablage/vorgaenge.mjs`  wo er liegt. Die eine Naht zur Datenbank
  *   `ablage/abschluesse.mjs` wo das übergebene Ergebnis eines Laufs liegt
+ *   `ablage/datensaetze.mjs` wo die Datensätze, Notizen und Anhänge liegen
  *   `ablage/db.mjs`         die Datenbank und ihre Migrationen
  *   `arasul.mjs`            die Naht zum Gerät
  *
@@ -54,12 +59,17 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { oeffnen } from "./ablage/db.mjs";
 import { abschlussAblage } from "./ablage/abschluesse.mjs";
+import { datensatzAblage } from "./ablage/datensaetze.mjs";
 import { vorgangsAblage } from "./ablage/vorgaenge.mjs";
 import { abschluss as abschlussKern } from "./kern/abschluss.mjs";
+import { AUSWAHL } from "./kern/auswahl.mjs";
+import { datensatz as datensatzKern } from "./kern/datensatz.mjs";
 import { blatt } from "./kern/blatt.mjs";
 import { FELDLISTEN } from "./kern/feldlisten.mjs";
+import { STUFEN } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
+import { datensatzWege } from "./wege/datensaetze.mjs";
 import { geraet as anschluss, vereinbarungLesen } from "./arasul.mjs";
 
 const HIER = dirname(fileURLToPath(import.meta.url));
@@ -112,6 +122,15 @@ const vorgangsKern = kern({
 // Das Geheimnis legt das Gerät beim Einspielen in den Container, je App und Stand, unter dem Namen aus
 // der Vereinbarung; dort steht auch die Form der Kennung. Fehlt eines davon, nimmt die Route nichts an,
 // und das sagt sie.
+// Die Fach-App: Stufen, Auswahl, Positionen, Fälligkeit, Notizen und Anhänge je Vorgang. In die
+// Freigabe ziehen heißt einreichen, über den Kern der Vorgänge. `sicht` gibt die Vorgänge, die der
+// Fragende sieht; die Vorlage sieht alle, ein Muster mit eigener Sicht setzt sie hier ein.
+const datensaetze = datensatzWege({
+  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: STUFEN, auswahl: AUSWAHL, melden }),
+  sicht: () => vorgangsAblage(db),
+  einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),
+  von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,
+});
 const abschlussToken = vereinbarung.umgebung?.abschluss_token || null;
 const abschlussAnnahme = abschlussKern({
   ablage: abschlussAblage(db),
@@ -201,6 +220,9 @@ const server = createServer(async (anfrage, antwort) => {
     return json(antwort, 200, await suchen({ quellen: suchquellen, wer: geraet.angemeldet(anfrage.headers), q: frage.get("q"), limit: frage.get("limit") }));
   }
 
+  // Stufen, Auswahl und Datensätze der Fach-App, siehe `wege/datensaetze.mjs`.
+  if (await datensaetze(anfrage, antwort, pfad)) return;
+
   if (pfad === "/vorgaenge" && anfrage.method === "GET") {
     return json(antwort, 200, { vorgaenge: await vorgangsKern.auflisten() });
   }
@@ -210,13 +232,15 @@ const server = createServer(async (anfrage, antwort) => {
     if (!rumpf) return json(antwort, 400, { fehler: "Der Vorgang war nicht lesbar." });
     const titel = String(rumpf.titel || "").trim().slice(0, 200);
     if (!titel) return json(antwort, 400, { fehler: "Ohne Titel gibt es keinen Vorgang." });
-    // Das Formular der Vorlage ist mit dem Titel vollständig, also wird gleich
-    // eingereicht. Eine Fach-App trennt beides, siehe `kern/vorgaenge.mjs`.
     const angelegt = await vorgangsKern.anlegen({
       titel,
       text: String(rumpf.text || "").trim().slice(0, 2000),
       von: geraet.angemeldet(anfrage.headers).benutzer,
     });
+    // `entwurf: true` (das Formular „Neu“): der Vorgang bleibt im Entwurf, Positionen und Anhänge
+    // kommen dazu, und eingereicht wird er, wenn jemand ihn in die Freigabe zieht. Ohne (ein Agent,
+    // ein Aufruf von außen) ist er mit dem Titel vollständig und wird gleich eingereicht.
+    if (rumpf.entwurf === true) return json(antwort, 201, { vorgang: angelegt });
     const { vorgang } = await vorgangsKern.einreichen(angelegt.id, { wer: angelegt.von });
     return json(antwort, 201, { vorgang });
   }

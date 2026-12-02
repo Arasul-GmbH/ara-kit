@@ -332,7 +332,7 @@ export function Dokumentanzeige({
                 ‹
               </Knopf>
               <span className="ara-dokumentanzeige__stand" aria-live="polite">
-                Seite {seite} von {seiten}
+                {`Seite ${seite} von ${seiten}`}
               </span>
               <Knopf
                 beschriftung="Nächste Seite"

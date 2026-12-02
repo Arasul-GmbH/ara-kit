@@ -55,6 +55,16 @@ export type {
   SegmenteProps,
   SegmentEintrag,
 } from './Stufen';
+export { Kennzahlzeile, Datensatzkopf, Anhaenge, Notizen } from './Datensatz';
+export type {
+  KennzahlzeileProps,
+  KennzahlEintrag,
+  DatensatzkopfProps,
+  AnhaengeProps,
+  Anhang,
+  NotizenProps,
+  Notiz,
+} from './Datensatz';
 export { Wischzeile } from './Wischzeile';
 export type { WischzeileProps } from './Wischzeile';
 export type { MenueProps } from './Menue';

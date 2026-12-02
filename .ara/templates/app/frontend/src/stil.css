@@ -114,3 +114,58 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+
+/* --- Die Fach-App ----------------------------------------------------------
+
+   Die Übersicht trägt das Board, und ein Board mit sechs Stufen braucht mehr
+   als die 64rem der übrigen Seiten (Spalten von 176 bis 280 px, Marken
+   6.1.0). Nur dort wird der Strom breiter; Formular und Freigaben bleiben
+   auf der Lesebreite. */
+.ara-strom:has(.ara-board) {
+  max-width: 96rem;
+}
+
+/* Eine Karte mit zweizeiligem Titel, Nummer und Fristetikett braucht rund
+   106 px; Marken 6.1.0 deckelt sie bei 96 px und schneidet die zweite
+   Titelzeile an. Bis die Bibliothek das selbst trägt, hier etwas mehr Raum. */
+.ara-board__karte {
+  max-height: 120px;
+}
+
+/* Die Positionen im Formular: Leistung breit, Menge und Preis schmal, das
+   Werkzeug zum Entfernen am Ende. Am Handy steht die Leistung allein in der
+   ersten Zeile, Menge, Preis und Werkzeug darunter. */
+.positionen {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.positionen__zeile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem 7rem auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.positionen__fuss {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.positionen__summe {
+  font-variant-numeric: tabular-nums;
+  color: var(--ara-text);
+}
+
+@media (max-width: 899px) {
+  .positionen__zeile {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .positionen__zeile > :first-child {
+    grid-column: 1 / -1;
+  }
+}

@@ -10,13 +10,31 @@ Die Vorlage läuft von der ersten Minute an, und das hier ist ihr Stand, bevor d
 Plan erledigt ist:
 
 - Gefunden werden: wer oben im Gerät in der Suche tippt, findet die Vorgänge dieser App.
-- Einen Vorgang einreichen: worum es geht, auf Wunsch ein Text dazu. Wer ihn einreicht,
-  kommt von der Anmeldung des Geräts und nicht aus dem Formular.
-- Jeder Vorgang startet den Flow `freigabe`. Dessen erster Schritt fordert eine Freigabe
-  an, und damit hält der Lauf an.
-- Die Liste zeigt, woran ein Vorgang hängt, und zieht den Stand alle paar Sekunden nach,
-  solange etwas offen ist. Ein Klick auf eine Zeile zeigt den Vorgang mit allem, was an ihm
-  hängt: ab 900 Pixeln neben der Liste, darunter als Blatt von unten.
+- **Die Übersicht ist ein Board** (Bibliothek ab 6.1.0): eine Spalte je Stufe, Entwurf,
+  Freigabe, Freigegeben, Erledigt, daneben abgesetzt Zurückgestellt und Abgelehnt. Die
+  Stufen stehen in `backend/kern/stufen.mjs`, nicht im Manifest. Eine Karte zeigt Titel,
+  Nummer und, wenn eine Frist gesetzt ist, „überfällig“, „fällig heute“ oder „fällig
+  dd.mm.“. Darüber steht eine Zeile mit Kennzahlen: offen, in der Freigabe, diese Woche
+  fällig, überfällig. Am Handy wird aus dem Board eine Liste mit der Stufe als
+  Zwischenüberschrift.
+- **Ziehen geht nur dorthin, wohin es darf.** Wer eine Karte in die Freigabe zieht, reicht
+  sie ein, und der Flow `freigabe` startet. Hinter die Freigabe nimmt das Board nichts an:
+  dorthin kommt eine Karte nur durch die Entscheidung am Gerät. Zurückgestellt und Abgelehnt
+  verlangen einen Grund. Startet das Gerät keinen Lauf, etwa weil noch niemand außer dem
+  Einreichenden die App sieht, bleibt die Karte im Entwurf, und darüber steht der Satz des
+  Geräts.
+- **Ein Datensatz mit Reitern.** Ein Klick auf eine Karte öffnet das Blatt: oben die
+  Stufenleiste und die nächste Aktion, darunter die Reiter Daten, Positionen, Anhänge
+  (Bild und PDF, mit Vorschau) und Notizen (mit `@`-Erwähnung). Ab 900 Pixeln steht das
+  Blatt rechts neben dem Board, darunter kommt es von unten.
+- **Anlegen mit Auswahl aus einer Liste.** Das Formular fragt Titel, Kunde (Suchauswahl,
+  die zuletzt gewählten oben; die Einträge stehen in `backend/kern/auswahl.mjs`),
+  Positionen mit laufender Summe, Zuständig, Fällig am und eine Beschreibung. Angelegt
+  wird ein Entwurf, eingereicht erst durch das Ziehen. `?neu=1`, der Plus-Knopf des
+  Geräts, öffnet das Formular.
+- Was nur im Entwurf geändert werden darf (Kunde, Positionen), sperrt das Backend, sobald
+  ein Lauf wartet; Zuständig und Frist bleiben änderbar. Wer einreicht, kommt von der
+  Anmeldung des Geräts und nicht aus dem Formular.
 - Links zeichnet die App ihre eigene Seitenleiste: die Ansichten der Liste (alle, offene,
   entschiedene) und der Weg zum Formular. Der Knopf rechts im Seitenkopf klappt sie auf
   Symbolbreite zu und wieder auf. Unter 900 Pixeln steht sie als Blatt über der Seite. Sie
@@ -170,8 +188,10 @@ Die Oberfläche, von außen nach innen:
 | `src/rahmen/neu-laden.tsx` | Das Werkzeug „Neu laden" für die Werkzeugleiste im Seitenkopf |
 | `src/marken/` | Die Bibliothek des Geräts, gespiegelt: Primitive, Muster, Bausteine, beide Stylesheets. Import über `@marken`. Wird ersetzt, nicht bearbeitet |
 | `src/vorgaenge.ts` | Typen und Abfragen der einen Entität dieser App |
-| `src/seiten/liste.tsx` | Die Datenliste, mit dem einen ausgewählten Vorgang daneben, schmal als Blatt |
-| `src/seiten/neu.tsx` | Die Formularseite: einen Vorgang einreichen |
+| `src/datensaetze.ts` | Stufen, Auswahl, Positionen, Notizen, Anhänge: Typen, Abfragen, Summe und Frist |
+| `src/seiten/liste.tsx` | Die Übersicht: Kennzahlen und Board, am Handy als Liste |
+| `src/seiten/datensatz.tsx` | Das Blatt eines Datensatzes: Stufenleiste, nächste Aktion, Reiter, Positionen, Auswahl |
+| `src/seiten/neu.tsx` | Die Formularseite: einen Entwurf anlegen |
 | `src/seiten/freigaben.tsx`, `src/freigaben.ts` | Was auf die angemeldete Person wartet, im Muster `Freigabe`, und die Wege dazu |
 
 Das Backend, von außen nach innen:
@@ -183,6 +203,9 @@ Das Backend, von außen nach innen:
 | `kern/abschluss.mjs` | Was die Abschluss-Route prüft, bevor sie ein Ergebnis annimmt |
 | `kern/suche.mjs` | Was die Suche des Geräts bekommt: höchstens zehn Treffer, unter zwei Zeichen keiner, jede Quelle in der Sicht dessen, der fragt |
 | `kern/csv.mjs` | Ein Export als CSV |
+| `kern/stufen.mjs`, `kern/auswahl.mjs` | Die Stufen des Boards und die Liste, aus der beim Anlegen gewählt wird |
+| `kern/datensatz.mjs` | Was an einem Datensatz erlaubt ist: welche Stufe aus dem Stand am Gerät folgt, wohin gezogen werden darf, was im Entwurf gesperrt ist, welche Anhänge angenommen werden |
+| `ablage/datensaetze.mjs` | Das SQL der Datensätze, Notizen und Anhänge |
 | `ablage/vorgaenge.mjs` | Die eine Naht zur Datenbank. Hier steht das SQL der Vorgänge, im Dialekt von PostgreSQL. Eine Ablage je Entität, keine zweite |
 | `ablage/db.mjs` | Die Datenbank und ihre Migrationen: am Gerät PostgreSQL, ohne Gerät SQLite, dasselbe SQL. Der Stand steht in der Datenbank selbst |
 | `ablage/migrationen/` | Eine Datei je Schritt. Was gelaufen ist, wird nie wieder angefasst. Die Vorlage hält 001 bis 009, die Muster je einen Zehner ab 010, eigene Migrationen beginnen bei 100 |
@@ -196,7 +219,12 @@ Die Schnittstelle des Backends, hinter `/apps/{{id}}/api/`:
 | --- | --- |
 | `GET /lage` | Name der App, ob das Gerät ihr eine Schnittstelle gegeben hat, und ob bleibt, was sie ablegt |
 | `GET /vorgaenge` | Alle Vorgänge, vorher am Gerät nachgezogen |
-| `POST /vorgaenge` | Vorgang einreichen und den Flow starten |
+| `POST /vorgaenge` | Vorgang einreichen und den Flow starten, mit `entwurf: true` nur anlegen |
+| `GET /stufen`, `GET /auswahl` | Die Stufen des Boards und die Liste zum Wählen |
+| `GET /datensaetze`, `GET` und `PUT /datensaetze/<nummer>` | Datensätze lesen und ändern |
+| `POST /datensaetze/<nummer>/stufe` | Eine Karte verschieben; die Freigabe reicht ein |
+| `GET` und `POST /datensaetze/<nummer>/notizen` | Notizen |
+| `GET` und `POST /datensaetze/<nummer>/anhaenge`, `GET` und `DELETE …/anhaenge/<nr>` | Anhänge, roh mit Kopfzeile `x-dateiname` |
 | `GET /gesund` | Für den Gesundheitscheck des Containers |
 | `GET /agent` | Das Feld `agent` der `app.json`, mit Kennung, Name und Version |
 | `GET /suche?q=<text>&limit=<n>` | Höchstens zehn Vorgänge für die Suche in der Kopfleiste des Geräts, nur die, die der Fragende sehen darf |

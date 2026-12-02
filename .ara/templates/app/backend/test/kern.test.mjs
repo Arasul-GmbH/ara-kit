@@ -66,3 +66,104 @@ test("die Suche nimmt die Quellen der Reihe nach, bis die Grenze voll ist", asyn
   assert.deepEqual(antwort.data[8], { titel: "Po 0", unterzeile: "anna", art: "Dokument", pfad: "/?nr=0" });
   assert.deepEqual(await suchen({ quellen: [quelle("Vorgang", 8)], wer: "anna", q: "P" }), { data: [] });
 });
+
+// Die Fach-App: Stufen, Positionen, Fälligkeit. Ablage und Vorgänge sind gespielt, wie oben das Gerät.
+import { datensatz, positionenLesen, summeCent } from "../kern/datensatz.mjs";
+import { STUFEN } from "../kern/stufen.mjs";
+import { AUSWAHL } from "../kern/auswahl.mjs";
+
+function gespielt() {
+  const zeilen = new Map();
+  const notizen = [];
+  const anhaenge = [];
+  const ablage = {
+    alle: async () => [...zeilen.values()],
+    eines: async (id) => zeilen.get(id) ?? null,
+    schreiben: async (d) => (zeilen.set(d.vorgang, { ...d }), zeilen.get(d.vorgang)),
+    zaehlen: async () => new Map(),
+    notizen: async (id) => notizen.filter((n) => n.vorgang === id),
+    notieren: async (n) => (notizen.push({ id: notizen.length + 1, am: "jetzt", ...n }), notizen.at(-1)),
+    anhaenge: async (id) => anhaenge.filter((a) => a.vorgang === id),
+    anhaengen: async (a) => (anhaenge.push({ id: anhaenge.length + 1, ...a }), anhaenge.at(-1)),
+    entfernen: async () => true,
+  };
+  const eingereicht = [];
+  const einreichen = async (id) => (eingereicht.push(id), { status: 200, vorgang: { id, status: "wartet" }, fehler: null });
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL });
+  return { ablage, eingereicht, kern: { ...kern, verschieben: (v, r, wer) => kern.verschieben(v, r, wer, einreichen) } };
+}
+
+test("die Summe der Positionen rechnet in Cent und rundet je Zeile", () => {
+  assert.equal(summeCent([{ menge: 3, preis_cent: 1999 }, { menge: 0.5, preis_cent: 101 }]), 5997 + 51);
+  assert.equal(summeCent([]), 0);
+  assert.deepEqual(positionenLesen([{ text: "", menge: 1, preis_cent: 0 }]), { positionen: [] });
+  assert.match(positionenLesen([{ text: "Montage", menge: 0, preis_cent: 100 }]).fehler, /Position 1/);
+  assert.match(positionenLesen([{ text: "Montage", menge: 1, preis_cent: 1.5 }]).fehler, /Cent/);
+});
+
+test("ein neuer Vorgang steht im Entwurf und darf nur bis zur Freigabe gezogen werden", async () => {
+  const { kern } = gespielt();
+  const [d] = await kern.auflisten([{ id: 1, status: "in arbeit" }]);
+  assert.equal(d.stufe, "entwurf");
+  assert.deepEqual(d.darf.nach, ["freigabe", "zurueckgestellt"]);
+  const weiter = await kern.verschieben({ id: 1, status: "in arbeit" }, { stufe: "erledigt" }, "anna");
+  assert.equal(weiter.status, 409);
+  assert.match(weiter.fehler, /erst, wenn er freigegeben ist/);
+});
+
+test("in die Freigabe ziehen reicht ein, daneben braucht einen Grund", async () => {
+  const { kern, eingereicht } = gespielt();
+  const ohne = await kern.verschieben({ id: 2, status: "in arbeit" }, { stufe: "zurueckgestellt" }, "anna");
+  assert.equal(ohne.status, 400);
+  const mit = await kern.verschieben({ id: 2, status: "in arbeit" }, { stufe: "zurueckgestellt", grund: "Kunde im Urlaub" }, "anna");
+  assert.equal(mit.datensatz.stufe, "zurueckgestellt");
+  assert.equal(mit.datensatz.grund, "Kunde im Urlaub");
+  const frei = await kern.verschieben({ id: 2, status: "in arbeit" }, { stufe: "freigabe" }, "anna");
+  assert.equal(frei.status, 200);
+  assert.deepEqual(eingereicht, [2]);
+});
+
+test("kommt beim Einreichen kein Lauf zustande, bleibt die Karte im Entwurf und der Satz des Geräts steht da", async () => {
+  const kern = datensatz({ ablage: gespielt().ablage, stufen: STUFEN, auswahl: AUSWAHL });
+  const zurueck = [];
+  const ohne = async (id) => ({ status: 200, vorgang: { id, status: "ohne lauf", lauf: null, hinweis: "der Kreis ist leer" }, fehler: null });
+  const antwort = await kern.verschieben({ id: 7, status: "in arbeit" }, { stufe: "freigabe" }, "anna", ohne, async (id, satz) => zurueck.push([id, satz]));
+  assert.equal(antwort.status, 409);
+  assert.equal(antwort.fehler, "der Kreis ist leer");
+  assert.deepEqual(zurueck, [[7, "der Kreis ist leer"]]);
+});
+
+test("der Stand des Geräts setzt die Stufe: genehmigt rückt weiter, abgelehnt mit Begründung", async () => {
+  const { kern } = gespielt();
+  await kern.verschieben({ id: 3, status: "in arbeit" }, { stufe: "freigabe" }, "anna");
+  const [genehmigt] = await kern.auflisten([{ id: 3, status: "genehmigt" }]);
+  assert.equal(genehmigt.stufe, "freigegeben");
+  assert.deepEqual(genehmigt.darf.nach, ["erledigt"]);
+  const [abgelehnt] = await kern.auflisten([{ id: 4, status: "abgelehnt", begruendung: "zu teuer" }]);
+  assert.equal(abgelehnt.stufe, "abgelehnt");
+  assert.equal(abgelehnt.grund, "zu teuer");
+  assert.deepEqual(abgelehnt.darf.nach, []);
+});
+
+test("Auswahl und Positionen nur in Arbeit, Fälligkeit jederzeit und als Datum", async () => {
+  const { kern } = gespielt();
+  const gut = await kern.speichern({ id: 5, status: "in arbeit" }, { auswahl: AUSWAHL.eintraege[0].wert, positionen: [{ text: "Montage", menge: 2, preis_cent: 5000 }], faellig: "2026-12-24" });
+  assert.equal(gut.status, 200);
+  assert.equal(gut.datensatz.summe_cent, 10000);
+  assert.equal(gut.datensatz.auswahl_name, AUSWAHL.eintraege[0].name);
+  assert.equal((await kern.speichern({ id: 5, status: "in arbeit" }, { auswahl: "gibt-es-nicht" })).status, 400);
+  assert.equal((await kern.speichern({ id: 5, status: "wartet" }, { positionen: [] })).status, 409);
+  assert.equal((await kern.speichern({ id: 5, status: "wartet" }, { faellig: "2027-01-10" })).status, 200);
+  assert.equal((await kern.speichern({ id: 5, status: "wartet" }, { faellig: "morgen" })).status, 400);
+});
+
+test("ein Anhang kommt nicht dazu, solange entschieden wird, und nur als Bild oder PDF", async () => {
+  const { kern } = gespielt();
+  const bytes = Buffer.from("%PDF-1.4");
+  assert.equal((await kern.anhaengen({ id: 6, status: "wartet" }, { name: "a.pdf", typ: "application/pdf", inhalt: bytes }, "anna")).status, 409);
+  assert.equal((await kern.anhaengen({ id: 6, status: "in arbeit" }, { name: "a.exe", typ: "application/x-msdownload", inhalt: bytes }, "anna")).status, 415);
+  const gut = await kern.anhaengen({ id: 6, status: "in arbeit" }, { name: "../a.pdf", typ: "application/pdf", inhalt: bytes }, "anna");
+  assert.equal(gut.status, 201);
+  assert.equal(gut.anhang.name, ".._a.pdf");
+  assert.equal((await kern.entfernen({ id: 6, status: "genehmigt" }, 1)).status, 409);
+});

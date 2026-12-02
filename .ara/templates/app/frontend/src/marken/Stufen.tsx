@@ -8,8 +8,13 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
  */
 export interface StufenleisteProps {
   stufen: string[];
-  /** Index der aktuellen Stufe, ab 0. */
+  /**
+   * Index der aktuellen Stufe, ab 0. Ein Wert unter 0 heisst: der Datensatz
+   * steht in einer Stufe neben dem Ablauf (Abgelehnt); dann ist kein Balken
+   * gefuellt, und `aus` nennt ihren Namen, leise statt blau.
+   */
   aktuell: number;
+  aus?: string;
   onWaehlen?: (index: number) => void;
   beschriftung?: string;
 }
@@ -17,11 +22,13 @@ export interface StufenleisteProps {
 export function Stufenleiste({
   stufen,
   aktuell,
+  aus,
   onWaehlen,
   beschriftung = 'Stufe',
 }: StufenleisteProps) {
+  const name = aktuell >= 0 ? stufen[aktuell] : aus;
   return (
-    <div className="ara-stufen">
+    <div className="ara-stufen" data-aus={aktuell < 0 ? 'true' : undefined}>
       <ol className="ara-stufen__reihe" aria-label={beschriftung}>
         {stufen.map((name, i) => {
           const zustand = i < aktuell ? 'erreicht' : i === aktuell ? 'jetzt' : 'offen';
@@ -54,8 +61,8 @@ export function Stufenleiste({
           );
         })}
       </ol>
-      <span className="ara-stufen__jetzt" aria-hidden="true">
-        {stufen[aktuell]}
+      <span className="ara-stufen__jetzt" aria-hidden={aktuell >= 0 ? true : undefined}>
+        {name}
       </span>
     </div>
   );

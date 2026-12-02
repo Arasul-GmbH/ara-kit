@@ -7206,7 +7206,7 @@ await checkAsync("Eine Beleg-App aus Vorlage und den Mustern Mandanten, Belege u
     bericht = addPatterns(wurzel, ["documents", "clients", "receipts", "history"], { id: "belege", name: "Belegeingang" });
     assert(!bericht.missing.length && !bericht.hand.length && !bericht.kept.length, `das Einhängen braucht Handarbeit: ${JSON.stringify(bericht)}`);
     const migrationen = readdirSync(join(paket, "ablage", "migrationen")).sort();
-    assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
+    assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "003-datensaetze.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
     const flow = readFileSync(join(wurzel, "flows", "freigabe.md"), "utf8");
     assert(/original: "api\/vorgaenge\/\{\{vorgang\}\}\/beleg\.\{\{endung\}\}"/.test(flow) && /- name: endung/.test(flow), `das Original folgt nicht der Endung des Belegs:\n${flow}`);
     const befundeFlow = flowFieldFindings("freigabe", flow);
@@ -7990,11 +7990,45 @@ check("Kleinkram nach Durchlauf 3: Abbruch über vorhandene Daten, JSON aus frag
   return "Abbruch mit zwei Wegen, Akte, Kaufsatz, JSON dreimal, Sprache aus CLAUDE.md und in der Brücke";
 });
 
-await checkAsync("Das gebaute Gerüst hält bei 1280 px jede Spalte, mit 120 Zeichen Titel und 200 Zeilen", async () => {
+// Die Wege des Fach-App-Musters (seit 0.99.0) für eine gespielte Seite: die Stufen der
+// Vorlage, eine Auswahl und je Vorgang ein Datensatz. Die Stufe folgt dem Stand, wie es
+// `kern/datensatz.mjs` tut, damit das Board jede Spalte zeigt.
+function fachAntworten(vorgaenge) {
+  const stufeVon = (v) =>
+    v.status === "in arbeit" || v.status === "ohne lauf" ? "entwurf"
+      : v.status === "genehmigt" ? "freigegeben"
+        : v.status === "abgelehnt" || v.status === "abgelaufen" ? "abgelehnt"
+          : "freigabe";
+  return {
+    "/api/stufen": {
+      ablauf: [{ id: "entwurf", name: "Entwurf" }, { id: "freigabe", name: "Freigabe", freigabe: true }, { id: "freigegeben", name: "Freigegeben" }, { id: "erledigt", name: "Erledigt" }],
+      aus: [{ id: "zurueckgestellt", name: "Zurückgestellt" }, { id: "abgelehnt", name: "Abgelehnt", abgelehnt: true }],
+    },
+    "/api/auswahl": { titel: "Kunde", eintraege: [{ wert: "k-001", name: "Bäckerei Nord und Söhne Gesellschaft mit beschränkter Haftung", hinweis: "Hamburg" }] },
+    "/api/datensaetze": {
+      datensaetze: vorgaenge.map((v, i) => ({
+        vorgang: v.id, stufe: stufeVon(v), grund: null, auswahl: "k-001", auswahl_name: "Bäckerei Nord und Söhne Gesellschaft mit beschränkter Haftung",
+        zustaendig: v.von, faellig: i % 4 === 0 ? "2026-01-05" : null,
+        positionen: [{ text: "Wartung", menge: 2, preis_cent: 12550 }], summe_cent: 25100, notizen: 0, anhaenge: 0,
+        darf: { aendern: stufeVon(v) === "entwurf", nach: stufeVon(v) === "entwurf" ? ["freigabe", "zurueckgestellt", "abgelehnt"] : [] },
+      })),
+    },
+    ...Object.fromEntries(vorgaenge.flatMap((v) => [
+      [`/api/datensaetze/${v.id}/notizen`, { notizen: [] }],
+      [`/api/datensaetze/${v.id}/anhaenge`, { anhaenge: [], grenze_bytes: 2000000 }],
+    ])),
+  };
+}
+
+await checkAsync("Das gebaute Gerüst hält bei 1280 px das Board, mit 120 Zeichen Titel und 200 Karten", async () => {
   // Am 26.09.2026 gemessen: mit einem langen Titel war die Tabelle 1309 px
   // breit in einem Kasten von 860, die Spalte Stand lag draussen, und die
   // Einzelheiten standen unsichtbar unter 200 Zeilen. Das sieht man nur am
   // gebauten Gerüst in einem Browser, also baut diese Prüfung es und misst.
+  // Seit 0.99.0 ist die Übersicht ein Board (Fach-App-Muster, Marken 6.1.0):
+  // gemessen wird, dass das Board in seinem eigenen Kasten rollt und nicht die
+  // Seite, dass jede Karte per Tastatur erreichbar ist und ihr Titel Platz hat,
+  // und dass das Blatt neben dem Board steht und den langen Titel ganz zeigt.
   if (process.env.ARA_SELFTEST_KLON) return "übersprungen, im Klon liegt dieselbe Vorlage, der Worktree misst sie";
   if (spawnSync(...npmBefehl(["--version"]), { encoding: "utf8" }).status !== 0) return "übersprungen, hier gibt es kein npm";
   const browser = tool("pdf.mjs", ["--browser"]);
@@ -8038,7 +8072,11 @@ await checkAsync("Das gebaute Gerüst hält bei 1280 px jede Spalte, mit 120 Zei
     // nicht zum Bündel, das jeder beim Öffnen der App holt. Das Gerät liefert es ohnehin selbst.
     const sofort = skripte.filter((name) => !/^pdf-/.test(name));
     const kb = Math.round(Buffer.byteLength(sofort.map((name) => readFileSync(join(front, "dist", "assets", name), "utf8")).join("")) / 1024);
-    assert(kb < 500, `das Bündel des Gerüsts hat ${kb} KB, mehr als 500`);
+    // Seit 0.99.0 trägt das Gerüst das Fach-App-Muster mit Marken 6.1.0 (Board, Reiter,
+    // Stufenleiste, Suchauswahl): 519 KB am 03.12.2026, vorher 445. Das Blatt erst beim
+    // Öffnen zu laden sparte 8 KB, weil die Bibliothek ohnehin im Bündel liegt. Die Grenze
+    // fängt weiter ein Diagramm, das zurück ins Bündel rutscht (rund 275 KB mehr).
+    assert(kb < 600, `das Bündel des Gerüsts hat ${kb} KB, mehr als 600`);
 
     const TITEL = "Rahmenvertrag Wartung und Bereitschaft für die Filiale Nord, verlängert um zwölf Monate mit neuer Preisstaffel ab Januar 2027";
     assert(TITEL.length >= 120, `der Probetitel hat nur ${TITEL.length} Zeichen`);
@@ -8057,6 +8095,8 @@ await checkAsync("Das gebaute Gerüst hält bei 1280 px jede Spalte, mit 120 Zei
       ...(i % staende.length === 0 ? { entscheidet: { konten: null, ohne: "Anna Beispiel" } } : {}),
     }));
 
+    const fach = fachAntworten(vorgaenge);
+
     // Die Messung laeuft in der Seite und schreibt ihr Ergebnis hinein;
     // `--dump-dom` gibt es heraus. Sie wartet, bis 200 Zeilen stehen; die
     // Einzelheiten zeichnet derselbe Durchgang.
@@ -8067,36 +8107,35 @@ await checkAsync("Das gebaute Gerüst hält bei 1280 px jede Spalte, mit 120 Zei
       const mischen = (o, u) => [0, 1, 2].map((i) => o[i] * o[3] + u[i] * (1 - o[3])).concat(1);
       const grund = (el) => { const s = []; for (let e = el; e; e = e.parentElement) { const f = farbe(getComputedStyle(e).backgroundColor); if (f[3] > 0) s.push(f); if (f[3] === 1) break; } return s.reverse().reduce((g, f) => mischen(f, g), [255, 255, 255, 1]); };
       const warten = setInterval(() => {
-        if (document.querySelectorAll('tbody tr').length < 200) return;
+        if (document.querySelectorAll('.ara-board__karte').length < 200 || !document.querySelector('[data-testid="datensatz"]')) return;
         clearInterval(warten);
-        const aside = document.querySelector('aside');
         const befunde = [];
         const d = document.documentElement;
         if (d.scrollWidth > d.clientWidth + 1) befunde.push('die Seite ist ' + d.scrollWidth + ' px breit bei ' + d.clientWidth);
-        for (const k of document.querySelectorAll('[data-slot="table-container"]')) {
-          if (k.scrollWidth > k.clientWidth + 1) befunde.push('die Tabelle ist ' + k.scrollWidth + ' px breit in einem Kasten von ' + k.clientWidth);
-          for (const th of k.querySelectorAll('th')) if (th.getBoundingClientRect().right > k.getBoundingClientRect().right + 1) befunde.push('die Spalte ' + th.textContent + ' liegt draussen');
+        const board = document.querySelector('.ara-board');
+        if (getComputedStyle(board).overflowX === 'visible') befunde.push('das Board rollt nicht in seinem eigenen Kasten');
+        const spalten = document.querySelectorAll('.ara-board__stufe');
+        if (spalten.length !== 6) befunde.push('das Board zeigt ' + spalten.length + ' Spalten statt 6');
+        const karten = [...document.querySelectorAll('.ara-board__karte')];
+        const erreichbar = karten.filter((k) => k.tabIndex >= 0 && !k.disabled);
+        if (erreichbar.length !== 200) befunde.push('nur ' + erreichbar.length + ' Karten sind per Tastatur erreichbar');
+        for (const k of karten.slice(0, 30)) {
+          const t = k.querySelector('.ara-board__titel');
+          const r = t.getBoundingClientRect();
+          if (!(r.width > 40)) { befunde.push('ein Kartentitel ist ' + Math.round(r.width) + ' px breit'); break; }
+          if (k.scrollHeight > k.clientHeight + 1) { befunde.push('eine Karte schneidet ab: ' + k.scrollHeight + ' px Inhalt in ' + k.clientHeight); break; }
         }
-        const r = aside ? aside.getBoundingClientRect() : { top: innerHeight };
-        if (r.top >= innerHeight || r.bottom <= 0 || r.left >= innerWidth) befunde.push('die Einzelheiten stehen nicht im Fenster neben der Liste');
-        else if (!aside.textContent.includes(${JSON.stringify(TITEL)})) befunde.push('die Einzelheiten zeigen den Titel nicht ganz');
-        // Auswahl und Kuerzung sind die der Datenliste (Marken 5.0.0), keine
-        // eigene Loesung: jede Zeile in der Tab-Reihenfolge, die gewaehlte
-        // traegt aria-selected, der lange Titel steht ganz im title.
-        if (document.querySelector('.vorgang-wahl, .zeile-wahl')) befunde.push('die Liste waehlt noch mit einer eigenen Loesung');
-        const zeilen = [...document.querySelectorAll('tbody tr[tabindex="0"]')];
-        if (zeilen.length !== 200) befunde.push('nur ' + zeilen.length + ' Zeilen sind per Tastatur erreichbar');
-        if (document.querySelectorAll('tbody tr[aria-selected="true"]').length !== 1) befunde.push('die gewaehlte Zeile traegt kein aria-selected');
-        if (![...document.querySelectorAll('tbody [title]')].some((el) => el.title === ${JSON.stringify(TITEL)})) befunde.push('der lange Titel ist nicht gekuerzt oder steht nicht ganz im title');
-        zeilen[0]?.focus();
-        zeilen[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-        if (document.activeElement !== zeilen[1]) befunde.push('der Pfeil nach unten fuehrt nicht zur naechsten Zeile');
+        const blatt = document.querySelector('[data-testid="datensatz"]');
+        const r = blatt.getBoundingClientRect();
+        if (r.top >= innerHeight || r.bottom <= 0 || r.left >= innerWidth || r.width < 300) befunde.push('das Blatt steht nicht im Fenster neben dem Board');
+        else if (!blatt.textContent.includes(${JSON.stringify(TITEL)})) befunde.push('das Blatt zeigt den Titel nicht ganz');
+        if (!document.querySelector('[role="tablist"]')) befunde.push('das Blatt hat keine Reiter');
         let k = Infinity;
-        for (const el of document.querySelectorAll('.stand, .stand__wort, .stand__wer')) {
+        for (const el of document.querySelectorAll('.stand, .stand__wort, .stand__wer, .ara-board__etikett')) {
           const g = grund(el); const v = mischen(farbe(getComputedStyle(el).color), g);
           const [h, n] = [lum(v), lum(g)].sort((a, b) => b - a); k = Math.min(k, (h + 0.05) / (n + 0.05));
         }
-        if (!(k >= 4.5)) befunde.push('der Stand haelt nur ' + k.toFixed(2) + ':1');
+        if (!(k >= 4.5)) befunde.push('Stand und Fristetikett halten nur ' + k.toFixed(2) + ':1');
         const pre = document.createElement('pre'); pre.id = 'messung';
         pre.textContent = JSON.stringify({ breite: innerWidth, kontrast: Number(k.toFixed(2)), befunde });
         document.body.append(pre);
@@ -8113,6 +8152,7 @@ await checkAsync("Das gebaute Gerüst hält bei 1280 px jede Spalte, mit 120 Zei
       if (weg === "/api/me") return json({ benutzer: "Anna Beispiel", rolle: "admin" });
       if (weg === "/api/lage") return json({ app: "geruest", arasul: true, hinweis: null, geraet: "gespielt" });
       if (weg === "/api/vorgaenge") return json({ vorgaenge });
+      if (weg in fach) return json(fach[weg]);
       const datei = join(front, "dist", weg);
       if (weg.startsWith("/assets/") && existsSync(datei) && statSync(datei).isFile()) {
         antwort.writeHead(200, { "content-type": TYPEN[datei.slice(datei.lastIndexOf("."))] || "application/octet-stream" });
@@ -8144,7 +8184,7 @@ await checkAsync("Das gebaute Gerüst hält bei 1280 px jede Spalte, mit 120 Zei
     const ergebnis = JSON.parse(treffer[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&"));
     assert(ergebnis.breite === 1280, `gemessen bei ${ergebnis.breite} px statt 1280`);
     assert(ergebnis.befunde.length === 0, ergebnis.befunde.join(" | "));
-    return `1280 px, 200 Zeilen, Titel mit ${TITEL.length} Zeichen: nichts ragt hinaus, Einzelheiten sichtbar, Auswahl der Datenliste, Stand ${ergebnis.kontrast}:1, Bündel ${kb} KB`;
+    return `1280 px, 200 Karten, Titel mit ${TITEL.length} Zeichen: das Board rollt in sich, jede Karte erreichbar, Blatt mit Reitern daneben, Kontrast ${ergebnis.kontrast}:1, Bündel ${kb} KB`;
   } finally {
     server?.close();
     rmSync(work, { recursive: true, force: true });
@@ -8384,6 +8424,7 @@ await checkAsync("Die Muster 2, 6, 7, 8 und 10 halten bei 390 px: jeder Titel ha
       },
       "/api/belege/betraege": { betraege: { 1: "35,90", 2: null }, feld: "betrag" },
     };
+    Object.assign(ANTWORTEN, fachAntworten(ANTWORTEN["/api/vorgaenge"].vorgaenge));
     // Ein Bild aus einem Punkt, damit die Anzeige etwas zu zeigen hat.
     const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 

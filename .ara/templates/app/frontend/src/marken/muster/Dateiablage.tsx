@@ -143,7 +143,7 @@ export function Dateiablage({
         <UploadIcon className="size-5" aria-hidden="true" />
         <span>{hinweis}</span>
         {maxGroesse !== undefined && (
-          <span className="text-ui-xs">höchstens {groesseInWorten(maxGroesse)} je Datei</span>
+          <span className="text-ui-xs">{`höchstens ${groesseInWorten(maxGroesse)} je Datei`}</span>
         )}
       </button>
 
@@ -167,7 +167,7 @@ export function Dateiablage({
 
       {abgewiesen.length > 0 && (
         <p role="alert" className="text-ui-sm text-destructive">
-          Zu groß und deshalb nicht übernommen: {abgewiesen.join(', ')}
+          {`Zu groß und deshalb nicht übernommen: ${abgewiesen.join(', ')}`}
         </p>
       )}
 

@@ -1,0 +1,302 @@
+/**
+ * Der Datensatz einer Fach-App: in welcher Stufe ein Vorgang steht, was zu ihm
+ * gewählt ist, wer zuständig ist, bis wann, welche Positionen er hat, und was
+ * Menschen dazu notiert und angehängt haben.
+ *
+ * Wie `kern/vorgaenge.mjs` kennt er nur Anschlüsse, die als Argument kommen:
+ *
+ *   `ablage`     die Datensätze, Notizen und Anhänge (`ablage/datensaetze.mjs`)
+ *   `stufen`     Ablauf und Stufen daneben (`kern/stufen.mjs`)
+ *   `auswahl`    die Liste, aus der man beim Anlegen wählt (`kern/auswahl.mjs`)
+ *
+ * **Die Stufe folgt dem Stand, wo der Stand entscheidet.** Ein Vorgang, der
+ * wartet, steht in der Freigabe, egal was gespeichert ist; einer, den das
+ * Gerät genehmigt hat, rückt aus der Freigabe eine Stufe weiter; einer, den es
+ * abgelehnt hat oder dessen Frist ablief, steht unter Abgelehnt, mit der
+ * Begründung als Grund. Das schreibt der Kern beim Auflisten fort, damit ein
+ * späteres Ziehen vom richtigen Platz aus beginnt.
+ *
+ * **Ziehen ist eine Bitte, keine Behauptung.** `verschieben` prüft jede Stufe
+ * gegen den Stand: in die Freigabe heißt einreichen, mit dem `einreichen`, das
+ * der Weg mitgibt (der Kern der Vorgänge in der Sicht dessen, der zieht, samt
+ * der Regel, wer entscheidet), und scheitert, wie Einreichen scheitert; hinter die Freigabe nur nach der Genehmigung des
+ * Geräts; neben den Ablauf nur mit einem Grund und nur vor der Freigabe. Die
+ * Oberfläche fragt dieselbe Regel vorher ab (`darf.nach`), damit eine
+ * gesperrte Stufe beim Ziehen blass steht und nicht erst danach rot wird.
+ *
+ * **Was eingereicht ist, ändert niemand mehr**, wie in `kern/vorgaenge.mjs`:
+ * Auswahl und Positionen nur in Arbeit; Zuständig und Fälligkeit jederzeit,
+ * denn sie sagen, wer sich kümmert, nicht was entschieden wird. Ein Anhang
+ * kommt nicht dazu, solange jemand entscheidet, und geht nur in Arbeit wieder.
+ * Notizen gehen immer: sie sind, was Menschen einander sagen.
+ */
+
+import { darfAendern } from "./vorgaenge.mjs";
+
+/** So groß darf ein Anhang sein. Ein Foto vom Handy passt, ein Film nicht. */
+export const ANHANG_GRENZE_BYTES = 2_000_000;
+/** Was als Anhang angenommen wird: Bilder, die jeder Browser zeigt, und PDF. */
+const ANHANG_TYPEN = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"]);
+const HOECHSTENS_POSITIONEN = 100;
+const DATUM = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Die Summe der Positionen in Cent. Gerundet je Zeile, wie auf einer Rechnung. */
+export function summeCent(positionen) {
+  return (positionen ?? []).reduce((summe, zeile) => summe + Math.round(Number(zeile.menge) * Number(zeile.preis_cent)), 0);
+}
+
+/**
+ * Positionen aus einer Anfrage, geprüft. Zurück kommt `{ positionen }` oder `{ fehler }` mit einem Satz,
+ * der sagt, welche Zeile was falsch hat. Eine Zeile ohne Text und ohne Preis fällt still weg: das
+ * Formular hält immer eine leere bereit.
+ */
+export function positionenLesen(roh) {
+  if (roh === undefined || roh === null) return { positionen: [] };
+  if (!Array.isArray(roh)) return { fehler: "Die Positionen kamen nicht als Liste." };
+  const zeilen = roh.filter((z) => z && (String(z.text ?? "").trim() || Number(z.preis_cent)));
+  if (zeilen.length > HOECHSTENS_POSITIONEN) return { fehler: `Mehr als ${HOECHSTENS_POSITIONEN} Positionen nimmt diese App nicht an.` };
+  const positionen = [];
+  for (const [i, z] of zeilen.entries()) {
+    const text = String(z.text ?? "").trim().slice(0, 200);
+    const menge = Number(z.menge);
+    const preis = Number(z.preis_cent);
+    if (!text) return { fehler: `Position ${i + 1} hat keine Leistung.` };
+    if (!Number.isFinite(menge) || menge <= 0 || menge > 1_000_000) return { fehler: `Position ${i + 1}: die Menge muss größer als null sein.` };
+    if (!Number.isInteger(preis) || Math.abs(preis) > 100_000_000_00) return { fehler: `Position ${i + 1}: der Preis ist keine Zahl in Cent.` };
+    positionen.push({ text, menge, preis_cent: preis });
+  }
+  return { positionen };
+}
+
+export function datensatz({ ablage, stufen, auswahl, melden = () => {} }) {
+  const ablauf = stufen.ablauf;
+  const freigabeIndex = ablauf.findIndex((stufe) => stufe.freigabe);
+  const freigabe = ablauf[freigabeIndex];
+  const abgelehnt = stufen.aus.find((stufe) => stufe.abgelehnt);
+  const nebenAblauf = new Set(stufen.aus.map((stufe) => stufe.id));
+  const index = (id) => ablauf.findIndex((stufe) => stufe.id === id);
+  const nameVon = (id) => [...ablauf, ...stufen.aus].find((stufe) => stufe.id === id)?.name ?? id;
+
+  async function melde(vorgang, was, wer, angaben = null) {
+    try {
+      await melden({ vorgang, was, wer: wer || null, angaben });
+    } catch (fehler) {
+      process.stderr.write(`Verlauf: "${was}" an Vorgang ${vorgang?.id} nicht mitgeschrieben: ${fehler.message}\n`);
+    }
+  }
+
+  /** Wo ein Vorgang steht, aus seinem Stand und dem, was gespeichert ist. Zurück kommt `{ stufe, grund }`. */
+  function stufeVon(vorgang, gespeichert) {
+    const stufe = gespeichert?.stufe;
+    const grund = gespeichert?.grund ?? null;
+    switch (vorgang.status) {
+      case "in arbeit":
+        // Vor der Freigabe: der erste Schritt des Ablaufs, oder eine Stufe daneben mit Grund.
+        if (stufe && index(stufe) >= 0 && index(stufe) < freigabeIndex) return { stufe, grund: null };
+        if (stufe && nebenAblauf.has(stufe) && stufe !== abgelehnt?.id) return { stufe, grund };
+        return { stufe: ablauf[0].id, grund: null };
+      case "genehmigt":
+        if (stufe && index(stufe) > freigabeIndex) return { stufe, grund: null };
+        return { stufe: ablauf[freigabeIndex + 1]?.id ?? freigabe.id, grund: null };
+      case "abgelehnt":
+      case "abgelaufen":
+        return {
+          stufe: abgelehnt?.id ?? freigabe.id,
+          grund: vorgang.begruendung || (vorgang.status === "abgelaufen" ? "Die Frist der Freigabe ist abgelaufen." : grund),
+        };
+      default:
+        // wartet, ohne entscheidung, ohne lauf: der Vorgang liegt in der Freigabe, mit seinem Hinweis.
+        return { stufe: freigabe.id, grund: null };
+    }
+  }
+
+  /** Wohin dieser Vorgang gezogen werden darf. Dieselbe Regel wie in `verschieben`, ohne Grund. */
+  function erlaubteZiele(vorgang, aktuell) {
+    const ziele = [];
+    for (const stufe of ablauf) {
+      const i = index(stufe.id);
+      if (stufe.id === aktuell) continue;
+      if (vorgang.status === "in arbeit" && i <= freigabeIndex) ziele.push(stufe.id);
+      if (vorgang.status === "genehmigt" && i > freigabeIndex) ziele.push(stufe.id);
+    }
+    if (vorgang.status === "in arbeit") {
+      for (const stufe of stufen.aus) if (!stufe.abgelehnt && stufe.id !== aktuell) ziele.push(stufe.id);
+    }
+    return ziele;
+  }
+
+  function auswahlName(wert) {
+    if (!wert) return null;
+    return auswahl.eintraege.find((eintrag) => eintrag.wert === wert)?.name ?? wert;
+  }
+
+  /** Ein Datensatz, wie die Oberfläche ihn liest. */
+  function zeigen(vorgang, gespeichert, zahlen) {
+    const { stufe, grund } = stufeVon(vorgang, gespeichert);
+    const positionen = gespeichert?.positionen ?? [];
+    return {
+      vorgang: vorgang.id,
+      stufe,
+      grund,
+      auswahl: gespeichert?.auswahl ?? null,
+      auswahl_name: auswahlName(gespeichert?.auswahl),
+      zustaendig: gespeichert?.zustaendig ?? null,
+      faellig: gespeichert?.faellig ?? null,
+      positionen,
+      summe_cent: summeCent(positionen),
+      notizen: zahlen?.notizen ?? 0,
+      anhaenge: zahlen?.anhaenge ?? 0,
+      darf: { aendern: darfAendern(vorgang), nach: erlaubteZiele(vorgang, stufe) },
+    };
+  }
+
+  /** Was gespeichert ist, oder ein leerer Anfang in der Stufe, die der Stand sagt. */
+  async function gespeichertOderLeer(vorgang) {
+    return (await ablage.eines(vorgang.id)) ?? { vorgang: vorgang.id, stufe: stufeVon(vorgang, null).stufe, positionen: [] };
+  }
+
+  const kern = {
+    stufen,
+    auswahl,
+    grenzeBytes: ANHANG_GRENZE_BYTES,
+
+    /**
+     * Die Datensätze zu den Vorgängen, die der Fragende sieht. Die Liste der Vorgänge kommt herein,
+     * denn wer was sieht, sagt deren Ablage (Muster Mandanten), nicht diese. Wo der Stand die Stufe
+     * verschoben hat, wird das fortgeschrieben.
+     */
+    async auflisten(sichtbar) {
+      const gespeichert = new Map((await ablage.alle()).map((d) => [d.vorgang, d]));
+      const zahlen = await ablage.zaehlen();
+      const aus = [];
+      for (const vorgang of sichtbar) {
+        const da = gespeichert.get(vorgang.id);
+        const { stufe, grund } = stufeVon(vorgang, da);
+        if (da && (da.stufe !== stufe || (da.grund ?? null) !== (grund ?? null))) {
+          gespeichert.set(vorgang.id, await ablage.schreiben({ ...da, stufe, grund }));
+        }
+        aus.push(zeigen(vorgang, gespeichert.get(vorgang.id), zahlen.get(vorgang.id)));
+      }
+      return aus;
+    },
+
+    /** Einer, zum Vorgang, der schon geprüft ist (gibt es, sieht der Fragende). */
+    async holen(vorgang) {
+      const zahlen = await ablage.zaehlen();
+      return zeigen(vorgang, await ablage.eines(vorgang.id), zahlen.get(vorgang.id));
+    },
+
+    /**
+     * Auswahl, Zuständig, Fälligkeit und Positionen speichern. Was nicht im Rumpf steht, bleibt.
+     * Zurück kommt `{ status, datensatz, fehler }`.
+     */
+    async speichern(vorgang, rumpf) {
+      const da = await gespeichertOderLeer(vorgang);
+      const neu = { ...da };
+      const inhalt = "auswahl" in rumpf || "positionen" in rumpf;
+      if (inhalt && !darfAendern(vorgang)) {
+        return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist eingereicht; Auswahl und Positionen ändern sich nicht mehr.` };
+      }
+      if ("auswahl" in rumpf) {
+        const wert = rumpf.auswahl ? String(rumpf.auswahl) : null;
+        if (wert && !auswahl.eintraege.some((eintrag) => eintrag.wert === wert)) {
+          return { status: 400, datensatz: null, fehler: `${auswahl.titel}: „${wert}“ steht nicht in der Liste.` };
+        }
+        neu.auswahl = wert;
+      }
+      if ("positionen" in rumpf) {
+        const { positionen, fehler } = positionenLesen(rumpf.positionen);
+        if (fehler) return { status: 400, datensatz: null, fehler };
+        neu.positionen = positionen;
+      }
+      if ("zustaendig" in rumpf) neu.zustaendig = String(rumpf.zustaendig ?? "").trim().slice(0, 120) || null;
+      if ("faellig" in rumpf) {
+        const faellig = rumpf.faellig ? String(rumpf.faellig) : null;
+        if (faellig && (!DATUM.test(faellig) || Number.isNaN(Date.parse(faellig)))) {
+          return { status: 400, datensatz: null, fehler: "Fällig am: das ist kein Datum." };
+        }
+        neu.faellig = faellig;
+      }
+      neu.stufe = stufeVon(vorgang, neu).stufe;
+      await ablage.schreiben(neu);
+      return { status: 200, datensatz: await kern.holen(vorgang), fehler: null };
+    },
+
+    /**
+     * Einen Vorgang in eine andere Stufe ziehen; `einreichen(id, wer)` reicht ihn ein, wenn das Ziel die
+     * Freigabe ist, `zuruecknehmen(id, satz)` setzt ihn in Arbeit zurück, wenn dabei kein Lauf entstand. Zurück kommt `{ status, datensatz, vorgang, fehler }`;
+     * 409 heißt, die Regel lässt es nicht zu, und der Satz sagt, warum.
+     */
+    async verschieben(vorgang, { stufe: ziel, grund }, wer, einreichen, zuruecknehmen = async () => {}) {
+      const da = await gespeichertOderLeer(vorgang);
+      const { stufe: aktuell } = stufeVon(vorgang, da);
+      if (ziel === aktuell) return { status: 200, datensatz: await kern.holen(vorgang), vorgang, fehler: null };
+      if (index(ziel) < 0 && !nebenAblauf.has(ziel)) return { status: 400, datensatz: null, vorgang, fehler: `Eine Stufe „${ziel}“ hat diese App nicht.` };
+      if (!erlaubteZiele(vorgang, aktuell).includes(ziel)) {
+        const satz =
+          index(ziel) > freigabeIndex
+            ? `Hinter „${freigabe.name}“ kommt ein Vorgang erst, wenn er freigegeben ist.`
+            : ziel === abgelehnt?.id
+              ? `Unter „${abgelehnt.name}“ steht ein Vorgang, wenn die Freigabe abgelehnt wurde.`
+              : `Vorgang ${vorgang.id} steht auf „${nameVon(aktuell)}“ und lässt sich von dort nicht verschieben.`;
+        return { status: 409, datensatz: null, vorgang, fehler: satz };
+      }
+
+      if (ziel === freigabe.id) {
+        const eingereicht = await einreichen(vorgang.id, wer);
+        // Kein Lauf kam zustande (kein Arasul, oder das Gerät nahm ihn nicht an, etwa weil nur ein
+        // Konto Zugang hat): der Vorgang geht in Arbeit zurück, die Karte bleibt im Entwurf, und der
+        // Satz des Geräts sagt, was zu tun ist. Ohne Lauf ist nichts entschieden, also nichts verloren.
+        const ohneLauf = ["ohne lauf", "ohne entscheidung"].includes(eingereicht.vorgang?.status) && !eingereicht.vorgang?.lauf;
+        if (eingereicht.status === 200 && ohneLauf) {
+          const satz = eingereicht.vorgang.hinweis || "Das Gerät hat keinen Lauf gestartet.";
+          await zuruecknehmen(vorgang.id, satz);
+          return { status: 409, datensatz: null, vorgang: { ...eingereicht.vorgang, status: "in arbeit" }, fehler: satz };
+        }
+        if (eingereicht.status !== 200 || eingereicht.vorgang?.status === "in arbeit") {
+          return { status: eingereicht.status === 200 ? 409 : eingereicht.status, datensatz: null, vorgang: eingereicht.vorgang, fehler: eingereicht.fehler || eingereicht.vorgang?.hinweis };
+        }
+        await ablage.schreiben({ ...da, stufe: freigabe.id, grund: null });
+        return { status: 200, datensatz: await kern.holen(eingereicht.vorgang), vorgang: eingereicht.vorgang, fehler: null };
+      }
+
+      const satz = String(grund ?? "").trim().slice(0, 500);
+      if (nebenAblauf.has(ziel) && !satz) return { status: 400, datensatz: null, vorgang, fehler: `Für „${nameVon(ziel)}“ fehlt der Grund.` };
+      await ablage.schreiben({ ...da, stufe: ziel, grund: nebenAblauf.has(ziel) ? satz : null });
+      await melde(vorgang, "verschoben", wer, { von: aktuell, nach: ziel, ...(satz ? { grund: satz } : {}) });
+      return { status: 200, datensatz: await kern.holen(vorgang), vorgang, fehler: null };
+    },
+
+    async notizen(vorgang) {
+      return await ablage.notizen(vorgang.id);
+    },
+
+    async notieren(vorgang, text, von) {
+      const satz = String(text ?? "").trim().slice(0, 2000);
+      if (!satz) return { status: 400, notiz: null, fehler: "Eine leere Notiz sagt niemandem etwas." };
+      return { status: 201, notiz: await ablage.notieren({ vorgang: vorgang.id, von: von || "unbekannt", text: satz }), fehler: null };
+    },
+
+    async anhaenge(vorgang) {
+      return await ablage.anhaenge(vorgang.id);
+    },
+
+    async anhang(vorgang, id) {
+      return await ablage.anhang(vorgang.id, id);
+    },
+
+    async anhaengen(vorgang, { name, typ, inhalt }, von) {
+      if (vorgang.status === "wartet") return { status: 409, anhang: null, fehler: `Über Vorgang ${vorgang.id} wird gerade entschieden; ein Anhang kommt danach dazu.` };
+      if (!ANHANG_TYPEN.has(typ)) return { status: 415, anhang: null, fehler: "Angehängt werden Bilder (JPEG, PNG, WebP, GIF) und PDF." };
+      if (!inhalt?.length) return { status: 400, anhang: null, fehler: "Die Datei war leer." };
+      const sauber = String(name || "Anhang").replace(/[\\/\0]/g, "_").slice(0, 200);
+      return { status: 201, anhang: await ablage.anhaengen({ vorgang: vorgang.id, name: sauber, typ, inhalt, von: von || "unbekannt" }), fehler: null };
+    },
+
+    async entfernen(vorgang, id) {
+      if (!darfAendern(vorgang)) return { status: 409, fehler: `Vorgang ${vorgang.id} ist eingereicht; seine Anhänge bleiben.` };
+      return (await ablage.entfernen(vorgang.id, id)) ? { status: 200, fehler: null } : { status: 404, fehler: `Anhang ${id} gibt es an Vorgang ${vorgang.id} nicht.` };
+    },
+  };
+  return kern;
+}

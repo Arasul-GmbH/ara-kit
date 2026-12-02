@@ -15,6 +15,16 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.99.0 (2026-12-03)
+
+Kontrakt: bis 15
+
+- **Die App-Vorlage beginnt auf dem Fach-App-Muster (J61, K17), Bibliothek 6.1.0.** Die Übersicht ist ein Board mit einer Spalte je Stufe (Entwurf, Freigabe, Freigegeben, Erledigt, abgesetzt Zurückgestellt und Abgelehnt) und darüber einer Zeile mit Kennzahlen; am Handy wird daraus eine Liste mit der Stufe als Zwischenüberschrift. Ein Klick öffnet den Datensatz im Blatt mit Stufenleiste, nächster Aktion und den Reitern Daten, Positionen, Anhänge, Notizen. Anlegen fragt einen Kunden aus einer Suchliste (die zuletzt gewählten oben), Positionen mit laufender Summe, Zuständig und Fällig am; die Karte zeigt „überfällig“, „fällig heute“ oder „fällig dd.mm.“. Gebaut aus der Bibliothek (Board, Stufenleiste, Reiter, Kennzahlzeile, Suchauswahl, Table), nichts kopiert. Die gespiegelte Bibliothek unter `frontend/src/marken/` steht auf 6.1.0.
+- **Ziehen geht nur dorthin, wohin es darf.** In die Freigabe reicht ein und startet den Flow `freigabe`; hinter die Freigabe nimmt das Board nichts an, dorthin bringt eine Karte nur die Entscheidung am Gerät. Zurückgestellt und Abgelehnt fragen nach einem Grund. Startet das Gerät keinen Lauf (eine neue App, die nur der Einreichende sieht), bleibt die Karte im Entwurf, und über dem Board steht der Satz des Geräts.
+- **Neu im Backend:** `kern/stufen.mjs`, `kern/auswahl.mjs`, `kern/datensatz.mjs`, `ablage/datensaetze.mjs`, die Migration `003-datensaetze.sql` und die Wege unter `api/datensaetze`, `api/stufen`, `api/auswahl`. `POST api/vorgaenge` mit `entwurf: true` legt nur an. Kunde und Positionen sind gesperrt, sobald ein Lauf wartet; Anhänge nehmen Bilder und PDF bis 2 MB.
+- **Muster `clients`:** die neuen Wege sehen die Datensätze in der Sicht der Mandanten und reichen über sie ein (zwei freiwillige Nähte, eine App vor 0.99.0 bekommt gesagt, was sie von Hand ändert).
+- Geprüft am Orin: eine Probe-App aus der Vorlage in Test und live, als `probe-admin` bei 1440 und 390 px, danach entfernt.
+
 ## 0.98.0 (2026-12-02)
 
 Kontrakt: bis 15

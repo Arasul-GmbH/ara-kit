@@ -1,0 +1,215 @@
+/**
+ * Die Datensätze der Fach-App: Stufen, Auswahl, Positionen, Fälligkeit,
+ * Notizen und Anhänge eines Vorgangs, und wie die Seiten an sie herankommen.
+ *
+ * Wie `vorgaenge.ts` stehen hier Typen und Abfragen an einer Stelle; die
+ * Seiten zeichnen nur. Die Stufen kommen vom Backend (`kern/stufen.mjs`),
+ * denn dort prüft der Kern jedes Verschieben: eine zweite Liste hier liefe
+ * beim ersten Umbenennen auseinander.
+ */
+
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { hole } from "./rahmen/schnittstelle";
+import { weg } from "./rahmen/basis";
+
+export interface Stufe {
+  id: string;
+  name: string;
+  /** Die Stufe der Freigabe: hierher ziehen heißt einreichen. */
+  freigabe?: boolean;
+  /** Die Stufe daneben, in die das Gerät einen abgelehnten Vorgang legt. */
+  abgelehnt?: boolean;
+}
+
+export interface Stufen {
+  ablauf: Stufe[];
+  aus: Stufe[];
+}
+
+export interface Auswahl {
+  titel: string;
+  eintraege: Array<{ wert: string; name: string; hinweis?: string }>;
+}
+
+export interface Position {
+  text: string;
+  menge: number;
+  preis_cent: number;
+}
+
+export interface Datensatz {
+  vorgang: number;
+  stufe: string;
+  grund: string | null;
+  auswahl: string | null;
+  auswahl_name: string | null;
+  zustaendig: string | null;
+  faellig: string | null;
+  positionen: Position[];
+  summe_cent: number;
+  notizen: number;
+  anhaenge: number;
+  /** Was dieser Mensch mit dem Datensatz darf, nach der Regel des Backends. */
+  darf: { aendern: boolean; nach: string[] };
+}
+
+export interface Notiz {
+  id: number;
+  von: string;
+  am: string;
+  text: string;
+}
+
+export interface Anhang {
+  id: number;
+  name: string;
+  typ: string;
+  groesse: number;
+  von: string;
+  am: string;
+}
+
+export function useStufen(): UseQueryResult<Stufen> {
+  return useQuery({ queryKey: ["stufen"], queryFn: () => hole<Stufen>("api/stufen"), staleTime: Infinity });
+}
+
+export function useAuswahl(): UseQueryResult<Auswahl> {
+  return useQuery({ queryKey: ["auswahl"], queryFn: () => hole<Auswahl>("api/auswahl"), staleTime: 10 * 60_000 });
+}
+
+/**
+ * Die Datensätze zu allen Vorgängen. `zeichen` ist der Stand der Vorgänge (Nummer und Stand je
+ * Vorgang): ändert er sich, weil das Gerät entschieden hat, holt die Abfrage neu, denn dann rückt
+ * eine Karte in die nächste Stufe. Bis dahin bleibt stehen, was da war.
+ */
+export function useDatensaetze(zeichen = ""): UseQueryResult<Datensatz[]> {
+  return useQuery({
+    queryKey: ["datensaetze", zeichen],
+    queryFn: async () => (await hole<{ datensaetze: Datensatz[] }>("api/datensaetze")).datensaetze,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Nach jeder Änderung: Vorgänge und Datensätze neu, denn das eine bewegt das andere. */
+function nachziehen(speicher: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
+    speicher.invalidateQueries({ queryKey: ["vorgaenge"] }),
+    speicher.invalidateQueries({ queryKey: ["datensaetze"] }),
+  ]);
+}
+
+export function useSpeichern() {
+  const speicher = useQueryClient();
+  return useMutation({
+    mutationFn: ({ vorgang, ...daten }: { vorgang: number } & Partial<Pick<Datensatz, "auswahl" | "zustaendig" | "faellig" | "positionen">>) =>
+      hole<{ datensatz: Datensatz }>(`api/datensaetze/${vorgang}`, { method: "PUT", body: JSON.stringify(daten) }),
+    onSuccess: () => nachziehen(speicher),
+  });
+}
+
+export function useVerschieben() {
+  const speicher = useQueryClient();
+  return useMutation({
+    mutationFn: ({ vorgang, stufe, grund }: { vorgang: number; stufe: string; grund?: string }) =>
+      hole<{ datensatz: Datensatz }>(`api/datensaetze/${vorgang}/stufe`, { method: "POST", body: JSON.stringify({ stufe, grund }) }),
+    // Auch nach einem Nein: die Karte steht dann wieder, wo das Backend sie sieht.
+    onSettled: () => nachziehen(speicher),
+  });
+}
+
+export function useNotizen(vorgang: number | null): UseQueryResult<Notiz[]> {
+  return useQuery({
+    queryKey: ["notizen", vorgang],
+    queryFn: async () => (await hole<{ notizen: Notiz[] }>(`api/datensaetze/${vorgang}/notizen`)).notizen,
+    enabled: vorgang !== null,
+  });
+}
+
+export function useNotieren(vorgang: number) {
+  const speicher = useQueryClient();
+  return useMutation({
+    mutationFn: (text: string) => hole<{ notiz: Notiz }>(`api/datensaetze/${vorgang}/notizen`, { method: "POST", body: JSON.stringify({ text }) }),
+    onSuccess: () =>
+      Promise.all([speicher.invalidateQueries({ queryKey: ["notizen", vorgang] }), speicher.invalidateQueries({ queryKey: ["datensaetze"] })]),
+  });
+}
+
+export function useAnhaenge(vorgang: number | null): UseQueryResult<{ anhaenge: Anhang[]; grenze_bytes: number }> {
+  return useQuery({
+    queryKey: ["anhaenge", vorgang],
+    queryFn: () => hole<{ anhaenge: Anhang[]; grenze_bytes: number }>(`api/datensaetze/${vorgang}/anhaenge`),
+    enabled: vorgang !== null,
+  });
+}
+
+/** Wo die Bytes eines Anhangs liegen, für Vorschau, Anzeige und Herunterladen. */
+export function anhangAdresse(vorgang: number, anhang: number): string {
+  return weg(`api/datensaetze/${vorgang}/anhaenge/${anhang}`);
+}
+
+/**
+ * Einen Anhang hochladen: die Bytes als Rumpf, der Name URL-kodiert in einer Kopfzeile, damit
+ * Umlaute ankommen. Kein JSON und kein Base64: ein Foto vom Handy wäre damit ein Drittel größer.
+ */
+export function useAnhaengen(vorgang: number) {
+  const speicher = useQueryClient();
+  return useMutation({
+    mutationFn: async (datei: File) => {
+      // Durch `hole` wie jeder Aufruf; die eigenen Kopfzeilen ersetzen die für JSON.
+      const daten = await hole<{ anhang?: Anhang }>(`api/datensaetze/${vorgang}/anhaenge`, {
+        method: "POST",
+        headers: { "content-type": datei.type || "application/octet-stream", "x-dateiname": encodeURIComponent(datei.name) },
+        body: datei,
+      });
+      return daten?.anhang;
+    },
+    onSuccess: () =>
+      Promise.all([speicher.invalidateQueries({ queryKey: ["anhaenge", vorgang] }), speicher.invalidateQueries({ queryKey: ["datensaetze"] })]),
+  });
+}
+
+/** Ein Betrag in Cent als Euro, deutsch geschrieben: „1.234,50 €“. */
+export function euro(cent: number): string {
+  return (cent / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+}
+
+/** Ein Datum (2026-12-24) als „24.12.2026“. */
+export function datumText(iso: string | null): string {
+  if (!iso) return "";
+  const [jahr, monat, tag] = iso.split("-");
+  return jahr && monat && tag ? `${tag}.${monat}.${jahr}` : iso;
+}
+
+/** Das heutige Datum im ISO-Format, nach der Uhr dieses Browsers. */
+export function heute(jetzt = new Date()): string {
+  const zwei = (n: number) => String(n).padStart(2, "0");
+  return `${jetzt.getFullYear()}-${zwei(jetzt.getMonth() + 1)}-${zwei(jetzt.getDate())}`;
+}
+
+/** Wie es um die Frist steht: überfällig, heute, in den nächsten sieben Tagen, oder später. */
+export function frist(faellig: string | null, jetzt = new Date()): "ueberfaellig" | "heute" | "woche" | "spaeter" | null {
+  if (!faellig) return null;
+  const tag = heute(jetzt);
+  if (faellig < tag) return "ueberfaellig";
+  if (faellig === tag) return "heute";
+  const inSieben = heute(new Date(jetzt.getTime() + 7 * 86_400_000));
+  return faellig <= inSieben ? "woche" : "spaeter";
+}
+
+/** Die Frist als Etikett einer Karte: ein, zwei Wörter, damit der Titel Platz behält. */
+export function fristEtikett(faellig: string | null, jetzt = new Date()): string {
+  const stand = frist(faellig, jetzt);
+  if (stand === "ueberfaellig") return "überfällig";
+  if (stand === "heute") return "fällig heute";
+  if (stand === "woche") return `fällig ${datumText(faellig).slice(0, 6)}`;
+  return "";
+}
+
+/** Die Frist als kurzer Satz. */
+export function fristText(faellig: string | null, jetzt = new Date()): string {
+  const stand = frist(faellig, jetzt);
+  if (!stand) return "";
+  if (stand === "ueberfaellig") return `überfällig seit ${datumText(faellig)}`;
+  if (stand === "heute") return "fällig heute";
+  return `fällig ${datumText(faellig)}`;
+}
