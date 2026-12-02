@@ -13,6 +13,16 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.99.0 (2026-12-03)
+
+Contract: up to 15
+
+- **The app scaffold starts on the specialist app pattern (J61, K17), library 6.1.0.** The overview is a Board with one column per stage (draft, approval, approved, done, set apart: put on hold, rejected) and a row of key figures above it; on a phone it becomes a list with the stage as subheading. A click opens the record in a sheet with the stage bar, the next action and the tabs data, line items, attachments, notes. Creating asks for a customer from a search list (the most recent on top), line items with a running sum, who is responsible and a due date; the card shows "überfällig", "fällig heute" or "fällig dd.mm.". Built from the library (Board, Stufenleiste, Reiter, Kennzahlzeile, Suchauswahl, Table), nothing copied. The mirrored library under `frontend/src/marken/` is now 6.1.0.
+- **Dragging only goes where it may.** Into the approval submits and starts the flow `freigabe`; beyond the approval the board takes nothing, only the decision on the device moves a card there. Put on hold and rejected ask for a reason. If the device starts no run (a new app that only the submitter sees), the card stays in draft and the device's sentence stands above the board.
+- **New in the backend:** `kern/stufen.mjs`, `kern/auswahl.mjs`, `kern/datensatz.mjs`, `ablage/datensaetze.mjs`, migration `003-datensaetze.sql` and the routes under `/datensaetze`, `/stufen`, `/auswahl`. `POST /vorgaenge` with `entwurf: true` only creates. Customer and line items are locked as soon as a run waits; attachments take images and PDF up to 2 MB.
+- **Pattern `clients`:** the new routes see the records in the clients' view and submit through it (two optional seams, an app before 0.99.0 is told what to change by hand).
+- Checked on the Orin: a probe app from the scaffold in staging and live, as `probe-admin` at 1440 and 390 px, then removed.
+
 ## 0.98.0 (2026-12-02)
 
 Contract: up to 15
