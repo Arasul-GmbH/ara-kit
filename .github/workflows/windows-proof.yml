@@ -5,6 +5,11 @@ name: windows-proof
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Nur Prüfungen, deren Name auf diesen Ausdruck passt (leer: alle)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -12,13 +17,15 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Kit-Selbsttest ohne Gerät
+        env:
+          ARA_SELFTEST_ONLY: ${{ inputs.only }}
         run: node .ara/tools/selftest.mjs
       - name: Brücke, Aufgabenplanung und Rechte unter echtem Windows
         if: ${{ !cancelled() }}

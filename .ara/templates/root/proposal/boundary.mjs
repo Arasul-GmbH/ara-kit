@@ -337,7 +337,7 @@ try {
 
 // Where the session started. An event without it is treated as one in the root: better a
 // refusal too many than a boundary that is open because a field was missing.
-const start = event.cwd ? real(resolve(String(event.cwd))) : ROOT;
+const start = real(event.cwd ? resolve(String(event.cwd)) : ROOT);
 const inRoot = (() => {
   const inside = relative(real(ROOT), start);
   return inside === "" || (!inside.startsWith("..") && !isAbsolute(inside));

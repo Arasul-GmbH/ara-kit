@@ -540,7 +540,9 @@ check("Jeder Skill liegt unter .agents/skills, und .claude/skills zeigt per Link
     }
     const link = join(ROOT, ".claude", "skills", name);
     assert(existsSync(link) && lstatSync(link).isSymbolicLink(), `.claude/skills/${name} ist kein Symlink`);
-    assert(readlinkSync(link) === `../../.agents/skills/${name}`, `.claude/skills/${name} zeigt auf ${readlinkSync(link)}`);
+    // Unter Windows legt git den Link mit Backslashes an, er zeigt auf dasselbe.
+    const ziel = readlinkSync(link).replaceAll("\\", "/");
+    assert(ziel === `../../.agents/skills/${name}`, `.claude/skills/${name} zeigt auf ${ziel}`);
     assert(existsSync(join(link, "SKILL.md")), `.claude/skills/${name}/SKILL.md ist über den Link nicht lesbar`);
   }
   // Umgekehrt: kein Link ins Leere und kein Ordner, der nur unter .claude liegt.
@@ -609,7 +611,10 @@ check("Ordner-Vertrauen: das Kit liest die Bestaetigung von Claude Code und Code
     const klon = join(dir, "klon");
     mkdirSync(klon);
     spawnSync("git", ["init", "-q", klon]);
-    const schluessel = realpathSync(klon);
+    // nativ: unter Windows mit langen Namen, wie git sie nennt
+    const schluessel = realpathSync.native(klon);
+    // In TOML ist der Backslash ein Escape, Codex schreibt einen Windows-Pfad darum verdoppelt.
+    const tomlSchluessel = schluessel.replaceAll("\\", "\\\\");
     const claudeDatei = join(dir, "claude", ".claude.json");
     const codexOrdner = join(dir, "codex");
     mkdirSync(join(dir, "claude"));
@@ -640,9 +645,9 @@ check("Ordner-Vertrauen: das Kit liest die Bestaetigung von Claude Code und Code
     spawnSync("git", ["-C", klon, "worktree", "add", "-q", baum]);
     assert(claudeTrust(baum, env).key === schluessel, "ein Worktree muss auf die Wurzel des Hauptordners schluesseln");
 
-    writeFileSync(join(codexOrdner, "config.toml"), `[projects."${schluessel}"]\ntrust_level = "untrusted"\n`);
+    writeFileSync(join(codexOrdner, "config.toml"), `[projects."${tomlSchluessel}"]\ntrust_level = "untrusted"\n`);
     assert(codexTrust(klon, env).state === "untrusted", "trust_level untrusted muss nicht bestaetigt sein");
-    writeFileSync(join(codexOrdner, "config.toml"), `[other]\nx = 1\n\n[projects."${schluessel}"]\ntrust_level = "trusted"\n`);
+    writeFileSync(join(codexOrdner, "config.toml"), `[other]\nx = 1\n\n[projects."${tomlSchluessel}"]\ntrust_level = "trusted"\n`);
     assert(codexTrust(klon, env).state === "trusted", "trust_level trusted muss bestaetigt sein");
 
     // Der Handgriff steht in beiden Sprachen da und nennt den Ordner und `claude`.
@@ -679,7 +684,7 @@ check("Ordner-Vertrauen: das Kit liest die Bestaetigung von Claude Code und Code
 check("commands.mjs legt jeden Befehl auch als Skill fuer Codex an, aus derselben Quelle", () => {
   const dir = mkdtempSync(join(tmpdir(), "ara-skills-"));
   try {
-    cpSync(join(ROOT, ".ara"), join(dir, ".ara"), { recursive: true, filter: (src) => !/\/(mirror|node_modules)(\/|$)/.test(src) });
+    cpSync(join(ROOT, ".ara"), join(dir, ".ara"), { recursive: true, filter: (src) => !/[\\/](mirror|node_modules)([\\/]|$)/.test(src) });
     copyKitRest(dir);
     for (const lang of ["en", "de"]) {
       rmSync(join(dir, ".agents", "skills", ".sources.json"), { force: true });
@@ -2084,7 +2089,7 @@ check("Vergessen trifft nur die eigene Ablage", () => {
   mkdirSync(join(fork, "business"), { recursive: true });
   writeFileSync(join(fork, "business", "profile.md"), "---\nsecrets_store: keychain\n---\n");
   writeFileSync(join(fork, ".env"), "ARA_SELFTEST_FREMD=aus-der-env\n");
-  const lib = JSON.stringify(join(fork, ".ara", "tools", "lib", "secrets.mjs"));
+  const lib = JSON.stringify(pathToFileURL(join(fork, ".ara", "tools", "lib", "secrets.mjs")).href);
   try {
     const run = spawnSync(
       "node",
@@ -2197,7 +2202,7 @@ check("Was in den Schlüsselbund geht, kommt gleich wieder heraus", () => {
     assert(!existsSync(join(fork, ".env")), "der Wert landete in der .env statt im Schlüsselbund");
     assert(!new RegExp(wert).test(`${run.stdout}${run.stderr}`), "der Wert steht in der Ausgabe");
 
-    const zurueck = spawnSync("node", ["-e", `import(${JSON.stringify(join(fork, ".ara", "tools", "lib", "secrets.mjs"))}).then((m) => process.stdout.write(String((m.getSecret(${JSON.stringify(name)}) || "").length)))`], {
+    const zurueck = spawnSync("node", ["-e", `import(${JSON.stringify(pathToFileURL(join(fork, ".ara", "tools", "lib", "secrets.mjs")).href)}).then((m) => process.stdout.write(String((m.getSecret(${JSON.stringify(name)}) || "").length)))`], {
       encoding: "utf8",
     });
     assert(zurueck.status === 0, `Zurücklesen fehlgeschlagen: ${zurueck.stderr}`);
@@ -2209,7 +2214,7 @@ check("Was in den Schlüsselbund geht, kommt gleich wieder heraus", () => {
     // --forget nimmt ihn auch aus dem Schlüsselbund, und danach ist er weg.
     const vergessen = spawnSync("node", [join(fork, ".ara", "tools", "secrets.mjs"), "--forget", name], { encoding: "utf8" });
     assert(vergessen.status === 0 && /entfernt aus: Schlüsselbund/.test(vergessen.stdout), `--forget nimmt nichts aus dem Schlüsselbund: ${vergessen.stdout}${vergessen.stderr}`);
-    const weg = spawnSync("node", ["-e", `import(${JSON.stringify(join(fork, ".ara", "tools", "lib", "secrets.mjs"))}).then((m) => process.stdout.write(String(m.getSecret(${JSON.stringify(name)}))))`], {
+    const weg = spawnSync("node", ["-e", `import(${JSON.stringify(pathToFileURL(join(fork, ".ara", "tools", "lib", "secrets.mjs")).href)}).then((m) => process.stdout.write(String(m.getSecret(${JSON.stringify(name)}))))`], {
       encoding: "utf8",
       env: { ...process.env, [name]: "" },
     });
@@ -5355,7 +5360,7 @@ await checkAsync("Ein Vorgang entsteht in Arbeit, wird erst eingereicht, wenn er
   // Der Kern der Vorlage ohne Server, mit einer Ablage im Speicher und einem
   // gespielten Gerät: eine Kanzlei gibt einen Abschluss erst frei, wenn alle
   // Unterlagen da sind. Bis 0.41.0 startete schon das Anlegen den Lauf.
-  const { vorgaenge, darfAendern } = await import(join(ROOT, ".ara", "templates", "app", "backend", "kern", "vorgaenge.mjs"));
+  const { vorgaenge, darfAendern } = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "kern", "vorgaenge.mjs")).href);
   const zeilen = new Map();
   const ablage = {
     async anlegen(v) {
@@ -5431,7 +5436,7 @@ await checkAsync("Die CSV-Hilfe der Vorlage schreibt BOM, Semikolon und Dezimalk
   // Ein Export geht an Excel oder den Steuerberater. Eine Zelle, die mit = + -
   // @ Tab oder CR beginnt, liest die Tabellenkalkulation als Formel; ein
   // Mandantenname wie =HYPERLINK(...) liefe sonst beim Empfänger.
-  const { csv, zelle, csvKopfzeilen } = await import(join(ROOT, ".ara", "templates", "app", "backend", "kern", "csv.mjs"));
+  const { csv, zelle, csvKopfzeilen } = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "kern", "csv.mjs")).href);
   const text = csv(
     [
       { name: "Müller; \"Bau\" GmbH", betrag: 1234.5, notiz: "zwei\nZeilen" },
@@ -6027,7 +6032,7 @@ await checkAsync("Das Muster Dokument auslesen spricht mit einem gespielten Ger�
     assert(r.code === 404, "ein entferntes Dokument wurde ausgelesen");
 
     // Ohne den Weg im Kontrakt sagt der Kern, dass es hier nicht geht.
-    const { auslesen } = await import(join(PATTERNS, "extract", "backend", "kern", "auslesen.mjs"));
+    const { auslesen } = await import(pathToFileURL(join(PATTERNS, "extract", "backend", "kern", "auslesen.mjs")).href);
     const ohne = auslesen({ dokumente: {}, auslesungen: {}, geraet: { warumKeinRahmen: () => null, kannAuslesen: () => false } }).lage();
     assert(!ohne.kann && /nicht an/.test(ohne.grund), `ohne den Weg: ${JSON.stringify(ohne)}`);
     return "Formular am Gerät, Felder, Mangel am Steuersatz, Modell und Texterkennung im Protokoll, rohe Antwort und Fehler benannt, Protokoll bleibt";
@@ -6042,7 +6047,7 @@ await checkAsync("Die Vorlage nennt jedem Modellaufruf seinen Menschen, wie der 
   // Das Gerät protokolliert jeden Modellaufruf einer App, den Menschen aber nur,
   // wenn die App ihn nennt. Geprüft an `arasul.mjs` der Vorlage selbst, gegen
   // ein gespieltes Gerät, dessen Kopfzeile anders heißt als am Orin.
-  const { geraet: anschluss } = await import(join(ROOT, ".ara", "templates", "app", "backend", "arasul.mjs"));
+  const { geraet: anschluss } = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "arasul.mjs")).href);
   const gesehen = [];
   const geraet = createServer((anfrage, antwort) => {
     const teile = [];
@@ -6139,7 +6144,7 @@ await checkAsync("Freigabe braucht zwei Konten: das Formular zeigt den Satz des 
   assert(wege.ways?.members?.path === "/api/freigaben" && wege.ways.members.app === "app_id", `der Weg zu den Freigaben fehlt: ${JSON.stringify(wege.ways?.members)}`);
 
   // Die Vorlage: das Gerät weist den Start mit seinem Satz ab, und die App gibt ihn weiter.
-  const { geraet: anschluss, ablehnungssatz } = await import(join(ROOT, ".ara", "templates", "app", "backend", "arasul.mjs"));
+  const { geraet: anschluss, ablehnungssatz } = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "arasul.mjs")).href);
   let antwort = { code: 400, text: "Der Kreis ist leer: der Einreicher entscheidet nie selbst." };
   const server = createServer((_anfrage, rueck) => {
     rueck.writeHead(antwort.code, { "content-type": "application/json" });
@@ -6172,7 +6177,7 @@ await checkAsync("Ein Auslesen, das länger rechnet, als das Gerät wartet, holt
   // noch rechnete: das 202 sah aus wie eine Antwort ohne Felder. Das gespielte
   // Gerät nennt seinen Abholweg anders als der Orin; eine Vorlage, die ihn
   // fest im Quelltext trägt, holt hier nichts ab.
-  const { geraet: anschluss } = await import(join(ROOT, ".ara", "templates", "app", "backend", "arasul.mjs"));
+  const { geraet: anschluss } = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "arasul.mjs")).href);
   const kontrakt = {
     ...VORLAGE_KONTRAKT,
     umgebung: { ...VORLAGE_KONTRAKT.umgebung, praefix: "/api/v1/external", basis_enthaelt_praefix: false },
@@ -6271,7 +6276,7 @@ await checkAsync("Ein Auslesen, das länger rechnet, als das Gerät wartet, holt
 await checkAsync("Die Vorlage fängt eine volle Warteschlange des Geräts ab und versucht es noch einmal", async () => {
   // Der Kontrakt sagt unter `last`: ab einer vollen Warteschlange antwortet das Gerät mit 503, und
   // eine App versucht es nach einigen Sekunden noch einmal, statt es dem Menschen zu zeigen.
-  const { geraet: anschluss, NOCHMAL_NACH_MS } = await import(join(ROOT, ".ara", "templates", "app", "backend", "arasul.mjs"));
+  const { geraet: anschluss, NOCHMAL_NACH_MS } = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "arasul.mjs")).href);
   assert(NOCHMAL_NACH_MS.length >= 2 && NOCHMAL_NACH_MS.every((ms) => ms >= 1000), `die Pausen sind zu kurz: ${NOCHMAL_NACH_MS}`);
   let voll = 0;
   let anfragen = 0;
@@ -6605,7 +6610,7 @@ await checkAsync("Das Muster Mandanten trennt zwei Konten und zwei Mandanten, un
     assert(r.code === 200 && r.daten.data.length === 0, `ohne Anmeldung findet die Suche etwas: ${JSON.stringify(r.daten)}`);
 
     // Die Rolle kommt aus dem Kontrakt, nicht aus dem Quelltext.
-    const { verwaltungsRolle } = await import(join(PATTERNS, "clients", "backend", "kern", "mandanten.mjs"));
+    const { verwaltungsRolle } = await import(pathToFileURL(join(PATTERNS, "clients", "backend", "kern", "mandanten.mjs")).href);
     assert(verwaltungsRolle(kontrakt) === "leitung", "die Rolle wird nicht aus freigaben.rollen und koepfe.rollen gelesen");
     assert(verwaltungsRolle(kontrakt, "team") === "team", "eine gewählte Rolle aus koepfe.rollen gilt nicht");
     assert(verwaltungsRolle(kontrakt, "admin") === null, "eine Rolle, die der Kontrakt nicht nennt, verwaltet");
@@ -6998,7 +7003,7 @@ await checkAsync("Nachstellung: ein Fremder baut den Belegeingang einer Kanzlei 
     r = await ruf("sb-a", "user", "/feldlisten");
     const konten = r.daten?.listen?.konto ?? [];
     assert(konten.some((k) => k.wert === "4910" && k.name === "Porto"), `die Liste der Konten fehlt: ${JSON.stringify(r.daten)}`);
-    const pruefung = await import(join(ROOT, ".ara", "templates", "app", "frontend", "src", "feldpruefung.ts"));
+    const pruefung = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "frontend", "src", "feldpruefung.ts")).href);
     const eintrag = { id: 1, titel: "Beleg", felder: [{ name: "konto", vorschlag: "4910", aenderbar: true, unsicher: true }] };
     assert(/4910 Porto/.test(pruefung.mitNamen(eintrag, { konto: konten }).felder[0].bezeichnung), "am Feld steht der Name des Vorschlags nicht");
     let p = pruefung.pruefen(eintrag, { konto: "49300" }, { konto: konten }, null);
@@ -7232,7 +7237,7 @@ await checkAsync("Das Muster Post sendet über SMTP, und das Passwort bleibt im 
   // Gespräch, wie es auf der Leitung steht, und dass eine Post, die nicht
   // rausgeht, ein Satz ist und kein Absturz.
   const { createServer: netServer } = await import("node:net");
-  const { post, postAusUmgebung, nachricht } = await import(join(PATTERNS, "mail", "backend", "post.mjs"));
+  const { post, postAusUmgebung, nachricht } = await import(pathToFileURL(join(PATTERNS, "mail", "backend", "post.mjs")).href);
   const gesehen = [];
   let brief = "";
   const relais = netServer((s) => {
@@ -7295,7 +7300,7 @@ await checkAsync("Das Muster Post sendet über SMTP, und das Passwort bleibt im 
 });
 
 await checkAsync("Das Muster fremde Schnittstelle antwortet in Sätzen und verrät den Schlüssel nicht", async () => {
-  const { fremd, fremdAusUmgebung } = await import(join(PATTERNS, "foreign-api", "backend", "fremd.mjs"));
+  const { fremd, fremdAusUmgebung } = await import(pathToFileURL(join(PATTERNS, "foreign-api", "backend", "fremd.mjs")).href);
   const gesehen = [];
   const dienst = createServer((anfrage, antwort) => {
     gesehen.push(`${anfrage.method} ${anfrage.url} ${anfrage.headers.authorization || "-"}`);
@@ -11094,7 +11099,7 @@ await checkAsync("Eine Rechnung entsteht aus einer Kundenakte, mit Nummer und An
   const fork = join(work, "kit");
   cpSync(join(ROOT, ".ara"), join(fork, ".ara"), {
     recursive: true,
-    filter: (src) => !/\/(mirror|node_modules)(\/|$)/.test(src),
+    filter: (src) => !/[\\/](mirror|node_modules)([\\/]|$)/.test(src),
   });
   const write = (rel, content) => {
     mkdirSync(join(fork, rel, ".."), { recursive: true });
@@ -11231,7 +11236,7 @@ await checkAsync("Der Kaufweg ohne Netz: Probekunde von der Akte bis zur Zahlung
   const fork = join(work, "kit");
   cpSync(join(ROOT, ".ara"), join(fork, ".ara"), {
     recursive: true,
-    filter: (src) => !/\/(mirror|node_modules)(\/|$)/.test(src),
+    filter: (src) => !/[\\/](mirror|node_modules)([\\/]|$)/.test(src),
   });
   const write = (rel, content) => {
     mkdirSync(join(fork, rel, ".."), { recursive: true });
@@ -15768,7 +15773,7 @@ check("Ein Unternehmen bekommt bei /init keine Partnerware, ein Partner alles", 
     try {
       cpSync(join(ROOT, ".ara"), join(dir, ".ara"), {
         recursive: true,
-        filter: (src) => !/\/(mirror|node_modules)(\/|$)/.test(src),
+        filter: (src) => !/[\\/](mirror|node_modules)([\\/]|$)/.test(src),
       });
       copyKitRest(dir);
       // Ein Repository wie der Klon: der Schnitt darf ihn nicht schmutzig machen.
@@ -16180,7 +16185,7 @@ check("Jeder genannte Wissenspfad existiert nach jedem init-Zweig und in jeder S
     for (const lang of ["de", "en"]) {
       const dir = mkdtempSync(join(tmpdir(), `ara-pfade-${role}-${lang}-`));
       try {
-        cpSync(join(ROOT, ".ara"), join(dir, ".ara"), { recursive: true, filter: (src) => !/\/(mirror|node_modules|templates\/app\/frontend\/src\/marken)(\/|$)/.test(src) });
+        cpSync(join(ROOT, ".ara"), join(dir, ".ara"), { recursive: true, filter: (src) => !/[\\/](mirror|node_modules|templates[\\/]app[\\/]frontend[\\/]src[\\/]marken)([\\/]|$)/.test(src) });
         copyKitRest(dir);
         const run = spawnSync("node", [join(dir, ".ara", "tools", "commands.mjs"), "--apply", "--role", role, "--language", lang], {
           encoding: "utf8",
@@ -16253,7 +16258,7 @@ await checkAsync("Update und Befehle laufen in einem Fork ohne Upstream", async 
     cpSync(from, to, {
       recursive: true,
       verbatimSymlinks: true,
-      filter: (src) => !/\/(mirror|node_modules)(\/|$)/.test(src),
+      filter: (src) => !/[\\/](mirror|node_modules)([\\/]|$)/.test(src),
     });
   copy(join(ROOT, ".ara"), join(fork, ".ara"));
   copyKitRest(fork);

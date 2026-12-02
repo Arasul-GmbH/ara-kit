@@ -22,13 +22,19 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
+// Unter Windows löst nur der native Aufruf Kurznamen wie RUNNER~1 auf, wie git sie lang schreibt,
+// und Groß- und Kleinschreibung zählen dort nicht.
+const WINDOWS = process.platform === "win32";
+
 function real(pfad) {
   try {
-    return realpathSync(pfad);
+    return realpathSync.native(pfad);
   } catch {
     return resolve(pfad);
   }
 }
+
+const gleich = (a, b) => (WINDOWS ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 function git(ordner, args) {
   try {
@@ -44,7 +50,7 @@ function git(ordner, args) {
  */
 export function claudeKey(ordner) {
   const gemeinsam = git(ordner, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  if (gemeinsam && gemeinsam.endsWith("/.git")) return real(dirname(gemeinsam));
+  if (gemeinsam && /[\\/]\.git$/.test(gemeinsam)) return real(dirname(gemeinsam));
   const spitze = git(ordner, ["rev-parse", "--show-toplevel"]);
   return real(spitze || ordner);
 }
@@ -67,7 +73,7 @@ export function claudeTrust(ordner, env = process.env) {
   }
   const projekte = inhalt && typeof inhalt === "object" ? inhalt.projects : null;
   if (!projekte || typeof projekte !== "object") return { state: "untrusted", key, file };
-  const eintrag = Object.entries(projekte).find(([pfad]) => real(pfad) === key);
+  const eintrag = Object.entries(projekte).find(([pfad]) => gleich(real(pfad), key));
   return { state: eintrag?.[1]?.hasTrustDialogAccepted === true ? "trusted" : "untrusted", key, file };
 }
 
@@ -95,7 +101,7 @@ export function codexTrust(ordner, env = process.env) {
     else if (aktuell && /^\s*trust_level\s*=\s*"trusted"/.test(zeile)) gesetzt.add(aktuell);
   }
   // Codex bestätigt einen Ordner und seine Wurzel: der Ordner selbst und die Git-Wurzel zählen.
-  const treffer = gesetzt.has(key) || gesetzt.has(real(ordner));
+  const treffer = [...gesetzt].some((pfad) => gleich(pfad, key) || gleich(pfad, real(ordner)));
   return { state: treffer ? "trusted" : "untrusted", key, file };
 }
 
