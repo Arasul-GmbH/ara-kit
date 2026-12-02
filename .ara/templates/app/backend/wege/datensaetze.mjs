@@ -134,7 +134,9 @@ export function datensatzWege({ kern, sicht, einreichen, von }) {
         json(antwort, 400, { fehler: "Welche Stufe, stand nicht in der Anfrage." });
         return true;
       }
-      const { status, datensatz, vorgang: danach, fehler } = await kern.verschieben(vorgang, rumpf, wer, (id, wer) => einreichen(anfrage, id, wer));
+      const { status, datensatz, vorgang: danach, fehler } = await kern.verschieben(vorgang, rumpf, wer, (id, wer) => einreichen(anfrage, id, wer), (id, satz) =>
+        ablage.fortschreiben(id, { status: "in arbeit", hinweis: satz })
+      );
       json(antwort, status, fehler ? { fehler, vorgang: danach } : { datensatz, vorgang: danach });
       return true;
     }

@@ -123,6 +123,16 @@ test("in die Freigabe ziehen reicht ein, daneben braucht einen Grund", async () 
   assert.deepEqual(eingereicht, [2]);
 });
 
+test("kommt beim Einreichen kein Lauf zustande, bleibt die Karte im Entwurf und der Satz des Geräts steht da", async () => {
+  const kern = datensatz({ ablage: gespielt().ablage, stufen: STUFEN, auswahl: AUSWAHL });
+  const zurueck = [];
+  const ohne = async (id) => ({ status: 200, vorgang: { id, status: "ohne lauf", lauf: null, hinweis: "der Kreis ist leer" }, fehler: null });
+  const antwort = await kern.verschieben({ id: 7, status: "in arbeit" }, { stufe: "freigabe" }, "anna", ohne, async (id, satz) => zurueck.push([id, satz]));
+  assert.equal(antwort.status, 409);
+  assert.equal(antwort.fehler, "der Kreis ist leer");
+  assert.deepEqual(zurueck, [[7, "der Kreis ist leer"]]);
+});
+
 test("der Stand des Geräts setzt die Stufe: genehmigt rückt weiter, abgelehnt mit Begründung", async () => {
   const { kern } = gespielt();
   await kern.verschieben({ id: 3, status: "in arbeit" }, { stufe: "freigabe" }, "anna");

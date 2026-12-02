@@ -224,10 +224,10 @@ export function datensatz({ ablage, stufen, auswahl, melden = () => {} }) {
 
     /**
      * Einen Vorgang in eine andere Stufe ziehen; `einreichen(id, wer)` reicht ihn ein, wenn das Ziel die
-     * Freigabe ist. Zurück kommt `{ status, datensatz, vorgang, fehler }`;
+     * Freigabe ist, `zuruecknehmen(id, satz)` setzt ihn in Arbeit zurück, wenn dabei kein Lauf entstand. Zurück kommt `{ status, datensatz, vorgang, fehler }`;
      * 409 heißt, die Regel lässt es nicht zu, und der Satz sagt, warum.
      */
-    async verschieben(vorgang, { stufe: ziel, grund }, wer, einreichen) {
+    async verschieben(vorgang, { stufe: ziel, grund }, wer, einreichen, zuruecknehmen = async () => {}) {
       const da = await gespeichertOderLeer(vorgang);
       const { stufe: aktuell } = stufeVon(vorgang, da);
       if (ziel === aktuell) return { status: 200, datensatz: await kern.holen(vorgang), vorgang, fehler: null };
@@ -244,6 +244,15 @@ export function datensatz({ ablage, stufen, auswahl, melden = () => {} }) {
 
       if (ziel === freigabe.id) {
         const eingereicht = await einreichen(vorgang.id, wer);
+        // Kein Lauf kam zustande (kein Arasul, oder das Gerät nahm ihn nicht an, etwa weil nur ein
+        // Konto Zugang hat): der Vorgang geht in Arbeit zurück, die Karte bleibt im Entwurf, und der
+        // Satz des Geräts sagt, was zu tun ist. Ohne Lauf ist nichts entschieden, also nichts verloren.
+        const ohneLauf = ["ohne lauf", "ohne entscheidung"].includes(eingereicht.vorgang?.status) && !eingereicht.vorgang?.lauf;
+        if (eingereicht.status === 200 && ohneLauf) {
+          const satz = eingereicht.vorgang.hinweis || "Das Gerät hat keinen Lauf gestartet.";
+          await zuruecknehmen(vorgang.id, satz);
+          return { status: 409, datensatz: null, vorgang: { ...eingereicht.vorgang, status: "in arbeit" }, fehler: satz };
+        }
         if (eingereicht.status !== 200 || eingereicht.vorgang?.status === "in arbeit") {
           return { status: eingereicht.status === 200 ? 409 : eingereicht.status, datensatz: null, vorgang: eingereicht.vorgang, fehler: eingereicht.fehler || eingereicht.vorgang?.hinweis };
         }
