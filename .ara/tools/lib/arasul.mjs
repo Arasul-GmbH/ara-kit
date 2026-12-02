@@ -162,10 +162,10 @@ export async function call({
   };
 
   return new Promise((done, failed) => {
-    // Antwortet das Gerät, während das Kit noch schreibt (eine 409 auf ein Paket, das es gar nicht
-    // erst nimmt), schließt es danach die Leitung, und das Schreiben scheitert mit EPIPE. Die Antwort
-    // ist dann schon da und zählt, nicht der Schreibfehler: am 02.12.2026 stand statt der 409 des
-    // Geräts nur „write EPIPE“ auf dem Schirm.
+    // Antwortet das Gerät, während das Kit noch schreibt, und schließt danach die Leitung, scheitert
+    // das Schreiben mit EPIPE. Ist die Antwort schon da, zählt sie und nicht der Schreibfehler. Kommt
+    // der Schreibfehler zuerst, verwirft Node die Antwort; dann bleibt es ein Abbruch der Leitung,
+    // den der Aufrufer einmal wiederholt (`lib/fassung.mjs`).
     let antwortDa = false;
     const req = send(url, options, (res) => {
       antwortDa = true;

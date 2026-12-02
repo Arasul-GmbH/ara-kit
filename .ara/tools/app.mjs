@@ -2397,7 +2397,11 @@ if (arg.deploy !== undefined) {
         }
       );
     } catch (error) {
-      fail(error.code ? `${t("Nothing deployed.", "Nichts eingespielt.")} ${error.message}\n${netzSatz(place)}` : error.message);
+      if (!error.code) fail(error.message);
+      // Hat das Gerät die Fassung abgewiesen und dabei die Leitung geschlossen, ging sein Satz mit
+      // unter. Der Livestand sagt, ob es daran lag.
+      const schonLive = liveKonflikt({ id: manifest.id, version: manifest.version, live: await liveFassung(manifest.id), place, datei: fassungsDatei(dir) });
+      fail(`${t("Nothing deployed.", "Nichts eingespielt.")} ${error.message}\n${schonLive ?? netzSatz(place)}`);
     }
     if (!sent.ok) {
       // 409: das Gerät hält die Fassung fest (sie läuft live, oder es spielt gerade ein). Sein Satz

@@ -58,6 +58,10 @@ Werkzeug gar nicht, ein Aufruf wird abgelehnt: `/init` geht dort über
 
 Codex führt die Shell in einer Sandbox aus, die nur in den Kit-Ordner schreibt.
 
+- **Schreiben im Kit-Ordner** stellt `.codex/config.toml` ein (`sandbox_mode =
+  "workspace-write"`), denn `codex exec` startet ohne das nur lesend. So erreicht „hol die Meldung
+  und setz sie um“ `apps/<app>/` ohne Rückfrage, im Dialog und unter `codex exec`. Ein Modell legt
+  die Datei nicht fest, das wählt der Mensch.
 - **Das Netz** ist aus, solange nichts anderes dasteht. `.codex/config.toml` schaltet es ein,
   damit `ssh`, `gh`, der Download des Installers und der Browser gehen. Gemessen: `remote.mjs`
   erreichte ein Gerät per SSH, und ohne den Schalter hielt `ssh` mit „Operation not permitted“ an.
@@ -83,8 +87,8 @@ Sag es, wie es ist, wenn jemand fragt.
   Mehrfachauswahl, keine Vorschau als Skizze. Die Listen „Was geklärt sein muss" sind dieselben,
   ein Interview braucht hier also mehr Runden, und die Skizze einer Layout-Option steht in einer
   Zeile ihrer Beschreibung.
-- Die Berechtigungen: Claude Code hat eine Sperrliste in `.claude/settings.json` (es startet,
-  ohne zu fragen, `.ara/knowledge/security.de.md`, „Der harte Riegel"), Codex nichts davon. Der Riegel ist der eine Zaun gegen das Lesen von
+- Die Berechtigungen: Claude Code hat eine Sperrliste in `.claude/settings.json` (es fragt nur
+  außerhalb der Ordner des Nutzers, `.ara/knowledge/security.de.md`, „Der harte Riegel"), Codex nichts davon. Der Riegel ist der eine Zaun gegen das Lesen von
   `.env` und privaten Schlüsseln, und er ist eine Textsuche auf Shell-Aufrufe. Er hält auch
   `remote.mjs --command "rm -rf /"` an, aber ein Aufruf, der um ihn herum gebaut ist, kommt durch.
 - Der erste Start fragt zwei Dinge mehr, und `update.mjs` braucht eine Freigabe mehr.

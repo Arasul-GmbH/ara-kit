@@ -98,9 +98,15 @@ Löschen an der Wurzel oder das Beschreiben eines Systemdatenträgers. Wenn der 
 zuschlägt, versuch nicht, ihn zu umgehen. Sag dem Menschen, was du vorhattest und warum es
 blockiert wurde.
 
-**Claude Code startet, ohne zu fragen** (`bypassPermissions` in `.claude/settings.json`), mit
-Absicht: wer noch nie Software gebaut hat, kann eine Rückfrage zu jedem Shell-Aufruf nicht
-beurteilen und klickt jede mit Ja weg. Die drei Stufen oben hältst darum du, über das
-Interviewwerkzeug, und die Sperrliste in derselben Datei und dieser Riegel sind der Zaun. Die
-Erlaubnisliste dort wirkt in diesem Modus nicht. Ein Haus, das will, dass Claude Code selbst fragt,
-setzt dort `acceptEdits`.
+**Claude Code fragt nur außerhalb der Ordner des Nutzers**, mit Absicht: wer noch nie Software
+gebaut hat, kann eine Rückfrage zu jedem Shell-Aufruf nicht beurteilen und klickt jede mit Ja weg.
+Die Erlaubnisliste in `.claude/settings.json` lässt ohne Rückfrage durch, was die Arbeit braucht:
+schreiben unter `apps/`, `business/`, `devices/` und `customers/`, die Werkzeuge des Kits
+(`node .ara/tools/*`), die Tests einer App (`node --test`), Git lesen. Das reicht, damit „hol die
+Meldung und setz sie um“ auch unter `claude -p` bis „umgesetzt“ läuft. Schreiben ins Kit selbst
+(`.ara/`, `AGENTS.md`) fragt, und unter `claude -p` wird es abgelehnt. Die drei Stufen oben hältst
+du, über das Interviewwerkzeug, und die Sperrliste in derselben Datei und dieser Riegel sind der
+Zaun. Seit Claude Code 2.1.257 wirkt `bypassPermissions` aus den Projekteinstellungen nicht mehr
+(gemessen am 02.12.2026: `claude -p` startete im Modus `default`), darum setzt das Kit es nicht mehr.
+Unter Codex lässt `.codex/config.toml` die Sandbox in den Kit-Ordner schreiben
+(`sandbox_mode = "workspace-write"`), auch unter `codex exec`.

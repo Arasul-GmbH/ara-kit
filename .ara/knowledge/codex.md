@@ -54,6 +54,10 @@ everything else stops and says what is missing.
 
 Codex runs the shell in a sandbox that writes only into the kit folder.
 
+- **Writing into the kit folder** is set in `.codex/config.toml` (`sandbox_mode =
+  "workspace-write"`), because `codex exec` starts read-only without it. That way "fetch the report
+  and implement it" reaches `apps/<app>/` without a question, interactive and in `codex exec`. The
+  file sets no model: that stays the human's choice.
 - **Network** is off by default. `.codex/config.toml` switches it on, so `ssh`, `gh`, the
   installer download and the browser work. Measured: `remote.mjs` reached a device over SSH, and
   without the switch `ssh` stopped with "Operation not permitted".
@@ -76,8 +80,8 @@ Say it as it is when somebody asks.
   multiple choice, no preview sketch. The lists "What must be clear" are the same, so an
   interview takes more rounds here, and the sketch of a layout option stands in a line of its
   description.
-- The permissions: Claude Code has a deny list in `.claude/settings.json` (it starts without
-  asking, `.ara/knowledge/security.md`, "The hard guard"), Codex has none of it. The guard is the one fence against reading `.env` and private keys, and it is a text
+- The permissions: Claude Code has a deny list in `.claude/settings.json` (it asks only outside
+  the user's folders, `.ara/knowledge/security.md`, "The hard guard"), Codex has none of it. The guard is the one fence against reading `.env` and private keys, and it is a text
   search on shell calls. It also stops `remote.mjs --command "rm -rf /"`, but a call built around
   it gets past.
 - The first start asks two questions more, and `update.mjs` asks for one more approval.
