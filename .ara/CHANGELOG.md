@@ -13,6 +13,12 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.97.0 (2026-12-02)
+
+Contract: up to 15
+
+- **Legal texts in version 6 (K33).** Building blocks W1 and W2 carry the new wording and `endkundenbedingungen.md` holds them word for word. The service description (section 9) says that after the subscription ends all data can be exported in an open, machine-readable format, without promising a format the platform has not proven. `BUY_URL` points to https://www.arasul.de/preis.
+
 ## 0.96.0 (2026-12-02)
 
 Contract: up to 15

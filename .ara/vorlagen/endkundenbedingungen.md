@@ -86,7 +86,7 @@ weiterentwickelt. Ihre Beschaffenheit ergibt sich abschließend aus der Anlage
 benennt je Funktionsbereich den Reifegrad sowie die Funktionen, die nicht
 Vertragsgegenstand sind.
 
-(2) Der Vertragspartner erwirbt die Software in Kenntnis dieses Standes. Eine
+(2) Der Vertragspartner nutzt die Software in Kenntnis dieses Standes. Eine
 darüber hinausgehende Beschaffenheit wird nicht vereinbart, insbesondere nicht aus
 Werbeaussagen, Bildschirmfotos, Vorführungen oder mündlichen Äußerungen.
 Individuell getroffene Vereinbarungen bleiben unberührt (§ 305b BGB).
@@ -179,21 +179,19 @@ arglistigem Verschweigen eines Mangels, für Schäden aus der Verletzung des
 Lebens, des Körpers oder der Gesundheit, nach dem Produkthaftungsgesetz sowie im
 Umfang einer ausdrücklich in Textform übernommenen Garantie.
 
-(2) Bei leicht fahrlässiger Verletzung einer Pflicht, deren Erfüllung die
-ordnungsgemäße Durchführung dieses Vertrages überhaupt erst ermöglicht und auf
-deren Einhaltung der Vertragspartner regelmäßig vertrauen darf, ist die Haftung
-der Höhe nach auf den bei Vertragsschluss vorhersehbaren, vertragstypischen
-Schaden begrenzt, **je Vertragsjahr höchstens jedoch auf die Nettovergütung
-dieses Vertrages**. Nettovergütung in diesem Sinne ist die Summe aller einmaligen
-Nettovergütungen zuzüglich der für das betroffene Vertragsjahr vereinbarten
-wiederkehrenden Nettovergütungen. Vertragsjahr ist jeder Zeitraum von zwölf
-Monaten ab Vertragsschluss.
+(2) Bei leicht fahrlässiger Verletzung einer wesentlichen Vertragspflicht ist
+die Haftung auf den bei Vertragsschluss vorhersehbaren, vertragstypischen Schaden
+begrenzt, **je Schadensfall höchstens auf 50.000 Euro und je Vertragsjahr
+höchstens auf 100.000 Euro**. Wesentlich sind Pflichten, deren Erfüllung die
+ordnungsgemäße Durchführung des Vertrages erst ermöglicht und auf deren
+Einhaltung der Vertragspartner regelmäßig vertrauen darf. Vertragsjahr im Sinne
+dieses Absatzes ist jeder Zeitraum von zwölf Monaten ab Vertragsschluss.
 
 (3) Bei leicht fahrlässiger Verletzung einer Pflicht nach Absatz 2 wird für
 mittelbare Schäden, Folgeschäden und entgangenen Gewinn nicht gehaftet, soweit
 sie bei Vertragsschluss nicht als typische Folge einer solchen Pflichtverletzung
-vorhersehbar waren. Im Übrigen ist die Haftung für leicht fahrlässig verursachte
-Schäden ausgeschlossen.
+vorhersehbar waren. Im Übrigen, also bei leicht fahrlässiger Verletzung nicht
+wesentlicher Pflichten, ist die Haftung ausgeschlossen.
 
 (4) Für Datenverlust wird nur in Höhe des Aufwands gehaftet, der bei
 ordnungsgemäßer und regelmäßiger Datensicherung durch den Betreiber zur
@@ -201,8 +199,10 @@ Wiederherstellung erforderlich gewesen wäre. Der Betreiber ist für die Sicheru
 seiner Daten selbst verantwortlich; die im Produkt enthaltene Sicherungsfunktion
 entbindet ihn davon nicht.
 
-(5) Ansprüche wegen Mängeln verjähren in zwölf Monaten ab Ablieferung, bei
-Werkleistungen ab Abnahme. Absatz 1 bleibt unberührt.
+(5) Ansprüche des Vertragspartners auf Schadensersatz wegen Mängeln verjähren in
+zwölf Monaten ab dem Zeitpunkt, zu dem er von dem Mangel Kenntnis erlangt hat oder
+ohne grobe Fahrlässigkeit hätte erlangen müssen, spätestens in drei Jahren nach
+Entstehung des Anspruchs. Absatz 1 bleibt unberührt.
 
 (6) Die vorstehenden Beschränkungen gelten auch zugunsten der gesetzlichen
 Vertreter, Mitarbeiter und Erfüllungsgehilfen.
