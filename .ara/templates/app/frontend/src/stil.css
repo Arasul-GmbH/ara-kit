@@ -125,6 +125,13 @@
   max-width: 96rem;
 }
 
+/* Eine Karte mit zweizeiligem Titel, Nummer und Fristetikett braucht rund
+   106 px; Marken 6.1.0 deckelt sie bei 96 px und schneidet die zweite
+   Titelzeile an. Bis die Bibliothek das selbst trägt, hier etwas mehr Raum. */
+.ara-board__karte {
+  max-height: 120px;
+}
+
 /* Die Positionen im Formular: Leistung breit, Menge und Preis schmal, das
    Werkzeug zum Entfernen am Ende. Am Handy steht die Leistung allein in der
    ersten Zeile, Menge, Preis und Werkzeug darunter. */
