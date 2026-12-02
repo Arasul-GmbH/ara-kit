@@ -143,7 +143,8 @@ function listFiles(root, rel) {
   if (isLink(abs) || statSync(abs).isFile()) return skipped(rel) ? [] : [rel];
   const out = [];
   for (const entry of readdirSync(abs, { withFileTypes: true })) {
-    const child = join(rel, entry.name);
+    // Mit Schrägstrich, auch unter Windows: daran messen sich die Ausnahmen und die Ausgabe.
+    const child = rel ? `${rel}/${entry.name}` : entry.name;
     if (skipped(child)) continue;
     // Ein Symlink zaehlt als eine Datei, auch einer auf einen Ordner: so liegt
     // .claude/skills/<name> als der Link da, der er im Kit ist.

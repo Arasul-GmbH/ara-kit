@@ -855,6 +855,18 @@ function failOnStandard(app) {
 }
 
 /**
+ * npm, auch unter Windows. Dort ist npm eine .cmd-Datei, und Node startet eine solche nur über die
+ * Shell. Neben node.exe liegt npm selbst als Skript, das läuft mit diesem Node; fehlt es, geht der
+ * Aufruf über cmd. Die Argumente sind die eigenen Worte dieses Werkzeugs, keine Eingabe.
+ */
+function npm(args, options) {
+  if (process.platform !== "win32") return spawnSync("npm", args, options);
+  const cli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
+  if (existsSync(cli)) return spawnSync(process.execPath, [cli, ...args], options);
+  return spawnSync("cmd.exe", ["/d", "/s", "/c", `npm ${args.join(" ")}`], options);
+}
+
+/**
  * Bauen heißt: aus dem Ordner der App wird das Paket.
  *
  * Was **nicht** hineingehört, weiß das Kit von sich selbst: Pläne und die
@@ -952,7 +964,7 @@ function buildApp(app) {
           `${entry.name}: die Abhängigkeiten fehlen, npm install ...`
         )
       );
-      const installed = spawnSync("npm", ["install"], { cwd: source, stdio: "inherit" });
+      const installed = npm(["install"], { cwd: source, stdio: "inherit" });
       if (installed.status !== 0) {
         fail(
           t(
@@ -965,7 +977,7 @@ function buildApp(app) {
       }
     }
     console.log(`${entry.name}: npm run build ...`);
-    const built = spawnSync("npm", ["run", "build"], { cwd: source, stdio: "inherit" });
+    const built = npm(["run", "build"], { cwd: source, stdio: "inherit" });
     if (built.status !== 0) {
       fail(
         t(

@@ -104,6 +104,8 @@ export function spellings(root) {
   }
   // macOS: /tmp, /var und /etc sind Links nach /private.
   if (real.startsWith("/private/")) add(real.slice("/private".length));
+  // Windows: the same path with forward slashes, as Git Bash and many agents type it.
+  if (/^[A-Za-z]:\\/.test(real)) add(real.replaceAll("\\", "/"));
   return found;
 }
 
@@ -114,13 +116,23 @@ export function spellings(root) {
 const hereOnly = (text) => /^Bash\(\S+ [^\s{~/]/.test(text);
 const HERE_SETTINGS = join(".claude", "settings.local.json");
 
+/**
+ * An absolute path in a rule of Read or Edit: `//` and the path. Claude Code reads such paths in
+ * POSIX form on Windows too, C:\Users\x as /c/Users/x (code.claude.com/docs/en/permissions,
+ * read on 2026-12-02), so the rule there is `//c/Users/x`.
+ */
+const pathRule = (abs) => {
+  const drive = /^([A-Za-z]):[\\/]/.exec(abs);
+  return drive ? `//${drive[1].toLowerCase()}/${abs.slice(3).replaceAll("\\", "/")}` : `/${abs}`;
+};
+
 /** `{root}` wird der ausgeschriebene Pfad, in der Schreibweise, die die Regel verlangt, in jeder Schreibweise. */
 function resolved(proposal, root) {
   // A path rule of Read or Edit takes `//` for an absolute path. A shell rule is matched against
   // the command as it is typed, so its path stands as it is: `//Users/...` never matches
   // `/Users/...`.
   const all = spellings(root);
-  const rule = (text) => (text.includes("{root}") ? all.map((abs) => text.replaceAll("{root}", text.startsWith("Bash(") ? abs : `/${abs}`)) : [text]);
+  const rule = (text) => (text.includes("{root}") ? all.map((abs) => text.replaceAll("{root}", text.startsWith("Bash(") ? abs : pathRule(abs))) : [text]);
   const side = (list) => [...new Set((list || []).filter((text) => !hereOnly(text)).flatMap(rule))];
   const dir = (text) => text.replaceAll("{root}", all[0]);
   const permissions = proposal.permissions || {};

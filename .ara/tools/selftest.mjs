@@ -285,6 +285,17 @@ function copyKitRest(dir) {
     });
   }
   if (existsSync(join(ROOT, "AGENTS.md"))) copyFileSync(join(ROOT, "AGENTS.md"), join(dir, "AGENTS.md"));
+  // Unter Windows legt cpSync einen Link ohne Art als Link auf eine Datei an; die Skills sind Ordner.
+  const skills = join(dir, ".claude", "skills");
+  if (process.platform === "win32" && existsSync(skills)) {
+    for (const name of readdirSync(skills)) {
+      const link = join(skills, name);
+      if (!lstatSync(link).isSymbolicLink()) continue;
+      const ziel = readlinkSync(link);
+      unlinkSync(link);
+      symlinkSync(ziel, link, "dir");
+    }
+  }
 }
 
 function skipEntry(path, name) {
@@ -470,6 +481,15 @@ function ausfuehrbar(pfad, inhalt) {
   copyFileSync(windowsStarter(), `${pfad}.exe`);
   return `${pfad}.exe`;
 }
+
+/** npm als Befehl und Argumente, unter Windows über npm-cli.js neben node.exe (npm.cmd startet Node nicht ohne Shell). */
+function npmBefehl(args) {
+  const cli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
+  return WINDOWS && existsSync(cli) ? [process.execPath, [cli, ...args]] : ["npm", args];
+}
+
+/** Ein anderes Benutzerverzeichnis für einen Aufruf: HOME für sh, USERPROFILE für os.homedir() unter Windows. */
+const heimat = (dir) => ({ HOME: dir, ...(WINDOWS ? { USERPROFILE: dir } : {}) });
 
 /** Ein Ordner vorn im PATH, mit dem Trenner und dem Namen der Variable, die dieses System kennt. */
 function pfadVorn(dir) {
@@ -1857,7 +1877,7 @@ check("Selbstheilung: der Fehler steht im Protokoll, wird behoben, die Rücknahm
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "device.md"), "---\nname: _selftest-heil\naddress: localhost\nssh_user: probe\nssh_port: 1\n---\n\n## Prüfungen\n");
-  const env = { HOME: home, ...pfadVorn(fake) };
+  const env = { ...heimat(home), ...pfadVorn(fake) };
   try {
     // Erst der Plan: er ändert nichts, und es entsteht kein Protokoll.
     let run = tool("heal.mjs", ["--device", name, "--plan", "--wait", "0"], "", env);
@@ -7288,7 +7308,7 @@ await checkAsync("Eine Beleg-App aus Vorlage und den Mustern Mandanten, Belege u
     assert(probe.status === 0 && !/nicht eingehängt/.test(probe.aus), `die Probe "fremde Akte" besteht nicht: ${probe.aus}`);
 
     // 7. Die Oberfläche baut: Typen und Bündel, mit allen Seiten der Muster.
-    if (process.env.ARA_SELFTEST_KLON || spawnSync("npm", ["--version"], { encoding: "utf8" }).status !== 0) {
+    if (process.env.ARA_SELFTEST_KLON || spawnSync(...npmBefehl(["--version"]), { encoding: "utf8" }).status !== 0) {
       return "eingehängt ohne Handarbeit und idempotent, PDF und Foto mit Endung, fremd 404, Verlauf vollständig, Probe grün; Oberfläche nicht gebaut (kein npm oder Klon)";
     }
     const laufen = (befehl, args, cwd) =>
@@ -7300,9 +7320,9 @@ await checkAsync("Eine Beleg-App aus Vorlage und den Mustern Mandanten, Belege u
         kind.on("close", (status) => fertig({ status, aus }));
       });
     const front = join(wurzel, "frontend");
-    const geholt = await laufen("npm", ["install", "--no-audit", "--no-fund", "--prefer-offline"], front);
+    const geholt = await laufen(...npmBefehl(["install", "--no-audit", "--no-fund", "--prefer-offline"]), front);
     if (geholt.status !== 0) return `eingehängt und geprüft; Oberfläche übersprungen, npm install ging nicht: ${geholt.aus.trim().split("\n").pop()}`;
-    const gebaut = await laufen("npm", ["run", "build"], front);
+    const gebaut = await laufen(...npmBefehl(["run", "build"]), front);
     assert(gebaut.status === 0, `die Oberfläche der Beleg-App baut nicht:\n${gebaut.aus.split("\n").slice(-15).join("\n")}`);
     return "eingehängt ohne Handarbeit und idempotent, PDF und Foto mit Endung, fremd 404, Verlauf angelegt bis abgeschlossen, Probe mit Belegen, Original und Verlauf grün, Oberfläche baut";
   } finally {
@@ -7964,7 +7984,7 @@ await checkAsync("Das gebaute Gerüst hält bei 1280 px jede Spalte, mit 120 Zei
   // Einzelheiten standen unsichtbar unter 200 Zeilen. Das sieht man nur am
   // gebauten Gerüst in einem Browser, also baut diese Prüfung es und misst.
   if (process.env.ARA_SELFTEST_KLON) return "übersprungen, im Klon liegt dieselbe Vorlage, der Worktree misst sie";
-  if (spawnSync("npm", ["--version"], { encoding: "utf8" }).status !== 0) return "übersprungen, hier gibt es kein npm";
+  if (spawnSync(...npmBefehl(["--version"]), { encoding: "utf8" }).status !== 0) return "übersprungen, hier gibt es kein npm";
   const browser = tool("pdf.mjs", ["--browser"]);
   if (browser.status !== 0) return "übersprungen, kein Chromium auf diesem Rechner";
   const chromium = browser.stdout.split("\n")[0].trim();
@@ -7989,9 +8009,9 @@ await checkAsync("Das gebaute Gerüst hält bei 1280 px jede Spalte, mit 120 Zei
       const pfad = join(front, datei);
       writeFileSync(pfad, readFileSync(pfad, "utf8").replace(/\{\{id\}\}/g, "geruest").replace(/\{\{name\}\}/g, "Gerüst"));
     }
-    const geholt = await laufen("npm", ["install", "--no-audit", "--no-fund", "--prefer-offline"], front);
+    const geholt = await laufen(...npmBefehl(["install", "--no-audit", "--no-fund", "--prefer-offline"]), front);
     if (geholt.status !== 0) return `übersprungen, npm install ging nicht: ${geholt.ausgabe.trim().split("\n").pop()}`;
-    const gebaut = await laufen("npm", ["run", "build"], front);
+    const gebaut = await laufen(...npmBefehl(["run", "build"]), front);
     assert(gebaut.status === 0, `das Gerüst baut nicht:\n${gebaut.ausgabe.split("\n").slice(-12).join("\n")}`);
 
     // Der Diagrammcode gehört nicht in eine App, die kein Diagramm zeigt.
@@ -8124,7 +8144,7 @@ await checkAsync("Das Gerüst lädt die Bausteine vom Gerät und trägt keine Ko
   // ausserhalb des Buendels und die Seite laedt sie von der festen Adresse des
   // Geraets. Gemessen am gebauten Gerüst: was in `dist/` steht, geht ins Paket.
   if (process.env.ARA_SELFTEST_KLON) return "übersprungen, im Klon liegt dieselbe Vorlage, der Worktree misst sie";
-  if (spawnSync("npm", ["--version"], { encoding: "utf8" }).status !== 0) return "übersprungen, hier gibt es kein npm";
+  if (spawnSync(...npmBefehl(["--version"]), { encoding: "utf8" }).status !== 0) return "übersprungen, hier gibt es kein npm";
 
   const work = mkdtempSync(join(tmpdir(), "ara-laufzeit-"));
   const front = join(work, "frontend");
@@ -8153,11 +8173,11 @@ await checkAsync("Das Gerüst lädt die Bausteine vom Gerät und trägt keine Ko
       writeFileSync(pfad, readFileSync(pfad, "utf8").replace(/\{\{id\}\}/g, "laufzeit").replace(/\{\{name\}\}/g, "Laufzeit"));
     }
     writeFileSync(join(work, "app.json"), JSON.stringify({ id: "laufzeit", marken: "5" }));
-    const geholt = await laufen("npm", ["install", "--no-audit", "--no-fund", "--prefer-offline"], front);
+    const geholt = await laufen(...npmBefehl(["install", "--no-audit", "--no-fund", "--prefer-offline"]), front);
     if (geholt.status !== 0) return `übersprungen, npm install ging nicht: ${geholt.ausgabe.trim().split("\n").pop()}`;
 
     // Mit der Hauptzahl: vom Geraet.
-    const vomGeraet = await laufen("npm", ["run", "build"], front);
+    const vomGeraet = await laufen(...npmBefehl(["run", "build"]), front);
     assert(vomGeraet.status === 0, `das Gerüst baut nicht vom Gerät:\n${vomGeraet.ausgabe.split("\n").slice(-12).join("\n")}`);
     const g = lesen(join(front, "dist"));
     assert(/href="\/marken\/5\/marken\.css"/.test(g.html), "die index.html laedt marken.css nicht von der Adresse des Geraets");
@@ -8171,7 +8191,7 @@ await checkAsync("Das Gerüst lädt die Bausteine vom Gerät und trägt keine Ko
     assert(!existsSync(join(front, "dist", "assets", "pdf-dateien")), "die Stuetzdateien von pdf.js liegen im Paket, sie kommen vom Geraet");
 
     // Ohne Geraet: die Kopie, mit denselben Quelltexten.
-    const kopie = await laufen("npm", ["run", "build:kopie"], front);
+    const kopie = await laufen(...npmBefehl(["run", "build:kopie"]), front);
     assert(kopie.status === 0, `das Gerüst baut nicht aus der Kopie:\n${kopie.ausgabe.split("\n").slice(-12).join("\n")}`);
     const k = lesen(join(front, "dist"));
     assert(!/\/marken\/5\//.test(k.html + k.js), "der Bau aus der Kopie zeigt noch auf das Geraet");
@@ -8181,7 +8201,7 @@ await checkAsync("Das Gerüst lädt die Bausteine vom Gerät und trägt keine Ko
 
     // Nennt das Manifest drei Zahlen, gilt die Kopie, auch ohne den Schalter.
     writeFileSync(join(work, "app.json"), JSON.stringify({ id: "laufzeit", marken: "5.1.0" }));
-    const ganze = await laufen("npm", ["run", "build"], front);
+    const ganze = await laufen(...npmBefehl(["run", "build"]), front);
     assert(ganze.status === 0, "das Gerüst baut mit einer ganzen Fassung nicht");
     assert(!/\/marken\/5\//.test(lesen(join(front, "dist")).js), "eine App mit drei Zahlen laedt vom Geraet");
     return `vom Gerät ${kbGeraet} KB und ohne Bibliothek, aus der Kopie ${kbKopie} KB, drei Zahlen im Manifest heissen Kopie`;
@@ -8279,7 +8299,7 @@ await checkAsync("Die Muster 2, 6, 7, 8 und 10 halten bei 390 px: jeder Titel ha
   // sagen, und misst jede Seite. Die Gegenprobe baut den Fehler von damals nach
   // und muss rot werden, sonst misst die Prüfung nichts.
   if (process.env.ARA_SELFTEST_KLON) return "übersprungen, im Klon liegen dieselben Muster, der Worktree misst sie";
-  if (spawnSync("npm", ["--version"], { encoding: "utf8" }).status !== 0) return "übersprungen, hier gibt es kein npm";
+  if (spawnSync(...npmBefehl(["--version"]), { encoding: "utf8" }).status !== 0) return "übersprungen, hier gibt es kein npm";
   const browser = tool("pdf.mjs", ["--browser"]);
   if (browser.status !== 0) return "übersprungen, kein Chromium auf diesem Rechner";
   const chromium = browser.stdout.split("\n")[0].trim();
@@ -8300,9 +8320,9 @@ await checkAsync("Die Muster 2, 6, 7, 8 und 10 halten bei 390 px: jeder Titel ha
     appVorlage(work, "muster", "Muster");
     const bericht = addPatterns(work, ["documents", "extract", "clients", "receipts", "history"], { id: "muster", name: "Muster" });
     assert(!bericht.missing.length && !bericht.hand.length, `das Einhängen braucht Handarbeit: ${JSON.stringify(bericht)}`);
-    const geholt = await laufen("npm", ["install", "--no-audit", "--no-fund", "--prefer-offline"], front);
+    const geholt = await laufen(...npmBefehl(["install", "--no-audit", "--no-fund", "--prefer-offline"]), front);
     if (geholt.status !== 0) return `übersprungen, npm install ging nicht: ${geholt.ausgabe.trim().split("\n").pop()}`;
-    const gebaut = await laufen("npm", ["run", "build"], front);
+    const gebaut = await laufen(...npmBefehl(["run", "build"]), front);
     assert(gebaut.status === 0, `Gerüst mit den Mustern 2, 6, 7 und 8 baut nicht:\n${gebaut.ausgabe.split("\n").slice(-12).join("\n")}`);
 
     const jetzt = new Date().toISOString();
@@ -9219,14 +9239,14 @@ await checkAsync("Ohne Browser führt ein Weg zu Mitarbeiter und Freigabe", asyn
     mkdirSync(geraetDir, { recursive: true });
     writeFileSync(join(geraetDir, "device.md"), `---\nname: ${geraetName}\naddress: localhost\n---\n`);
     try {
-      run = await toolAsync("mirror.mjs", ["--docs", "--device", geraetName], { ARA_MIRROR: mirror, HOME: zuhause });
+      run = await toolAsync("mirror.mjs", ["--docs", "--device", geraetName], { ARA_MIRROR: mirror, ...heimat(zuhause) });
       assert(run.status === 0 && /arasul-0\.8\.0\/docs/.test(run.stdout) && /api\/API_REFERENCE\.md/.test(run.stdout), `die Anleitungen am Gerät fehlen: ${run.stdout}${run.stderr}`);
-      run = await toolAsync("mirror.mjs", ["--docs", "--device", geraetName, "--read", "api/API_REFERENCE.md"], { ARA_MIRROR: mirror, HOME: zuhause });
+      run = await toolAsync("mirror.mjs", ["--docs", "--device", geraetName, "--read", "api/API_REFERENCE.md"], { ARA_MIRROR: mirror, ...heimat(zuhause) });
       assert(run.status === 0 && /ENDE\s*$/.test(run.stdout), `eine lange Anleitung kommt nicht ganz an: ${run.stdout.length} Zeichen`);
       // So wie das Gerät den Pfad nennt, mit docs/ davor.
-      run = await toolAsync("mirror.mjs", ["--docs", "--device", geraetName, "--read", "docs/api/API_REFERENCE.md"], { ARA_MIRROR: mirror, HOME: zuhause });
+      run = await toolAsync("mirror.mjs", ["--docs", "--device", geraetName, "--read", "docs/api/API_REFERENCE.md"], { ARA_MIRROR: mirror, ...heimat(zuhause) });
       assert(run.status === 0 && /ENDE\s*$/.test(run.stdout), `ein Pfad mit docs/ davor wird nicht gelesen: ${run.stdout}${run.stderr}`);
-      run = await toolAsync("mirror.mjs", ["--docs", "--device", geraetName, "--read", "../../geheim.txt"], { ARA_MIRROR: mirror, HOME: zuhause });
+      run = await toolAsync("mirror.mjs", ["--docs", "--device", geraetName, "--read", "../../geheim.txt"], { ARA_MIRROR: mirror, ...heimat(zuhause) });
       assert(run.status !== 0 && !/nicht lesen/.test(run.stdout), "ein Pfad aus docs/ heraus wurde gelesen");
     } finally {
       rmSync(geraetDir, { recursive: true, force: true });
@@ -9408,7 +9428,7 @@ await checkAsync("--keys markiert den eigenen Schluessel, --revoke-key widerruft
     verdict: "supported",
     api_key_ref: "ARASUL_KEY_SELFTEST_SCHLUESSEL",
   });
-  const env = { HOME: home, ARA_ENV_FILE: envDatei };
+  const env = { ...heimat(home), ARA_ENV_FILE: envDatei };
   try {
     let run = await toolAsync("device.mjs", ["--name", name, "--keys"], env);
     assert(run.status === 0, `--keys fehlgeschlagen: ${run.stderr}${run.stdout}`);
@@ -9523,7 +9543,7 @@ await checkAsync("transfer.mjs: vorbereiten, uebernehmen mit eigenen Schluesseln
       spawnSync("node", [join(kit, ".ara", "tools", "transfer.mjs"), ...args], {
         encoding: "utf8",
         cwd: kit,
-        env: { ...process.env, HOME: home, ARA_LANGUAGE: TOOL_LANGUAGE, ARA_ENV_FILE: envDatei, ...extra },
+        env: { ...process.env, ...heimat(home), ARA_LANGUAGE: TOOL_LANGUAGE, ARA_ENV_FILE: envDatei, ...extra },
       });
 
     // Vorbereiten: ohne --yes nur der Plan.
@@ -9634,7 +9654,7 @@ await checkAsync("transfer.mjs: vorbereiten, uebernehmen mit eigenen Schluesseln
     run = await new Promise((fertig) => {
       const kind = spawn("node", [join(giver, ".ara", "tools", "transfer.mjs"), "--prove"], {
         cwd: giver,
-        env: { ...process.env, HOME: giverHome, ARA_LANGUAGE: TOOL_LANGUAGE, ARA_ENV_FILE: giverEnv },
+        env: { ...process.env, ...heimat(giverHome), ARA_LANGUAGE: TOOL_LANGUAGE, ARA_ENV_FILE: giverEnv },
       });
       let aus = "";
       kind.stdout.on("data", (d) => (aus += d));
@@ -9647,7 +9667,7 @@ await checkAsync("transfer.mjs: vorbereiten, uebernehmen mit eigenen Schluesseln
     run = await new Promise((fertig) => {
       const kind = spawn("node", [join(giver, ".ara", "tools", "transfer.mjs"), "--prove"], {
         cwd: giver,
-        env: { ...process.env, HOME: giverHome, ARA_LANGUAGE: TOOL_LANGUAGE, ARA_ENV_FILE: giverEnv },
+        env: { ...process.env, ...heimat(giverHome), ARA_LANGUAGE: TOOL_LANGUAGE, ARA_ENV_FILE: giverEnv },
       });
       let aus = "";
       kind.stdout.on("data", (d) => (aus += d));
@@ -10335,7 +10355,7 @@ await checkAsync("upgrade.mjs --ssh: Plan ändert nichts, Gleiches und Älteres 
       `${mitToken ? `ARASUL_TOKEN=${zugang}\nARASUL_BASIS=${wo}\n` : ""}SELFTEST_UPGRADE_PW=geheim-selftest-pw\n`
     );
   const env = {
-    HOME: heim,
+    ...heimat(heim),
     ...pfadVorn(bin),
     ARA_GITHUB_API: wo,
     ARA_MIRROR: spiegel,
@@ -10592,7 +10612,7 @@ await checkAsync("upgrade.mjs über die Schnittstelle: Plan ändert nichts, Glei
   writeFrontmatter(join(akte, "device.md"), { name, address: "192.0.2.1", api_base: wo, verdict: "supported", arasul: "found" });
   assert(tool("runsheet.mjs", ["--create", "--device", name]).status === 0, "der Laufzettel ließ sich nicht anlegen");
   writeFileSync(join(heim, ".env"), `SELFTEST_UPGRADE_PW=geheim-selftest-pw\nSELFTEST_KITKEY=${kitSchluessel}\n`);
-  const env = { HOME: heim, ARA_ENV_FILE: join(heim, ".env"), ARA_UPDATE_POLL_MS: "30", ARA_UPDATE_LIMIT_MIN: "1" };
+  const env = { ...heimat(heim), ARA_ENV_FILE: join(heim, ".env"), ARA_UPDATE_POLL_MS: "30", ARA_UPDATE_LIMIT_MIN: "1" };
   const lauf_ = (args) => toolAsync("upgrade.mjs", ["--device", name, "--login-user", "probe", "--password-ref", "SELFTEST_UPGRADE_PW", ...args], env);
   const berichte = () => (existsSync(join(akte, "reports")) ? readdirSync(join(akte, "reports")) : []);
   const nichtsGeaendert = () => zustand.angelegt === 0 && zustand.gestartet.length === 0;
@@ -12519,7 +12539,9 @@ await checkAsync("Die Brücke meldet an, legt den Ausweis mit 0600 ab und zeigt 
     lauf = await anmelden("--password-stdin");
     assert(lauf.status === 0, `Anmeldung endet mit ${lauf.status}: ${lauf.stderr}${lauf.stdout}`);
     const datei = join(w.ausweise, "credentials.json");
-    assert((statSync(datei).mode & 0o777) === 0o600, `der Ausweis hat die Rechte ${(statSync(datei).mode & 0o777).toString(8)}`);
+    // Windows kennt keine Rechte als Zahl: dort beschränkt icacls die Liste, belegt in
+    // .github/scripts/windows-proof.mjs am echten icacls und hier im Zwilling weiter unten.
+    if (!WINDOWS) assert((statSync(datei).mode & 0o777) === 0o600, `der Ausweis hat die Rechte ${(statSync(datei).mode & 0o777).toString(8)}`);
     const inhalt = readFileSync(datei, "utf8");
     const eintrag = JSON.parse(inhalt).devices[new URL(geraet.adresse).hostname];
     assert(eintrag?.address === geraet.adresse && eintrag.user === "anna", `der Eintrag ist unvollständig: ${inhalt}`);
@@ -12534,9 +12556,9 @@ await checkAsync("Die Brücke meldet an, legt den Ausweis mit 0600 ab und zeigt 
     assert(!readdirSync(w.root, { recursive: true }).some((eintragName) => /credentials|ausweis/i.test(eintragName)), "im Firmenordner liegt ein Ausweis");
 
     // Eine Datei mit weiteren Rechten wird beim Lesen zugezogen.
-    chmodSync(datei, 0o644);
+    if (!WINDOWS) chmodSync(datei, 0o644);
     lauf = await bruecke(w, ["status"]);
-    assert((statSync(datei).mode & 0o777) === 0o600, "eine zu offene Ausweisdatei bleibt offen");
+    if (!WINDOWS) assert((statSync(datei).mode & 0o777) === 0o600, "eine zu offene Ausweisdatei bleibt offen");
 
     // status und sync sagen, dass es an diesem Gerät keinen Firmenordner gibt, und das ist
     // etwas anderes als „du hast keine Ordner".
@@ -12610,7 +12632,7 @@ await checkAsync("Die Brücke listet Apps mit Routen, schreibt APP.md nur für z
       const tag = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
       assert(readFileSync(md, "utf8").includes(`Geschrieben von arasul.mjs (apps, sync) am ${tag} `), `APP.md trägt in ${zone} nicht den Tag ${tag}: ${readFileSync(md, "utf8").split("\n")[2]}`);
     }
-    assert(text.includes("`node arasul.mjs call urlaub <route>") && text.includes(`\`node ${realpathSync(w.root)}/arasul.mjs call urlaub <route>\``) && !/<wurzel>|<root>/.test(text), `APP.md nennt nicht den echten Befehl: ${text}`);
+    assert(text.includes("`node arasul.mjs call urlaub <route>") && text.includes(`\`node ${realpathSync(w.root).split(sep).join("/")}/arasul.mjs call urlaub <route>\``) && !/<wurzel>|<root>/.test(text), `APP.md nennt nicht den echten Befehl: ${text}`);
     for (const keine of ["nur-test", "stumm", "boese"]) assert(!existsSync(join(w.root, "apps", keine)), `für ${keine} liegt ein Ordner da`);
     assert(!existsSync(join(w.root, "boese")) && !existsSync(join(w.root, "..", "boese")), "eine ungültige Kennung hat außerhalb von apps/ geschrieben");
     assert(readdirSync(join(w.root, "apps")).join() === "urlaub", `apps/ trägt mehr als die zugewiesene App: ${readdirSync(join(w.root, "apps"))}`);

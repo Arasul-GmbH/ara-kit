@@ -805,7 +805,10 @@ function tokenChannel() {
   if (process.env.ARA_TOKEN_CHANNEL !== "3") return null;
   try {
     const kind = fstatSync(3);
-    return kind.isFIFO() || kind.isSocket() ? 3 : null;
+    if (kind.isFIFO() || kind.isSocket()) return 3;
+    // Unter Windows ist die Leitung eine benannte Pipe, die nicht jede Fassung von Node als FIFO
+    // meldet. Dort gilt sie, wenn sie weder Datei noch Ordner ist: geöffnet hat sie der Aufrufer.
+    return process.platform === "win32" && !kind.isFile() && !kind.isDirectory() ? 3 : null;
   } catch {
     return null;
   }
