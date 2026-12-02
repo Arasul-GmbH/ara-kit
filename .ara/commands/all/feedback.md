@@ -38,9 +38,17 @@ reject with the reason, later). The decision read back is the release. If the re
 already says to implement ("fetch the report and implement it"), that is the release and you ask
 nothing: `.ara/knowledge/feedback.md`, "How you ask", paragraph "A release given up front".
 
-**Implement.** `--set <numbers> --to angenommen`, then plan, build with tests and `--deploy` into
-staging as with `/app`, then `--set <numbers> --to umgesetzt`. Rejected ones with `--to abgelehnt
---reason "<sentence>"`. No `--live`, no `--back`. At the end: what stands in the test version,
+**A plan still active.** Below the overview the tool says whether a plan lies in
+`apps/<app>/plans/aktiv/`. If it says "It is done", you close it at once with the
+`--plan-erledigt` line it names, without asking. Otherwise you name it in one sentence and go on;
+your topic goes into it as an addendum, no second plan becomes active.
+
+**Implement.** `--set <numbers> --to angenommen`, then plan (`--plan "<title>" --meldungen
+<numbers>`), build with tests and `--deploy` into staging as with `/app`, then `--set <numbers> --to
+umgesetzt`, then close the plan with `node .ara/tools/app.mjs --app <app> --plan-erledigt <file>`,
+without asking: otherwise the next item on this app gets stuck on it. Rejected ones with `--to
+abgelehnt --reason "<sentence>"`. No `--live`, no `--back`. One call per shell command, from the kit
+folder, no `cd`, no `$(…)`: `.ara/knowledge/feedback.md`, "One call per shell command". At the end: what stands in the test version,
 where to look at it, which numbers stay open, and that the human switches live themselves.
 
 **Depth.** The list "What must be clear" in `.ara/knowledge/feedback.md` decides when the questions end, not the end of a round. The rule is in `AGENTS.md`, "Every command asks to full depth": probe vague answers with finished drafts, "enough" in the free text ends it, what is undecided stays `neu`.

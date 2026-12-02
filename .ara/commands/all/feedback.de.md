@@ -39,9 +39,18 @@ Sagt schon die Bitte selbst, dass umgesetzt wird („hol die Meldung und setz si
 Freigabe, und du fragst nichts: `.ara/knowledge/feedback.de.md`, „Wie du fragst“, Absatz „Eine
 Freigabe vorab“.
 
-**Umsetzen.** `--set <nummern> --to angenommen`, dann Plan, Bau mit Tests und `--deploy` in den
-Teststand wie bei `/app`, dann `--set <nummern> --to umgesetzt`. Abgelehnte mit `--to abgelehnt
---reason "<satz>"`. Kein `--live`, kein `--back`. Am Ende: was in der Testfassung steht, wo man es
+**Ein Plan, der noch aktiv liegt.** Unter der Übersicht sagt das Werkzeug, ob einer in
+`apps/<app>/plans/aktiv/` liegt. Sagt es „Er ist fertig“, schließt du ihn sofort mit der genannten
+Zeile `--plan-erledigt` ab, ohne zu fragen. Sonst nennst du ihn in einem Satz und machst weiter; dein
+Anliegen kommt als Nachtrag hinein, kein zweiter Plan wird aktiv.
+
+**Umsetzen.** `--set <nummern> --to angenommen`, dann Plan (`--plan "<titel>" --meldungen
+<nummern>`), Bau mit Tests und `--deploy` in den Teststand wie bei `/app`, dann `--set <nummern>
+--to umgesetzt`, dann den Plan abschließen mit `node .ara/tools/app.mjs --app <app> --plan-erledigt
+<datei>`, ohne zu fragen: sonst bleibt die nächste Meldung an dieser App an ihm hängen. Abgelehnte
+mit `--to abgelehnt --reason "<satz>"`. Kein `--live`, kein `--back`. Ein Aufruf je Shell-Befehl,
+vom Kit-Ordner aus, kein `cd`, kein `$(…)`: `.ara/knowledge/feedback.de.md`, „Ein Aufruf je
+Shell-Befehl“. Am Ende: was in der Testfassung steht, wo man es
 ansieht, welche Nummern offen bleiben, und dass live der Mensch selbst schaltet.
 
 **Tiefe.** Die Liste „Was geklärt sein muss“ in `.ara/knowledge/feedback.de.md` entscheidet, wann die Fragen enden, nicht das Ende einer Runde. Die Regel steht in `AGENTS.md`, „Every command asks to full depth“: eine vage Antwort mit fertigen Entwürfen nachfragen, „genug“ im Freitext beendet es, Unentschiedenes bleibt `neu`.

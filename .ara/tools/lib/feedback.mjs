@@ -275,6 +275,131 @@ export function checkStateChange({ meldung, to, reason = "", testDeploy = null, 
   return { ok: true };
 }
 
+// --- Der Plan zu den Meldungen ---------------------------------------------------
+
+/**
+ * Welche Meldungen ein Plan meint. Zuerst das Feld `meldungen` im Kopf des Plans (`9, 12`), das
+ * `app.mjs --plan "…" --meldungen 9,12` schreibt; sonst die Nummern hinter „Rückmeldung“,
+ * „Meldung“ oder „Feedback“ im Titel, wie Pläne vor diesem Feld hießen: „Rückmeldung 9: …“,
+ * „Feedback 1 to 4“, „Meldungen 3, 5 und 7“. Ohne Nummer eine leere Liste: dann meint der Plan
+ * keine Meldung, und `/feedback` fasst ihn nicht an.
+ */
+export function planNumbers({ titel = "", meldungen = "" } = {}) {
+  const list = (text) => {
+    const numbers = new Set();
+    const span = /(\d+)\s*(?:-|–|bis|to)\s*(\d+)/gi;
+    let rest = String(text);
+    for (const [whole, a, b] of rest.matchAll(span)) {
+      const [from, to] = [Number(a), Number(b)];
+      if (to >= from && to - from < 100) for (let nr = from; nr <= to; nr += 1) numbers.add(nr);
+      rest = rest.replace(whole, " ");
+    }
+    for (const [nr] of rest.matchAll(/\d+/g)) numbers.add(Number(nr));
+    return [...numbers].filter((nr) => nr > 0).sort((a, b) => a - b);
+  };
+  if (String(meldungen || "").trim()) return list(meldungen);
+  const match = String(titel).match(/(?<![a-zäöüß])(?:rück)?meldung(?:en)?|(?<![a-z])feedback|(?<![a-z])items?(?![a-z])/i);
+  if (!match) return [];
+  // Nur die Zahlen direkt dahinter: „Rückmeldung 9: Hinweis für 2 Personen“ meint 9, nicht 2.
+  const after = String(titel).slice(match.index + match[0].length);
+  const head = after.match(/^[\s#:Nr.]*((?:\d+(?:\s*(?:,|und|and|&|-|–|bis|to)\s*)?)+)/i);
+  return head ? list(head[1]) : [];
+}
+
+/**
+ * Darf `/feedback` einen Plan, der noch in `plans/aktiv` liegt, selbst abschließen?
+ *
+ * Ja nur, wenn alles stimmt, was ein Mensch dafür nachsehen würde:
+ *
+ * - der Plan nennt Meldungen, und jede davon steht am Gerät auf `umgesetzt` (eine abgelehnte
+ *   daneben stört nicht, eine offene schon);
+ * - der Nachweis der App sagt, dass dieser Plan aktiv gesetzt und danach an dieses Gerät in den
+ *   Teststand ausgerollt wurde;
+ * - die ausgerollte Fassung läuft dort laut Merker noch im Teststand oder schon live.
+ *
+ * Sonst bleibt der Plan, und der Grund steht als Satz in `why`. Reine Funktion: `nachweis` ist
+ * das Dokument aus `nachweis.json`, `stand` der Eintrag des Merkers für App und Gerät, `meldungen`
+ * die Liste des Geräts mit allen Ständen.
+ */
+export function stalePlanVerdict({ plan, nachweis = null, stand = null, meldungen = [], place }) {
+  const numbers = planNumbers(plan);
+  const keep = (why) => ({ file: plan.file, titel: plan.titel, meldungen: numbers, close: false, why });
+  if (!numbers.length) {
+    return keep(t("It names no feedback item, so it is not this command's to close.", "Er nennt keine Meldung, also schließt ihn dieser Befehl nicht."));
+  }
+  const byNr = new Map(meldungen.map((entry) => [entry.id, entry]));
+  const open = numbers.filter((nr) => byNr.get(nr)?.stand_meldung !== KIT_STATES.done && byNr.get(nr)?.stand_meldung !== KIT_STATES.rejected);
+  if (open.length) {
+    const words = open.map((nr) => `${nr} (${byNr.get(nr)?.stand_meldung ?? t("unknown on the device", "am Gerät unbekannt")})`).join(", ");
+    return keep(t(`Not every item of it is implemented: ${words}.`, `Nicht jede seiner Meldungen ist umgesetzt: ${words}.`));
+  }
+  if (!numbers.some((nr) => byNr.get(nr)?.stand_meldung === KIT_STATES.done)) {
+    return keep(t("All its items are rejected, nothing of it was implemented.", "Alle seine Meldungen sind abgelehnt, umgesetzt wurde nichts davon."));
+  }
+  const steps = Array.isArray(nachweis?.schritte) ? nachweis.schritte : [];
+  const activated = steps.filter((step) => step.name === "interview" && step.plan === plan.file).map((step) => Date.parse(step.zeit)).filter((time) => !Number.isNaN(time));
+  if (!activated.length) {
+    return keep(t("The app's evidence does not say when this plan was set active.", "Der Nachweis der App sagt nicht, wann dieser Plan aktiv gesetzt wurde."));
+  }
+  const since = Math.max(...activated);
+  const rollout = steps
+    .filter((step) => step.name === "ausrollen-test" && (!step.geraet || step.geraet === place) && Date.parse(step.zeit) > since)
+    .sort((a, b) => Date.parse(b.zeit) - Date.parse(a.zeit))[0];
+  if (!rollout) {
+    return keep(t(`Since it was set active, nothing went into staging on ${place}.`, `Seit er aktiv ist, ging nichts in den Teststand von ${place}.`));
+  }
+  const version = rollout.fassung ?? null;
+  const where =
+    version && stand?.live?.version === version
+      ? "live"
+      : version && stand?.deployed?.version === version
+        ? "test"
+        : null;
+  if (!where) {
+    return keep(
+      t(
+        `Version ${version ?? "?"} went out with it, but according to the kit's record it no longer runs on ${place}.`,
+        `Mit ihm ging Fassung ${version ?? "?"} hinaus, sie läuft laut Merker des Kits aber nicht mehr an ${place}.`
+      )
+    );
+  }
+  return {
+    file: plan.file,
+    titel: plan.titel,
+    meldungen: numbers,
+    close: true,
+    version,
+    where,
+    why:
+      where === "live"
+        ? t(`Items ${numbers.join(", ")} are implemented, version ${version} runs live on ${place}.`, `Meldung ${numbers.join(", ")} ist umgesetzt, Fassung ${version} läuft an ${place} live.`)
+        : t(`Items ${numbers.join(", ")} are implemented, version ${version} runs in staging on ${place}.`, `Meldung ${numbers.join(", ")} ist umgesetzt, Fassung ${version} läuft an ${place} im Teststand.`),
+  };
+}
+
+/**
+ * Was die Übersicht zu einem aktiven Plan sagt: abschließen, mit dem Aufruf, oder knapp nennen
+ * und weitermachen. Ein Plan, der bleibt, hält nichts an: eine neue Meldung kommt als Nachtrag in
+ * ihn, `.ara/knowledge/feedback.md`, „Before you start: look“.
+ */
+export function stalePlanLines(verdict, app) {
+  const call = `node .ara/tools/app.mjs --app ${app} --plan-erledigt ${verdict.file}`;
+  if (verdict.close) {
+    return [
+      t(`Still active: plan "${verdict.titel}". ${verdict.why}`, `Noch aktiv: Plan „${verdict.titel}“. ${verdict.why}`),
+      t("It is done. Close it without asking, before anything else:", "Er ist fertig. Schließ ihn ab, ohne zu fragen, vor allem anderen:"),
+      `  ${call}`,
+    ];
+  }
+  return [
+    t(`Still active: plan "${verdict.titel}". ${verdict.why}`, `Noch aktiv: Plan „${verdict.titel}“. ${verdict.why}`),
+    t(
+      "It stays. Name it in one sentence and go on: a new topic goes into it as an addendum (a section \"Addendum: feedback <nr>\" and the number in the field meldungen), no second plan becomes active.",
+      "Er bleibt. Nenn ihn in einem Satz und mach weiter: ein neues Anliegen kommt als Nachtrag hinein (Abschnitt „Nachtrag: Meldung <nr>“ und die Nummer ins Feld meldungen), kein zweiter Plan wird aktiv."
+    ),
+  ];
+}
+
 /** Die Zeit des letzten Ausrollens in den Teststand aus dem Merker, für eine App an einem Gerät. */
 export function lastTestDeploy(state, app, place) {
   const deployed = state?.apps?.[app]?.[place]?.deployed;
