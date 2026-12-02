@@ -88,7 +88,7 @@ import { claudeKey, claudeTrust, codexTrust, handgriff } from "./lib/trust.mjs";
 import { agentFindings } from "./lib/agentfield.mjs";
 import { searchHints } from "./lib/search.mjs";
 import { ersatzwoerter, prosaBereiche, sichtbareErsatzfunde } from "./lib/umlaute.mjs";
-import { EXAMPLE as ROOT_EXAMPLE, METHOD as ROOT_METHOD, METHOD_FOLDERS as ROOT_FOLDERS, METHOD_TARGETS, ROOT_TARGETS, TEMPLATE as ROOT_TEMPLATE, languageOf } from "./lib/root.mjs";
+import { EXAMPLE as ROOT_EXAMPLE, METHOD as ROOT_METHOD, METHOD_FOLDERS as ROOT_FOLDERS, METHOD_TARGETS, ROOT_TARGETS, TEMPLATE as ROOT_TEMPLATE, languageOf, rulePath } from "./lib/root.mjs";
 import {
   EXTERNAL_PREFIX,
   bareApiPaths,
@@ -490,6 +490,17 @@ function npmBefehl(args) {
 
 /** Ein anderes Benutzerverzeichnis für einen Aufruf: HOME für sh, USERPROFILE für os.homedir() unter Windows. */
 const heimat = (dir) => ({ HOME: dir, ...(WINDOWS ? { USERPROFILE: dir } : {}) });
+
+/**
+ * Beendet eine gestartete App und wartet, bis sie weg ist: unter Windows hält sie ihre Dateien
+ * sonst noch, wenn gleich danach gelöscht wird (EBUSY).
+ */
+async function appBeenden(kind) {
+  if (!kind || kind.exitCode !== null || kind.signalCode !== null) return;
+  const ende = new Promise((fertig) => kind.once("exit", fertig));
+  kind.kill("SIGTERM");
+  await Promise.race([ende, new Promise((fertig) => setTimeout(fertig, 5000))]);
+}
 
 /** Ein Ordner vorn im PATH, mit dem Trenner und dem Namen der Variable, die dieses System kennt. */
 function pfadVorn(dir) {
@@ -5939,8 +5950,8 @@ await checkAsync("Das Muster Dokumente läuft im Backend der Vorlage: hochladen,
     assert(antwort.status === 404, "ein fremder Weg antwortet nicht mehr mit 404");
     return "Migration, PDF angenommen, Tabelle abgewiesen, 413 über der Grenze, Bytes zurück, entfernt";
   } finally {
-    app?.kill("SIGTERM");
-    rmSync(paket, { recursive: true, force: true });
+    await appBeenden(app);
+    rmSync(paket, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -6138,9 +6149,9 @@ await checkAsync("Das Muster Dokument auslesen spricht mit einem gespielten Ger�
     assert(!ohne.kann && /nicht an/.test(ohne.grund), `ohne den Weg: ${JSON.stringify(ohne)}`);
     return "Formular am Gerät, Felder, Mangel am Steuersatz, Modell und Texterkennung im Protokoll, rohe Antwort und Fehler benannt, Protokoll bleibt";
   } finally {
-    app?.kill("SIGTERM");
+    await appBeenden(app);
     geraet.close();
-    rmSync(paket, { recursive: true, force: true });
+    rmSync(paket, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -6741,9 +6752,9 @@ await checkAsync("Das Muster Mandanten trennt zwei Konten und zwei Mandanten, un
     }
     return "zwei Konten, zwei Mandanten, fremder Vorgang 404, Verwaltung nur für die Rolle aus dem Kontrakt, angelegt in Arbeit, eingereicht erst auf Wunsch, danach 409, nur Entscheider ohne Einreicher, wer nur sieht entscheidet nicht, jede Abfrage gefiltert";
   } finally {
-    app?.kill("SIGTERM");
+    await appBeenden(app);
     geraet.close();
-    rmSync(paket, { recursive: true, force: true });
+    rmSync(paket, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -6967,9 +6978,9 @@ await checkAsync("Das Muster Belege trennt Dokumente und Auslesungen je Mandant,
     }
     return "Beleg ohne Vorgang 400, fremder Vorgang 404, Mandant vom Vorgang, fremde Liste leer, Bytes, Auslesen, Entfernen und Protokoll 404, Protokoll bleibt getrennt, der Mensch geht ans Gerät, ohne Beleg kein Einreichen, danach Anhängen, Entfernen und Auslesen 409";
   } finally {
-    app?.kill("SIGTERM");
+    await appBeenden(app);
     geraet.close();
-    rmSync(wurzel, { recursive: true, force: true });
+    rmSync(wurzel, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -7139,9 +7150,9 @@ await checkAsync("Nachstellung: ein Fremder baut den Belegeingang einer Kanzlei 
     assert(lauf.status === 1 && /drei Sitzungen/.test(lauf.aus) && !/geheim-/.test(lauf.aus), `eine Verwaltung ohne Rolle wird nicht benannt: ${lauf.aus}`);
     return "eingehängt mit --add-pattern, Migrationen 001 bis 041 ohne Umnummerieren, Partnerin sieht alle, Zuweisung vor dem ersten Öffnen, Freigabe nur an die Sachbearbeiterin, Konto aus der Liste mit Namen und Rückfrage, Probe mit drei Sitzungen grün, mit zwei ein Satz";
   } finally {
-    app?.kill("SIGTERM");
+    await appBeenden(app);
     geraet.close();
-    rmSync(wurzel, { recursive: true, force: true });
+    rmSync(wurzel, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -7327,9 +7338,9 @@ await checkAsync("Eine Beleg-App aus Vorlage und den Mustern Mandanten, Belege u
     assert(gebaut.status === 0, `die Oberfläche der Beleg-App baut nicht:\n${gebaut.aus.split("\n").slice(-15).join("\n")}`);
     return "eingehängt ohne Handarbeit und idempotent, PDF und Foto mit Endung, fremd 404, Verlauf angelegt bis abgeschlossen, Probe mit Belegen, Original und Verlauf grün, Oberfläche baut";
   } finally {
-    app?.kill("SIGTERM");
+    await appBeenden(app);
     geraet.close();
-    rmSync(wurzel, { recursive: true, force: true });
+    rmSync(wurzel, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -11784,7 +11795,7 @@ for (const lang of ["en", "de"]) {
     const vorschlag = JSON.parse(readFileSync(join(root, ".claude", "proposal", "proposal.json"), "utf8"));
     const regelListe = [...vorschlag.permissions.allow, ...vorschlag.permissions.deny];
     assert(!regelListe.some((r) => /\(\.\//.test(r)), "eine Regel des Vorschlags hängt an ./ und gilt nur aus dem Wurzelordner");
-    assert(vorschlag.permissions.deny.includes(`Edit(/${lokal}/**)`), "der Ort ist im Vorschlag nicht gegen Schreiben gesperrt");
+    assert(vorschlag.permissions.deny.includes(`Edit(${rulePath(lokal)}/**)`), "der Ort ist im Vorschlag nicht gegen Schreiben gesperrt");
     assert(vorschlag.permissions.additionalDirectories.includes(lokal), "der Ort steht nicht unter additionalDirectories");
     assert(!vorschlag.permissions.deny.some((r) => /archive/.test(r)), "das Gerüst friert ein Archiv ein, das es nicht hat");
     assert(vorschlag.hook.script === "boundary.mjs" && /Bash/.test(vorschlag.hook.matcher), "der Hook im Vorschlag hängt nicht vor Shell und Schreiben");
@@ -12025,7 +12036,7 @@ check("Die Grenze einer Wurzel hält, und ein Ort lässt sich nachtragen", () =>
   assert(/Ort 'docs' eingetragen/.test(nach.stdout), `die Wurzel ist deutsch, das Werkzeug antwortet: ${nach.stdout}`);
   const neu = JSON.parse(readFileSync(vorschlagDatei, "utf8"));
   assert(neu.permissions.allow.includes("Bash(make:*)"), "das Nachtragen hat eine von Hand eingetragene Regel entfernt");
-  assert(neu.permissions.deny.includes(`Edit(/${lokal}/**)`), "der nachgetragene Ort ist nicht gesperrt");
+  assert(neu.permissions.deny.includes(`Edit(${rulePath(lokal)}/**)`), "der nachgetragene Ort ist nicht gesperrt");
   assert(!existsSync(join(root, ".claude", "settings.json")), "das Nachtragen hat eine settings.json angelegt");
 
   // Und die Grenze kennt ihn sofort, ohne dass jemand den Hook anfasst.
@@ -12127,7 +12138,7 @@ check("Die Anmeldung schreibt nur nach Zustimmung mit Prüfsumme, und eine Ände
   assert(inhalt() === vorher, "--enroll ohne Zustimmung hat die Einstellungen verändert");
   const summe = (ansehen.stdout.match(/Prüfsumme: ([0-9a-f]{64})/) || [])[1];
   assert(summe, `--enroll nennt keine Prüfsumme:\n${ansehen.stdout}`);
-  assert(ansehen.stdout.includes("boundary.mjs") && ansehen.stdout.includes(`Edit(/${lokal}/**)`), "--enroll nennt den Hook oder die Regeln nicht");
+  assert(ansehen.stdout.includes("boundary.mjs") && ansehen.stdout.includes(`Edit(${rulePath(lokal)}/**)`), "--enroll nennt den Hook oder die Regeln nicht");
   assert(/nicht angemeldet/.test(anmelden("--show").stdout), "--show sagt nicht, dass nichts angemeldet ist");
 
   // Eine falsche Summe schreibt nichts.
@@ -12149,7 +12160,7 @@ check("Die Anmeldung schreibt nur nach Zustimmung mit Prüfsumme, und eine Ände
   assert(nach.hooks.PreToolUse.some((e) => e.hooks.some((h) => h.command === "echo fremd")), "der fremde Hook des Nutzers ist weg");
   const unserer = nach.hooks.PreToolUse.flatMap((e) => e.hooks).filter((h) => /boundary\.mjs/.test(h.command));
   assert(unserer.length === 1, `der Grenz-Hook hängt ${unserer.length} Mal davor`);
-  assert(nach.permissions.deny.includes(`Edit(/${lokal}/**)`), "der Ort ist in den Einstellungen des Nutzers nicht gesperrt");
+  assert(nach.permissions.deny.includes(`Edit(${rulePath(lokal)}/**)`), "der Ort ist in den Einstellungen des Nutzers nicht gesperrt");
   assert(!inhalt().includes("{root}"), "ein {root} blieb in den Einstellungen stehen");
   // Die Regel mit vollem Pfad greift in jeder Schreibweise: der Wegwerfordner liegt unter /var, und
   // das ist unter macOS ein Link nach /private/var (Fund 28.09.2026 mit /tmp gegen /private/tmp).
@@ -12191,7 +12202,7 @@ check("Die Anmeldung schreibt nur nach Zustimmung mit Prüfsumme, und eine Ände
   assert(erneut.status === 0 && /Neu angemeldet/.test(erneut.stdout), `neue Zustimmung: ${erneut.stderr}${erneut.stdout}`);
   const dann = JSON.parse(inhalt());
   assert(dann.hooks.PreToolUse.flatMap((e) => e.hooks).filter((h) => /boundary\.mjs/.test(h.command)).length === 1, "nach der neuen Zustimmung hängt der Hook doppelt davor");
-  assert(dann.permissions.deny.filter((r) => r === `Edit(/${lokal}/**)`).length === 1, "nach der neuen Zustimmung steht eine Regel doppelt");
+  assert(dann.permissions.deny.filter((r) => r === `Edit(${rulePath(lokal)}/**)`).length === 1, "nach der neuen Zustimmung steht eine Regel doppelt");
 
   // Zurück: genau das Eigene bleibt.
   const zurueck = anmelden("--unenroll");
@@ -16540,7 +16551,7 @@ await checkAsync("Update und Befehle laufen in einem Fork ohne Upstream", async 
     assert(has("AGENTS.md") && has(".codex/hooks.json"), "AGENTS.md oder .codex fehlen nach dem Update");
     assert(/Neu im Kit\./.test(read(".codex/config.toml")), ".codex/config.toml nicht ersetzt");
     const link = join(fork, ".claude", "skills", "diagnostics");
-    assert(lstatSync(link).isSymbolicLink() && readlinkSync(link) === "../../.agents/skills/diagnostics", "der Skill unter .claude/skills ist kein Link auf .agents/skills");
+    assert(lstatSync(link).isSymbolicLink() && readlinkSync(link).replaceAll("\\", "/") === "../../.agents/skills/diagnostics", "der Skill unter .claude/skills ist kein Link auf .agents/skills");
     assert(has(".agents/skills/diagnostics/SKILL.md") && has(".claude/skills/diagnostics/SKILL.md"), "die Datei hinter dem Link fehlt");
     assert(read(".agents/skills/device/SKILL.md") === erzeugt, "ein erzeugter Skill wurde vom Update angefasst");
     assert(has(".agents/skills/.sources.json"), "der Merker der Skills wurde vom Update entfernt");
@@ -16804,7 +16815,8 @@ check("Der Selbsttest ist in einem blanken Klon gruen", () => {
       // .agents/skills/<name>. cpSync schriebe stattdessen den absoluten Pfad dieses
       // Arbeitsordners hinein, und ein Schnitt im Klon liefe durch den Link in ihn hinein.
       const quelle = join(ROOT, datei);
-      if (lstatSync(quelle).isSymbolicLink()) symlinkSync(readlinkSync(quelle), ziel);
+      // Die Art (Ordner oder Datei) mit, sonst rät Windows sie am noch leeren Klon falsch.
+      if (lstatSync(quelle).isSymbolicLink()) symlinkSync(readlinkSync(quelle), ziel, statSync(quelle).isDirectory() ? "dir" : "file");
       else cpSync(quelle, ziel);
     }
 

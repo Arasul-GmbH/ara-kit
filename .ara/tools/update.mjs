@@ -187,18 +187,24 @@ export function apply(fresh, kit, diff) {
   // der Ordner muss leer sein, bevor er einer wird. Umgekehrt loeschte "entfernt" die Datei,
   // auf die der neue Link schon zeigt.
   removeFiles(kit, diff.removed);
+  const links = [];
   for (const rel of [...diff.added, ...diff.changed]) {
     const from = join(fresh, rel);
     const to = join(kit, rel);
     mkdirSync(dirname(to), { recursive: true });
     if (isLink(from)) {
-      rmSync(to, { recursive: true, force: true });
-      linkOrCopy(readlinkSync(from), to);
+      links.push({ from, to });
     } else {
       // Eine Datei, die vorher ein Link war, wuerde sonst durch ihn geschrieben.
       if (existsSync(to) && isLink(to)) unlinkSync(to);
       cpSync(from, to);
     }
+  }
+  // Links zuletzt, wenn ihr Ziel schon liegt: unter Windows hängt die Art des Links (Ordner oder
+  // Datei) davon ab, was am Ziel liegt.
+  for (const { from, to } of links) {
+    rmSync(to, { recursive: true, force: true });
+    linkOrCopy(readlinkSync(from), to);
   }
 }
 

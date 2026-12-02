@@ -164,7 +164,8 @@ try {
 
   schritt("status liest den Ausweis");
   const status = await bruecke(["status"]);
-  pruefe(status.status === 0 && /noch nie abgeglichen|Abgleich/.test(status.stdout), `status: ${zeigen(status)}`);
+  // Vor dem ersten Abgleich endet status mit 1 (der Firmenordner ist noch nie abgeglichen); belegt wird, dass der Ausweis gilt.
+  pruefe(/Abgleich: noch nie abgeglichen/.test(status.stdout) && /der Ausweis wird angenommen/.test(status.stdout), `status: ${zeigen(status)}`);
 
   schritt("sync --install legt eine geplante Aufgabe an");
   const install = await bruecke(["sync", "--install", "--every", "7", "--client", process.execPath, "--password-stdin"], `${PASSWORT}\n`);

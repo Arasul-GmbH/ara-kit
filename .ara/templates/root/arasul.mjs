@@ -5054,18 +5054,15 @@ async function main() {
 
 // Imported by the kit's check for the shape of the field, it runs nothing.
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  // Leave only after what was written has gone out: on Windows a pipe may take it asynchronously,
-  // and there a status that left at once showed only its first line (2026-12-02, K26).
-  const leave = (code) => process.stdout.write("", () => process.stderr.write("", () => process.exit(code)));
   main().then(
-    (code) => leave(code),
+    (code) => process.exit(code),
     (error) => {
       if (error instanceof Stop) {
         warn(error.message);
-        return leave(error.code);
+        process.exit(error.code);
       }
       warn(t(`Unexpected: ${error.message}`, `Unerwartet: ${error.message}`));
-      leave(1);
+      process.exit(1);
     }
   );
 }

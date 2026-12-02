@@ -27,7 +27,10 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
  */
 export function linkOrCopy(target, path) {
   try {
-    symlinkSync(target, path);
+    // Unter Windows ist ein Link auf einen Ordner eine andere Art als einer auf eine Datei; ohne
+    // Angabe rät Node, und ein noch fehlendes Ziel wird ein Link auf eine Datei.
+    const aim = isAbsolute(target) ? target : resolve(dirname(path), target);
+    symlinkSync(target, path, existsSync(aim) && statSync(aim).isDirectory() ? "dir" : "file");
     return "symlink";
   } catch (error) {
     if (!["EPERM", "EACCES", "ENOTSUP", "UNKNOWN"].includes(error.code)) throw error;
