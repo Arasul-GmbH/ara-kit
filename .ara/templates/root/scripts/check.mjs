@@ -103,6 +103,9 @@ function expand(path) {
 /** A path the way a permission rule of the proposal writes it. {root} is this folder. */
 function rulePath(path) {
   if (path.startsWith("~/")) return path;
+  // On Windows Claude Code reads paths in POSIX form, C:\Users\x as /c/Users/x: the rule is //c/Users/x.
+  const drive = /^([A-Za-z]):[\\/]/.exec(path);
+  if (drive) return `//${drive[1].toLowerCase()}/${path.slice(3).replaceAll("\\", "/")}`;
   if (isAbsolute(path)) return `/${path}`;
   return `{root}/${path.replace(/^\.\//, "")}`;
 }

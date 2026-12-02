@@ -92,7 +92,10 @@ const hier = (weg: string): string => fileURLToPath(new URL(weg, import.meta.url
  * erwartet.
  */
 function hauptzahlVomGeraet(): string | null {
-  if (process.env.MARKEN_KOPIE) return null;
+  // `--mode kopie` statt einer Variable vor dem Befehl: die Schreibweise `X=1 vite build` kennt
+  // die Shell von npm unter Windows nicht.
+  const modus = process.argv.indexOf("--mode");
+  if (process.env.MARKEN_KOPIE || (modus > -1 && process.argv[modus + 1] === "kopie")) return null;
   const manifest = hier("../app.json");
   if (!existsSync(manifest)) return null;
   try {

@@ -88,19 +88,21 @@ const SOURCE =
 
 // Was Arasul gehoert und beim Update ersetzt wird. Alles andere gehoert dem
 // Nutzer und wird nie angefasst.
+// Mit Schrägstrich auf jedem System: so heißen die Wege in der Ausgabe und in den Ausnahmen.
 const MANAGED = [
   ".ara",
   "AGENTS.md",
-  join(".agents", "skills"),
+  ".agents/skills",
   ".codex",
-  join(".claude", "CLAUDE.md"),
-  join(".claude", "settings.json"),
-  join(".claude", "commands", "init.md"),
-  join(".claude", "skills"),
+  ".claude/CLAUDE.md",
+  ".claude/settings.json",
+  ".claude/commands/init.md",
+  ".claude/skills",
 ];
 
 // Innerhalb von .ara entsteht das hier erst beim Nutzer und wird nicht mitgeliefert.
-const SKIP = [join(".ara", "mirror"), join(".ara", "state.json")];
+// Mit Schrägstrich, wie listFiles die Wege baut, auf jedem System.
+const SKIP = [".ara/mirror", ".ara/state.json"];
 
 helpOnly(import.meta.url);
 const arg = parseArgs();

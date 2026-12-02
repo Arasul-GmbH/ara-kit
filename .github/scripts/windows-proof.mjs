@@ -127,7 +127,7 @@ const bruecke = (args, input = "") =>
     kind.stdin.end(input);
     kind.on("close", (status) => fertig({ status, stdout, stderr }));
   });
-const zeigen = (lauf) => `${lauf.stdout}${lauf.stderr}`.trim();
+const zeigen = (lauf) => `Rückgabe ${lauf.status}\n${lauf.stdout}${lauf.stderr}`.trim();
 
 /** Wer in der Rechteliste einer Datei oder eines Ordners steht, aus der Ausgabe des echten icacls. */
 function wer(pfad) {

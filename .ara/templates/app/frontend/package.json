@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
-    "build:kopie": "tsc --noEmit && MARKEN_KOPIE=1 vite build",
+    "build:kopie": "tsc --noEmit && vite build --mode kopie",
     "dev": "vite",
     "typen": "tsc --noEmit"
   },

@@ -1859,6 +1859,7 @@ check("Selbstheilung: Baum, Grenzen und Plan aus den Befunden", () => {
 });
 
 check("Selbstheilung: der Fehler steht im Protokoll, wird behoben, die Rücknahme stellt den Stand her", () => {
+  if (WINDOWS) return "übersprungen: der lokale Weg heißt, das Kit läuft auf dem Gerät selbst, einem Linux; unter Windows kommt er nicht vor";
   const name = "_selftest-heil";
   const dir = join(ROOT, "devices", name);
   const home = mkdtempSync(join(tmpdir(), "ara-heil-"));
@@ -8753,6 +8754,7 @@ await checkAsync("Ein fett oder farbig gedruckter Schlüssel wird trotzdem maski
 });
 
 await checkAsync("Nach einer Installation gilt genau ein Kit-Schlüssel", async () => {
+  if (WINDOWS) return "übersprungen: der lokale Weg heißt, das Kit läuft auf dem Gerät selbst, einem Linux; unter Windows kommt er nicht vor";
   // K21: der Installer legt "Ara-Kit (Erstinstallation)" an, das Kit legte
   // seinen eigenen daneben, und der erste blieb gültig und ungenutzt liegen.
   const work = mkdtempSync(join(tmpdir(), "ara-ein-schluessel-"));
@@ -14413,7 +14415,7 @@ await checkAsync("Ein weggeworfener oder entzogener Ordner landet nie in der Wur
     assert(/weggeworfen: alt\/ \(1 Datei/.test(lauf.stdout) && !/eigenes\/ \(/.test(lauf.stdout), `der Plan erkennt den Ordner mit Journal nicht oder nimmt einen eigenen mit: ${lauf.stdout}`);
     lauf = await abgleichen();
     assert(lauf.status === 0 && !existsSync(join(w.root, "alt")) && existsSync(join(w.root, "eigenes", "notiz.md")), `der Ordner mit Journal blieb liegen oder ein eigener ging: ${lauf.stdout}`);
-    assert(!inFirma().some((datei) => datei.startsWith("alt/")) && inFirma().includes(join("eigenes", "notiz.md")), `im Raum der Wurzel: ${inFirma().join(", ")}`);
+    assert(!inFirma().some((datei) => datei.startsWith("alt/")) && inFirma().includes("eigenes/notiz.md"), `im Raum der Wurzel: ${inFirma().join(", ")}`);
     return "Bereich weggeworfen und Projekt entzogen: Plan 0 hoch ohne zu schreiben, beide neben der Wurzel mit der nie hochgegangenen Datei, Raum der Wurzel ohne sie, status in einem Satz, zweiter Lauf grün, Journal ohne Stand erkannt";
   } finally {
     await geraet.schliessen();
