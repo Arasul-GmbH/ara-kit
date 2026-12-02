@@ -162,35 +162,3 @@
     grid-column: 1 / -1;
   }
 }
-
-/* Die Positionen im Datensatz: eine schlichte Tabelle, Zahlen rechts und in
-   gleicher Breite, die Summe unten über einer Linie. */
-.positionen-tabelle {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-ui-sm, 0.875rem);
-}
-
-.positionen-tabelle th,
-.positionen-tabelle td {
-  padding: 0.5rem 0.25rem;
-  text-align: left;
-  border-bottom: 1px solid var(--ara-kante);
-}
-
-.positionen-tabelle th {
-  font-weight: 500;
-  color: var(--ara-text-leise, inherit);
-}
-
-.positionen-tabelle :is(th, td):not(:first-child) {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.positionen-tabelle tfoot :is(th, td) {
-  border-bottom: 0;
-  font-weight: 600;
-  color: var(--ara-text);
-}

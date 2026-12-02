@@ -36,6 +36,13 @@ import {
   Reiter,
   Stufenleiste,
   Suchauswahl,
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
   Textarea,
   Werkzeug,
 } from "@marken";
@@ -150,38 +157,39 @@ export function PositionenEingabe({ zeilen, aufZeilen, fehler }: { zeilen: Zeile
   );
 }
 
-/** Die Positionen eines Datensatzes als Tabelle mit Summe. */
+/** Die Positionen eines Datensatzes als Tabelle mit Summe, aus der `Table` der Bibliothek. */
 export function PositionenTabelle({ positionen }: { positionen: Position[] }) {
   if (!positionen.length) return <p className="text-ui-sm text-muted-foreground">Noch keine Position.</p>;
+  const zahl = "text-right tabular-nums whitespace-nowrap";
   return (
-    <table className="positionen-tabelle" data-kennzeichen="positionen-tabelle">
-      <thead>
-        <tr>
-          <th scope="col">Leistung</th>
-          <th scope="col">Menge</th>
-          <th scope="col">Preis</th>
-          <th scope="col">Betrag</th>
-        </tr>
-      </thead>
-      <tbody>
+    <Table data-kennzeichen="positionen-tabelle">
+      <TableHeader>
+        <TableRow>
+          <TableHead>Leistung</TableHead>
+          <TableHead className={zahl}>Menge</TableHead>
+          <TableHead className={zahl}>Preis</TableHead>
+          <TableHead className={zahl}>Betrag</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {positionen.map((p, i) => (
-          <tr key={i}>
-            <td>{p.text}</td>
-            <td>{p.menge.toLocaleString("de-DE")}</td>
-            <td>{euro(p.preis_cent)}</td>
-            <td>{euro(Math.round(p.menge * p.preis_cent))}</td>
-          </tr>
+          <TableRow key={i}>
+            <TableCell className="whitespace-normal">{p.text}</TableCell>
+            <TableCell className={zahl}>{p.menge.toLocaleString("de-DE")}</TableCell>
+            <TableCell className={zahl}>{euro(p.preis_cent)}</TableCell>
+            <TableCell className={zahl}>{euro(Math.round(p.menge * p.preis_cent))}</TableCell>
+          </TableRow>
         ))}
-      </tbody>
-      <tfoot>
-        <tr>
-          <th scope="row" colSpan={3}>
+      </TableBody>
+      <TableFooter>
+        <TableRow>
+          <TableCell colSpan={3} className="font-semibold">
             Summe
-          </th>
-          <td>{euro(positionen.reduce((s, p) => s + Math.round(p.menge * p.preis_cent), 0))}</td>
-        </tr>
-      </tfoot>
-    </table>
+          </TableCell>
+          <TableCell className={`${zahl} font-semibold`}>{euro(positionen.reduce((s, p) => s + Math.round(p.menge * p.preis_cent), 0))}</TableCell>
+        </TableRow>
+      </TableFooter>
+    </Table>
   );
 }
 
