@@ -220,7 +220,7 @@ export function proposalFor(places, { method = false, language }) {
   return {
     note: proposalNote(language),
     permissions: { allow, deny, ask, additionalDirectories: additional },
-    hook: { event: "PreToolUse", matcher: "Write|Edit|NotebookEdit|Bash", script: "boundary.mjs" },
+    hook: { event: "PreToolUse", matcher: "Write|Edit|NotebookEdit|Bash|PowerShell", script: "boundary.mjs" },
   };
 }
 

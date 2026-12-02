@@ -186,7 +186,7 @@ export function plan(root, settings) {
     dir,
     script,
     command: `node "${script}" --root "${absolute(root)}"`,
-    matcher: proposal.hook?.matcher || "Write|Edit|NotebookEdit|Bash",
+    matcher: proposal.hook?.matcher || "Write|Edit|NotebookEdit|Bash|PowerShell",
     event: proposal.hook?.event || "PreToolUse",
     rules: resolved(proposal, root),
   };

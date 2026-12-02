@@ -840,7 +840,7 @@ function loadProposal(dir) {
     problems,
     lines,
     sum: hash.digest("hex"),
-    hook: proposal.hook && !problems.length ? { event: proposal.hook.event || "PreToolUse", matcher: proposal.hook.matcher || "Write|Edit|NotebookEdit|Bash", script } : null,
+    hook: proposal.hook && !problems.length ? { event: proposal.hook.event || "PreToolUse", matcher: proposal.hook.matcher || "Write|Edit|NotebookEdit|Bash|PowerShell", script } : null,
     rules: Object.fromEntries(SIDES.map((side) => [side, list(permissions[side])])),
   };
 }
