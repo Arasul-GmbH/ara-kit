@@ -287,7 +287,7 @@ export function checkStateChange({ meldung, to, reason = "", testDeploy = null, 
 export function planNumbers({ titel = "", meldungen = "" } = {}) {
   const list = (text) => {
     const numbers = new Set();
-    const span = /(\d+)\s*(?:-|–|bis|to)\s*(\d+)/gi;
+    const span = /(\d+)\s*(?:-|\u2013|bis|to)\s*(\d+)/gi;
     let rest = String(text);
     for (const [whole, a, b] of rest.matchAll(span)) {
       const [from, to] = [Number(a), Number(b)];
@@ -302,7 +302,7 @@ export function planNumbers({ titel = "", meldungen = "" } = {}) {
   if (!match) return [];
   // Nur die Zahlen direkt dahinter: „Rückmeldung 9: Hinweis für 2 Personen“ meint 9, nicht 2.
   const after = String(titel).slice(match.index + match[0].length);
-  const head = after.match(/^[\s#:Nr.]*((?:\d+(?:\s*(?:,|und|and|&|-|–|bis|to)\s*)?)+)/i);
+  const head = after.match(/^[\s#:Nr.]*((?:\d+(?:\s*(?:,|und|and|&|-|\u2013|bis|to)\s*)?)+)/i);
   return head ? list(head[1]) : [];
 }
 
