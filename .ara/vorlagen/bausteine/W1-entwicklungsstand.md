@@ -3,7 +3,7 @@
 > bearbeiten**, jede Änderung wird beim nächsten Spiegeln
 > überschrieben. Wer etwas geändert haben will, sagt es Arasul.
 >
-> Quelle: `templates/legal/bausteine/W1-entwicklungsstand.md` · Stand: 2026-10-01
+> Quelle: `templates/legal/bausteine/W1-entwicklungsstand.md` · Stand: 2026-12-02
 
 (1) Die Software befindet sich im Vorserienstand und wird laufend
 weiterentwickelt. Ihre Beschaffenheit ergibt sich abschließend aus der Anlage
@@ -11,7 +11,7 @@ weiterentwickelt. Ihre Beschaffenheit ergibt sich abschließend aus der Anlage
 benennt je Funktionsbereich den Reifegrad sowie die Funktionen, die nicht
 Vertragsgegenstand sind.
 
-(2) Der Vertragspartner erwirbt die Software in Kenntnis dieses Standes. Eine
+(2) Der Vertragspartner nutzt die Software in Kenntnis dieses Standes. Eine
 darüber hinausgehende Beschaffenheit wird nicht vereinbart, insbesondere nicht aus
 Werbeaussagen, Bildschirmfotos, Vorführungen oder mündlichen Äußerungen.
 Individuell getroffene Vereinbarungen bleiben unberührt (§ 305b BGB).

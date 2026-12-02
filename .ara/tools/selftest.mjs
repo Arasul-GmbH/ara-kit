@@ -1535,7 +1535,7 @@ await checkAsync("Der Kaufweg: eingefügter Token wird geprüft, hinterlegt, und
     let run = await toolAsync("device.mjs", ["--licence"], env);
     assert(run.status === 0, `--licence fehlgeschlagen: ${run.stderr}`);
     assert(/keiner hinterlegt/.test(run.stdout), `es wird nicht gesagt, dass kein Token liegt:\n${run.stdout}`);
-    assert(run.stdout.includes("https://www.arasul.de/kaufen"), "der Link zu Konto und Token fehlt");
+    assert(run.stdout.includes("https://www.arasul.de/preis"), "der Link zu Konto und Token fehlt");
     assert(/genau einen kostenlosen Geräte-Token/.test(run.stdout), "was das Konto bringt, fehlt");
     // K21: keine Preise im Kit, die stehen auf der Seite.
     assert(!/Euro netto/.test(run.stdout), `das Kit nennt einen Preis:\n${run.stdout}`);
@@ -1589,7 +1589,7 @@ await checkAsync("Der Kaufweg: eingefügter Token wird geprüft, hinterlegt, und
     // Mit Token: kein Kaufweg mehr, nur der Aufruf.
     run = await toolAsync("device.mjs", ["--licence"], env);
     assert(/hinterlegt\. Für diese Installation ist nichts zu kaufen/.test(run.stdout), `mit Token wird weiter verkauft:\n${run.stdout}`);
-    assert(!run.stdout.includes("https://www.arasul.de/kaufen"), "mit Token steht der Kauflink noch da");
+    assert(!run.stdout.includes("https://www.arasul.de/preis"), "mit Token steht der Kauflink noch da");
     return "Form, Portal, Ablage, eine Akte, zwei Akten";
   } finally {
     server.close();
@@ -1740,7 +1740,7 @@ check("Ein unterstütztes Gerät ohne Token zeigt den Kaufweg, mit Token nicht m
     writeFileSync(ohne, "");
     let run = tool("device.mjs", ["--name", "orin", "--probe", datei], "", { ARA_ENV_FILE: ohne });
     assert(run.status === 0, `Trockenlauf fehlgeschlagen: ${run.stderr}`);
-    assert(run.stdout.includes("https://www.arasul.de/kaufen"), `der Kaufweg fehlt:\n${run.stdout}`);
+    assert(run.stdout.includes("https://www.arasul.de/preis"), `der Kaufweg fehlt:\n${run.stdout}`);
     assert(/kein Token hinterlegt/.test(run.stdout), "es wird nicht gesagt, dass kein Token liegt");
     assert(/Interview-Werkzeug/.test(run.stdout), "die Frage läuft nicht über das Interview-Werkzeug");
     assert(/--licence --store/.test(run.stdout), "der Weg für den eingefügten Token fehlt");
@@ -1754,7 +1754,7 @@ check("Ein unterstütztes Gerät ohne Token zeigt den Kaufweg, mit Token nicht m
     run = tool("device.mjs", ["--name", "orin", "--probe", datei], "", { ARA_ENV_FILE: mit });
     // Ein Trockenlauf installiert nie, also nennt er auch mit Token keinen Aufruf. Der Kaufweg ist weg.
     assert(run.status === 0, `Trockenlauf mit Token fehlgeschlagen: ${run.stderr}`);
-    assert(!run.stdout.includes("https://www.arasul.de/kaufen"), `mit Token steht der Kauflink noch da:\n${run.stdout}`);
+    assert(!run.stdout.includes("https://www.arasul.de/preis"), `mit Token steht der Kauflink noch da:\n${run.stdout}`);
     assert(!/Interview-Werkzeug/.test(run.stdout), "mit Token wird noch gefragt");
     assert(!run.stdout.includes("1".repeat(32)), "der Token steht in der Ausgabe");
 

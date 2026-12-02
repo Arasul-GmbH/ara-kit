@@ -50,7 +50,7 @@ import { t } from "./i18n.mjs";
 import { getSecret } from "./secrets.mjs";
 
 /** Wo Konto und Token entstehen. Die eine Adresse, die das Kit dafür nennt. */
-export const BUY_URL = "https://www.arasul.de/kaufen";
+export const BUY_URL = "https://www.arasul.de/preis";
 
 /** Wo das Portal antwortet. ARASUL_BASIS lenkt es um, für Tests und abweichende Installationen. */
 export const PORTAL_DEFAULT = "https://www.arasul.de";

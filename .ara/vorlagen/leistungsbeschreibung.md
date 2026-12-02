@@ -199,6 +199,10 @@ Der Betreiber bestätigt die Einrichtung dieser Maßnahmen im
 - Stellplatz, Stromversorgung, Netzanbindung, Kühlung
 - Ein Ansprechpartner mit Entscheidungsbefugnis
 - Zugänge zu den anzubindenden Systemen
+- Datenexport nach Ende des Abos: Nach Ende des Abos können alle Daten des Betreibers in
+  einem offenen, maschinenlesbaren Format exportiert werden. Welches Format das ist,
+  sagt die Plattform; ein bestimmtes Format wird nur genannt, wenn die Plattform es
+  belegt hat. {Exportformat nur eintragen, wenn es auf dem Gerät oder im Spiegel belegt ist}
 - {Weiteres aus dem konkreten Fall}
 
 ---

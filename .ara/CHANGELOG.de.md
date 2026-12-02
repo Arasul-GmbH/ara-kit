@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.97.0 (2026-12-02)
+
+Kontrakt: bis 15
+
+- **Rechtstexte in Fassung 6 (K33).** Die Bausteine W1 und W2 tragen den neuen Wortlaut, `endkundenbedingungen.md` hält sie wortgleich. Die Leistungsbeschreibung (Abschnitt 9) nennt, dass nach Ende des Abos alle Daten in einem offenen, maschinenlesbaren Format exportiert werden können, ohne ein Format zu versprechen, das die Plattform nicht belegt hat. `BUY_URL` zeigt auf https://www.arasul.de/preis.
+
 ## 0.96.0 (2026-12-02)
 
 Kontrakt: bis 15
