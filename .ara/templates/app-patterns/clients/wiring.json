@@ -14,7 +14,7 @@
     {
       "file": "backend/server.mjs",
       "seam": "setup",
-      "text": "const mandantenFall = mandantenKern({\n  ablage: mandantAblage(db),\n  verwaltung: verwaltungsRolle(vereinbarung),\n  // true: die Verwaltung sieht alle Mandanten, ohne zugeordnet zu sein. Das Interview fragt danach.\n  alleSehen: false,\n});\n// Der Kern der Vorgänge in einer Sicht, mit der Regel der Mandanten: für die Wege der Mandanten und\n// für das Ziehen in die Freigabe auf dem Board.\nconst mandantenVorgaenge = (sicht) =>\n    kern({\n      ablage: vorgangsAblage(db, sicht),\n      geraet,\n      name: NAME,\n      regel: mandantenFall.regel,\n      zustaendig: mandantenFall.zustaendig,\n      // Was fehlt, bevor eingereicht wird: true oder der Satz dazu.\n      bereit: () => true,\n      melden,\n    });\nconst mandanten = mandantenWege({\n  mandanten: mandantenFall,\n  // `sicht` ist ein Name, oder `{ benutzer, alle }` für eine Verwaltung, die alle sieht.\n  vorgaenge: mandantenVorgaenge,\n  angemeldet: (anfrage) => geraet.angemeldet(anfrage.headers),\n});\n"
+      "text": "const mandantenFall = mandantenKern({\n  ablage: mandantAblage(db),\n  verwaltung: verwaltungsRolle(vereinbarung),\n  // true: die Verwaltung sieht alle Mandanten, ohne zugeordnet zu sein. Das Interview fragt danach.\n  alleSehen: false,\n});\n// Der Kern der Vorgänge in einer Sicht, mit der Regel der Mandanten: für die Wege der Mandanten und\n// für das Ziehen in die Freigabe auf dem Board.\nconst vorgangsKernJeSicht = (sicht) =>\n    kern({\n      ablage: vorgangsAblage(db, sicht),\n      geraet,\n      name: NAME,\n      regel: mandantenFall.regel,\n      zustaendig: mandantenFall.zustaendig,\n      // Was fehlt, bevor eingereicht wird: true oder der Satz dazu.\n      bereit: () => true,\n      melden,\n    });\nconst mandanten = mandantenWege({\n  mandanten: mandantenFall,\n  // `sicht` ist ein Name, oder `{ benutzer, alle }` für eine Verwaltung, die alle sieht.\n  vorgaenge: vorgangsKernJeSicht,\n  angemeldet: (anfrage) => geraet.angemeldet(anfrage.headers),\n});\n"
     },
     {
       "file": "backend/server.mjs",
@@ -34,8 +34,8 @@
       "file": "backend/server.mjs",
       "optional": true,
       "replace": "  einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),\n",
-      "with": "  einreichen: (anfrage, id, wer) => mandantenVorgaenge(mandantenFall.sicht(geraet.angemeldet(anfrage.headers))).einreichen(id, { wer }),\n",
-      "hand": "die App hat noch nicht die Wege der Fach-App (Vorlage ab Kit 0.99.0); hat sie sie von Hand, dort `einreichen` über `mandantenVorgaenge` in der Sicht der Mandanten führen."
+      "with": "  einreichen: (anfrage, id, wer) => vorgangsKernJeSicht(mandantenFall.sicht(geraet.angemeldet(anfrage.headers))).einreichen(id, { wer }),\n",
+      "hand": "die App hat noch nicht die Wege der Fach-App (Vorlage ab Kit 0.99.0); hat sie sie von Hand, dort `einreichen` über `vorgangsKernJeSicht` in der Sicht der Mandanten führen."
     },
     {
       "file": "backend/server.mjs",

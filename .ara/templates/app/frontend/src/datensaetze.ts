@@ -9,7 +9,7 @@
  */
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { hole, SchnittstellenFehler, satzZumStatus } from "./rahmen/schnittstelle";
+import { hole } from "./rahmen/schnittstelle";
 import { weg } from "./rahmen/basis";
 
 export interface Stufe {
@@ -155,13 +155,12 @@ export function useAnhaengen(vorgang: number) {
   const speicher = useQueryClient();
   return useMutation({
     mutationFn: async (datei: File) => {
-      const antwort = await fetch(weg(`api/datensaetze/${vorgang}/anhaenge`), {
+      // Durch `hole` wie jeder Aufruf; die eigenen Kopfzeilen ersetzen die für JSON.
+      const daten = await hole<{ anhang?: Anhang }>(`api/datensaetze/${vorgang}/anhaenge`, {
         method: "POST",
         headers: { "content-type": datei.type || "application/octet-stream", "x-dateiname": encodeURIComponent(datei.name) },
         body: datei,
       });
-      const daten = (await antwort.json().catch(() => null)) as { fehler?: string; anhang?: Anhang } | null;
-      if (!antwort.ok) throw new SchnittstellenFehler(daten?.fehler ?? satzZumStatus(antwort.status), antwort.status);
       return daten?.anhang;
     },
     onSuccess: () =>
