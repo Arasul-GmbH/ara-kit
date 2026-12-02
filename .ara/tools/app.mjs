@@ -117,6 +117,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { ROOT, adminSession, ensureDir, fail, helpOnly, now, parseArgs, readDevice, readState, sshArgs, today, writeState } from "./lib/kit.mjs";
 import { localized, t } from "./lib/i18n.mjs";
 import { call, reason } from "./lib/arasul.mjs";
+import { einmalWiederholen, liveKonflikt, netzSatz } from "./lib/fassung.mjs";
 import { connect, withContract } from "./lib/link.mjs";
 import { suggestSymbol, suggestSymbols, symbolFindings } from "./lib/symbole.mjs";
 import { catchUpLines, checkManifest, promisedFolders, summarize } from "./lib/contract.mjs";
@@ -1540,10 +1541,34 @@ function frontendDirOf(dir, manifest) {
   return safeFolder(dir, manifest, "frontend.verzeichnis");
 }
 
+/**
+ * Die Fassung im Livestand dieses Geräts, oder `null`: keine App dieses Namens, kein Livestand,
+ * oder das Gerät nennt den Weg nicht. Eine Auskunft, die nicht kommt, hält nichts an; das Gerät
+ * prüft beim Einspielen selbst.
+ */
+async function liveFassung(id) {
+  try {
+    const answer = await link.endpoint("GET", `/api/v1/external/apps/${id}`, { timeout: 15_000 });
+    return answer.ok ? (answer.data?.staende?.live?.version ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Wo die Nummer steht, die ein Mensch hochzählt: bei einer App aus `apps/` ihre app.json, nicht die im Bau. */
+function fassungsDatei(dir) {
+  const appFolder = dir.endsWith(`${sep}build`) ? dirname(dir) : dir;
+  return relative(ROOT, join(appFolder, "app.json")) || "app.json";
+}
+
 /** Alles, was im Paket nicht zum Manifest und zu diesem Gerät passt, in Sätzen. */
 async function deliveryFindings(dir, manifest, result) {
   const served = await servedLibrary();
+  const schonLive = manifest?.id
+    ? liveKonflikt({ id: manifest.id, version: manifest.version, live: await liveFassung(manifest.id), place, datei: fassungsDatei(dir) })
+    : null;
   return [
+    ...(schonLive ? [schonLive] : []),
     ...checkDelivery(dir, manifest),
     ...symbolFindings(manifest),
     ...abteilungFindings(manifest, contract?.kontrakt),
@@ -2347,23 +2372,51 @@ if (arg.deploy !== undefined) {
       )
     );
 
-    const sent = await endpoint("POST", "/api/v1/external/apps", {
-      file: archive,
-      fileField: "paket",
-      ...(changeText ? { fields: { aenderungstext: changeText } } : {}),
-      // Das Gerät baut das Backend, bevor es antwortet. Das dauert Minuten,
-      // und in der Zeit fließt nichts über die Leitung.
-      timeout: 30 * 60_000,
-    });
+    // Bricht die Leitung ab (EPIPE, ECONNRESET), geht das Paket genau einmal noch hinaus. Eine
+    // Absage des Geräts wird nicht wiederholt: sie kommt als Antwort, nicht als Fehler.
+    let sent;
+    try {
+      sent = await einmalWiederholen(
+        () =>
+          link.endpoint("POST", "/api/v1/external/apps", {
+            file: archive,
+            fileField: "paket",
+            ...(changeText ? { fields: { aenderungstext: changeText } } : {}),
+            // Das Gerät baut das Backend, bevor es antwortet. Das dauert Minuten,
+            // und in der Zeit fließt nichts über die Leitung.
+            timeout: 30 * 60_000,
+          }),
+        {
+          meldung: (error) =>
+            console.log(
+              t(
+                `The connection broke off (${error.code}), sending the package once more.`,
+                `Die Verbindung ist abgebrochen (${error.code}), das Paket geht noch einmal hinaus.`
+              )
+            ),
+        }
+      );
+    } catch (error) {
+      fail(error.code ? `${t("Nothing deployed.", "Nichts eingespielt.")} ${error.message}\n${netzSatz(place)}` : error.message);
+    }
     if (!sent.ok) {
+      // 409: das Gerät hält die Fassung fest (sie läuft live, oder es spielt gerade ein). Sein Satz
+      // steht da, und der Weg heraus ist keiner ins Protokoll eines Containers.
+      const weiter =
+        sent.status === 409
+          ? t(
+              `Next: raise the version in ${fassungsDatei(dir)}, build again, then ${callFor(manifest, "--check")}`,
+              `Weiter: Fassung hochzählen in ${fassungsDatei(dir)}, neu bauen, dann ${callFor(manifest, "--check")}`
+            )
+          : t(
+              `Next, the container's own log, if one runs there already: ${logsCall("test", manifest.id)}`,
+              `Als Nächstes das Protokoll des Containers, falls dort schon einer läuft: ${logsCall("test", manifest.id)}`
+            );
       fail(
         t(
-          `${place} refused the package (status ${sent.status}).\n`,
-          `${place} hat das Paket abgewiesen (Status ${sent.status}).\n`
-        ) + reason(sent) + "\n" + t(
-          `Next, the container's own log, if one runs there already: ${logsCall("test", manifest.id)}`,
-          `Als Nächstes das Protokoll des Containers, falls dort schon einer läuft: ${logsCall("test", manifest.id)}`
-        )
+          `Nothing deployed: ${place} refused the package (status ${sent.status}).\n`,
+          `Nichts eingespielt: ${place} hat das Paket abgewiesen (Status ${sent.status}).\n`
+        ) + reason(sent) + "\n" + weiter
       );
     }
 
