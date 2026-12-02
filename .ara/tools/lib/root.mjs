@@ -135,6 +135,9 @@ export function expandHome(path, base) {
  */
 export function rulePath(local) {
   if (local.startsWith("~/")) return local;
+  // Unter Windows liest Claude Code Pfade in POSIX-Form, C:\Users\x als /c/Users/x: die Regel ist //c/Users/x.
+  const drive = /^([A-Za-z]):[\\/]/.exec(local);
+  if (drive) return `//${drive[1].toLowerCase()}/${local.slice(3).replaceAll("\\", "/")}`;
   if (isAbsolute(local)) return `/${local}`;
   return `{root}/${local.replace(/^\.\//, "")}`;
 }
@@ -220,7 +223,7 @@ export function proposalFor(places, { method = false, language }) {
   return {
     note: proposalNote(language),
     permissions: { allow, deny, ask, additionalDirectories: additional },
-    hook: { event: "PreToolUse", matcher: "Write|Edit|NotebookEdit|Bash", script: "boundary.mjs" },
+    hook: { event: "PreToolUse", matcher: "Write|Edit|NotebookEdit|Bash|PowerShell", script: "boundary.mjs" },
   };
 }
 

@@ -75,8 +75,19 @@ function readJson(path, fallback) {
 const GERMAN = readJson(join(ROOT, ".claude", "root.json"), {}).language === "de";
 const t = (en, de) => (GERMAN ? de : en);
 
+// Windows: paths with a drive letter or backslashes, case does not count, and the shell of a
+// session may be Git Bash (/c/Users/...), cmd or PowerShell. path.relative already compares
+// without case there; what the shells write differently is made one form here.
+const WINDOWS = process.platform === "win32";
+
 function expand(path, base = ROOT) {
-  if (path === "~" || path.startsWith("~/")) return join(homedir(), path.slice(1));
+  const home = /^(~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=$|[\\/])/i.exec(path);
+  if (home) return join(homedir(), path.slice(home[0].length));
+  if (WINDOWS) {
+    // Git Bash writes C:\Users as /c/Users.
+    const drive = /^\/([a-zA-Z])(?=$|\/)/.exec(path);
+    if (drive) return resolve(`${drive[1]}:\\`, path.slice(2));
+  }
   return isAbsolute(path) ? path : resolve(base, path);
 }
 
@@ -93,7 +104,8 @@ function real(path) {
     at = dirname(at);
   }
   try {
-    return join(realpathSync(at), ...rest);
+    // On Windows the native call also resolves junctions and short names like RUNNER~1.
+    return join(WINDOWS ? realpathSync.native(at) : realpathSync(at), ...rest);
   } catch {
     return path;
   }
@@ -130,14 +142,37 @@ const TARGETS_FROM = {
   rm: 0, mv: 0, cp: 0, mkdir: 0, rmdir: 0, touch: 0, chmod: 1, chown: 1, dd: 0,
   truncate: 1, tee: 0, ln: 0, patch: 0, install: 0, rsync: 0, sed: 1, perl: 1,
 };
+// cmd and PowerShell, read without case and without .exe. Their names and aliases.
+const WINDOWS_TARGETS = [
+  "del", "erase", "rd", "md", "copy", "move", "xcopy", "robocopy", "ren", "rename", "icacls",
+  "attrib", "remove-item", "ri", "copy-item", "cpi", "move-item", "mi", "new-item", "ni",
+  "set-content", "sc", "add-content", "ac", "out-file", "clear-content", "clc", "rename-item",
+  "rni", "tee-object", "set-item", "si", "expand-archive", "compress-archive",
+];
+for (const name of WINDOWS_TARGETS) TARGETS_FROM[name] = 0;
+// PowerShell parameters whose value is text or a kind, never a target.
+const VALUE_PARAMETERS = new Set([
+  "-value", "-itemtype", "-type", "-encoding", "-filter", "-include", "-exclude", "-inputobject",
+]);
 // Expressly NOT here: node, python3, awk. Their arguments are no targets, and
 // a hook does not see into their process anyway, see REACH above.
 const GIT_WRITES = new Set([
   "add", "commit", "push", "pull", "merge", "rebase", "reset", "revert", "checkout", "switch",
   "restore", "cherry-pick", "apply", "am", "stash", "worktree", "tag", "clean", "rm", "mv",
 ]);
+const CHANGE_DIRECTORY = new Set(["cd", "chdir", "pushd", "set-location", "sl"]);
 const REDIRECT = "\u0000>";
 const BREAKS = new Set([";", "&&", "||", "|", "&", REDIRECT]);
+
+/**
+ * Does a backslash escape the next character? In bash it does outside of quotes always, and
+ * in double quotes before " \ $ and `. On Windows a backslash between path characters is the
+ * separator: C:\Users\x stays one path, also unquoted, as cmd and PowerShell read it.
+ */
+function escapes(next, quoted) {
+  if (WINDOWS) return quoted ? next === '"' : !/[\w.~$%-]/.test(next);
+  return quoted ? /["\\$`\n]/.test(next) : true;
+}
 
 /** Words of a shell line. `null` on unbalanced quotes, practically always a heredoc. */
 function split(command) {
@@ -154,14 +189,14 @@ function split(command) {
     const c = command[i];
     if (quote) {
       if (c === quote) quote = null;
-      else if (c === "\\" && quote === '"' && i + 1 < command.length) word += command[++i];
+      else if (c === "\\" && quote === '"' && i + 1 < command.length && escapes(command[i + 1], true)) word += command[++i];
       else word += c;
       continue;
     }
     if (c === "'" || c === '"') {
       quote = c;
       open = true;
-    } else if (c === "\\" && i + 1 < command.length) {
+    } else if (c === "\\" && i + 1 < command.length && escapes(command[i + 1], false)) {
       word += command[++i];
       open = true;
     } else if (/\s/.test(c)) {
@@ -192,6 +227,12 @@ function split(command) {
   return words;
 }
 
+/** A switch, no operand: -r and --force, on Windows also /s, /q and /grant:r of cmd. */
+function isSwitch(word) {
+  if (word.startsWith("-")) return true;
+  return WINDOWS && /^\/[a-zA-Z?]+(:\S*)?$/.test(word);
+}
+
 function bashBlocked(command, start) {
   let cwd = start;
   const words = split(command);
@@ -208,7 +249,8 @@ function bashBlocked(command, start) {
 
   let i = 0;
   while (i < words.length) {
-    const word = words[i].replace(/^\(+/, "");
+    const raw = words[i].replace(/^[({]+/, "");
+    const word = WINDOWS ? raw.toLowerCase().replace(/\.exe$/, "") : raw;
     if (["sudo", "command", "env", "nohup", "time", "then", "do"].includes(word)) {
       i += 1;
       continue;
@@ -219,10 +261,13 @@ function bashBlocked(command, start) {
       i += 2;
       continue;
     }
-    if (word === "cd") {
-      const target = words[i + 1];
+    if (CHANGE_DIRECTORY.has(word)) {
+      let j = i + 1;
+      // cd /d C:\\x in cmd, Set-Location -Path x in PowerShell.
+      while (j < words.length && isSwitch(words[j])) j += 1;
+      const target = words[j];
       if (target && !BREAKS.has(target)) cwd = expand(target, cwd);
-      i += 2;
+      i = j + 1;
       continue;
     }
     if (word === "git") {
@@ -251,7 +296,11 @@ function bashBlocked(command, start) {
       // Eight operands at most: a real write command never has eight targets,
       // a commit message split into words easily has twenty.
       while (j < words.length && operands.length < 8 && !BREAKS.has(words[j])) {
-        if (words[j] && !words[j].startsWith("-")) operands.push(words[j]);
+        if (VALUE_PARAMETERS.has(words[j].toLowerCase())) {
+          j += 2;
+          continue;
+        }
+        if (words[j] && !isSwitch(words[j])) operands.push(words[j]);
         j += 1;
       }
       for (const operand of operands.slice(TARGETS_FROM[word])) {
@@ -288,7 +337,7 @@ try {
 
 // Where the session started. An event without it is treated as one in the root: better a
 // refusal too many than a boundary that is open because a field was missing.
-const start = event.cwd ? real(resolve(String(event.cwd))) : ROOT;
+const start = real(event.cwd ? resolve(String(event.cwd)) : ROOT);
 const inRoot = (() => {
   const inside = relative(real(ROOT), start);
   return inside === "" || (!inside.startsWith("..") && !isAbsolute(inside));
@@ -308,7 +357,7 @@ let place = null;
 if (["Write", "Edit", "NotebookEdit"].includes(tool)) {
   const path = input.file_path || input.notebook_path || "";
   place = path ? placeOf(expand(path, start)) : null;
-} else if (tool === "Bash") {
+} else if (tool === "Bash" || tool === "PowerShell") {
   place = bashBlocked(String(input.command || ""), start);
 }
 

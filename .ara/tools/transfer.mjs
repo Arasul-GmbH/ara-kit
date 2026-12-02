@@ -81,7 +81,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join, relative } from "node:path";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { call, reason } from "./lib/arasul.mjs";
 import { CONTRACT_PATH } from "./lib/contract.mjs";
 import { deployKeyName, secretSlug } from "./lib/device.mjs";
@@ -167,7 +167,7 @@ function baseArgs(fields, { batch = false, key = null } = {}) {
   if (batch) args.push("-o", "BatchMode=yes");
   const keyName = key || fields.ssh_key;
   if (keyName) {
-    const path = keyName.startsWith("/") ? keyName : join(homedir(), ".ssh", keyName);
+    const path = isAbsolute(keyName) ? keyName : join(homedir(), ".ssh", keyName);
     if (existsSync(path)) args.push("-i", path);
   }
   args.push(`${user}@${host}`);
@@ -252,8 +252,9 @@ function scan() {
   const problems = [];
   for (const folder of FOLDERS) {
     for (const path of walk(join(ROOT, folder))) {
-      const rel = relative(ROOT, path);
-      const name = path.split("/").pop();
+      const rel = relative(ROOT, path).split(sep).join("/");
+      // basename: unter Windows trennt ein Backslash, ein split auf "/" fände dort keinen Namen.
+      const name = basename(path);
       if (forbiddenName(name)) {
         problems.push({ file: rel, what: t("a file that holds secrets by its name", "eine Datei, die ihrem Namen nach Geheimnisse trägt") });
         continue;
@@ -313,7 +314,7 @@ async function prepare() {
     const slug = slugOf(null, device);
     let sshFingerprint = "";
     if (fields.ssh_key) {
-      const pub = (fields.ssh_key.startsWith("/") ? fields.ssh_key : join(homedir(), ".ssh", fields.ssh_key)) + ".pub";
+      const pub = (isAbsolute(fields.ssh_key) ? fields.ssh_key : join(homedir(), ".ssh", fields.ssh_key)) + ".pub";
       if (existsSync(pub)) sshFingerprint = fingerprintOf(pub);
     }
     let kitPrefix = "";
@@ -690,7 +691,7 @@ async function prove() {
     const fields = readFrontmatter(deviceFile(device)).fields;
     line(`\n${t("Device", "Gerät")} ${device}`);
 
-    if (fields.ssh_key && existsSync(fields.ssh_key.startsWith("/") ? fields.ssh_key : join(homedir(), ".ssh", fields.ssh_key))) {
+    if (fields.ssh_key && existsSync(isAbsolute(fields.ssh_key) ? fields.ssh_key : join(homedir(), ".ssh", fields.ssh_key))) {
       const way = baseArgs(fields, { batch: true });
       const tried = keyLogin(way.args);
       if (tried.ok) {

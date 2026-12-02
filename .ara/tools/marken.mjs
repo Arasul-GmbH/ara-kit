@@ -78,7 +78,7 @@
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { ROOT, fail, helpOnly, parseArgs, today } from "./lib/kit.mjs";
 import { t } from "./lib/i18n.mjs";
 import { mirrorState } from "./lib/install.mjs";
@@ -124,7 +124,7 @@ const short = (path) => relative(ROOT, path) || ".";
 function findSource() {
   const named = typeof arg.source === "string" ? arg.source : null;
   if (named) {
-    const path = named.startsWith("/") ? named : join(process.cwd(), named);
+    const path = isAbsolute(named) ? named : join(process.cwd(), named);
     if (!existsSync(join(path, PACKAGE_STAMP)) && !existsSync(join(path, "fassung.ts"))) {
       fail(
         t(

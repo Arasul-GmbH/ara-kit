@@ -88,19 +88,21 @@ const SOURCE =
 
 // Was Arasul gehoert und beim Update ersetzt wird. Alles andere gehoert dem
 // Nutzer und wird nie angefasst.
+// Mit Schrägstrich auf jedem System: so heißen die Wege in der Ausgabe und in den Ausnahmen.
 const MANAGED = [
   ".ara",
   "AGENTS.md",
-  join(".agents", "skills"),
+  ".agents/skills",
   ".codex",
-  join(".claude", "CLAUDE.md"),
-  join(".claude", "settings.json"),
-  join(".claude", "commands", "init.md"),
-  join(".claude", "skills"),
+  ".claude/CLAUDE.md",
+  ".claude/settings.json",
+  ".claude/commands/init.md",
+  ".claude/skills",
 ];
 
 // Innerhalb von .ara entsteht das hier erst beim Nutzer und wird nicht mitgeliefert.
-const SKIP = [join(".ara", "mirror"), join(".ara", "state.json")];
+// Mit Schrägstrich, wie listFiles die Wege baut, auf jedem System.
+const SKIP = [".ara/mirror", ".ara/state.json"];
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -143,7 +145,8 @@ function listFiles(root, rel) {
   if (isLink(abs) || statSync(abs).isFile()) return skipped(rel) ? [] : [rel];
   const out = [];
   for (const entry of readdirSync(abs, { withFileTypes: true })) {
-    const child = join(rel, entry.name);
+    // Mit Schrägstrich, auch unter Windows: daran messen sich die Ausnahmen und die Ausgabe.
+    const child = rel ? `${rel}/${entry.name}` : entry.name;
     if (skipped(child)) continue;
     // Ein Symlink zaehlt als eine Datei, auch einer auf einen Ordner: so liegt
     // .claude/skills/<name> als der Link da, der er im Kit ist.
@@ -184,18 +187,24 @@ export function apply(fresh, kit, diff) {
   // der Ordner muss leer sein, bevor er einer wird. Umgekehrt loeschte "entfernt" die Datei,
   // auf die der neue Link schon zeigt.
   removeFiles(kit, diff.removed);
+  const links = [];
   for (const rel of [...diff.added, ...diff.changed]) {
     const from = join(fresh, rel);
     const to = join(kit, rel);
     mkdirSync(dirname(to), { recursive: true });
     if (isLink(from)) {
-      rmSync(to, { recursive: true, force: true });
-      linkOrCopy(readlinkSync(from), to);
+      links.push({ from, to });
     } else {
       // Eine Datei, die vorher ein Link war, wuerde sonst durch ihn geschrieben.
       if (existsSync(to) && isLink(to)) unlinkSync(to);
       cpSync(from, to);
     }
+  }
+  // Links zuletzt, wenn ihr Ziel schon liegt: unter Windows hängt die Art des Links (Ordner oder
+  // Datei) davon ab, was am Ziel liegt.
+  for (const { from, to } of links) {
+    rmSync(to, { recursive: true, force: true });
+    linkOrCopy(readlinkSync(from), to);
   }
 }
 

@@ -177,18 +177,25 @@ async function postgres(adresse) {
  */
 export async function oeffnen({ adresse = null, datei, ordner = MIGRATIONEN }) {
   const db = adresse ? await postgres(adresse) : await sqlite(datei);
-  await db.ausfuehren(STAND_ANLEGEN);
-  const gelaufen = new Set((await db.abfrage("SELECT name FROM migrationen")).map((zeile) => zeile.name));
+  // Was auch immer hier scheitert, die Datei bleibt nicht offen: unter Windows
+  // ließe sie sich sonst weder löschen noch verschieben, bis der Prozess endet.
+  let gelaufen;
   const angewandt = [];
-  for (const migration of migrationen(ordner)) {
-    if (gelaufen.has(migration.name)) continue;
-    try {
-      await db.migrieren(migration.name, migration.sql);
-    } catch (fehler) {
-      await db.schliessen();
-      throw new Error(`Die Migration ${migration.name} ist nicht durchgelaufen: ${fehler.message}`);
+  try {
+    await db.ausfuehren(STAND_ANLEGEN);
+    gelaufen = new Set((await db.abfrage("SELECT name FROM migrationen")).map((zeile) => zeile.name));
+    for (const migration of migrationen(ordner)) {
+      if (gelaufen.has(migration.name)) continue;
+      try {
+        await db.migrieren(migration.name, migration.sql);
+      } catch (fehler) {
+        throw new Error(`Die Migration ${migration.name} ist nicht durchgelaufen: ${fehler.message}`);
+      }
+      angewandt.push(migration.name);
     }
-    angewandt.push(migration.name);
+  } catch (fehler) {
+    await db.schliessen();
+    throw fehler;
   }
   return { db, angewandt, stand: gelaufen.size + angewandt.length };
 }

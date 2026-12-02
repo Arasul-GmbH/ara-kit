@@ -52,7 +52,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { Readable } from "node:stream";
 import { t } from "./lib/i18n.mjs";
 import { ROOT, fail, helpOnly, parseArgs, readDevice, sshArgs } from "./lib/kit.mjs";
@@ -381,7 +381,7 @@ if (arg.docs) {
       ),
       "",
       ...(found.length
-        ? found.map((path) => `- ${join(relative(ROOT, MIRROR), relative(MIRROR, path))}`)
+        ? found.map((path) => `- ${join(relative(ROOT, MIRROR), relative(MIRROR, path)).split(sep).join("/")}`)
         : [
             t(
               "None found. The artifact brings no manual along in this version.",

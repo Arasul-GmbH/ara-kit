@@ -201,7 +201,7 @@ import {
 import { Agent as HttpAgent, request as httpRequest } from "node:http";
 import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { connect as tlsConnect } from "node:tls";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -211,7 +211,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  * one takes the place of the older one on both sides; the kit's selftest holds it equal to the
  * kit's own version.
  */
-const BRIDGE = "0.94.0";
+const BRIDGE = "0.95.0";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // The root is where this file lies: `node arasul.mjs` works from every folder.
@@ -451,8 +451,8 @@ const CREDENTIALS = join(CONFIG_DIR, "credentials.json");
 // On a Mac or Linux that is a file mode. Windows knows no mode: a file there is read by the people
 // its access list names, so the list is cut down to this one user with icacls, which every Windows
 // brings. A folder gets the list with the rule that its files inherit it, so everything that is
-// made in it later is private from its first byte. Measured on Windows: not yet, see the steps in
-// the pull request of K26.
+// made in it later is private from its first byte. Measured on a real Windows on 2026-12-02 (K26,
+// .github/workflows/windows-proof.yml): icacls then names this user alone.
 
 const ICACLS = process.env.ARASUL_ICACLS || "icacls";
 /** Who may read: the Windows user that runs this, as DOMAIN\name. */
@@ -471,7 +471,28 @@ function ownerOnly(path, { folder = false } = {}) {
     return true;
   }
   const run = spawnSync(ICACLS, [path, "/inheritance:r", "/grant:r", `${windowsUser()}:${folder ? "(OI)(CI)F" : "F"}`], { encoding: "utf8", timeout: 30_000, windowsHide: true });
-  return run.status === 0;
+  if (run.status !== 0) return false;
+  // /grant:r replaces the rule of this user and leaves the explicit rules of everybody else. Measured
+  // on Windows on 2026-12-02: a folder made in the temporary folder kept SYSTEM and Administrators
+  // that way. They go one by one, until the list names this user alone.
+  const me = windowsUser().toLowerCase();
+  for (const who of ruleHolders(path)) {
+    if (who.toLowerCase() === me) continue;
+    const away = spawnSync(ICACLS, [path, "/remove:g", who], { encoding: "utf8", timeout: 30_000, windowsHide: true });
+    if (away.status !== 0) return false;
+  }
+  return true;
+}
+
+/** Who has a rule in the access list of a file or folder, as icacls names them. */
+function ruleHolders(path) {
+  const run = spawnSync(ICACLS, [path], { encoding: "utf8", timeout: 30_000, windowsHide: true });
+  if (run.status !== 0) return [];
+  return (run.stdout || "")
+    .split(/\r?\n/)
+    .map((line) => (line.startsWith(path) ? line.slice(path.length) : line).trim())
+    .map((line) => /^(.+?):\(/.exec(line)?.[1])
+    .filter(Boolean);
 }
 
 /** Can anybody else read this? On Windows by the access list, elsewhere by the mode. */
@@ -804,7 +825,7 @@ const list = (value) => (Array.isArray(value) ? value.filter((item) => typeof it
 
 function loadProposal(dir) {
   const file = join(dir, PROPOSAL_FILE);
-  const label = dir === ROOT ? t("this root", "diese Wurzel") : relative(ROOT, dir);
+  const label = dir === ROOT ? t("this root", "diese Wurzel") : relative(ROOT, dir).split(sep).join("/");
   const proposal = readJson(file, null);
   const problems = [];
   if (!proposal || typeof proposal !== "object") return { dir, label, problems: [t("proposal.json is not readable", "proposal.json ist nicht lesbar")] };
@@ -840,7 +861,7 @@ function loadProposal(dir) {
     problems,
     lines,
     sum: hash.digest("hex"),
-    hook: proposal.hook && !problems.length ? { event: proposal.hook.event || "PreToolUse", matcher: proposal.hook.matcher || "Write|Edit|NotebookEdit|Bash", script } : null,
+    hook: proposal.hook && !problems.length ? { event: proposal.hook.event || "PreToolUse", matcher: proposal.hook.matcher || "Write|Edit|NotebookEdit|Bash|PowerShell", script } : null,
     rules: Object.fromEntries(SIDES.map((side) => [side, list(permissions[side])])),
   };
 }
@@ -914,13 +935,25 @@ export function spellings(dir) {
   }
   // macOS: /tmp, /var and /etc are links into /private.
   if (real.startsWith("/private/")) add(real.slice("/private".length));
+  // Windows: the same path with forward slashes, as Git Bash and many agents type it.
+  if (/^[A-Za-z]:\\/.test(real)) add(real.replaceAll("\\", "/"));
   return found;
 }
+
+/**
+ * An absolute path in a rule of Read or Edit: `//` and the path. Claude Code reads such paths in
+ * POSIX form on Windows too, C:\Users\x as /c/Users/x (code.claude.com/docs/en/permissions,
+ * read on 2026-12-02), so the rule there is `//c/Users/x`.
+ */
+const pathRule = (abs) => {
+  const drive = /^([A-Za-z]):[\\/]/.exec(abs);
+  return drive ? `//${drive[1].toLowerCase()}/${abs.slice(3).replaceAll("\\", "/")}` : `/${abs}`;
+};
 
 /** `{root}` becomes the written-out path, in the way the rule wants it: a shell rule as it is typed, in every spelling. */
 function resolved(item) {
   const all = spellings(item.dir);
-  const rule = (text) => (text.includes("{root}") ? all.map((abs) => text.replaceAll("{root}", text.startsWith("Bash(") ? abs : `/${abs}`)) : [text]);
+  const rule = (text) => (text.includes("{root}") ? all.map((abs) => text.replaceAll("{root}", text.startsWith("Bash(") ? abs : pathRule(abs))) : [text]);
   const user = {};
   const here = {};
   for (const side of SIDES) {
@@ -1065,7 +1098,7 @@ function withdrawAll(settingsPath) {
   const here = realDir(ROOT);
   for (const name of readdirSync(base)) {
     const ledger = readJson(join(base, name, "consent.json"), null);
-    if (!ledger?.root || (ledger.root !== here && !ledger.root.startsWith(`${here}/`))) continue;
+    if (!ledger?.root || (ledger.root !== here && !ledger.root.startsWith(`${here}${sep}`))) continue;
     removeRecorded(settings, ledger.added);
     if (existsSync(ledger.root)) {
       removeLines(ledger.root, ledger.added?.lines);
@@ -1248,7 +1281,9 @@ async function agentOf(device, id) {
  * only when it holds a space, and then no rule of the proposal matches it and the call asks.
  */
 function bridgePath() {
-  const path = join(realDir(ROOT), "arasul.mjs");
+  // With forward slashes on Windows: so the command holds in Git Bash, cmd and PowerShell alike,
+  // where a backslash in bash would be swallowed.
+  const path = slashed(join(realDir(ROOT), "arasul.mjs"));
   return /\s/.test(path) ? `"${path}"` : path;
 }
 
@@ -1298,7 +1333,7 @@ function writeAppMd(info, device) {
   const target = join(ROOT, "apps", info.id, "APP.md");
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, appMd(info, device));
-  return relative(ROOT, target);
+  return slashed(relative(ROOT, target));
 }
 
 async function doApps(args, { write = true, quiet = false } = {}) {
@@ -2802,7 +2837,7 @@ function writtenDown() {
 /** Where a folder of the device lies in this tree, and nowhere else. */
 function placeOf(folder) {
   const local = resolve(join(ROOT, ...folder.path.split("/")));
-  if (local !== ROOT && !local.startsWith(`${ROOT}/`)) {
+  if (local !== ROOT && !local.startsWith(`${ROOT}${sep}`)) {
     stop(t(`${folder.path} would lie outside of ${ROOT}. Nothing was synced.`, `${folder.path} läge außerhalb von ${ROOT}. Es wurde nichts abgeglichen.`));
   }
   return local;

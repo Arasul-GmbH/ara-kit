@@ -16,7 +16,7 @@
 
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { t } from "./i18n.mjs";
 import { secretSlug } from "./device.mjs";
 import { BUSINESS, devicePath, listDevices, readFrontmatter } from "./kit.mjs";
@@ -265,7 +265,7 @@ export function handoverState() {
     const own = readFrontmatter(join(devicePath(null, device), "device.md")).fields;
     const kitHere = Boolean(own.api_key_ref) && hasSecret(own.api_key_ref);
     const sshHere =
-      Boolean(own.ssh_key) && existsSync(own.ssh_key.startsWith("/") ? own.ssh_key : join(homedir(), ".ssh", own.ssh_key));
+      Boolean(own.ssh_key) && existsSync(isAbsolute(own.ssh_key) ? own.ssh_key : join(homedir(), ".ssh", own.ssh_key));
     return {
       device,
       slug,

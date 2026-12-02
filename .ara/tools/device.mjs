@@ -202,7 +202,7 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, fstatSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join, relative } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import {
   PROBE,
   VERDICTS,
@@ -805,7 +805,10 @@ function tokenChannel() {
   if (process.env.ARA_TOKEN_CHANNEL !== "3") return null;
   try {
     const kind = fstatSync(3);
-    return kind.isFIFO() || kind.isSocket() ? 3 : null;
+    if (kind.isFIFO() || kind.isSocket()) return 3;
+    // Unter Windows ist die Leitung eine benannte Pipe, die nicht jede Fassung von Node als FIFO
+    // meldet. Dort gilt sie, wenn sie weder Datei noch Ordner ist: geöffnet hat sie der Aufrufer.
+    return process.platform === "win32" && !kind.isFile() && !kind.isDirectory() ? 3 : null;
   } catch {
     return null;
   }
@@ -1296,7 +1299,7 @@ const key = str(arg.key) || existing.ssh_key || "";
 
 const sshArgs = ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-p", port];
 if (key) {
-  const keyPath = key.startsWith("/") ? key : join(homedir(), ".ssh", key);
+  const keyPath = isAbsolute(key) ? key : join(homedir(), ".ssh", key);
   if (!existsSync(keyPath)) fail(t(`The key ${key} is not at ${keyPath}.`, `Der Schlüssel ${key} liegt nicht unter ${keyPath}.`));
   sshArgs.push("-i", keyPath);
 }

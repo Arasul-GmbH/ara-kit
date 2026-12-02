@@ -38,7 +38,8 @@ const open = join(dir, "open folder");
 const link = join(dir, "link-to-closed");
 mkdirSync(closed);
 mkdirSync(open);
-symlinkSync(closed, link);
+// A junction: on Windows it needs no right to make links, elsewhere the kind is ignored.
+symlinkSync(closed, link, "junction");
 const list = join(dir, "places.json");
 writeFileSync(list, JSON.stringify({
   places: [
@@ -89,6 +90,33 @@ const CASES = [
   ["session in another project entirely", write(join(closed, "x.md"), dir), FREE],
   ["the enrolled copy is told its root", write(join(closed, "x.md"), below), BLOCKED, ["--root", ROOT]],
 ];
+
+// Windows: drive letters and backslashes, unquoted too, no case, Git Bash, cmd and PowerShell.
+// They run only there, because only there these paths are paths.
+if (process.platform === "win32") {
+  const lower = closed.toLowerCase();
+  const gitBash = `/${closed[0].toLowerCase()}${closed.slice(2).replaceAll("\\", "/")}`;
+  const powershell = (command, cwd) => ({ tool_name: "PowerShell", tool_input: { command }, ...(cwd ? { cwd } : {}) });
+  CASES.push(
+    ["windows: rm with an unquoted backslash path", bash(`rm -rf ${closed}\\build`), BLOCKED],
+    ["windows: the place in other case", bash(`rm -rf ${lower}\\build`), BLOCKED],
+    ["windows: write in other case", write(join(lower, "x.md")), BLOCKED],
+    ["windows: the place as Git Bash writes it", bash(`touch ${gitBash}/x.md`), BLOCKED],
+    ["windows: cp into the place, quoted", bash(`cp company/core.md "${closed}\\docs"`), BLOCKED],
+    ["windows: redirect with a backslash path", bash(`echo x > ${closed}\\x.txt`), BLOCKED],
+    ["windows: cmd del", bash(`cmd /c del /s /q ${closed}\\x.txt`), BLOCKED],
+    ["windows: cmd cd /d, then copy", bash(`cd /d ${closed} && copy a.txt b.txt`), BLOCKED],
+    ["windows: PowerShell Remove-Item", powershell(`Remove-Item -Recurse -Force -Path "${closed}\\build"`), BLOCKED],
+    ["windows: PowerShell Set-Content", powershell(`Set-Content -Path ${closed}\\x.md -Value "x"`), BLOCKED],
+    ["windows: PowerShell pipe into Out-File", powershell(`"x" | Out-File ${closed}\\x.md`), BLOCKED],
+    ["windows: PowerShell Set-Location, then New-Item", powershell(`Set-Location ${closed}; New-Item -ItemType File x.md`), BLOCKED],
+    ["windows: PowerShell redirect", powershell(`Get-Date > ${closed}\\x.txt`), BLOCKED],
+    ["windows: PowerShell reads the place", powershell(`Get-ChildItem ${closed}; Get-Content ${closed}\\README.md`), FREE],
+    ["windows: PowerShell writes here, the place only as a value", powershell(`Set-Content -Path company\\note.md -Value "${closed}"`), FREE],
+    ["windows: icacls on the place", bash(`icacls ${closed} /grant:r Jeder:F`), BLOCKED],
+    ["windows: rm in a place with write: yes", bash(`rm "${open}\\old.md"`), FREE],
+  );
+}
 
 let failed = 0;
 for (const [name, event, expected, extra = []] of CASES) {
