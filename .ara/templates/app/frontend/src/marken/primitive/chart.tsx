@@ -34,7 +34,7 @@
  *    bringt nur die Linien mit.
  */
 
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import {
   Bar,
   BarChart,
@@ -147,8 +147,30 @@ export function Chart<Datum extends object>({
   const zweiteAchse = series.some(reihe => reihe.achse === 'rechts');
   const Flaeche = art === 'balken' ? BarChart : LineChart;
 
+  // recharts beschriftet jedes Legendensymbol mit „<Name> legend icon“, englisch
+  // und doppelt zum Text daneben. Das Symbol ist Schmuck: ohne Beschriftung, versteckt.
+  const huelle = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const knoten = huelle.current;
+    if (!knoten) return;
+    const bereinigen = () =>
+      knoten.querySelectorAll('.recharts-legend-item svg').forEach(svg => {
+        svg.removeAttribute('aria-label');
+        svg.setAttribute('aria-hidden', 'true');
+      });
+    bereinigen();
+    const beobachter = new MutationObserver(bereinigen);
+    beobachter.observe(knoten, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['aria-label'],
+    });
+    return () => beobachter.disconnect();
+  }, []);
+
   return (
-    <div className={cn('min-w-0', className)}>
+    <div ref={huelle} className={cn('min-w-0', className)}>
       <ResponsiveContainer width="100%" height={height}>
         <Flaeche
           data={data as Datum[]}

@@ -1,159 +1,106 @@
 /**
- * Die Liste: die Vorgänge, die es gibt, und der eine, den man gerade ansieht.
+ * Die Übersicht: eine Fach-App nach dem einen Muster (Klickentwurf 8).
  *
- * Sie ist das Muster `Datenliste` der Bibliothek. Das ist mehr als eine
- * Tabelle: sortieren, suchen, ein Leerzustand, und in einem schmalen Kasten
- * wird aus der Tabelle eine Kartenliste. Vier Dinge, und jede Seite, die sie einzeln
- * löst, löst sie anders.
+ * Oben eine schmale Zeile Kennzahlen (`Kennzahlzeile`), nie Kacheln. Darunter
+ * das `Board` der Bibliothek: am Rechner die Stufen als Spalten, unter 900 px
+ * eine Liste mit den Stufen als Zwischenüberschrift. Eine Karte trägt nur
+ * Titel und Nummer, dazu höchstens ein Etikett (die Frist). Gezogen wird über
+ * Zeiger-Ereignisse, mit der Maus nach 4 px, mit dem Finger nach 400 ms
+ * Halten; das macht das Board selbst.
  *
- * **Die Spalten sind Daten und kein Markup.** `zelle` sagt, was dasteht,
- * `wert` sagt, wonach sortiert und worin gesucht wird. Beides getrennt, weil
- * das, was man sieht, selten das ist, wonach man sortiert: „vor 3 Tagen"
- * sortiert nach einem Zeitstempel.
+ * **Wohin eine Karte darf, sagt das Backend** (`darf.nach` am Datensatz, aus
+ * `kern/datensatz.mjs`): in die Freigabe ziehen heißt einreichen, hinter die
+ * Freigabe kommt eine Karte erst, wenn das Gerät genehmigt hat. Beim Ziehen
+ * stehen die gesperrten Stufen blass da und nehmen nichts an. Eine Stufe
+ * daneben (Zurückgestellt) fragt nach dem Grund.
  *
- * **Welcher ausgewählt ist, steht in der Adresse** (`?nr=17`) und nicht im
- * Zustand dieser Seite. Zwei Gründe: ein Verweis auf einen Vorgang bleibt
- * einer, und die Wege der App bleiben eine Ebene tief, wie es `basis.ts`
- * verlangt.
+ * **Welcher Datensatz offen ist, steht in der Adresse** (`?nr=17`), wie
+ * bisher: ein Verweis bleibt einer, und die Suche des Geräts öffnet ihn mit
+ * genau diesem Pfad (`kern/suche.mjs`). Er öffnet im `Blatt` daneben, mit
+ * Stufenleiste, einer Hauptaktion und den Reitern (`seiten/datensatz.tsx`).
  *
- * **Liste und Einzelheiten stehen ab 900 px nebeneinander**, die Einzelheiten
- * mitlaufend, und darunter als Blatt von unten. Bis zum 26.09.2026 standen sie
- * unter der Liste: bei 200 Zeilen sah niemand, dass sich nach dem Klick etwas
- * getan hatte. Die Schwelle ist die eine des Produkts, `useSchmalesFenster`.
+ * **„Neu“ kommt über das Plus des Geräts** (`?neu=1`, siehe `app.tsx`) und
+ * über die Seitenleiste, nicht über ein zweites Plus hier.
  *
- * **Die Einzelheiten haben höchstens 18rem, die Liste den Rest.** Die
- * Datenliste misst seit Marken 5.1.0 ihren eigenen Kasten und zeigt unter
- * 640 px Karten. Mit 3 zu 2 blieben ihr bei 1280 px 583 px; so sind es 684,
- * und sie bleibt eine Tabelle. Im Rahmen des Geräts bei 1440 px (1052 px
- * breit) stehen Karten neben den Einzelheiten, abgeschnitten wird nichts.
- *
- * **Auswahl und Kürzung sind die der Bibliothek.** `gewaehlt` markiert die
- * Zeile mit `aria-selected` und zeichnet sie, `kuerzen` hält einen langen
- * Titel auf einer Zeile mit „…", und ganz steht er im `title` und in den
- * Einzelheiten. Tab führt zu jeder Zeile, Eingabe und Leertaste wählen sie,
- * die Pfeile gehen eine Zeile weiter (`rahmen/pfeile.ts`). Bis Kit 0.40.0
- * baute diese Seite das selbst, mit einem Knopf im Titel und eigenen Regeln
- * in `stil.css`; seit Marken 5.0.0 kann die Bibliothek es.
- *
- * **Die Seite beginnt mit dem Seitenkopf samt Werkzeugleiste** (Marken
- * 5.9.0): rechts ein Werkzeug, das die Liste neu holt, und als letztes der
- * Knopf der Seitenleiste. Die Tabelle ist die kompakte der Bibliothek, Zeile
- * 40 px, Kopfzeile 32 px, deckend auf der Karte; das bringt die `Datenliste`
- * selbst mit, hier steht dafür nichts.
+ * Der Reiter „Daten“ ist `Angaben`, eine Liste aus Bezeichnung und Wert. Die
+ * Muster hängen dort ihre Zeilen ein (Mandanten, Belege, Verlauf), deshalb
+ * steht sie hier und nicht in `datensatz.tsx`.
  */
 
-import { useNavigate, useSearchParams } from "react-router-dom";
-import {
-  Button,
-  Datenliste,
-  Hauptkapsel,
-  Karte,
-  Kopf,
-  Leerzustand,
-  Meldung,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  useSchmalesFenster,
-  type Spalte,
-} from "@marken";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Board, Kennzahlzeile, Kopf, Meldung, type BoardKarte, type BoardStufe } from "@marken";
 import { AsyncBoundary } from "../rahmen/async-boundary";
 import { NeuLaden } from "../rahmen/neu-laden";
-import { zeilenPfeile } from "../rahmen/pfeile";
-import { ANSICHTEN, ansichtAus, type Ansicht } from "../rahmen/seitenleiste";
+import { ansichtAus, type Ansicht } from "../rahmen/seitenleiste";
 import { STAND, seit, useLage, useVorgaenge, werEntscheidet, zeitpunkt, type Vorgang } from "../vorgaenge";
-
-/** Wie die Ansicht heißt, in denselben Worten wie in der Seitenleiste. */
-function wortFuer(ansicht: Ansicht): string {
-  return ANSICHTEN.find((eintrag) => eintrag.id === ansicht)?.wort ?? "Alle";
-}
+import {
+  datumText,
+  euro,
+  frist,
+  fristText,
+  useAuswahl,
+  useDatensaetze,
+  useStufen,
+  useVerschieben,
+  type Datensatz,
+  type Stufe,
+  type Stufen,
+} from "../datensaetze";
+import { DatensatzBlatt, GrundDialog } from "./datensatz";
 
 function passt(vorgang: Vorgang, ansicht: Ansicht): boolean {
   if (ansicht === "offen") return vorgang.status === "wartet";
-  if (ansicht === "entschieden") return vorgang.status !== "wartet";
+  if (ansicht === "entschieden") return vorgang.status !== "wartet" && vorgang.status !== "in arbeit";
   return true;
 }
 
 /**
- * Wie ein Vorgang steht: das Wort, ein Zeichen daneben, und solange er
- * wartet, seit wann und bei wem. Das Wort steht in der Textfarbe und hält
- * so 4,5:1 in beiden Themen; die Farbe trägt nur das Zeichen, denn Blau
- * heißt genehmigt und ist keine Farbe für einen Text.
+ * Wie ein Vorgang bei der Freigabe steht: das Wort, ein Zeichen daneben, und solange er wartet,
+ * seit wann und bei wem. Das Wort steht in der Textfarbe und hält so 4,5:1 in beiden Themen.
  */
-function Stand({ vorgang, knapp = false }: { vorgang: Vorgang; knapp?: boolean }) {
+function Stand({ vorgang }: { vorgang: Vorgang }) {
   const stand = STAND[vorgang.status] ?? { wort: vorgang.status, art: "hinweis" as const };
   const wartet = vorgang.status === "wartet";
-  const wer = wartet ? werEntscheidet(vorgang) : null;
   return (
     <span className="stand" data-art={stand.art}>
       <span className="stand__wort">
         {stand.wort}
         {wartet && ` ${seit(vorgang.gestellt)}`}
       </span>
-      {knapp && wer && (
-        <span className="stand__wer" title={`Entscheidet: ${wer}`}>
-          auf {wer}
-        </span>
-      )}
     </span>
   );
 }
 
-const SPALTEN: ReadonlyArray<Spalte<Vorgang>> = [
-  {
-    schluessel: "titel",
-    titel: "Vorgang",
-    zelle: (vorgang) => vorgang.titel,
-    wert: (vorgang) => vorgang.titel,
-    // Eine Zeile und „…": ein Titel mit 120 Zeichen drängte sonst die
-    // Spalte Stand aus der Tabelle. Ganz steht er im `title` und daneben.
-    kuerzen: true,
-  },
-  {
-    schluessel: "gestellt",
-    titel: "Eingereicht",
-    zelle: (vorgang) => (
-      <span className="flex flex-col">
-        <span className="whitespace-normal [overflow-wrap:anywhere]">{vorgang.von}</span>
-        <span className="whitespace-normal text-muted-foreground">{zeitpunkt(vorgang.gestellt)}</span>
-      </span>
-    ),
-    // Der Zeitstempel vorn sortiert nach der Zeit, der Name dahinter
-    // bleibt durchsuchbar: die Suche liest denselben Wert.
-    wert: (vorgang) => `${vorgang.gestellt} ${vorgang.von}`,
-  },
-  {
-    schluessel: "status",
-    titel: "Stand",
-    zelle: (vorgang) => <Stand vorgang={vorgang} knapp />,
-    wert: (vorgang) => STAND[vorgang.status]?.wort ?? vorgang.status,
-  },
-];
-
-/** Eine Zeile der Einzelheiten: was es ist, und was dazu dasteht. */
+/** Eine Zeile der Daten: was es ist, und was dazu dasteht. */
 function Angabe({ name, children }: { name: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-ui-xs text-muted-foreground">{name}</dt>
+    <div className="flex flex-col gap-0.5 sm:grid sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-3">
+      <dt className="text-ui-xs text-muted-foreground sm:text-ui-sm">{name}</dt>
       <dd className="break-words">{children}</dd>
     </div>
   );
 }
 
-function Angaben({ vorgang }: { vorgang: Vorgang }) {
+function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vorgang; datensatz?: Datensatz; auswahlTitel?: string }) {
   const wer = vorgang.status === "wartet" ? werEntscheidet(vorgang) : null;
   return (
     <dl className="flex flex-col gap-3 text-ui-sm">
-      <Angabe name="Stand">
+      {datensatz?.auswahl_name && <Angabe name={auswahlTitel}>{datensatz.auswahl_name}</Angabe>}
+      <Angabe name="Zuständig">{datensatz?.zustaendig || vorgang.von}</Angabe>
+      <Angabe name="Fällig am">
+        {datensatz?.faellig ? `${datumText(datensatz.faellig)}${frist(datensatz.faellig) === "ueberfaellig" ? ", überfällig" : ""}` : "ohne Frist"}
+      </Angabe>
+      {datensatz && datensatz.positionen.length > 0 && <Angabe name="Summe">{euro(datensatz.summe_cent)}</Angabe>}
+      {datensatz?.grund && <Angabe name="Grund">{datensatz.grund}</Angabe>}
+      <Angabe name="Freigabe">
         <Stand vorgang={vorgang} />
       </Angabe>
       {wer && <Angabe name="Entscheidet">{wer}</Angabe>}
-      <Angabe name="Eingereicht">
+      <Angabe name="Angelegt">
         {vorgang.von}, {zeitpunkt(vorgang.gestellt)}
       </Angabe>
-      {vorgang.text && vorgang.text !== "ohne Angabe" && <Angabe name="Was dazu zu sagen ist">{vorgang.text}</Angabe>}
+      {vorgang.text && vorgang.text !== "ohne Angabe" && <Angabe name="Beschreibung">{vorgang.text}</Angabe>}
       {vorgang.entschieden_von && (
         <Angabe name="Entschieden von">
           {vorgang.entschieden_von}
@@ -166,12 +113,22 @@ function Angaben({ vorgang }: { vorgang: Vorgang }) {
   );
 }
 
-/** Die Einzelheiten neben der Liste. Der Titel steht ganz da, die Karte kürzte ihn auf eine Zeile. */
-function Einzelheiten({ vorgang }: { vorgang: Vorgang }) {
+/** Die Kennzahlen der Übersicht: offen, in der Freigabe, diese Woche fällig, überfällig. */
+function Kennzahlen({ datensaetze, stufen }: { datensaetze: Datensatz[]; stufen: Stufen }) {
+  const ende = new Set([stufen.ablauf.at(-1)?.id, ...stufen.aus.filter((s) => s.abgelehnt).map((s) => s.id)]);
+  const freigabe = stufen.ablauf.find((s) => s.freigabe)?.id;
+  const offen = datensaetze.filter((d) => !ende.has(d.stufe));
+  const ueberfaellig = offen.filter((d) => frist(d.faellig) === "ueberfaellig").length;
   return (
-    <Karte titel={vorgang.titel} kennzeichen="vorgang">
-      <Angaben vorgang={vorgang} />
-    </Karte>
+    <Kennzahlzeile
+      kennzeichen="kennzahlen"
+      eintraege={[
+        { zahl: offen.length, text: "offen" },
+        { zahl: datensaetze.filter((d) => d.stufe === freigabe).length, text: "in der Freigabe" },
+        { zahl: offen.filter((d) => ["heute", "woche"].includes(frist(d.faellig) ?? "")).length, text: "diese Woche fällig" },
+        { zahl: ueberfaellig, text: "überfällig", warnung: ueberfaellig > 0 },
+      ]}
+    />
   );
 }
 
@@ -179,10 +136,14 @@ export function Vorgaenge() {
   const [suche, setSuche] = useSearchParams();
   const ansicht = ansichtAus(suche);
   const gewaehlt = Number(suche.get("nr")) || null;
-  const schmal = useSchmalesFenster();
-  const weiter = useNavigate();
   const lage = useLage();
   const vorgaenge = useVorgaenge();
+  const datensaetze = useDatensaetze((vorgaenge.data ?? []).map((v) => `${v.id}:${v.status}`).join(","));
+  const stufen = useStufen();
+  const auswahl = useAuswahl();
+  const verschieben = useVerschieben();
+  const [grund, setGrund] = useState<{ vorgang: number; stufe: Stufe } | null>(null);
+  const [hervor, setHervor] = useState<string | null>(null);
 
   const waehlen = (id: number | null) => {
     const naechste = new URLSearchParams(suche);
@@ -191,13 +152,30 @@ export function Vorgaenge() {
     setSuche(naechste);
   };
 
+  const jeVorgang = useMemo(() => new Map((datensaetze.data ?? []).map((d) => [d.vorgang, d])), [datensaetze.data]);
+  // Die zuletzt gewählten Werte der Liste: die jüngsten Vorgänge zuerst, jeder Wert einmal.
+  const zuletzt = useMemo(
+    () => [...new Set([...(datensaetze.data ?? [])].sort((a, b) => b.vorgang - a.vorgang).map((d) => d.auswahl).filter((w): w is string => Boolean(w)))],
+    [datensaetze.data]
+  );
+  const personen = useMemo(
+    () => [...new Set([...(vorgaenge.data ?? []).map((v) => v.von), ...(datensaetze.data ?? []).map((d) => d.zustaendig ?? "")].filter((n) => n && n !== "unbekannt"))],
+    [vorgaenge.data, datensaetze.data]
+  );
+
+  const ziehen = (vorgang: number, stufe: Stufe, satz?: string) => {
+    verschieben.mutate({ vorgang, stufe: stufe.id, grund: satz }, { onSuccess: () => setHervor(String(vorgang)) });
+  };
+  const bitte = (vorgang: number, stufe: Stufe, alle: Stufen) => {
+    if (alle.aus.some((s) => s.id === stufe.id)) setGrund({ vorgang, stufe });
+    else ziehen(vorgang, stufe);
+  };
+
   return (
     <>
-      {/* Der Weg zum Formular steht in der Seitenleiste und nicht auch noch
-          hier: zwei Knöpfe für dieselbe Handlung sind einer zu viel. */}
       <Kopf
-        titel="Vorgänge"
-        beschreibung="Eingereicht hier, entschieden in Arasul."
+        titel="Übersicht"
+        beschreibung="Ziehen Sie eine Karte in die nächste Stufe."
         werkzeuge={<NeuLaden schluessel={["vorgaenge"]} />}
       />
 
@@ -207,93 +185,85 @@ export function Vorgaenge() {
         {(stand) =>
           stand.arasul ? null : (
             <Meldung art="warnung" titel="Über diese Vorgänge entscheidet niemand">
-              {stand.hinweis ?? "Diese App erreicht kein Arasul."} Ein Vorgang wird angenommen und
-              bleibt liegen.
+              {stand.hinweis ?? "Diese App erreicht kein Arasul."} Ein Vorgang in der Freigabe bleibt dort liegen.
             </Meldung>
           )
         }
       </AsyncBoundary>
 
-      <AsyncBoundary
-        abfrage={vorgaenge}
-        laedt={<Datenliste daten={[]} spalten={SPALTEN} kennung={() => ""} beschriftung="Vorgänge" laedt />}
-        fehlerTitel="Die Vorgänge ließen sich nicht holen"
-      >
-        {(alle) => {
-          const sichtbar = alle.filter((vorgang) => passt(vorgang, ansicht));
-          const offen = alle.find((vorgang) => vorgang.id === gewaehlt);
-          const liste = (
-            <Datenliste
-              daten={sichtbar}
-              spalten={SPALTEN}
-              kennung={(vorgang) => String(vorgang.id)}
-              beschriftung={`${wortFuer(ansicht)}: ${sichtbar.length} von ${alle.length}`}
-              filter
-              filterPlatzhalter="In den Vorgängen suchen …"
-              leer={
-                alle.length
-                  ? {
-                      titel: "In dieser Ansicht liegt nichts.",
-                      aktion: (
-                        <Button variant="outline" onClick={() => weiter("/")}>
-                          Alle Vorgänge zeigen
-                        </Button>
-                      ),
-                    }
-                  : {
-                      titel: "Noch kein Vorgang eingereicht.",
-                      beschreibung: "Was jemand entschieden haben will, wird hier eingereicht.",
-                      aktion: (
-                        <Hauptkapsel onKlick={() => weiter("/neu")} kennzeichen="erster">
-                          Ersten Vorgang einreichen
-                        </Hauptkapsel>
-                      ),
-                    }
-              }
-              aufZeile={(vorgang) => waehlen(vorgang.id)}
-              gewaehlt={gewaehlt === null ? null : String(gewaehlt)}
-            />
-          );
+      {verschieben.isError && (
+        <Meldung art="hinweis" titel="Die Karte bleibt, wo sie war" kennzeichen="nicht-verschoben">
+          {verschieben.error instanceof Error ? verschieben.error.message : "Die App hat keine Verbindung zum Gerät."}
+        </Meldung>
+      )}
 
-          if (schmal) {
-            return (
-              <>
-                {liste}
-                <Sheet open={Boolean(offen)} onOpenChange={(auf) => !auf && waehlen(null)}>
-                  <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto">
-                    {offen && (
-                      <>
-                        <SheetHeader>
-                          <SheetTitle className="pr-8 leading-snug break-words">{offen.titel}</SheetTitle>
-                          <SheetDescription>Vorgang {offen.id}</SheetDescription>
-                        </SheetHeader>
-                        <Angaben vorgang={offen} />
-                      </>
-                    )}
-                  </SheetContent>
-                </Sheet>
-              </>
-            );
-          }
-
-          return (
-            <div data-teilung className="grid grid-cols-[minmax(0,1fr)_minmax(14rem,18rem)] items-start gap-4">
-              <div className="min-w-0" onKeyDown={zeilenPfeile}>
-                {liste}
-              </div>
-              <aside aria-label="Einzelheiten" className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto">
-                {offen ? (
-                  <Einzelheiten vorgang={offen} />
-                ) : (
-                  <Leerzustand
-                    titel="Kein Vorgang gewählt"
-                    beschreibung="Eine Zeile anklicken, oder mit Tab zu ihr gehen und Eingabe drücken."
+      <AsyncBoundary abfrage={vorgaenge} laedt={null} fehlerTitel="Die Vorgänge ließen sich nicht holen">
+        {(alle) => (
+          <AsyncBoundary abfrage={stufen} laedt={null} fehlerTitel="Die Stufen ließen sich nicht holen">
+            {(st) => {
+              const sichtbar = alle.filter((vorgang) => passt(vorgang, ansicht));
+              const offen = alle.find((vorgang) => vorgang.id === gewaehlt) ?? null;
+              const boardStufen: BoardStufe[] = [
+                ...st.ablauf.map((s) => ({ id: s.id, titel: s.name })),
+                ...st.aus.map((s) => ({ id: s.id, titel: s.name, aus: true })),
+              ];
+              const alleStufen = [...st.ablauf, ...st.aus];
+              const karten: BoardKarte[] = sichtbar
+                .filter((vorgang) => jeVorgang.has(vorgang.id))
+                .map((vorgang) => {
+                  const d = jeVorgang.get(vorgang.id)!;
+                  return { id: String(vorgang.id), stufe: d.stufe, titel: vorgang.titel, nummer: `Nr. ${vorgang.id}`, etikett: fristText(d.faellig) || undefined };
+                });
+              return (
+                <>
+                  <Kennzahlen datensaetze={datensaetze.data ?? []} stufen={st} />
+                  {alle.length === 0 ? (
+                    <p className="text-ui-sm text-muted-foreground" data-kennzeichen="leer">
+                      Noch leer. Legen Sie den ersten Vorgang über das Plus oder „Neuer Vorgang“ an.
+                    </p>
+                  ) : (
+                    <Board
+                      kennzeichen="board"
+                      beschriftung="Vorgänge nach Stufe"
+                      stufen={boardStufen}
+                      karten={karten}
+                      beiVerschieben={(karte, nach) => {
+                        const stufe = alleStufen.find((s) => s.id === nach.id);
+                        if (stufe) bitte(Number(karte.id), stufe, st);
+                      }}
+                      beiOeffnen={(karte) => waehlen(Number(karte.id))}
+                      darfNach={(karte, stufe) => jeVorgang.get(Number(karte.id))?.darf.nach.includes(stufe.id) ?? false}
+                      hervorheben={hervor}
+                      leerText="Leer"
+                    />
+                  )}
+                  <DatensatzBlatt
+                    vorgang={offen && jeVorgang.has(offen.id) ? offen : null}
+                    datensatz={offen ? (jeVorgang.get(offen.id) ?? null) : null}
+                    stufen={st}
+                    auswahl={auswahl.data}
+                    zuletzt={zuletzt}
+                    personen={personen}
+                    daten={offen ? <Angaben vorgang={offen} datensatz={jeVorgang.get(offen.id)} auswahlTitel={auswahl.data?.titel} /> : null}
+                    schliessen={() => waehlen(null)}
+                    verschieben={(stufe) => offen && bitte(offen.id, stufe, st)}
                   />
-                )}
-              </aside>
-            </div>
-          );
-        }}
+                  {grund && (
+                    <GrundDialog
+                      titel={grund.stufe.name}
+                      frage={`Warum „${grund.stufe.name}“?`}
+                      schliessen={() => setGrund(null)}
+                      bestaetigen={(satz) => {
+                        ziehen(grund.vorgang, grund.stufe, satz);
+                        setGrund(null);
+                      }}
+                    />
+                  )}
+                </>
+              );
+            }}
+          </AsyncBoundary>
+        )}
       </AsyncBoundary>
     </>
   );

@@ -189,7 +189,7 @@ function Herkunft({ e, jetzt }: { e: FreigabeEintrag; jetzt?: number }) {
       {e.einreicher && (
         <>
           {e.herkunft && <span aria-hidden="true">·</span>}
-          <span>eingereicht von {e.einreicher}</span>
+          <span>{`eingereicht von ${e.einreicher}`}</span>
         </>
       )}
       {istZahl(e.angefragtAm) && (
@@ -220,7 +220,7 @@ function Entscheidung({ e }: { e: FreigabeEintrag }) {
         {istZahl(e.entschiedenAm) ? `, ${DATUM(e.entschiedenAm)}` : ''}
       </p>
       {!bestaetigt && e.begruendung && (
-        <p className="mt-1 whitespace-pre-wrap text-muted-foreground">Grund: {e.begruendung}</p>
+        <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{`Grund: ${e.begruendung}`}</p>
       )}
     </div>
   );
@@ -391,7 +391,7 @@ function Felder({
               )}
               {bearbeitbar && geaendert && (
                 <p className="mt-0.5 text-ui-xs text-muted-foreground">
-                  Vorschlag der KI: {f.vorschlag || 'leer'}
+                  {`Vorschlag der KI: ${f.vorschlag || 'leer'}`}
                 </p>
               )}
             </dd>
@@ -602,7 +602,7 @@ function FreigabeKarte({
       )}
 
       {offen && istZahl(e.frist) && einzeln && (
-        <p className="mt-2 text-ui-xs text-muted-foreground">Frist: {DATUM(e.frist)}</p>
+        <p className="mt-2 text-ui-xs text-muted-foreground">{`Frist: ${DATUM(e.frist)}`}</p>
       )}
 
       {!offen && <Entscheidung e={e} />}

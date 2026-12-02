@@ -114,3 +114,83 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+
+/* --- Die Fach-App ----------------------------------------------------------
+
+   Die Übersicht trägt das Board, und ein Board mit sechs Stufen braucht mehr
+   als die 64rem der übrigen Seiten (Spalten von 176 bis 280 px, Marken
+   6.1.0). Nur dort wird der Strom breiter; Formular und Freigaben bleiben
+   auf der Lesebreite. */
+.ara-strom:has(.ara-board) {
+  max-width: 96rem;
+}
+
+/* Die Positionen im Formular: Leistung breit, Menge und Preis schmal, das
+   Werkzeug zum Entfernen am Ende. Am Handy steht die Leistung allein in der
+   ersten Zeile, Menge, Preis und Werkzeug darunter. */
+.positionen {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.positionen__zeile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem 7rem auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.positionen__fuss {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.positionen__summe {
+  font-variant-numeric: tabular-nums;
+  color: var(--ara-text);
+}
+
+@media (max-width: 899px) {
+  .positionen__zeile {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .positionen__zeile > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Die Positionen im Datensatz: eine schlichte Tabelle, Zahlen rechts und in
+   gleicher Breite, die Summe unten über einer Linie. */
+.positionen-tabelle {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-ui-sm, 0.875rem);
+}
+
+.positionen-tabelle th,
+.positionen-tabelle td {
+  padding: 0.5rem 0.25rem;
+  text-align: left;
+  border-bottom: 1px solid var(--ara-kante);
+}
+
+.positionen-tabelle th {
+  font-weight: 500;
+  color: var(--ara-text-leise, inherit);
+}
+
+.positionen-tabelle :is(th, td):not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.positionen-tabelle tfoot :is(th, td) {
+  border-bottom: 0;
+  font-weight: 600;
+  color: var(--ara-text);
+}

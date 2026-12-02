@@ -46,6 +46,12 @@ const STRICHE = {
   bauen: ['M12 4v4M12 16v4M4 12h4M16 12h4', 'M12 10l1 1-1 1-1-1z'],
   freigabe: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M8.5 12.5l2.5 2.5 4.5-5'],
   ziehen: ['M9 6h.01M15 6h.01', 'M9 12h.01M15 12h.01', 'M9 18h.01M15 18h.01'],
+  // Seit 6.1.0, fuer den Datensatz einer Fach-App (Anhaenge, Notizen).
+  anhang: ['M20 11l-8 8a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7'],
+  kamera: ['M4 8h4l2-3h4l2 3h4v11H4z', 'M12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
+  bearbeiten: ['M4 20h4L19 9l-4-4L4 16z', 'M13 7l4 4'],
+  loeschen: ['M5 7h14', 'M9 7V4h6v3', 'M7 7l1 13h8l1-13'],
+  senden: ['M4 12l16-8-6 16-3-7z', 'M11 13l9-9'],
 } as const;
 
 export type LinienName = keyof typeof STRICHE;

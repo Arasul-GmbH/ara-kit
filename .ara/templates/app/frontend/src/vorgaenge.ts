@@ -55,11 +55,16 @@ export function useVorgaenge(): UseQueryResult<Vorgang[]> {
   });
 }
 
+/**
+ * Einen Vorgang anlegen. Er bleibt im Entwurf (`entwurf: true`): Positionen und Anhänge kommen
+ * dazu, und eingereicht wird er, wenn jemand ihn auf dem Board in die Freigabe zieht. Der Name
+ * `useEinreichen` bleibt, weil die Muster an ihm hängen.
+ */
 export function useEinreichen() {
   const speicher = useQueryClient();
   return useMutation({
     mutationFn: (vorgang: { titel: string; text: string }) =>
-      hole<{ vorgang: Vorgang }>("api/vorgaenge", { method: "POST", body: JSON.stringify(vorgang) }),
+      hole<{ vorgang: Vorgang }>("api/vorgaenge", { method: "POST", body: JSON.stringify({ ...vorgang, entwurf: true }) }),
     onSuccess: () => speicher.invalidateQueries({ queryKey: ["vorgaenge"] }),
   });
 }

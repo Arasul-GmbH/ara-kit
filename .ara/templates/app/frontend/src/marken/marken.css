@@ -196,6 +196,14 @@
 .ara-reiter,
 .ara-segmente,
 .ara-wisch,
+.ara-kz,
+.ara-ds,
+.ara-anh,
+.ara-notizen,
+.ara-kz *,
+.ara-ds *,
+.ara-anh *,
+.ara-notizen *,
 .ara-glas *,
 .ara-iknopf *,
 .ara-kapsel *,
@@ -249,7 +257,11 @@
 .ara-stufen,
 .ara-reiter,
 .ara-segmente,
-.ara-wisch {
+.ara-wisch,
+.ara-kz,
+.ara-ds,
+.ara-anh,
+.ara-notizen {
   font-family: var(--ara-schrift);
   color: var(--ara-text);
 }
@@ -1676,51 +1688,60 @@ button.ara-karte:focus-visible {
   overflow: hidden;
 }
 
-/* --- Board --------------------------------------------------------------------- */
+/* --- Board ---------------------------------------------------------------------
+   Am Rechner Spalten (176 bis 280 px, so viele wie Stufen; sechs passen in 1120 px), am Handy eine
+   Karte mit den Stufen als getoenter Zwischenueberschrift und den Datensaetzen
+   als Zeilen (6.1.0, Klickentwurf 7 und 8). Eine Stufe neben dem Ablauf
+   (`aus`) steht leiser, eine gesperrte blass. */
 .ara-board {
   position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: repeat(var(--ara-board-spalten, 4), minmax(176px, 280px));
+  align-items: stretch;
+  gap: 12px;
   overflow-x: auto;
-  padding: 4px;
+  padding: 2px 2px 8px;
 }
 .ara-board__stufe {
-  flex: 0 0 280px;
   min-width: 0;
-  padding: 8px;
-  border-radius: 16px;
+  padding: 0 8px 8px;
+  border-radius: 12px;
   background-color: var(--ara-wisch);
   transition:
-    background-color 120ms ease,
-    opacity 120ms ease;
+    box-shadow 150ms ease,
+    opacity 150ms ease;
 }
 .ara-board__stufe[data-blass='true'] {
-  opacity: 0.5;
+  opacity: 0.4;
 }
 .ara-board__stufe[data-ziel='true'] {
-  background-color: var(--ara-blau-zart);
-  outline: 2px solid var(--ara-akzent);
-  outline-offset: -2px;
+  box-shadow: inset 0 0 0 1px var(--ara-akzent);
 }
 .ara-board__kopf {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 36px;
+  gap: 8px;
+  height: 40px;
   margin: 0;
   padding: 0 8px;
+  color: var(--ara-text);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
+}
+.ara-board__stufe[data-aus='true'] .ara-board__kopf {
+  color: var(--ara-text-leise);
 }
 .ara-board__zaehler {
   color: var(--ara-text-leise);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .ara-board__karten {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  align-content: start;
   gap: 8px;
-  min-height: 48px;
+  min-height: 56px;
 }
 .ara-board__leer {
   margin: 0;
@@ -1729,47 +1750,85 @@ button.ara-karte:focus-visible {
   font-size: 13px;
 }
 .ara-board__karte {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  align-content: start;
+  gap: 2px;
   width: 100%;
   min-height: 44px;
   max-height: 96px;
   padding: 12px;
   overflow: hidden;
-  border: 1px solid var(--ara-kante);
+  border: 0;
   border-radius: 12px;
   background-color: var(--ara-flaeche-karte);
+  box-shadow: 0 0 0 1px var(--ara-kante);
   color: var(--ara-text);
   font: inherit;
   text-align: left;
   cursor: grab;
-  touch-action: pan-y;
+  touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .ara-board__karte[data-zieht='true'] {
   position: relative;
   z-index: 5;
   cursor: grabbing;
-  box-shadow: var(--ara-schatten-hoch);
-  transition: none;
-  touch-action: none;
+  box-shadow:
+    0 0 0 1px var(--ara-kante),
+    var(--ara-schatten-hoch);
 }
-.ara-board__nummer {
-  color: var(--ara-text-leise);
-  font-size: 12px;
+.ara-board__karte[data-gleitet='true'] {
+  position: relative;
+  z-index: 5;
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Beim Ziehen bleibt der Platz der Karte leise stehen, eine Kopie schwebt
+   fest im Fenster ueber allem: das Board rollt waagrecht und schnitte eine
+   Karte darin am Rand ab. */
+.ara-board__karte[data-platz='true'] {
+  opacity: 0.35;
+}
+.ara-board__karte.ara-board__kopie {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  pointer-events: none;
+  cursor: grabbing;
+  box-shadow:
+    0 0 0 1px var(--ara-kante),
+    var(--ara-schatten-hoch);
+}
+.ara-board__karte[data-neu='true'] {
+  animation: ara-board-neu 1.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes ara-board-neu {
+  0%,
+  40% {
+    background-color: var(--ara-blau-zart);
+  }
 }
 .ara-board__titel {
   display: -webkit-box;
   overflow: hidden;
   font-size: 14px;
   font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  /* Lange Wörter trennen mit Strich statt mitten im Wort zu brechen. */
+  -webkit-hyphens: auto;
+  hyphens: auto;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.ara-board__nummer {
+  color: var(--ara-text-leise);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .ara-board__etikett {
-  align-self: flex-start;
+  justify-self: start;
   padding: 0 8px;
   border-radius: 999px;
   background-color: var(--ara-blau-zart);
@@ -1777,36 +1836,307 @@ button.ara-karte:focus-visible {
   font-size: 12px;
   line-height: 18px;
 }
-/* Unter 900 px eine Liste: die Stufen als Zwischenueberschrift, die Karten
-   als Zeilen. */
+.ara-board__mehr {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ara-akzent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+/* Unter 900 px eine Liste: eine Karte, die Stufen als getoente
+   Zwischenueberschrift, die Datensaetze als Zeilen von 48 px mit dem Titel
+   links und der Nummer rechts. */
 @media (max-width: 899px) {
   .ara-board {
-    flex-direction: column;
-    gap: 8px;
+    display: block;
+    overflow: hidden;
+    padding: 0;
+    border-radius: 12px;
+    background-color: var(--ara-flaeche-karte);
+    box-shadow: 0 0 0 1px var(--ara-kante);
+  }
+  .ara-board[data-zieht='true'] {
     overflow: visible;
   }
   .ara-board__stufe {
-    flex: none;
-    width: 100%;
     padding: 0;
+    border-radius: 0;
     background: transparent;
   }
   .ara-board__kopf {
-    min-height: 36px;
-    padding: 0 4px;
-    color: var(--ara-text-leise);
+    height: 36px;
+    padding: 0 16px;
+    background-color: var(--ara-wisch);
+    transition:
+      box-shadow 150ms ease,
+      color 150ms ease;
+  }
+  .ara-board__stufe[data-ziel='true'] {
+    box-shadow: none;
+  }
+  .ara-board__stufe[data-ziel='true'] .ara-board__kopf {
+    box-shadow: inset 0 0 0 1px var(--ara-akzent);
+    color: var(--ara-akzent);
+  }
+  .ara-board__karten {
+    gap: 0;
+    min-height: 0;
   }
   .ara-board__karte {
-    min-height: 48px;
-    max-height: none;
-    flex-direction: row;
+    display: flex;
     align-items: center;
     gap: 12px;
+    min-height: 48px;
+    max-height: none;
+    padding: 4px 16px;
+    border-radius: 0;
+    box-shadow: none;
+    touch-action: pan-y;
+  }
+  .ara-board__karte + .ara-board__karte {
+    box-shadow: inset 0 1px 0 var(--ara-kante);
+  }
+  .ara-board__karte[data-zieht='true'],
+  .ara-board__karte[data-gleitet='true'] {
+    border-radius: 12px;
+    box-shadow:
+      0 0 0 1px var(--ara-kante),
+      var(--ara-schatten-hoch);
   }
   .ara-board__titel {
     flex: 1;
     min-width: 0;
+    font-size: 15px;
+    -webkit-line-clamp: 1;
+    /* Eine Zeile mit Auslassung: ein Trennstrich davor sähe kaputt aus. */
+    -webkit-hyphens: manual;
+    hyphens: manual;
   }
+  .ara-board__nummer {
+    flex: none;
+    font-size: 13px;
+  }
+  .ara-board__leer {
+    padding: 12px 16px;
+  }
+  .ara-board__mehr {
+    width: 100%;
+    padding: 0 16px;
+    border-radius: 0;
+    box-shadow: inset 0 1px 0 var(--ara-kante);
+  }
+}
+
+/* --- Fach-App: Kennzahlzeile, Datensatzkopf, Anhaenge, Notizen (6.1.0) ---------- */
+.ara-kz {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  color: var(--ara-text-leise);
+  font-size: 13px;
+}
+.ara-kz__zahl {
+  margin-right: 4px;
+  color: var(--ara-text);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ara-kz__eintrag[data-warnung='true'] .ara-kz__zahl {
+  color: var(--ara-fehler);
+}
+.ara-ds {
+  display: grid;
+  gap: 8px;
+}
+.ara-ds__nr {
+  margin: 0;
+  color: var(--ara-text-leise);
+  font-size: 13px;
+}
+.ara-ds__titel {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+h1.ara-ds__titel {
+  font-size: 26px;
+}
+.ara-ds .ara-stufen {
+  min-height: 24px;
+}
+.ara-ds .ara-stufen__knopf {
+  min-height: 24px;
+}
+.ara-ds__aktionen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ara-ds__rechts {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.ara-anh__werkzeug {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 12px;
+}
+.ara-anh__zahl {
+  color: var(--ara-text-leise);
+  font-size: 13px;
+}
+.ara-anh__knoepfe {
+  display: flex;
+  gap: 4px;
+}
+.ara-anh__leer,
+.ara-notizen__leer {
+  margin: 0 0 16px;
+  color: var(--ara-text-leise);
+  font-size: 14px;
+}
+.ara-anh__raster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ara-anh__eintrag {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ara-anh__bild {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  object-fit: cover;
+  box-shadow: inset 0 0 0 1px var(--ara-kante);
+}
+.ara-anh__art {
+  display: grid;
+  place-items: center;
+  background-color: var(--ara-wisch);
+  color: var(--ara-akzent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ara-anh__name {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ara-anh__unter {
+  overflow: hidden;
+  color: var(--ara-text-leise);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ara-anh__eintrag:focus-visible,
+.ara-notizen__eingabe:focus-visible {
+  outline: 2px solid var(--ara-akzent);
+  outline-offset: 2px;
+}
+.ara-notizen__liste {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.ara-notizen__eintrag {
+  display: grid;
+}
+.ara-notizen__kopf {
+  color: var(--ara-text-leise);
+  font-size: 13px;
+}
+.ara-notizen__text {
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.ara-notizen__erw {
+  color: var(--ara-akzent);
+  font-weight: 600;
+}
+.ara-notizen__form {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ara-notizen__feld {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.ara-notizen__eingabe {
+  width: 100%;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--ara-kante);
+  border-radius: 999px;
+  background-color: var(--ara-flaeche-karte);
+  color: var(--ara-text);
+  font: inherit;
+  font-size: 15px;
+}
+.ara-notizen__personen {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  margin: 0;
+  padding: 6px 0;
+  border: 1px solid var(--ara-glas-kante);
+  border-radius: 16px;
+  background-color: var(--ara-glas);
+  -webkit-backdrop-filter: var(--ara-glas-filter);
+  backdrop-filter: var(--ara-glas-filter);
+  box-shadow: var(--glas-schatten, 0 0 0 1px var(--ara-kante));
+  list-style: none;
+}
+.ara-notizen__person {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  cursor: pointer;
+}
+.ara-notizen__person[aria-selected='true'] {
+  background-color: var(--ara-blau-zart);
 }
 
 /* --- Stufenleiste ----------------------------------------------------------------
@@ -1864,6 +2194,9 @@ button.ara-stufen__knopf {
   color: var(--ara-akzent);
   font-size: 13px;
   font-weight: 500;
+}
+.ara-stufen[data-aus='true'] .ara-stufen__jetzt {
+  color: var(--ara-text-leise);
 }
 
 /* --- Reiter und Segmente: eine Marke gleitet ------------------------------------------- */
@@ -2050,6 +2383,7 @@ button.ara-stufen__knopf {
   .ara-segmente__marke,
   .ara-wisch__zeile,
   .ara-board__stufe,
+  .ara-board__karte,
   [data-hinweis]::after {
     transition: none;
     animation: none;
@@ -2083,4 +2417,11 @@ button.ara-stufen__knopf {
 }
 .ara-meldung[data-rueckgaengig='true'] > .ara-linie {
   color: var(--ara-akzent);
+}
+
+/* Am Handy ohne Tastenkürzel: das „esc“ nimmt dem Platzhalter den Platz. */
+@media (max-width: 768px), (pointer: coarse) {
+  .ara-popup__kuerzel {
+    display: none;
+  }
 }

@@ -89,11 +89,14 @@ function Unbekannt() {
 /**
  * Der Anfang der App. Öffnet das Gerät sie mit `?freigabe=<nummer>` (ein Klick in „Für Sie",
  * `zeigt_freigaben` in `app.json`), führt der Weg zur Freigabe selbst und nimmt die Nummer mit.
+ * Mit `?neu=1` (das Plus des Geräts, „Neu aus jeder App“) öffnet gleich das Formular; der Schlüssel
+ * fällt dabei aus der Adresse, damit Neuladen nicht noch einmal ein Formular öffnet.
  */
 function Start() {
   const [suche] = useSearchParams();
   const nummer = suche.get("freigabe");
   if (nummer) return <Navigate to={`/freigaben?freigabe=${encodeURIComponent(nummer)}`} replace />;
+  if (suche.get("neu") === "1") return <Navigate to="/neu" replace />;
   return <Vorgaenge />;
 }
 

@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { useFokusfalle } from './fokusfalle';
 import { AppIcon, Linie } from './Linien';
 import type { LinienName } from './Linien';
@@ -48,6 +48,27 @@ export function Popup({
 
   /** Pfeil hoch und runter springen von Eintrag zu Eintrag, das Feld inklusive. */
   const aufTaste = (e: KeyboardEvent<HTMLDivElement>) => {
+    // Enter im Suchfeld wählt den ersten Treffer: wer „Verwaltung“ tippt und
+    // Enter drückt, landet auf der Seite, statt dass nichts geschieht.
+    if (e.key === 'Enter' && e.target === feld.current) {
+      // Nennt die Eingabe eine Gruppe beim Namen („Verwaltung“, englisch
+      // „Administration“), gilt deren erster Eintrag, nicht ein Treffer
+      // weiter oben, der das Wort nur im Text trägt (eine Person der Abteilung).
+      const frage = feld.current?.value.trim().toLowerCase() ?? '';
+      const gruppe = frage
+        ? [...(flaeche.current?.querySelectorAll<HTMLElement>('.ara-popup__gruppe') ?? [])].find(
+            g =>
+              g.querySelector('.ara-popup__gruppentitel')?.textContent?.trim().toLowerCase() ===
+              frage
+          )
+        : undefined;
+      const erster = (gruppe ?? flaeche.current)?.querySelector<HTMLElement>('.ara-popup__eintrag');
+      if (erster) {
+        e.preventDefault();
+        erster.click();
+      }
+      return;
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const liste = [
       ...(flaeche.current?.querySelectorAll<HTMLElement>('input, .ara-popup__eintrag') ?? []),
@@ -119,6 +140,8 @@ export interface PopupEintragProps {
   symbol?: LinienName;
   /** Eine App: das Symbol steht auf dem Squircle des App-Icons. */
   app?: boolean;
+  /** Ein eigenes Bild statt des Symbols (etwa das Symbol einer App), 32 px auf dem Squircle. */
+  bild?: ReactNode;
   titel: string;
   unterzeile?: string;
   /** Das Tastenkuerzel rechts, etwa „⌘N“. */
@@ -129,6 +152,7 @@ export interface PopupEintragProps {
 export function PopupEintrag({
   symbol,
   app,
+  bild,
   titel,
   unterzeile,
   kuerzel,
@@ -136,7 +160,18 @@ export function PopupEintrag({
 }: PopupEintragProps) {
   return (
     <button type="button" className="ara-popup__eintrag" onClick={onWaehlen}>
-      {symbol &&
+      {bild ? (
+        <span
+          className="ara-appicon"
+          style={{ '--ara-appicon': '32px' } as CSSProperties}
+          data-groesse={32}
+          aria-hidden="true"
+        >
+          {bild}
+        </span>
+      ) : null}
+      {!bild &&
+        symbol &&
         (app ? <AppIcon symbol={symbol} groesse={32} /> : <Linie name={symbol} groesse={20} />)}
       <span className="ara-popup__text">
         <span className="ara-popup__titel">{titel}</span>
