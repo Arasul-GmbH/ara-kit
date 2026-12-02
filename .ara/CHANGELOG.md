@@ -13,6 +13,15 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.96.0 (2026-12-02)
+
+Contract: up to 15
+
+- **"Fetch the report and implement it" runs to "implemented" without a question, under Claude Code and Codex (K29).** Claude Code ignores `defaultMode: bypassPermissions` from a project's settings since 2.1.257, so `claude -p` started in mode `default` and refused writing under `apps/`. `.claude/settings.json` no longer sets the mode and allows instead what the work needs: `Edit(./apps/**)` (it covers writing new files too), `Read(./apps/**)`, `node --test` and `node --check`. Writing into the kit itself still asks, under `claude -p` it is refused, and the guard stays in front of every shell call. `.codex/config.toml` sets `sandbox_mode = "workspace-write"`, because `codex exec` otherwise starts read-only; it sets no model.
+- **A release given up front (`/feedback`).** If the request itself already says to implement, that is the release: the agent accepts what is clear from the text, implements it in the test version, sets `umgesetzt` and asks nothing in between. What is unclear stays `neu`, nothing is rejected without the human's reason.
+- **`app.mjs --check` stops at a version that already runs live**, with the sentence "raise the version" and the next number, instead of "nothing stops". `--deploy` stops there before the upload.
+- **Deploying shows a 409 in plain words and survives a network drop.** A refusal gives the device's sentence and, for 409, the way out (raise the version). A broken connection (`EPIPE`, `ECONNRESET`) is retried once by itself; if that breaks too, the kit says "Network to the device interrupted, try again", or that the version runs live already if that was the cause.
+
 ## 0.95.0 (2026-12-02)
 
 Contract: up to 15

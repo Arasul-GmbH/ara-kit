@@ -5,7 +5,7 @@
  *
  * 1. **Eine Fassung, die live schon läuft.** Das Gerät nimmt dieselbe Nummer nicht noch einmal,
  *    weil die Dateien je Fassung liegen und sonst die Seite getauscht würde, mit der die
- *    Belegschaft gerade arbeitet. `--check` sagte bis 0.95.0 dazu „nichts hält an“, und erst das
+ *    Belegschaft gerade arbeitet. `--check` sagte bis Kit 0.95.0 dazu „nichts hält an“, und erst das
  *    Einspielen scheiterte. Jetzt sagt es `--check` vorher, mit der nächsten Nummer.
  * 2. **Ein Abbruch der Leitung.** Über WLAN bricht ein Paket von einigen hundert KB manchmal ab
  *    (`EPIPE`, `ECONNRESET`). Ein zweiter Versuch geht meist durch; scheitert auch er, sagt das Kit
@@ -38,12 +38,9 @@ export function liveKonflikt({ id, version, live, place, datei }) {
   );
 }
 
-/** Der Satz, wenn die Leitung auch beim zweiten Versuch abbricht. */
-export function netzSatz(place) {
-  return t(
-    `Network to the device interrupted (${place}), try again.`,
-    `Netz zum Gerät unterbrochen (${place}), noch einmal versuchen.`
-  );
+/** Der Satz, wenn die Leitung auch beim zweiten Versuch abbricht. Welches Gerät, sagt die Zeile davor. */
+export function netzSatz() {
+  return t("Network to the device interrupted, try again.", "Netz zum Gerät unterbrochen, noch einmal versuchen.");
 }
 
 /** War das ein Abbruch der Leitung, keine Absage des Geräts? */

@@ -15403,7 +15403,7 @@ await checkAsync("Einspielen: eine 409 kommt als Satz an, ein Netzabbruch wird e
       fehler = error;
     }
     assert(fehler?.code && anfragen === 2, `zwei Abbrüche: ${anfragen} Anfragen, Fehler ${fehler?.code}`);
-    assert(/Netz zum Gerät unterbrochen|Network to the device interrupted/.test(netzSatz("orin")), "der Satz für den zweiten Abbruch fehlt");
+    assert(["Netz zum Gerät unterbrochen, noch einmal versuchen.", "Network to the device interrupted, try again."].includes(netzSatz()), "der Satz für den zweiten Abbruch fehlt");
 
     // Eine Absage des Geräts wird nicht wiederholt: sie ist eine Antwort, kein Abbruch.
     anfragen = 0;
