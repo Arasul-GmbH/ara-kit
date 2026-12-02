@@ -98,8 +98,7 @@ licence".
 
 ## Tools
 
-They all live under `.ara/tools/`. The procedure that needs a tool names its call; these you need
-when building an app:
+All under `.ara/tools/`, each procedure names its calls. For building an app:
 
 | Tool | For what |
 |---|---|
@@ -150,6 +149,7 @@ yourself: `.ara/knowledge/browser.md`.
   file", not "scope". A technical word (flow, client, approval, contract, slot, staging) gets one
   sentence the first time it appears, in a conversation and in a document. An error says what
   happened and what the person can do, not the status code. Technical words stay in files and code.
+- **One call per shell command**, from the kit folder, without `cd` or `$(…)`.
 - **Write along.** What you did belongs in the device's runsheet or, for a customer, in their
   history. Nothing important lives only in the conversation.
 
@@ -171,8 +171,8 @@ keys live in `~/.ssh` and stay there; the kit holds only their name.
 | `/offer <customer>` | Offer with all annexes, calculated from the calculation sheet | `.ara/knowledge/paperwork.md` |
 | `/invoice <customer>` | Only with `invoice: yes` in the profile. ZUGFeRD PDF under section 14 UStG | `.ara/knowledge/invoicing.md` |
 
-`/kalkulation` is now called `/calculation`, `/angebot` is now called `/offer`. If somebody types
-the old name, say what it is called today. A customer's devices are `<customer>/<device>` for
+`/kalkulation` and `/angebot` are now `/calculation` and `/offer`; say so to whoever types the old
+name. A customer's devices are `<customer>/<device>` for
 `/device` and `/maintain` and live under `customers/<customer>/`.
 
 - **One customer at a time.** With a customer argument you work exclusively in their folder and

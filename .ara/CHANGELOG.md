@@ -13,6 +13,15 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.98.0 (2026-12-02)
+
+Contract: up to 15
+
+- **`/feedback` closes the plan itself after "implemented" (K29).** After deploying and `--set <numbers> --to umgesetzt` the procedure calls `app.mjs --plan-erledigt <file>` without asking; `feedback.mjs` names the line as soon as every item of the plan is implemented. Otherwise the plan stayed active, and the next item on the same app got stuck on it (run 1b on the Orin, 2026-12-02). Closed here means "in the test version", the human still switches live.
+- **A plan left lying is checked when fetching.** If a plan lies in `apps/<app>/plans/aktiv/`, the overview (and `--json` under `plan_aktiv`) says whether it is done: every item implemented, rolled into staging of this device after it was set active, and that version runs there in staging or live. Then the agent closes it without a question; otherwise it names it in one sentence and takes its topic into that plan as an addendum.
+- **`app.mjs --plan "<title>" --meldungen 9,12`** writes the numbers into the head of the plan. Older plans the kit recognises by their title ("Rückmeldung 9: …", "Feedback 1 to 4").
+- **One call per shell command.** `AGENTS.md` and `/feedback` say: tools from the kit folder with paths from there, no `cd` followed by reading, no `$(…)`, no `$?`. Claude Code always asks about such commands, and in `claude -p` nobody answers.
+
 ## 0.97.0 (2026-12-02)
 
 Contract: up to 15

@@ -58,6 +58,21 @@ as they are. The command sets them along, so the developer and the member of sta
 - **The app on this computer:** you can only change what lies here as `apps/<app>/` and was built
   with the kit. If the folder is missing, say so before the first question: reading, ordering and
   rejecting work, implementing does not. Then you accept no item nobody can implement.
+- **A plan still lying active:** at most one plan of an app is active, and a run that implemented
+  before you may have left its plan in `apps/<app>/plans/aktiv/`. The tool checks it when fetching
+  and says below the overview what is with it (in `--json` under `plan_aktiv`):
+  - **"It is done. Close it without asking"**: every item of it stands at `umgesetzt`, and the
+    version rolled out after it runs in staging or live. Then you call the `--plan-erledigt` line
+    it names at once, without a question, and say so in one sentence. That is tidying up after
+    finished work, not a change on the device.
+  - **"It stays"**: otherwise. You name it in one sentence (title and reason) and go on. If
+    implementing is released, you write your topic into that plan as an addendum (a section
+    "Addendum: feedback <nr>" with the sentence, the number into the field `meldungen` at the top)
+    and build with it; you set no second plan active, the tool refuses that. You do not close the
+    foreign plan while one of its items is open.
+
+  If a plan for your item already lies in `plans/offen/` (an earlier run created it and got no
+  further), you take that one instead of creating a second.
 
 ## Fetching the items
 
@@ -147,7 +162,15 @@ and breaks no rule, implement them in the test version and set them `umgesetzt`,
 between. An item whose meaning you cannot draw from its text stays `neu`; you reject nothing, a
 rejection needs the human's reason. At the end you name per number what you decided and why, and
 that the human switches live. If `--check` says the version already runs live, you raise it in
-`apps/<app>/app.json` and build again: that is part of the release, not a new question.
+`apps/<app>/app.json` and build again: that is part of the release, not a new question. Equally
+without a question: closing a finished foreign plan, taking an open one along as an addendum
+("Before you start: look"), and closing your own plan after `umgesetzt` (Implementing, step 5).
+
+**One call per shell command.** In `claude -p` nobody answers a question, and Claude Code always
+asks about nested commands: a `cd` followed by reading, `$(…)`, `$?`. You call the tools from the
+kit folder with paths from there (`apps/<app>/…`), never after a `cd`; you read a file with the
+tool for reading, search with the tool for searching, and write the device's name out instead of
+fetching it with `$(…)`.
 
 ## Implementing
 
@@ -167,14 +190,15 @@ that the human switches live. If `--check` says the version already runs live, y
    and per topic the confirmed sentence (no names), then set it active, change, build, roll out.
 
    ```
-   node .ara/tools/app.mjs --app <app> --plan "Feedback 1 to 4"
+   node .ara/tools/app.mjs --app <app> --plan "Feedback 1 to 4" --meldungen 1,2,3,4
    node .ara/tools/app.mjs --app <app> --plan-aktiv <file>
    node .ara/tools/app.mjs --app <app> --build
    node .ara/tools/app.mjs --app <app> --device <device> --check
    node .ara/tools/app.mjs --app <app> --device <device> --deploy --aenderungstext "<what is new>"
    ```
 
-   A bug gets a test that shows it before and no longer after. The building blocks of the library
+   `--meldungen` writes the numbers into the head of the plan; by them the tool later recognises
+   that the plan is done. A bug gets a test that shows it before and no longer after. The building blocks of the library
    stay as `/app` demands them. If a test is red, nothing goes out, and the item stays `angenommen`.
 
 4. **Set implemented**, after the rollout into staging succeeded:
@@ -185,7 +209,19 @@ that the human switches live. If `--check` says the version already runs live, y
 
    The tool refuses if the rollout is older than the acceptance.
 
-5. **Close:** you say what now stands in the test version and where to look at it, which numbers are
+5. **Close the plan**, right after and without asking: once every item of the plan stands at
+   `umgesetzt`, the tool names the line for it when setting the state.
+
+   ```
+   node .ara/tools/app.mjs --app <app> --plan-erledigt <file>
+   ```
+
+   Otherwise it would stay active, and the next item on the same app would get stuck on it: at
+   most one plan is active. Closed here means "implemented in the test version", not "live"; the
+   human still switches live. If an item of the plan stays open, the plan stays active, and you
+   say which.
+
+6. **Wrap up:** you say what now stands in the test version and where to look at it, which numbers are
    implemented, rejected and open, and **that the human switches live themselves** once they have
    looked at the test version. Images fetched under `apps/<app>/.rueckmeldungen/` you delete.
 

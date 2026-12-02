@@ -77,15 +77,18 @@ import {
   orderFeedback,
   readQuery,
   renderOverview,
+  stalePlanLines,
+  stalePlanVerdict,
   wholePercent,
 } from "./lib/feedback.mjs";
 import { t } from "./lib/i18n.mjs";
 import { createKey, listKeys, revokeKey, scrub } from "./lib/install.mjs";
 import { createKeyApi, listKeysApi, revokeKeyApi } from "./lib/kitkey-api.mjs";
-import { ROOT, adminSession, fail, helpOnly, now, parseArgs, readDevice, readState, sshArgs, writeFrontmatter } from "./lib/kit.mjs";
+import { ROOT, adminSession, fail, helpOnly, now, parseArgs, readDevice, readFrontmatter, readState, sshArgs, writeFrontmatter } from "./lib/kit.mjs";
 import { connect, withContract } from "./lib/link.mjs";
 import { forgetSecret, getSecret, setSecret } from "./lib/secrets.mjs";
-import { validName } from "./lib/appfile.mjs";
+import { readApp, validName } from "./lib/appfile.mjs";
+import { readNachweis } from "./lib/nachweis.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -356,6 +359,25 @@ async function readFeedback({ all }) {
   return (await ask("GET", path)).data;
 }
 
+/**
+ * Der Plan, der in `apps/<app>/plans/aktiv` liegt, geprüft gegen die Meldungen am Gerät: darf er
+ * zu, oder bleibt er? `null`, wenn die App hier nicht liegt oder kein Plan aktiv ist. Am 02.12.2026
+ * blieb ein Lauf an einem Plan einer früheren Meldung hängen, der längst umgesetzt war.
+ */
+function activePlan(meldungen) {
+  const local = readApp(app);
+  const plan = local.exists ? local.plans.aktiv[0] : null;
+  if (!plan) return null;
+  const { fields } = readFrontmatter(plan.path);
+  return stalePlanVerdict({
+    plan: { file: plan.file, titel: plan.titel, meldungen: fields.meldungen || "" },
+    nachweis: readNachweis(local.dir).document,
+    stand: readState().apps?.[app]?.[place] || null,
+    meldungen,
+    place,
+  });
+}
+
 // --image <nr>: ein Bildschirmfoto, nur mit Erlaubnis.
 if (arg.image !== undefined) {
   const nr = Number(arg.image);
@@ -431,6 +453,24 @@ if (arg.set !== undefined) {
     lines.push(`${nr}: ${answer.data?.vorher ?? byNr.get(nr).stand_meldung} → ${answer.data?.stand_meldung ?? to}`);
   }
   note(`${app}: ${lines.join("; ")}${why ? ` (Grund: ${why.replace(/\s+/g, " ").slice(0, 200)})` : ""}. Gesetzt mit ${link.keyRef}.`);
+  // Nach „umgesetzt“ ist der Plan dran: steht jede seiner Meldungen jetzt so, sagt das Werkzeug den
+  // Aufruf zum Abschließen, damit die nächste Meldung nicht an ihm hängen bleibt.
+  let closing = [];
+  if (to === "umgesetzt") {
+    const after = (data.meldungen || []).map((entry) => (numbers.includes(entry.id) ? { ...entry, stand_meldung: to } : entry));
+    const verdict = activePlan(after);
+    if (verdict?.close) {
+      closing = [
+        t(
+          `Now close the plan "${verdict.titel}", it is done (${verdict.why}):`,
+          `Jetzt den Plan „${verdict.titel}“ abschließen, er ist fertig (${verdict.why}):`
+        ),
+        `  node .ara/tools/app.mjs --app ${app} --plan-erledigt ${verdict.file}`,
+      ];
+    } else if (verdict && verdict.meldungen.some((nr) => numbers.includes(nr))) {
+      closing = [t(`The plan "${verdict.titel}" stays active: ${verdict.why}`, `Der Plan „${verdict.titel}“ bleibt aktiv: ${verdict.why}`)];
+    }
+  }
   console.log(
     [
       t(`State set on ${place}, app ${app}:`, `Stand gesetzt an ${place}, App ${app}:`),
@@ -439,6 +479,7 @@ if (arg.set !== undefined) {
         "The staff member who reported sees the state under their own items in the Werkstatt (the workshop of the device). Nothing is sent to them.",
         "Der Mitarbeiter, der gemeldet hat, sieht den Stand in der Werkstatt unter seinen Meldungen. Geschickt wird ihm nichts."
       ),
+      ...closing,
     ].join("\n")
   );
   process.exit(0);
@@ -448,6 +489,11 @@ if (arg.set !== undefined) {
 const all = Boolean(arg.all);
 const data = await readFeedback({ all });
 const ordered = orderFeedback(data.meldungen || []);
+// Ob ein Plan noch aktiv liegt, entscheidet sich an allen Ständen, auch an umgesetzten.
+// Ein zweiter Abruf nur, wenn überhaupt ein Plan aktiv liegt: das Gerät zählt die Aufrufe je Minute.
+const planVerdict = readApp(app).plans.aktiv.length
+  ? activePlan(all ? data.meldungen || [] : (await readFeedback({ all: true })).meldungen || [])
+  : null;
 if (arg.json) {
   console.log(
     JSON.stringify(
@@ -459,6 +505,7 @@ if (arg.json) {
         anzahl: data.anzahl,
         test_deploy: lastTestDeploy(readState(), app, place),
         order: ordered.map(({ group, ...entry }) => entry),
+        plan_aktiv: planVerdict,
         meldungen: data.meldungen,
       },
       null,
@@ -467,4 +514,5 @@ if (arg.json) {
   );
 } else {
   console.log(renderOverview({ place, data, ordered, all }));
+  if (planVerdict) console.log(["", ...stalePlanLines(planVerdict, app)].join("\n"));
 }

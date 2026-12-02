@@ -9,6 +9,7 @@
  *   node .ara/tools/app.mjs --app beispiel --new              file from the scaffold
  *   node .ara/tools/app.mjs --app beispiel --new --prozess <sheet>   the same, out of a process sheet (see process.mjs), with the plan prefilled
  *   node .ara/tools/app.mjs --app beispiel --plan "<title>"   new plan, open
+ *   node .ara/tools/app.mjs --app beispiel --plan "<title>" --meldungen 9,12   the same, for these feedback items
  *   node .ara/tools/app.mjs --app beispiel --plan-aktiv <file>
  *   node .ara/tools/app.mjs --app beispiel --plan-erledigt <file>
  *   node .ara/tools/app.mjs --app beispiel --add-pattern clients,receipts   wire patterns in
@@ -59,6 +60,7 @@
  *   node .ara/tools/app.mjs --app beispiel --new              Akte aus der Vorlage
  *   node .ara/tools/app.mjs --app beispiel --new --prozess <blatt>   dasselbe aus einem Prozessblatt (siehe process.mjs), mit vorbefülltem Plan
  *   node .ara/tools/app.mjs --app beispiel --plan "<titel>"   neuer Plan, offen
+ *   node .ara/tools/app.mjs --app beispiel --plan "<titel>" --meldungen 9,12   dasselbe, zu diesen Rückmeldungen
  *   node .ara/tools/app.mjs --app beispiel --plan-aktiv <datei>
  *   node .ara/tools/app.mjs --app beispiel --plan-erledigt <datei>
  *   node .ara/tools/app.mjs --app beispiel --add-pattern clients,receipts   Muster einhängen
@@ -114,7 +116,7 @@ import {
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { ROOT, adminSession, ensureDir, fail, helpOnly, now, parseArgs, readDevice, readState, sshArgs, today, writeState } from "./lib/kit.mjs";
+import { ROOT, adminSession, ensureDir, fail, helpOnly, now, parseArgs, readDevice, readState, sshArgs, today, writeFrontmatter, writeState } from "./lib/kit.mjs";
 import { localized, t } from "./lib/i18n.mjs";
 import { call, reason } from "./lib/arasul.mjs";
 import { einmalWiederholen, liveKonflikt, netzSatz } from "./lib/fassung.mjs";
@@ -215,6 +217,7 @@ if (process.argv.length <= 2) {
         `  ${FLAG_AENDERBAR} "<a>"        with --new: which of those fields a person may change in the approval, or "keine"`,
         "  --original <path>        with --new: the document the approval shows on the left, relative to the app",
         '  --plan "<title>"         new plan file under plans/offen/',
+        "  --meldungen <a>,<b>      with --plan: the feedback items it implements, so /feedback can close it afterwards",
         "  --plan-aktiv <file>      plan from open to active, at most one",
         "  --plan-erledigt <file>   plan from active to done",
         '  --connections "<text>"   which outside services and research a description names, in plain words',
@@ -269,6 +272,7 @@ if (process.argv.length <= 2) {
         `  ${FLAG_AENDERBAR} "<a>"        mit --new: welche dieser Felder ein Mensch in der Freigabe ändern darf, oder "keine"`,
         "  --original <pfad>        mit --new: das Dokument, das die Freigabe links zeigt, relativ zur App",
         '  --plan "<titel>"         neue Plandatei unter plans/offen/',
+        "  --meldungen <a>,<b>      mit --plan: die Rückmeldungen, die er umsetzt, damit /feedback ihn danach abschließt",
         "  --plan-aktiv <datei>     Plan von offen nach aktiv, höchstens einer",
         "  --plan-erledigt <datei>  Plan von aktiv nach erledigt",
         '  --connections "<text>"   welche Dienste und Recherche von außen eine Beschreibung nennt, in einfachen Worten',
@@ -315,6 +319,7 @@ if (process.argv.length <= 2) {
 for (const [name, value] of [
   ["app", arg.app],
   ["plan", arg.plan],
+  ["meldungen", arg.meldungen],
   ["plan-aktiv", arg["plan-aktiv"]],
   ["plan-erledigt", arg["plan-erledigt"]],
   ["titel", arg.titel],
@@ -682,7 +687,7 @@ function createApp(name) {
   );
 }
 
-function createPlan(app, titel, sections = []) {
+function createPlan(app, titel, sections = [], meldungen = null) {
   if (!app.exists) {
     fail(t(`The app ${app.name} does not exist yet. First --new.`, `Die App ${app.name} gibt es noch nicht. Zuerst --new.`));
   }
@@ -701,6 +706,8 @@ function createPlan(app, titel, sections = []) {
   let text = fill(readFileSync(PLAN_TEMPLATE, "utf8"), { id: app.name, titel, datum: today() });
   for (const section of sections) text = putSection(text, t(section.en, section.de), section.body);
   writeFileSync(path, text);
+  // Welche Rückmeldungen der Plan umsetzt: daran erkennt `/feedback`, wann er fertig ist.
+  if (meldungen) writeFrontmatter(path, { meldungen });
   writeState({ app: app.name });
   console.log(
     [
@@ -1236,7 +1243,15 @@ if (!wantsDevice) {
     process.exit(report.unknown.length || report.missing.length || report.hand.length ? 1 : 0);
   }
   if (typeof arg.plan === "string") {
-    createPlan(app, arg.plan);
+    let meldungen = null;
+    if (arg.meldungen !== undefined) {
+      const numbers = String(arg.meldungen).split(",").map((part) => Number(part.trim()));
+      if (!numbers.length || numbers.some((nr) => !Number.isInteger(nr) || nr < 1)) {
+        fail(t("--meldungen takes numbers of feedback items, separated by commas: --meldungen 9,12", "--meldungen nimmt Nummern von Rückmeldungen, mit Komma getrennt: --meldungen 9,12"));
+      }
+      meldungen = numbers.join(", ");
+    }
+    createPlan(app, arg.plan, [], meldungen);
     process.exit(0);
   }
   if (typeof arg["plan-aktiv"] === "string") {

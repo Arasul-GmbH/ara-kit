@@ -59,6 +59,22 @@ Befehl setzt ihn mit, damit der Entwickler und der Mitarbeiter in der Werkstatt 
 - **Die App am Rechner:** umsetzen kannst du nur, was als `apps/<app>/` auf diesem Rechner liegt und
   mit dem Kit gebaut ist. Fehlt der Ordner, sagst du das vor der ersten Frage: lesen, ordnen und
   ablehnen gehen, umsetzen nicht. Dann nimmst du keine Meldung an, die niemand umsetzen kann.
+- **Ein Plan, der noch aktiv liegt:** höchstens ein Plan einer App ist aktiv, und ein Lauf, der vor
+  dir umgesetzt hat, kann seinen in `apps/<app>/plans/aktiv/` liegen gelassen haben. Das Werkzeug
+  prüft ihn beim Holen und sagt unter der Übersicht, was mit ihm ist (in `--json` unter
+  `plan_aktiv`):
+  - **„Er ist fertig. Schließ ihn ab, ohne zu fragen“**: jede seiner Meldungen steht auf
+    `umgesetzt`, und die Fassung, die nach ihm ausgerollt wurde, läuft im Teststand oder live. Dann
+    rufst du die genannte Zeile `--plan-erledigt` sofort auf, ohne Rückfrage, und sagst es in einem
+    Satz. Das ist Aufräumen nach getaner Arbeit, keine Änderung am Gerät.
+  - **„Er bleibt“**: sonst. Du nennst ihn in einem Satz (Titel und Grund) und machst weiter. Ist
+    umsetzen freigegeben, schreibst du dein Anliegen als Nachtrag in diesen Plan (Abschnitt
+    „Nachtrag: Meldung <nr>“ mit dem Satz, die Nummer ins Feld `meldungen` im Kopf) und baust mit
+    ihm; einen zweiten Plan setzt du nicht aktiv, das Werkzeug weist es ab. Den fremden Plan
+    schließt du nicht, solange eine seiner Meldungen offen ist.
+
+  Liegt zu deiner Meldung schon ein Plan in `plans/offen/` (ein früherer Lauf hat ihn angelegt und
+  ist nicht weitergekommen), nimmst du den, statt einen zweiten anzulegen.
 
 ## Die Meldungen holen
 
@@ -151,7 +167,15 @@ auf `umgesetzt`, ohne dazwischen anzuhalten. Eine Meldung, deren Sinn du ihrem T
 kannst, bleibt `neu`; du lehnst nichts ab, eine Ablehnung braucht den Grund des Menschen. Am Ende
 nennst du je Nummer, was du entschieden hast und warum, und dass der Mensch live schaltet. Sagt
 `--check`, die Fassung laufe schon live, zählst du sie in `apps/<app>/app.json` hoch und baust neu:
-das gehört zur Freigabe, es ist keine neue Frage.
+das gehört zur Freigabe, es ist keine neue Frage. Ebenso ohne Frage: einen fertigen fremden Plan
+abschließen, einen offenen als Nachtrag mitnehmen („Bevor du anfängst: sieh nach“) und deinen
+eigenen Plan nach `umgesetzt` abschließen (Umsetzen, Schritt 5).
+
+**Ein Aufruf je Shell-Befehl.** In `claude -p` beantwortet niemand eine Rückfrage, und Claude Code
+fragt bei verschachtelten Befehlen immer: ein `cd` mit Lesen danach, `$(…)`, `$?`. Du rufst die
+Werkzeuge vom Kit-Ordner aus mit Pfaden ab dort auf (`apps/<app>/…`), nie nach einem `cd`; eine
+Datei liest du mit dem Werkzeug zum Lesen, suchst mit dem zum Suchen, und den Namen des Geräts
+schreibst du aus, statt sie mit `$(…)` zu holen.
 
 ## Umsetzen
 
@@ -171,15 +195,16 @@ das gehört zur Freigabe, es ist keine neue Frage.
    Anliegen den bestätigten Satz nennt (keine Namen), dann aktiv setzen, ändern, bauen, ausrollen.
 
    ```
-   node .ara/tools/app.mjs --app <app> --plan "Rückmeldungen 1 bis 4"
+   node .ara/tools/app.mjs --app <app> --plan "Rückmeldungen 1 bis 4" --meldungen 1,2,3,4
    node .ara/tools/app.mjs --app <app> --plan-aktiv <datei>
    node .ara/tools/app.mjs --app <app> --build
    node .ara/tools/app.mjs --app <app> --device <gerät> --check
    node .ara/tools/app.mjs --app <app> --device <gerät> --deploy --aenderungstext "<was neu ist>"
    ```
 
-   Ein Fehler bekommt einen Test, der ihn vorher zeigt und danach nicht mehr. Die Bausteine der
-   Bibliothek bleiben, wie `/app` sie verlangt. Ist ein Test rot, geht nichts hinaus, und die
+   `--meldungen` schreibt die Nummern in den Kopf des Plans; daran erkennt das Werkzeug später, dass
+   der Plan fertig ist. Ein Fehler bekommt einen Test, der ihn vorher zeigt und danach nicht mehr.
+   Die Bausteine der Bibliothek bleiben, wie `/app` sie verlangt. Ist ein Test rot, geht nichts hinaus, und die
    Meldung bleibt `angenommen`.
 
 4. **Umgesetzt setzen**, nachdem das Ausrollen in den Teststand gelungen ist:
@@ -190,7 +215,19 @@ das gehört zur Freigabe, es ist keine neue Frage.
 
    Das Werkzeug weist ab, wenn das Ausrollen älter ist als die Annahme.
 
-5. **Abschluss:** du sagst, was jetzt in der Testfassung steht und wo man es ansieht, welche Nummern
+5. **Den Plan abschließen**, gleich danach und ohne zu fragen: steht jede Meldung des Plans auf
+   `umgesetzt`, nennt das Werkzeug beim Setzen die Zeile dafür.
+
+   ```
+   node .ara/tools/app.mjs --app <app> --plan-erledigt <datei>
+   ```
+
+   Sonst bliebe er aktiv, und die nächste Meldung an dieselbe App bliebe an ihm hängen: höchstens
+   ein Plan ist aktiv. Abgeschlossen heißt hier „umgesetzt in der Testfassung“, nicht „live“; live
+   schaltet weiter der Mensch. Bleibt eine Meldung des Plans offen, bleibt er aktiv, und du sagst,
+   welche.
+
+6. **Abschluss:** du sagst, was jetzt in der Testfassung steht und wo man es ansieht, welche Nummern
    umgesetzt, abgelehnt und offen sind, und **dass live der Mensch selbst schaltet**, wenn er die
    Testfassung angesehen hat. Geholte Bilder unter `apps/<app>/.rueckmeldungen/` löschst du.
 
