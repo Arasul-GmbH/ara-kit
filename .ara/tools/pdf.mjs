@@ -128,10 +128,12 @@ function findBrowser() {
     join("chrome-linux", "chrome"),
     join("chrome-linux", "headless_shell"),
     join("chrome-win", "chrome.exe"),
+    join("chrome-win64", "chrome.exe"),
     join("chrome-headless-shell-mac", "chrome-headless-shell"),
     join("chrome-headless-shell-mac-arm64", "chrome-headless-shell"),
     join("chrome-headless-shell-linux", "chrome-headless-shell"),
     join("chrome-headless-shell-win", "chrome-headless-shell.exe"),
+    join("chrome-headless-shell-win64", "chrome-headless-shell.exe"),
   ];
 
   for (const cache of caches) {
@@ -154,6 +156,16 @@ function findBrowser() {
     "/usr/bin/chromium-browser",
     "/usr/bin/microsoft-edge",
   ];
+  // Unter Windows liegt Edge auf jedem Rechner, Chrome oft daneben.
+  if (process.platform === "win32") {
+    for (const base of [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, process.env.LOCALAPPDATA]) {
+      if (!base) continue;
+      system.push(
+        join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
+        join(base, "Google", "Chrome", "Application", "chrome.exe")
+      );
+    }
+  }
   for (const candidate of system) {
     if (existsSync(candidate)) return { path: candidate, source: "System" };
   }
