@@ -150,6 +150,10 @@ yourself: `.ara/knowledge/browser.md`.
   file", not "scope". A technical word (flow, client, approval, contract, slot, staging) gets one
   sentence the first time it appears, in a conversation and in a document. An error says what
   happened and what the person can do, not the status code. Technical words stay in files and code.
+- **One call per shell command, from the kit folder.** Claude Code asks before a nested command
+  (a `cd` followed by reading, `$(…)`, `$?`), and in `claude -p` nobody answers. Call the tools with
+  paths from the kit folder (`apps/<app>/…`), never after a `cd`; read files with the tool for
+  reading, search with the tool for searching, and write a device's name out.
 - **Write along.** What you did belongs in the device's runsheet or, for a customer, in their
   history. Nothing important lives only in the conversation.
 

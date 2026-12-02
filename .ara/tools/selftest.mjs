@@ -17394,6 +17394,60 @@ check("Rückmeldungen: Wege aus dem Kontrakt, Doppelte, Reihenfolge, Regeln für
   return "Kontrakt, vier J42-Meldungen als ein Anliegen, Fehler vorn, fünf Regeln für den Stand, Skript aus 0.8.17";
 });
 
+check("Rückmeldungen: ein aktiver Plan wird nach „umgesetzt“ abgeschlossen, ein offener bleibt (Lauf 1b, 02.12.2026)", () => {
+  // Die Nummern eines Plans: zuerst das Feld meldungen, sonst der Titel, wie die Läufe ihn schrieben.
+  const nummern = (titel, meldungen = "") => RUECK.planNumbers({ titel, meldungen }).join(",");
+  assert(nummern("Rückmeldung 9: Hinweis für die Verwaltung auf der Abschlussseite") === "9", "„Rückmeldung 9: …“ meint nicht 9");
+  assert(nummern("Rückmeldung 9: Hinweis für 2 Personen") === "9", "eine Zahl im Satz hinter dem Titel zählt mit");
+  assert(nummern("Feedback 1 to 4") === "1,2,3,4" && nummern("Rückmeldungen 1 bis 4") === "1,2,3,4", "eine Spanne wird nicht aufgelöst");
+  assert(nummern("Meldungen 3, 5 und 7") === "3,5,7", "eine Aufzählung wird nicht gelesen");
+  assert(nummern("Anmeldung 2 Felder") === "" && nummern("Neue Maske") === "", "ein Plan ohne Meldung bekommt Nummern");
+  assert(nummern("Neue Maske", "9, 12") === "9,12", "das Feld meldungen gilt nicht vor dem Titel");
+
+  // Plan 9 aus dem Abnahme-Klon: aktiv gesetzt, danach ausgerollt, Meldung 9 umgesetzt.
+  const plan = { file: "2026-12-02-rueckmeldung-9-hinweis.md", titel: "Rückmeldung 9: Hinweis für die Verwaltung" };
+  const nachweis = {
+    schritte: [
+      { name: "interview", zeit: "2026-12-02T15:00:00.000Z", plan: plan.file },
+      { name: "ausrollen-test", zeit: "2026-12-02T16:38:20.407Z", geraet: "orin", fassung: "3.2.2" },
+    ],
+  };
+  const stand = { deployed: { version: "3.2.2", stand: "test" }, live: { version: "3.2.1" } };
+  const meldungen = [{ id: 9, stand_meldung: "umgesetzt" }, { id: 12, stand_meldung: "neu" }];
+  let urteil = RUECK.stalePlanVerdict({ plan, nachweis, stand, meldungen, place: "orin" });
+  assert(urteil.close && urteil.where === "test" && urteil.version === "3.2.2", `der fertige Plan 9 darf nicht zu: ${urteil.why}`);
+  let zeilen = RUECK.stalePlanLines(urteil, "abschluss").join("\n");
+  assert(zeilen.includes(`node .ara/tools/app.mjs --app abschluss --plan-erledigt ${plan.file}`) && /ohne zu fragen|without asking/.test(zeilen), `die Übersicht nennt den Aufruf nicht:\n${zeilen}`);
+  urteil = RUECK.stalePlanVerdict({ plan, nachweis, stand: { live: { version: "3.2.2" } }, meldungen, place: "orin" });
+  assert(urteil.close && urteil.where === "live", "eine Fassung, die schon live läuft, zählt nicht");
+
+  // Was nicht zu darf: Meldung noch offen, nichts ausgerollt seit dem Plan, Fassung läuft nicht mehr, kein Bezug.
+  const bleibt = (änderung, muster, warum) => {
+    const u = RUECK.stalePlanVerdict({ plan, nachweis, stand, meldungen, place: "orin", ...änderung });
+    assert(!u.close && muster.test(u.why), `${warum}: ${u.close ? "darf zu" : u.why}`);
+  };
+  bleibt({ meldungen: [{ id: 9, stand_meldung: "angenommen" }] }, /9 \(angenommen\)/, "eine angenommene Meldung schließt den Plan");
+  bleibt({ meldungen: [] }, /unbekannt|unknown/, "eine Meldung, die das Gerät nicht kennt, schließt den Plan");
+  bleibt({ nachweis: { schritte: [nachweis.schritte[0]] } }, /Teststand|staging/, "ein Plan ohne Ausrollen danach geht zu");
+  bleibt({ nachweis: { schritte: [{ ...nachweis.schritte[1], zeit: "2026-12-02T14:00:00.000Z" }, nachweis.schritte[0]] } }, /Teststand|staging/, "ein Ausrollen vor dem Aktivsetzen zählt");
+  bleibt({ nachweis: { schritte: [] } }, /Nachweis|evidence/, "ein Plan ohne Interviewschritt geht zu");
+  bleibt({ stand: { deployed: { version: "3.2.3" }, live: { version: "3.2.1" } } }, /nicht mehr|no longer/, "eine Fassung, die nicht mehr läuft, zählt");
+  bleibt({ place: "anderes" }, /Teststand|staging/, "ein Ausrollen an ein anderes Gerät zählt");
+  bleibt({ plan: { file: "x.md", titel: "Neue Maske" } }, /keine Meldung|no feedback/, "ein Plan ohne Meldung geht zu");
+  zeilen = RUECK.stalePlanLines(RUECK.stalePlanVerdict({ plan, nachweis, stand, meldungen: [{ id: 9, stand_meldung: "angenommen" }], place: "orin" }), "abschluss").join("\n");
+  assert(!zeilen.includes("--plan-erledigt") && /Nachtrag|addendum/.test(zeilen), `ein Plan, der bleibt, wird zum Abschließen genannt, oder der Weg weiter fehlt:\n${zeilen}`);
+
+  // Der Ablauf sagt es, Befehl und Anleitung in beiden Sprachen.
+  for (const datei of [".ara/knowledge/feedback.md", ".ara/knowledge/feedback.de.md", ".ara/commands/all/feedback.md", ".ara/commands/all/feedback.de.md"]) {
+    const text = readFileSync(join(ROOT, datei), "utf8").replace(/\s+/g, " ");
+    assert(text.includes("--plan-erledigt") && text.includes("--meldungen"), `${datei} nennt --plan-erledigt oder --meldungen nicht`);
+    assert(/ohne zu fragen|without asking/.test(text), `${datei} sagt nicht, dass der Plan ohne Frage zugeht`);
+    assert(/kein `cd`|no `cd`|nie nach einem `cd`|never after a `cd`/.test(text), `${datei} sagt nicht, dass kein cd vor einem Aufruf steht`);
+  }
+  assert(/One call per shell command/.test(readFileSync(join(ROOT, "AGENTS.md"), "utf8")), "AGENTS.md nennt die Regel „ein Aufruf je Shell-Befehl“ nicht");
+  return "Nummern aus Feld und Titel, Plan 9 darf zu (Test und live), acht Fälle, in denen er bleibt, Ablauf in beiden Sprachen";
+});
+
 await checkAsync("/feedback gegen ein gespieltes Gerät: ohne Bild bei Schalter aus, mit Bild bei an, Stand nur nach Regeln", async () => {
   const schluessel = { deploy: "aras_deploy0000001", rueck: "aras_rueck00000001" };
   const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489", "hex");
@@ -17514,8 +17568,22 @@ await checkAsync("/feedback gegen ein gespieltes Gerät: ohne Bild bei Schalter 
     lauf = await fb("--set", "1", "--to", "umgesetzt");
     assert(lauf.status !== 0 && /Teststand/.test(lauf.stderr) && patches().length === 2, `umgesetzt ohne Ausrollen: ${lauf.stdout}${lauf.stderr}`);
     writeFileSync(stateFile, JSON.stringify({ apps: { "selftest-rueck": { probe: { deployed: { version: "0.1.1", stand: "test", time: "2026-11-20 14:00", at: new Date(Date.now() + 60_000).toISOString() } } } } }));
+    // Der Plan zu Meldung 1 liegt aktiv, aktiv gesetzt vor dem Ausrollen von 0.1.1 an dieses Gerät.
+    const planDatei = "2026-12-02-rueckmeldung-1-filter.md";
+    mkdirSync(join(appOrdner, "plans", "aktiv"), { recursive: true });
+    writeFileSync(join(appOrdner, "plans", "aktiv", planDatei), "---\napp: selftest-rueck\ntitel: Filter nach Monat\nstand: aktiv\nangelegt: 2026-12-02\nerledigt:\nmeldungen: 1\n---\n\n# Filter nach Monat\n");
+    writeFileSync(join(appOrdner, "nachweis.json"), JSON.stringify({ schritte: [{ name: "interview", zeit: new Date(Date.now() - 60_000).toISOString(), plan: planDatei }, { name: "ausrollen-test", zeit: new Date().toISOString(), geraet: "probe", fassung: "0.1.1" }] }));
+    lauf = await fb();
+    assert(/Noch aktiv: Plan „Filter nach Monat“/.test(lauf.stdout) && /Er bleibt/.test(lauf.stdout) && !lauf.stdout.includes("--plan-erledigt"), `solange 1 angenommen ist, bleibt der Plan nicht:\n${lauf.stdout}`);
     lauf = await fb("--set", "1", "--to", "umgesetzt");
     assert(lauf.status === 0 && patches().length === 3, `umgesetzt nach dem Ausrollen scheitert: ${lauf.stderr}`);
+    assert(lauf.stdout.includes(`node .ara/tools/app.mjs --app selftest-rueck --plan-erledigt ${planDatei}`), `nach „umgesetzt“ fehlt der Aufruf zum Abschließen:\n${lauf.stdout}`);
+    lauf = await fb("--json");
+    assert(JSON.parse(lauf.stdout).plan_aktiv?.close === true, `die Übersicht als JSON sagt nicht, dass der Plan zugeht: ${lauf.stdout.slice(0, 400)}`);
+    lauf = tool("app.mjs", ["--app", "selftest-rueck", "--plan-erledigt", planDatei]);
+    assert(lauf.status === 0 && existsSync(join(appOrdner, "plans", "erledigt", planDatei)), `der Plan geht nicht zu: ${lauf.stderr}`);
+    lauf = await fb();
+    assert(!/Noch aktiv/.test(lauf.stdout), `nach dem Abschließen nennt die Übersicht noch einen Plan:\n${lauf.stdout}`);
     lauf = await fb("--set", "2", "--to", "abgelehnt", "--reason", "Gibt es schon: Knopf unten rechts.");
     assert(lauf.status === 0 && JSON.parse(patches()[3].rumpf).grund === "Gibt es schon: Knopf unten rechts.", "der Grund geht nicht mit");
     const notiz = readFileSync(akte, "utf8");

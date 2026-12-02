@@ -15,6 +15,15 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.98.0 (2026-12-02)
+
+Kontrakt: bis 15
+
+- **`/feedback` schließt den Plan nach „umgesetzt“ selbst ab (K29).** Nach dem Einspielen und `--set <nummern> --to umgesetzt` ruft der Ablauf `app.mjs --plan-erledigt <datei>` auf, ohne zu fragen; `feedback.mjs` nennt die Zeile, sobald jede Meldung des Plans umgesetzt ist. Sonst blieb der Plan aktiv, und die nächste Meldung an dieselbe App hing an ihm (Lauf 1b am Orin, 02.12.2026). Abgeschlossen heißt hier „in der Testfassung“, live schaltet weiter der Mensch.
+- **Ein liegengebliebener Plan wird beim Holen geprüft.** Liegt in `apps/<app>/plans/aktiv/` ein Plan, sagt die Übersicht (und `--json` unter `plan_aktiv`), ob er fertig ist: jede seiner Meldungen umgesetzt, nach dem Aktivsetzen in den Teststand dieses Geräts ausgerollt, und die Fassung läuft dort im Test oder live. Dann schließt der Agent ihn ohne Rückfrage; sonst nennt er ihn in einem Satz und nimmt sein Anliegen als Nachtrag in diesen Plan.
+- **`app.mjs --plan "<titel>" --meldungen 9,12`** schreibt die Nummern in den Kopf des Plans. Ältere Pläne erkennt das Kit an ihrem Titel („Rückmeldung 9: …“, „Feedback 1 to 4“).
+- **Ein Aufruf je Shell-Befehl.** `AGENTS.md` und `/feedback` sagen: Werkzeuge vom Kit-Ordner aus mit Pfaden ab dort, kein `cd` mit Lesen danach, kein `$(…)`, kein `$?`. Claude Code fragt bei solchen Befehlen immer nach, und in `claude -p` antwortet niemand.
+
 ## 0.97.0 (2026-12-02)
 
 Kontrakt: bis 15
