@@ -197,7 +197,16 @@ export function frist(faellig: string | null, jetzt = new Date()): "ueberfaellig
   return faellig <= inSieben ? "woche" : "spaeter";
 }
 
-/** Die Frist als kurzer Satz für Karte und Daten. */
+/** Die Frist als Etikett einer Karte: ein, zwei Wörter, damit der Titel Platz behält. */
+export function fristEtikett(faellig: string | null, jetzt = new Date()): string {
+  const stand = frist(faellig, jetzt);
+  if (stand === "ueberfaellig") return "überfällig";
+  if (stand === "heute") return "fällig heute";
+  if (stand === "woche") return `fällig ${datumText(faellig).slice(0, 6)}`;
+  return "";
+}
+
+/** Die Frist als kurzer Satz. */
 export function fristText(faellig: string | null, jetzt = new Date()): string {
   const stand = frist(faellig, jetzt);
   if (!stand) return "";

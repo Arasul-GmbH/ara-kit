@@ -38,7 +38,7 @@ import {
   datumText,
   euro,
   frist,
-  fristText,
+  fristEtikett,
   useAuswahl,
   useDatensaetze,
   useStufen,
@@ -212,7 +212,7 @@ export function Vorgaenge() {
                 .filter((vorgang) => jeVorgang.has(vorgang.id))
                 .map((vorgang) => {
                   const d = jeVorgang.get(vorgang.id)!;
-                  return { id: String(vorgang.id), stufe: d.stufe, titel: vorgang.titel, nummer: `Nr. ${vorgang.id}`, etikett: fristText(d.faellig) || undefined };
+                  return { id: String(vorgang.id), stufe: d.stufe, titel: vorgang.titel, nummer: `Nr. ${vorgang.id}`, etikett: fristEtikett(d.faellig) || undefined };
                 });
               return (
                 <>

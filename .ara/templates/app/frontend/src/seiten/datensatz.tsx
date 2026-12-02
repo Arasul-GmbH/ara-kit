@@ -21,7 +21,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Ban, Download, Pencil, Plus, RotateCcw, Trash2 } from "@marken/symbole";
+import { Ban, CirclePause, Download, Pencil, Plus, Trash2 } from "@marken/symbole";
 import {
   Anhaenge,
   Blatt,
@@ -403,7 +403,7 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
               {daneben.map((s) => (
                 <Werkzeug
                   key={s.id}
-                  symbol={<Icon symbol={s.id === stufen.aus[0]?.id ? RotateCcw : Ban} />}
+                  symbol={<Icon symbol={s.abgelehnt ? Ban : CirclePause} />}
                   beschriftung={s.name}
                   onClick={() => verschieben(s)}
                   data-kennzeichen={`nach-${s.id}`}
