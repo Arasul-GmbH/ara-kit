@@ -34,7 +34,9 @@ not ask for one.
 **Order and ask**, by the list "What must be clear" in `.ara/knowledge/feedback.md`: read every
 item yourself, group them into topics, per topic kind, the change in one sentence and size; then
 one question per topic in the interview tool with finished drafts (implement with the sentence,
-reject with the reason, later). The decision read back is the release.
+reject with the reason, later). The decision read back is the release. If the request itself
+already says to implement ("fetch the report and implement it"), that is the release and you ask
+nothing: `.ara/knowledge/feedback.md`, "How you ask", paragraph "A release given up front".
 
 **Implement.** `--set <numbers> --to angenommen`, then plan, build with tests and `--deploy` into
 staging as with `/app`, then `--set <numbers> --to umgesetzt`. Rejected ones with `--to abgelehnt
