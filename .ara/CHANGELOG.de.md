@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.95.0 (2026-12-02)
+
+Kontrakt: bis 15
+
+- **Kit und Befehlszeile der Wurzel halten unter echtem Windows (K26).** Der Wächter einer Wurzel (`boundary.mjs`) hält jetzt auch unter Windows `rm`, `cp` und Umleitungen in einen geschlossenen Ort an: Pfade mit Laufwerksbuchstaben, Backslash oder `/c/`, in jeder Schreibweise, und Befehle über `cmd` und PowerShell. Die Brücke `arasul.mjs` lässt den Ordner des Ausweises allein dem Benutzer (`icacls`, ohne SYSTEM und Administratoren) und plant ihren Abgleich als geplante Aufgabe. `import()` geht über file-URLs, npm über `npm-cli.js`, Löschen wiederholt bei einer belegten Datei, und der Selbsttest läuft unter Windows mit jeder Prüfung grün oder mit Grund übersprungen. Ein Workflow, der nur von Hand startet (`windows-proof`), belegt das auf `windows-latest`.
+
 ## 0.94.0 (2026-11-29)
 
 Kontrakt: bis 15

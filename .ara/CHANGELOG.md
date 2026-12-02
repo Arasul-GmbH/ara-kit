@@ -13,6 +13,12 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.95.0 (2026-12-02)
+
+Contract: up to 15
+
+- **The kit and the root's command line hold on real Windows (K26).** The guard of a root (`boundary.mjs`) now also stops `rm`, `cp` and redirections into a closed place under Windows: paths with drive letter, backslash or `/c/`, any case, and commands through `cmd` and PowerShell. The bridge `arasul.mjs` leaves the identity folder to the user alone (`icacls`, without SYSTEM and Administrators) and plans its sync as a scheduled task. `import()` goes through file URLs, npm through `npm-cli.js`, deletions retry on a busy file, and the self-test runs on Windows with every check green or skipped for a stated reason. A workflow that only starts by hand (`windows-proof`) proves this on `windows-latest`.
+
 ## 0.94.0 (2026-11-29)
 
 Contract: up to 15
