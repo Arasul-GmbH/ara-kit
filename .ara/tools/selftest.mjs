@@ -16300,8 +16300,11 @@ const FACH_APP_LADESATZ = {
  * Seit 0.87.0 19.500: wie jede Seite beginnt (Kopf mit Werkzeugen, Symbole über die Bibliothek) und
  * die Frage nach dem Symbol mit drei Vorschlägen kosten rund 220 Tokens, und ohne sie baut der Agent
  * die Seite mit eigener Kopfzeile und freien Symbolen, und der Bau hält am fehlenden Symbol an.
+ * Seit 0.102.0 19.700: die Sätze zur bedingten Stufe (eigener Flow, Bedingung im Backend) und zu den
+ * Verbindungen aus dem Blatt kosten rund 130 Tokens, und ohne sie rät /app, wie eine Stufe nur
+ * manchmal kommt und welche Dienste das Haus nutzt.
  */
-const FACH_APP_GRENZE = 19500;
+const FACH_APP_GRENZE = 19700;
 
 check("Der Ladesatz von /app fuer eine Fach-App bleibt unter 19.000 Tokens, in beiden Sprachen", () => {
   // Bis 0.36.0 las /app fuer eine Fach-App rund 31.000 Tokens, davon ein
@@ -17099,6 +17102,10 @@ Two nurses swap a shift and the ward is still staffed ("swap"). Without an answe
 | ${gap ? 9 : 1} | Ward | Ward lead | always | staffing in the roster | the nurse gets a reason |
 | 2 | Office | Office | only when the swap crosses a night shift | contract hours | slip goes back to the ward lead |
 
+## Outside services
+
+- None
+
 ## Exceptions
 
 - Illness on the swapped day: the partner reports it to the office.
@@ -17159,6 +17166,10 @@ Zwei Pflegekräfte tauschen einen Dienst, und die Station bleibt besetzt ("Tausc
 | ${gap ? 9 : 1} | Station | Stationsleitung | immer | Besetzung im Plan | die Pflegekraft bekommt eine Begründung |
 | 2 | Büro | Büro | nur wenn der Tausch eine Nachtschicht berührt | Vertragsstunden | der Zettel geht zurück an die Stationsleitung |
 
+## Dienste von außen
+
+- Keine
+
 ## Ausnahmen
 
 - Krankheit am getauschten Tag: der Partner meldet es dem Büro.
@@ -17212,7 +17223,9 @@ for (const lang of ["en", "de"]) {
       run = tool("process.mjs", ["--derive", gut, "--json"], "", env);
       assert(run.status === 0, `--derive scheitert: ${run.stderr}`);
       const abgeleitet = JSON.parse(run.stdout);
-      assert(abgeleitet.stufen === (lang === "en" ? "Ward,Office" : "Station,Büro"), `Stufen aus den Entscheidungen: ${abgeleitet.stufen}`);
+      // Der Flow `freigabe` fragt jede Stufe in jedem Lauf: nur die Stufe "immer" steht darin, die andere ist bedingt.
+      assert(abgeleitet.stufen === (lang === "en" ? "Ward" : "Station"), `Stufen aus den Entscheidungen: ${abgeleitet.stufen}`);
+      assert(abgeleitet.bedingt === (lang === "en" ? "Office=only when the swap crosses a night shift" : "Büro=nur wenn der Tausch eine Nachtschicht berührt"), `die bedingte Stufe fehlt in der Ableitung: ${abgeleitet.bedingt}`);
       assert(abgeleitet.felder === (lang === "en" ? "name,day,partner" : "name,tag,partner"), `Felder aus den Papieren: ${abgeleitet.felder}`);
       assert(abgeleitet.aenderbar === (lang === "en" ? "day" : "tag"), `änderbar aus den Papieren: ${abgeleitet.aenderbar}`);
       assert(abgeleitet.arten === "ergebnis_bestaetigen", "wird gelesen, bestätigt ein Mensch das Ergebnis");
@@ -17241,6 +17254,47 @@ for (const lang of ["en", "de"]) {
       assert(manifest.name === (lang === "en" ? "Shift swap" : "Diensttausch"), `der Name der App kommt nicht aus dem Blatt: ${manifest.name}`);
       const flow = readFileSync(join(appDir, "flows", "freigabe.md"), "utf8");
       assert(/stufen:/.test(flow) && /ergebnis_bestaetigen/.test(flow), "die Stufen und die Art stehen nicht im Flow");
+      // Die bedingte Stufe ist ein Flow für sich, mit der Bedingung im Kopf, und nicht im Flow `freigabe`.
+      assert(!/name: (office|buero)\b/.test(flow), "die bedingte Stufe steht im Flow, der jede Stufe in jedem Lauf fragt");
+      const eigener = readFileSync(join(appDir, "flows", lang === "en" ? "freigabe_office.md" : "freigabe_buero.md"), "utf8");
+      assert(/^# Bedingung: (only when the swap crosses a night shift|nur wenn der Tausch eine Nachtschicht berührt)\./m.test(eigener), "der Flow der bedingten Stufe nennt seine Bedingung nicht");
+      assert(/stufe: (office|buero)/.test(eigener) && /^name: freigabe_(office|buero)$/m.test(eigener), "der Flow der bedingten Stufe trägt Stufe und Namen nicht");
+      assert(!/ausloeser:/.test(eigener), "der Flow der bedingten Stufe hat einen Auslöser: ihn startet die App");
+      // Ohne eine Zeile im Backend, die ihn startet, kommt die Stufe nie: die Prüfung sagt es.
+      const bedingtFund = async () => {
+        const { conditionalFlowFindings } = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "felder.mjs")).href);
+        const alle = readFileSync(join(appDir, "backend", "kern", "bedingungen.mjs"), "utf8");
+        return conditionalFlowFindings(name, eigener, { backend: true, imQuelltext: (n) => alle.includes(n) });
+      };
+      const name = lang === "en" ? "freigabe_office" : "freigabe_buero";
+      writeFileSync(join(appDir, "backend", "kern", "bedingungen.mjs"), "export const BEDINGT = null;\n");
+      assert((await bedingtFund()).length === 1, "die Prüfung findet die nie startende Stufe nicht");
+      writeFileSync(join(appDir, "backend", "kern", "bedingungen.mjs"), `export const BEDINGT = "${name}";\n`);
+      assert((await bedingtFund()).length === 0, "die Prüfung mahnt, obwohl das Backend den Flow nennt");
+      // Verbindungen nur aus dem Blatt: "Mail" in den Worten eines Schritts macht keinen Dienst.
+      run = tool("app.mjs", ["--app", appName, "--connections", "--prozess", gut], "", env);
+      assert(run.status === 0 && /no outside service|keinen Dienst von außen/.test(run.stdout), `das Blatt sagt "Keine", und --connections schlägt etwas vor: ${run.stdout}${run.stderr}`);
+      const mitDienst = join(work, "mit-dienst.md");
+      writeFileSync(mitDienst, BLATT[lang].text(false).replace(lang === "en" ? "- None\n\n## Exceptions" : "- Keine\n\n## Ausnahmen", lang === "en" ? "- Mail provider: the text and address of the confirmation mails\n- Duty roster service: the week's roster\n\n## Exceptions" : "- Mail-Anbieter: Text und Adresse der Bestätigungsmails\n- Dienstplan-Dienst: der Wochenplan\n\n## Ausnahmen").replace(lang === "en" ? "fills in the swap slip" : "füllt den Tauschzettel aus", lang === "en" ? "mails the swap slip, a calendar entry follows" : "mailt den Tauschzettel, ein Kalendereintrag folgt"));
+      run = tool("app.mjs", ["--app", appName, "--connections", "--prozess", mitDienst], "", env);
+      assert(run.status === 0 && /Mail provider|Mail-Anbieter/.test(run.stdout) && /Duty roster service|Dienstplan-Dienst/.test(run.stdout), `die Dienste des Blattes werden nicht genannt: ${run.stdout}`);
+      assert(!/Calendar service|Kalender-Dienst/.test(run.stdout), `ein Wort im Schritt wird als Dienst vorgeschlagen: ${run.stdout}`);
+      // Ein langer erster Satz im Ziel wird am Wortende gekürzt, nicht mitten im Wort.
+      const { deriveApp, parseSheet } = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "process.mjs")).href);
+      const langesZiel = join(work, "langes-ziel.md");
+      writeFileSync(langesZiel, BLATT[lang].text(false).replace(/(## (?:Aim|Ziel)\n\n)[^\n]+/, `$1${"Wort ".repeat(60).trim()}.`));
+      const kurz = deriveApp(parseSheet(langesZiel)).beschreibung;
+      assert(kurz.length <= 200 && kurz.endsWith("…") && /Wort…$/.test(kurz), `die Beschreibung bricht mitten im Wort: ${kurz}`);
+      // "Keine" mit einem Satz dahinter ist weiter "keine".
+      const keineMitSatz = join(work, "keine-mit-satz.md");
+      writeFileSync(keineMitSatz, BLATT[lang].text(false).replace(lang === "en" ? "- None\n" : "- Keine\n", lang === "en" ? "- None. Parts are ordered by mail, as always\n" : "- Keine. Ersatz wird wie immer per Mail bestellt\n"));
+      run = tool("app.mjs", ["--app", appName, "--connections", "--prozess", keineMitSatz], "", env);
+      assert(run.status === 0 && /no outside service|keinen Dienst von außen/.test(run.stdout), `"Keine" mit Satz dahinter wird als Dienst gelesen: ${run.stdout}`);
+      // Ohne den Abschnitt rät das Kit nicht, es sagt, was zu fragen ist.
+      const ohneDienste = join(work, "ohne-dienste.md");
+      writeFileSync(ohneDienste, BLATT[lang].text(false).replace(/## (Outside services|Dienste von außen)\n\n- (None|Keine)\n\n/, ""));
+      run = tool("app.mjs", ["--app", appName, "--connections", "--prozess", ohneDienste], "", env);
+      assert(run.status === 0 && /does not say yet|sagt noch nicht/.test(run.stdout), `ein Blatt ohne den Abschnitt bekommt Vorschläge: ${run.stdout}`);
       assert(/aenderbar: \[(day|tag)\]/.test(flow), "die änderbaren Felder stehen nicht im Flow");
       const plaene = readdirSync(join(appDir, "plans", "offen"));
       assert(plaene.length === 1, `statt eines Plans liegen ${plaene.length} da`);
@@ -17250,8 +17304,8 @@ for (const lang of ["en", "de"]) {
         : ["Tauschzettel", "Stationsleitung", "Wer vertritt die Stationsleitung", "Krankheit am getauschten Tag", "Besetzung im Plan"]) {
         assert(plan.includes(stueck), `im Plan fehlt, was im Blatt steht: ${stueck}`);
       }
-      // Jede Stufe wird in jedem Lauf gefragt: der Plan sagt, dass eine bedingte Entscheidung ins Interview gehört.
-      assert(/in every run|in jedem Lauf/.test(plan), "der Plan sagt nicht, dass jede Stufe in jedem Lauf gefragt wird");
+      // Der Flow `freigabe` fragt jede Stufe in jedem Lauf: der Plan sagt, dass die bedingte Stufe ein eigener Flow ist.
+      assert(/flow of its own|eigener Flow/.test(plan) && /freigabe_(office|buero)/.test(plan), "der Plan sagt nicht, dass die bedingte Stufe ein eigener Flow ist");
       assert(/only if: only when the swap crosses a night shift|nur wenn: nur wenn der Tausch eine Nachtschicht berührt/.test(plan), "eine Entscheidung nur in manchen Fällen steht nicht mit ihrer Bedingung im Plan");
       assert(/comes only if|kommt nur, wenn/.test(plan), "der Flow-Entwurf sagt nicht, dass eine Stufe nur manchmal kommt");
       run = tool("process.mjs", ["--check", gut], "", env);
@@ -17259,6 +17313,30 @@ for (const lang of ["en", "de"]) {
       // Was das Blatt nicht sagen kann, bleibt dem Gespräch: die Tabelle der Bildschirme ist leer geblieben.
       const bildschirme = plan.split(/^## /m).find((teil) => /^(Screens|Bildschirme)/.test(teil)) ?? "";
       assert(bildschirme && bildschirme.split("\n").filter((z) => /^\|/.test(z)).length === 2, "der Plan hat Bildschirme erfunden, die das Blatt nicht kennt");
+      // Sind alle Stufen bedingt, bleibt der Flow der Vorlage übrig, und die Prüfung sagt es, bis FLOW umgestellt ist.
+      const felderLib = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "felder.mjs")).href);
+      assert(felderLib.conditionalFlowName("Freigabe") === "freigabe_bedingt" && felderLib.conditionalFlowName("Büro") === "freigabe_buero", "der Name des bedingten Flows kollidiert mit dem der Vorlage");
+      const vorlageFlow = "---\nname: freigabe\n---\n";
+      const bedingterFlow = "---\n# Bedingung: ab 150 Euro. Diesen Flow startet die App nur dann, im Backend.\nname: freigabe_bedingt\n---\n";
+      const serverVorlage = 'const FLOW = "freigabe";\n';
+      assert(felderLib.leftoverScaffoldFinding({ freigabe: vorlageFlow, freigabe_bedingt: bedingterFlow }, serverVorlage).length === 1, "der übrig gebliebene Flow der Vorlage fällt nicht auf");
+      assert(felderLib.leftoverScaffoldFinding({ freigabe: vorlageFlow.replace("---\n", "---\nstufen:\n  - name: a\n"), freigabe_bedingt: bedingterFlow }, serverVorlage).length === 0, "eine Stufe in jedem Fall wird gemahnt");
+      assert(felderLib.leftoverScaffoldFinding({ freigabe: vorlageFlow, freigabe_bedingt: bedingterFlow }, 'const FLOW = "freigabe_bedingt";\n').length === 0, "die Mahnung bleibt, obwohl FLOW umgestellt ist");
+      // Das Symbol folgt dem Titel vor den Nebenworten und kennt auch Häuser jenseits von Steuerbüro und Pflege.
+      const { suggestSymbol, symbolFits: symbolFitsFn } = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "symbole.mjs")).href);
+      assert(!symbolFitsFn("x", "Zzyzx", "qwertz asdf"), "ein Text ohne passendes Wort gilt als passend");
+      for (const [erwartet, ...texte] of [
+        ["wrench", "x", "Wartungsberichte Aufzug", "Techniker trägt Termin im Kalender ein"],
+        ["clipboard-list", "materialpruefung", "Materialprüfung Seile, Gurte", "Prüfprotokoll im Ordner", "Prüfprotokoll", "Excel-Liste Material", "prüft das Teil genau"],
+        ["tree-palm", "x", "Urlaubsantrag", "Büro trägt den Termin im Kalender ein"],
+        ["triangle-alert", "x", "Reklamationen", "Lieferung beschädigt, Kunde meldet"],
+        ["hard-hat", "x", "Baustellenabnahme", "Bauleiter prüft die Mängel"],
+        ["chef-hat", "x", "Küchenbestellung", "Beschaffung für die Gastronomie"],
+        ["dog", "x", "Aufnahme eines Hundes in die Pension", "Impfausweis wird angesehen"],
+        ["bike", "x", "Fahrradreparatur", "Rad kommt in die Werkstatt"],
+      ]) {
+        assert(suggestSymbol(...texte) === erwartet, `das Symbol zu „${texte[1]}“ ist ${suggestSymbol(...texte)}, erwartet ${erwartet}`);
+      }
       return `Blatt geprüft, Lücken benannt, App und Plan daraus gebaut (${lang})`;
     } finally {
       rmSync(work, { recursive: true, force: true });

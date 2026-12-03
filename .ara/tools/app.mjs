@@ -121,7 +121,7 @@ import { localized, t } from "./lib/i18n.mjs";
 import { call, reason } from "./lib/arasul.mjs";
 import { einmalWiederholen, liveKonflikt, netzSatz } from "./lib/fassung.mjs";
 import { connect, withContract } from "./lib/link.mjs";
-import { suggestSymbol, suggestSymbols, symbolFindings } from "./lib/symbole.mjs";
+import { suggestSymbol, suggestSymbols, symbolFindings, symbolFits } from "./lib/symbole.mjs";
 import { catchUpLines, checkManifest, promisedFolders, summarize } from "./lib/contract.mjs";
 import { ARRANGEMENT_FILE, appArrangement, arrangementFile, arrangementLines, redeployLines, releaseLines } from "./lib/appways.mjs";
 import {
@@ -164,10 +164,15 @@ import {
   ORIGINAL_STANDARD,
   parseAenderbar,
   parseFelder,
+  conditionalFlow,
+  conditionalFlowFindings,
+  conditionalFlowName,
   contractKnowsChangeText,
+  leftoverScaffoldFinding,
   parseAenderungstext,
   parseArten,
   parseAusloeser,
+  parseBedingt,
   parseStufen,
   parseSymbol,
   setSymbol,
@@ -180,7 +185,7 @@ import { cleanLines, logsPath, logsWay } from "./lib/applogs.mjs";
 import { contractRows, fillPath, listOf, routeRows, shareWays } from "./lib/adminways.mjs";
 import { kontenMitZugang, kreisHinweis, nutztFreigaben } from "./lib/kreis.mjs";
 import { addPatterns, wirablePatterns, wiringLines } from "./lib/wiring.mjs";
-import { checkSheet, deriveApp, findSheet, parseSheet, planSections, putSection } from "./lib/process.mjs";
+import { checkSheet, deriveApp, findSheet, parseSheet, planSections, putSection, sheetServices, symbolWords } from "./lib/process.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -211,6 +216,7 @@ if (process.argv.length <= 2) {
         '  --symbole "<text>"       three icons from lucide.dev that fit a title and description, for the question in /app',
         '  --abteilung "<name>"     the department the app stands under in the store (Einkauf, Produktion, Vertrieb, Verwaltung or your own, at most 40 characters). With --new it goes into the new app, without it into app.json of an existing one',
         '  --stufen "<a>,<b>"       with --new: named approval stages of the flow, at most five',
+        '  --bedingt "<a>=<when>|<b>=<when>"  with --new: stages that come only in some cases; each gets a flow of its own that the app starts only then',
         "  --arten <a>,<b>          with --new: kinds of the flow, autonom and/or ergebnis_bestaetigen",
         `  ${FLAG_AUSLOESER} "<list>"     with --new: triggers, hand, zeitplan:<five fields>, ereignis:<name>`,
         '  --felder "<a>,<b>"       with --new: what the device reads out of a document, shown in the approval (at most ten)',
@@ -220,7 +226,7 @@ if (process.argv.length <= 2) {
         "  --meldungen <a>,<b>      with --plan: the feedback items it implements, so /feedback can close it afterwards",
         "  --plan-aktiv <file>      plan from open to active, at most one",
         "  --plan-erledigt <file>   plan from active to done",
-        '  --connections "<text>"   which outside services and research a description names, in plain words',
+        '  --connections "<text>"   which outside services and research a description names, in plain words. With --prozess <sheet> instead of the text: only what the sheet names as a service',
         '  --patterns "<text>"      which ready-made pattern a description matches, with its sheet',
         "  --add-pattern <a>,<b>    wire patterns into the app: files, migrations, server.mjs and pages (documents, extract, clients, receipts, history, datev)",
         "  --build                  build the package, result under build/. Needs an active plan. Runs the tests and writes the proof of the flow (nachweis.json) into the package",
@@ -266,6 +272,7 @@ if (process.argv.length <= 2) {
         '  --symbole "<text>"       drei Bilder von lucide.dev, die zu Titel und Beschreibung passen, für die Frage in /app',
         '  --abteilung "<name>"     die Abteilung, unter der die App im Store steht (Einkauf, Produktion, Vertrieb, Verwaltung oder eine eigene, höchstens 40 Zeichen). Mit --new in die neue App, ohne in die app.json einer bestehenden',
         '  --stufen "<a>,<b>"       mit --new: benannte Freigabestufen des Flows, höchstens fünf',
+        '  --bedingt "<a>=<wann>|<b>=<wann>"  mit --new: Stufen, die nur in manchen Fällen kommen; jede bekommt einen eigenen Flow, den die App nur dann startet',
         "  --arten <a>,<b>          mit --new: Arten des Flows, autonom und/oder `ergebnis_bestaetigen`",
         `  ${FLAG_AUSLOESER} "<liste>"    mit --new: Auslöser, hand, zeitplan:<fünf Felder>, ereignis:<name>`,
         '  --felder "<a>,<b>"       mit --new: was das Gerät aus einem Dokument liest und die Freigabe zeigt (höchstens zehn)',
@@ -275,7 +282,7 @@ if (process.argv.length <= 2) {
         "  --meldungen <a>,<b>      mit --plan: die Rückmeldungen, die er umsetzt, damit /feedback ihn danach abschließt",
         "  --plan-aktiv <datei>     Plan von offen nach aktiv, höchstens einer",
         "  --plan-erledigt <datei>  Plan von aktiv nach erledigt",
-        '  --connections "<text>"   welche Dienste und Recherche von außen eine Beschreibung nennt, in einfachen Worten',
+        '  --connections "<text>"   welche Dienste und Recherche von außen eine Beschreibung nennt, in einfachen Worten. Mit --prozess <blatt> statt des Textes: nur was das Blatt als Dienst nennt',
         '  --patterns "<text>"      zu welchem fertigen Muster eine Beschreibung passt, mit seinem Blatt',
         "  --add-pattern <a>,<b>    Muster in die App einhängen: Dateien, Migrationen, server.mjs und Seiten (documents, extract, clients, receipts, history, datev)",
         "  --build                  Paket bauen, Ergebnis unter build/. Braucht einen aktiven Plan. Lässt die Tests laufen und schreibt den Nachweis des Ablaufs (nachweis.json) ins Paket",
@@ -336,11 +343,27 @@ for (const [name, value] of [
   }
 }
 
-if (arg.prozess !== undefined && !arg.new) {
+if (arg.prozess !== undefined && !arg.new && arg.connections === undefined) {
   fail(t("--prozess belongs to --new: --app <name> --new --prozess <sheet>.", "--prozess gehört zu --new: --app <name> --new --prozess <blatt>."));
 }
 
 if (arg.connections !== undefined) {
+  // Mit einem Prozessblatt gilt, was das Blatt als Dienst nennt, und sonst nichts: ein Wort wie "Mail"
+  // in einem Satz macht keinen Dienst.
+  if (arg.prozess !== undefined) {
+    if (arg.prozess === true) fail(t("--prozess needs a value: --prozess <sheet>.", "--prozess braucht eine Angabe: --prozess <blatt>."));
+    const gesehen = readSheet(arg.prozess).sheet;
+    const dienste = sheetServices(gesehen);
+    console.log(
+      dienste.answered
+        ? dienste.text
+        : t(
+            "The process sheet does not say yet whether the process calls on anything outside the device. Ask once (a mail provider, a tax portal, a bank, a lookup on the internet), write the answer into the sheet under \"Outside services\", then run this again. Nothing is suggested from words.",
+            "Das Prozessblatt sagt noch nicht, ob der Ablauf etwas außerhalb des Geräts in Anspruch nimmt. Frag einmal (Mail-Anbieter, Steuerportal, Bank, Nachschlagen im Internet), schreib die Antwort unter „Dienste von außen“ ins Blatt, dann noch einmal. Aus Wörtern wird nichts vorgeschlagen."
+          )
+    );
+    process.exit(0);
+  }
   if (arg.connections === true) fail(t('--connections needs the description: --connections "<text>".', '--connections braucht die Beschreibung: --connections "<text>".'));
   console.log(describeConnections(arg.connections));
   process.exit(0);
@@ -501,6 +524,12 @@ function createApp(name) {
     if (parsed.error) fail(parsed.error);
     fields[key] = parsed[key];
   }
+  if (arg.bedingt !== undefined) {
+    if (arg.bedingt === true) fail(t('--bedingt needs a value: --bedingt "<stage>=<when>".', '--bedingt braucht eine Angabe: --bedingt "<Stufe>=<wann>".'));
+    const parsed = parseBedingt(arg.bedingt, fields.stufen ?? []);
+    if (parsed.error) fail(parsed.error);
+    fields.bedingt = parsed.bedingt;
+  }
   // Die Erkennung (Kontrakt 10): Felder, welche davon änderbar sind, und das Original links.
   for (const flag of ["aenderbar", "original"]) {
     if (arg[flag] !== undefined && arg.felder === undefined) {
@@ -527,9 +556,11 @@ function createApp(name) {
     str(arg.beschreibung) || t(`${titel}, built with the Ara-Kit.`, `${titel}, gebaut mit dem Ara-Kit.`);
   // Jede App hat ein Symbol: ohne `--symbol` wählt das Kit eines aus den Worten der App und sagt es.
   if (arg.symbol === true) fail(t("--symbol needs a value.", "--symbol braucht eine Angabe."));
-  const wunsch = arg.symbol === undefined ? null : parseSymbol(arg.symbol, name, titel, beschreibung);
+  // Kommt die App aus einem Prozessblatt, wählt das Kit nach dessen Worten (Titel, Ziel, Papiere, Schritte).
+  const symbolTexte = [name, titel, beschreibung, ...(sheet ? symbolWords(sheet.sheet) : [])];
+  const wunsch = arg.symbol === undefined ? null : parseSymbol(arg.symbol, ...symbolTexte);
   if (wunsch?.error) fail(wunsch.error);
-  fields.symbol = wunsch?.symbol ?? suggestSymbol(name, titel, beschreibung);
+  fields.symbol = wunsch?.symbol ?? suggestSymbol(...symbolTexte);
   // Die Abteilung (Kontrakt 15) ist freiwillig: ohne `--abteilung` steht keine in app.json.
   const abteilungWunsch = arg.abteilung === undefined ? null : parseAbteilung(arg.abteilung);
   if (abteilungWunsch?.error) fail(abteilungWunsch.error);
@@ -564,11 +595,17 @@ function createApp(name) {
     const manifestFile = join(dir, "app.json");
     writeFileSync(manifestFile, `${JSON.stringify(setZeigtFreigaben(JSON.parse(readFileSync(manifestFile, "utf8"))), null, 2)}\n`);
   }
-  if (fields.arten || fields.ausloeser || fields.stufen || fields.felder) {
+  if (fields.arten || fields.ausloeser || fields.stufen || fields.felder || fields.bedingt) {
     const flowFile = join(dir, "flows", "freigabe.md");
     // Liefert der Flow ein Ergebnis, übergibt das Gerät es nach der letzten Stufe an die Route des Backends.
     fields.abschluss = liefertErgebnis(fields) ? ABSCHLUSS_STANDARD : null;
-    writeFileSync(flowFile, applyAbschluss(applyRecognition(applyFlowFields(readFileSync(flowFile, "utf8"), fields), fields), { route: fields.abschluss }));
+    const geruest = readFileSync(flowFile, "utf8");
+    writeFileSync(flowFile, applyAbschluss(applyRecognition(applyFlowFields(geruest, fields), fields), { route: fields.abschluss }));
+    // Eine Stufe, die nur manchmal kommt, ist ein Flow für sich: der Flow `freigabe` kennt keine Bedingung.
+    for (const eintrag of fields.bedingt ?? []) {
+      const eigener = conditionalFlow(geruest, eintrag);
+      writeFileSync(join(dir, "flows", `${eigener.name}.md`), eigener.text);
+    }
   }
 
   // Das Aussehen kommt aus dem Spiegel, wenn einer da ist. Es ist EIN Stueck:
@@ -613,8 +650,12 @@ function createApp(name) {
       wunsch
         ? `- Symbol: ${fields.symbol}`
         : t(
-            `- Symbol: ${fields.symbol} (chosen by the kit; the three that fit: ${suggestSymbols(name, titel, beschreibung).join(", ")}. Another one with --app ${name} --symbol <name>)`,
-            `- Symbol: ${fields.symbol} (vom Kit gewählt; die drei, die passen: ${suggestSymbols(name, titel, beschreibung).join(", ")}. Ein anderes mit --app ${name} --symbol <name>)`
+            symbolFits(...symbolTexte)
+              ? `- Symbol: ${fields.symbol} (chosen by the kit; the three that fit: ${suggestSymbols(...symbolTexte).join(", ")}. Another one with --app ${name} --symbol <name>)`
+              : `- Symbol: ${fields.symbol} (a general picture: no word of the app points to a better one. Ask what the house would pick, look at https://lucide.dev/icons, and set it with --app ${name} --symbol <name>)`,
+            symbolFits(...symbolTexte)
+              ? `- Symbol: ${fields.symbol} (vom Kit gewählt; die drei, die passen: ${suggestSymbols(...symbolTexte).join(", ")}. Ein anderes mit --app ${name} --symbol <name>)`
+              : `- Symbol: ${fields.symbol} (ein allgemeines Bild: kein Wort der App weist auf ein besseres hin. Frag, was das Haus nehmen würde, sieh auf https://lucide.dev/icons nach und setz es mit --app ${name} --symbol <name>)`
           ),
       abteilungWunsch
         ? `- ${t("Department", "Abteilung")}: ${abteilungWunsch.abteilung}`
@@ -629,6 +670,22 @@ function createApp(name) {
               `- Freigabestufen: ${fields.stufen.map((x) => x.bezeichnung).join(", ")}`
             ),
           ]
+        : []),
+      ...(fields.bedingt && !fields.stufen
+        ? [
+            t(
+              "- No stage comes in every case: the flow freigabe is still the scaffold's and asks one approval in every run. It goes when the condition code is written (--check says so): FLOW in backend/server.mjs then points at the flow the condition picks.",
+              "- Keine Stufe kommt in jedem Fall: der Flow freigabe ist noch der der Vorlage und holt in jedem Lauf eine Freigabe ein. Er entfällt, wenn der Code der Bedingung geschrieben ist (--check sagt es): FLOW in backend/server.mjs zeigt dann auf den Flow, den die Bedingung wählt."
+            ),
+          ]
+        : []),
+      ...(fields.bedingt
+        ? fields.bedingt.map((e) =>
+            t(
+              `- Stage "${e.stufe.bezeichnung}" only if: ${e.bedingung}. It is its own flow, flows/${conditionalFlowName(e.stufe.bezeichnung)}.md, which the app has to start only then. That condition is code in the backend that is still to be written; --check says so until a file of the backend names the flow.`,
+              `- Stufe „${e.stufe.bezeichnung}“ nur wenn: ${e.bedingung}. Sie ist ein eigener Flow, flows/${conditionalFlowName(e.stufe.bezeichnung)}.md, den die App nur dann starten muss. Diese Bedingung ist Code im Backend, der noch zu schreiben ist; --check sagt es, bis eine Datei des Backends den Flow nennt.`
+            )
+          )
         : []),
       ...(fields.felder
         ? [
@@ -1932,12 +1989,20 @@ function flowFindings(dir, manifest, contract) {
   const deviceContract = contract?.kontrakt;
   const path = safeFolder(dir, manifest, "flows.verzeichnis");
   if (!path || !existsSync(path) || !statSync(path).isDirectory()) return [];
-  return readdirSync(path)
-    .filter((file) => file.endsWith(".md"))
+  const dateien = readdirSync(path).filter((file) => file.endsWith(".md"));
+  const buildRoot = safeFolder(dir, manifest, "backend.bauen.verzeichnis");
+  const serverFile = buildRoot ? join(buildRoot, "server.mjs") : null;
+  const uebrig = leftoverScaffoldFinding(
+    Object.fromEntries(dateien.map((file) => [file.replace(/\.md$/, ""), readFileSync(join(path, file), "utf8")])),
+    serverFile && existsSync(serverFile) ? readFileSync(serverFile, "utf8") : null
+  );
+  return [...uebrig, ...dateien
     .flatMap((file) => {
       const name = file.replace(/\.md$/, "");
       const text = readFileSync(join(path, file), "utf8");
+      const bedingungsProblem = conditionalFlowFindings(name, text, { backend: Boolean(manifest?.backend), imQuelltext: (flow) => backendNamesRoute(dir, manifest, flow) });
       return [
+        ...bedingungsProblem,
         ...flowNameFindings(name, contract),
         ...flowFieldFindings(name, text),
         ...contractTenFindings(name, text, deviceContract),
@@ -1948,7 +2013,7 @@ function flowFindings(dir, manifest, contract) {
           deviceContract,
         }),
       ];
-    });
+    })];
 }
 
 /**

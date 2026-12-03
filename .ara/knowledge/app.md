@@ -31,7 +31,9 @@ Look whether the work has a process sheet, the page `/process` writes about how 
   where a human decides, who may see what (as the draft for the roles), what does not belong to it,
   the exceptions (assumptions in the plan). Ask what it cannot say: screens, forms, buttons, the three
   questions below, the picture, what has to stay, when it is finished. An answer that contradicts the
-  sheet holds, and the sheet gets the correction.
+  sheet holds, and the sheet gets the correction. **A stage that comes only in some cases** is built
+  as a flow of its own (`--bedingt`, `flows/freigabe_<stage>.md`), and the condition is a line in the
+  backend that starts it: write it, `--check` says while no file of the backend names the flow.
 - **With gaps** (`process.mjs --check <id>`): back to `/process`, never build on it.
 - **None, and nobody said how the work runs:** offer `/process` first, in one sentence.
 
@@ -113,7 +115,8 @@ Speak plainly (`AGENTS.md`, "Plain language"): a technical word gets one sentenc
    plan. Tell the human plainly that a new employee opens the app once before they can be handed
    files.
 2. **What goes out to the internet.** Run
-   `node .ara/tools/app.mjs --connections "<the description so far>"`: it names the outside services
+   `node .ara/tools/app.mjs --connections "<the description so far>"` (from a process sheet:
+   `--connections --prozess <id>`, which names only what the sheet lists under "Outside services"; a word like "mail" in a step makes no service): it names the outside services
    and any research on the internet the description points to. Ask per entry: "Is this needed? From
    the start, or only when somebody asks for it? May personal data go with it?" and say what leaves
    the device in one sentence ("the text of the mails goes to your mail provider"). The answers go

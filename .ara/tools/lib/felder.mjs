@@ -406,6 +406,87 @@ export function applyFlowFields(text, { arten, ausloeser, stufen, felder } = {})
   return out;
 }
 
+/** Der Name des Flows zu einer Stufe, die nur manchmal kommt: `freigabe_<stufe>`, hoechstens 31 Zeichen. */
+export function conditionalFlowName(label) {
+  const stage = slug(label);
+  // `freigabe_freigabe` sagt nichts und `freigabe` waere der Flow der Vorlage selbst.
+  return `freigabe_${stage === "freigabe" ? "bedingt" : stage}`.slice(0, 31).replace(/_+$/, "");
+}
+
+/**
+ * `--bedingt "Leitung=ab 5.000 Euro|Recht=bei Verträgen"`: je Eintrag eine Stufe und die Worte, in
+ * welchen Faellen sie kommt. Der Flow `freigabe` fragt jede Stufe in jedem Lauf und kennt keine
+ * Bedingung (Kontrakt: kein Feld dafuer); jede solche Stufe bekommt darum einen eigenen Flow, den
+ * die App nur startet, wenn die Bedingung gilt. Zusammen mit `--stufen` hoechstens fuenf.
+ */
+export function parseBedingt(value, stufen = []) {
+  const list = [];
+  for (const entry of String(value ?? "").split("|").map((x) => x.trim()).filter(Boolean)) {
+    const at = entry.indexOf("=");
+    const label = (at < 0 ? entry : entry.slice(0, at)).trim();
+    const bedingung = (at < 0 ? "" : entry.slice(at + 1)).replace(/\s+/g, " ").trim();
+    const parsed = parseStufen(label);
+    if (parsed.error) return { error: parsed.error };
+    if (!bedingung) {
+      return {
+        error: t(
+          `The stage "${label}" comes only in some cases, and --bedingt says no condition: --bedingt "<stage>=<when>".`,
+          `Die Stufe „${label}“ kommt nur in manchen Fällen, und --bedingt nennt keine Bedingung: --bedingt "<Stufe>=<wann>".`
+        ),
+      };
+    }
+    list.push({ stufe: parsed.stufen[0], bedingung });
+  }
+  if (!list.length) return { error: t("--bedingt needs at least one stage.", "--bedingt braucht mindestens eine Stufe.") };
+  const alle = [...stufen.map((x) => x.name), ...list.map((x) => x.stufe.name)];
+  if (new Set(alle).size !== alle.length) return { error: t("A stage stands twice, in --stufen and --bedingt.", "Eine Stufe steht zweimal, in --stufen und --bedingt.") };
+  if (alle.length > 5) return { error: t("At most five stages fit into a process, conditional ones included.", "In einen Ablauf passen höchstens fünf Stufen, die bedingten eingerechnet.") };
+  return { bedingt: list };
+}
+
+/**
+ * Der Flow einer Stufe, die nur manchmal kommt: das Geruest mit genau dieser Stufe, unter eigenem
+ * Namen, ohne Ausloeser (die App startet ihn). Im Kopf steht die Bedingung als Kommentar; `--check`
+ * sucht, ob das Backend den Flow nennt, also ob jemand die Bedingung geschrieben hat.
+ */
+export function conditionalFlow(scaffold, { stufe, bedingung }) {
+  const name = conditionalFlowName(stufe.bezeichnung || stufe.name);
+  let out = applyFlowFields(scaffold, { stufen: [stufe] });
+  out = out.replace(/^name:\s*\S+/m, `name: ${name}`);
+  const note = `# Bedingung: ${bedingung.replace(/[\r\n]+/g, " ")}. Diesen Flow startet die App nur dann, im Backend.`;
+  return { name, text: out.replace(/^---\n/, `---\n${note}\n`) };
+}
+
+/**
+ * Der Flow `freigabe` der Vorlage holt in jedem Lauf eine Freigabe ein. Kommt keine Stufe in jedem Fall
+ * (alle sind bedingt), stimmt das nicht mehr, solange `FLOW` im Backend noch auf ihn zeigt.
+ * `flows` ist Name zu Text, `serverText` die Datei `backend/server.mjs` (oder null).
+ */
+export function leftoverScaffoldFinding(flows, serverText) {
+  const scaffold = flows.freigabe;
+  const bedingt = Object.entries(flows).filter(([n, text]) => n !== "freigabe" && /^# Bedingung: /m.test(text)).map(([n]) => n);
+  if (scaffold === undefined || !bedingt.length || /^stufen:/m.test(scaffold)) return [];
+  if (!serverText || !/const FLOW = "freigabe";/.test(serverText)) return [];
+  return [
+    t(
+      `The flow freigabe is still the scaffold's: it asks one approval in every run, and no stage of the process comes in every case (${bedingt.join(", ")} come only on a condition). Point FLOW in backend/server.mjs at the flow the condition picks, or, if no approval is due in the other cases, let the app go on without one, and delete flows/freigabe.md.`,
+      `Der Flow freigabe ist noch der der Vorlage: er holt in jedem Lauf eine Freigabe ein, und keine Stufe des Ablaufs kommt in jedem Fall (${bedingt.join(", ")} kommen nur unter einer Bedingung). Lass FLOW in backend/server.mjs auf den Flow zeigen, den die Bedingung wählt, oder, wenn in den anderen Fällen keine Freigabe fällig ist, lass die App ohne weitergehen, und lösche flows/freigabe.md.`
+    ),
+  ];
+}
+
+/** Ein Flow mit Bedingung, den kein Backend startet: die Stufe kaeme nie. `imQuelltext(name)` sagt, ob eine Datei des Backends ihn nennt. */
+export function conditionalFlowFindings(name, text, { backend, imQuelltext }) {
+  const bedingung = text.match(/^# Bedingung: (.+?)\. Diesen Flow startet die App nur dann, im Backend\.$/m)?.[1];
+  if (!bedingung || !backend || imQuelltext(name)) return [];
+  return [
+    t(
+      `Flow ${name} comes only if: ${bedingung}. No file of the backend names it, so nothing starts it and the stage never comes. Write the condition where the app submits (in backend/kern/) and start the flow there.`,
+      `Der Flow ${name} kommt nur, wenn: ${bedingung}. Keine Datei des Backends nennt ihn, also startet ihn nichts und die Stufe kommt nie. Schreib die Bedingung dorthin, wo die App einreicht (in backend/kern/), und starte den Flow dort.`
+    ),
+  ];
+}
+
 /** Der Teil des Flow-Kopfes unter einem Schlüssel der obersten Ebene, bis zum nächsten. */
 function section(header, key) {
   const match = header.match(new RegExp(`^${key}:[^\\n]*\\n((?: {2,}.*\\n|\\n)*)`, "m"));

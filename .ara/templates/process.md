@@ -49,6 +49,14 @@ Where somebody has to say yes or no before it goes on. One row per decision.
 | --- | --- | --- | --- | --- | --- |
 | 1 | <short name> | <role> | <always, or only when ...> | <what they look at> | <what happens> |
 
+## Outside services
+
+Only what the process really calls on outside the device: a mail provider, a tax portal, a bank, a
+lookup on the internet. A paper that arrives by mail is not a service. One line each, with what goes
+out. "None" is an answer and means nothing leaves the device.
+
+- <service: what goes out, or "None">
+
 ## Exceptions
 
 What goes wrong or deviates, and what people do then.

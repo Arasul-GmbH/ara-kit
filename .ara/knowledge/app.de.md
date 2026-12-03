@@ -32,6 +32,9 @@ heute läuft (`.ara/knowledge/process.de.md`): `node .ara/tools/process.mjs --li
   die Rollen), was nicht dazugehört, die Ausnahmen (Annahmen im Plan). Frag, was es nicht sagen
   kann: Bildschirme, Formulare, Buttons, die drei Fragen unten, das Bild, was bleiben muss, wann es
   fertig ist. Eine Antwort, die dem Blatt widerspricht, gilt, und das Blatt bekommt die Berichtigung.
+  **Eine Stufe, die nur in manchen Fällen kommt**, wird als eigener Flow gebaut
+  (`--bedingt`, `flows/freigabe_<stufe>.md`), und die Bedingung ist eine Zeile im Backend, die ihn
+  startet: schreib sie, `--check` meldet es, solange keine Datei des Backends den Flow nennt.
 - **Mit Lücken** (`process.mjs --check <kennung>`): zurück zu `/process`, nie darauf bauen.
 - **Keines, und niemand hat gesagt, wie die Arbeit läuft:** biete zuerst `/process` an, in einem Satz.
 
@@ -115,7 +118,9 @@ bekommt beim ersten Mal einen Satz.
    bestanden ist**; seine Ausgabe kommt in den Plan. Sag dem Menschen klar, dass ein neuer
    Mitarbeiter die App einmal öffnet, bevor man ihm Akten zuweisen kann.
 2. **Was ins Internet geht.** Ruf
-   `node .ara/tools/app.mjs --connections "<die Beschreibung bisher>"` auf: es nennt die Dienste von
+   `node .ara/tools/app.mjs --connections "<die Beschreibung bisher>"` auf (aus einem Prozessblatt:
+   `--connections --prozess <kennung>`, das nur nennt, was das Blatt unter „Dienste von außen“ aufführt;
+   ein Wort wie „Mail“ in einem Schritt macht keinen Dienst): es nennt die Dienste von
    außen und jede Recherche im Internet, auf die die Beschreibung hindeutet. Frag je Eintrag: „Wird
    das gebraucht? Von Anfang an oder nur, wenn jemand es verlangt? Dürfen personenbezogene Daten
    mit?" und sag in einem Satz, was das Gerät verlässt („der Text der Mails geht an Ihren

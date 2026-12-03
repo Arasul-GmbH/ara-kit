@@ -1969,7 +1969,7 @@ export const LUCIDE_NAMEN = new Set(NAMEN);
  * Wörter aus Kennung, Titel und Beschreibung einer App und die Bilder, die ein Mensch dazu
  * erwartet, das naheliegende zuerst. `/app` legt drei davon zur Wahl vor (`suggestSymbols`).
  */
-const STICHWORTE = [
+const STICHWORTE_ROH = [
   [/beleg|quittung|rechnung|kassenbon|ausgabe/, ["receipt", "receipt-euro", "file-text"]],
   [/abschluss|jahresabschluss|bilanz|buchhaltung|buchung/, ["calculator", "book-open-check", "landmark"]],
   [/urlaub|abwesen|ferien/, ["tree-palm", "calendar-off", "plane"]],
@@ -1978,18 +1978,73 @@ const STICHWORTE = [
   [/vertrag|recht|compliance/, ["scale", "file-signature", "shield-check"]],
   [/kunde|mandant|kontakt|adress/, ["contact", "users-round", "book-user"]],
   [/angebot|preis|kosten/, ["euro", "hand-coins", "tag"]],
-  [/termin|kalender|plan/, ["calendar-days", "calendar-check", "calendar-clock"]],
+  [/termin|kalender|\bplan(?:ung|er)?\b/, ["calendar-days", "calendar-check", "calendar-clock"]],
   [/aufgabe|todo|ticket|aufträge|auftrag/, ["list-checks", "list-todo", "square-check-big"]],
   [/dokument|akte|ablage|archiv|vorgang|vorgänge/, ["folder-open", "files", "archive"]],
   [/personal|mitarbeit|team|schicht/, ["users", "id-card", "user-round-check"]],
   [/lager|bestand|inventar|material/, ["package", "warehouse", "boxes"]],
-  [/fahr|auto|flotte|kfz/, ["car", "truck", "fuel"]],
+  [/fahrrad|e-?bike|pedelec|radwerkstatt/, ["bike", "wrench", "bolt"]],
+  [/fahr|auto|flotte|kfz|fuhrpark/, ["car", "truck", "fuel"]],
   [/mail|post|brief/, ["mail", "inbox", "send"]],
   [/bericht|auswertung|statistik|kennzahl/, ["chart-column", "chart-line", "file-chart-column"]],
-  [/messen|prüf|protokoll|kontrolle/, ["clipboard-list", "gauge", "ruler"]],
+  [/messen|prüf|protokoll|kontrolle|abnahme/, ["clipboard-list", "gauge", "ruler"]],
   [/wissen|handbuch|anleitung/, ["book-open", "library", "graduation-cap"]],
+  [/\bhund|welpe|hunde/, ["dog", "bone", "paw-print"]],
+  [/\bkatze|kater/, ["cat", "paw-print", "fish"]],
+  [/pferd|reit|stall\b|\bstall/, ["paw-print", "wheat", "tractor"]],
+  [/\btiere?\b|tierheim|tierpension|pension|tierarzt|zucht/, ["paw-print", "dog", "heart-pulse"]],
+  [/hotel|übernachtung|uebernachtung|zimmer|pension\b|ferienwohnung|gast\b|gäste|gaeste/, ["bed-double", "concierge-bell", "key-round"]],
+  [/restaurant|café|cafe|bäckerei|baeckerei|metzger|konditor|backstube/, ["utensils-crossed", "croissant", "coffee"]],
+  [/friseur|kosmetik|nagel|studio\b|massage|wellness/, ["scissors", "sparkles", "flower-2"]],
+  [/foto|film|video|kamera/, ["camera", "film", "image"]],
+  [/druck|werbung|grafik|design|schild/, ["printer", "palette", "pen-tool"]],
+  [/musik|konzert|band\b|instrument|proberaum/, ["music", "guitar", "mic"]],
+  [/kirche|gemeinde|pfarr|seelsorg/, ["church", "heart-handshake", "users-round"]],
+  [/schule|kita|kindergarten|unterricht|\bklasse|schüler|schueler/, ["school", "backpack", "graduation-cap"]],
+  [/apotheke|medikament|rezept|pflege|senioren|klinik/, ["pill", "heart-pulse", "stethoscope"]],
+  [/zahn|dental|labor\b/, ["microscope", "stethoscope", "syringe"]],
+  [/schreiner|tischler|holz|möbel|moebel/, ["hammer", "ruler", "armchair"]],
+  [/maler|lackier|farbe|streich/, ["paint-roller", "paintbrush", "palette"]],
+  [/elektr|photovoltaik|solar|strom\b|energie/, ["zap", "sun", "plug"]],
+  [/heizung|sanitär|sanitaer|klima|installat|rohr/, ["thermometer", "wrench", "droplets"]],
+  [/dach|fassade|gerüst|geruest|zimmerei/, ["house", "hard-hat", "ruler"]],
+  [/umzug|transport|kurier|fracht|spedition|logistik/, ["truck", "package", "route"]],
+  [/schlüsseldienst|schluesseldienst|schloss|schließ|schliess/, ["key-round", "lock", "shield-check"]],
+  [/landwirt|\bhof\b|ernte|acker|vieh|molkerei|imker|honig/, ["wheat", "tractor", "sprout"]],
+  [/\bwein|brauerei|getränk|getraenk|bier\b|brennerei/, ["wine", "beer", "grape"]],
+  [/spende|stiftung|förder|foerder|zuschuss|antragstell/, ["hand-heart", "landmark", "file-pen-line"]],
+  [/versicherung|police|schadenfall|makler/, ["shield", "file-check", "umbrella"]],
+  [/steuer|finanz|kredit|darlehen|konto\b/, ["landmark", "calculator", "wallet"]],
+  [/bewerbung|personalakte|onboarding|einarbeit/, ["user-plus", "id-card", "clipboard-check"]],
+  [/\bit-|computer|software|netzwerk|rechner\b|drucker|hardware/, ["monitor", "laptop", "server"]],
+  [/verleih|vermiet|leihe|ausleih|leihgabe/, ["handshake", "calendar-clock", "key-round"]],
+  [/inventur|zählung|zaehlung|bestandsaufnahme/, ["clipboard-list", "boxes", "scan-line"]],
+  [/umwelt|abfall|müll|muell|entsorg|recycl/, ["recycle", "trash-2", "leaf"]],
+  [/\bbrand\b|brandschutz|feuer|rettung|notfall|unfall|erste hilfe/, ["flame", "siren", "cross"]],
+  [/\bsicherheit|sicherung|absturz|arbeitsschutz|gefahr|schutzausrüstung|schutzausruestung/, ["shield-check", "shield-alert", "siren"]],
+  [/kletter|seil|karabiner|\bgurt|bergsport|wandern/, ["mountain", "mountain-snow", "route"]],
   [/stunden|zeit/, ["clock", "timer", "hourglass"]],
+  [/reinig|putz|hygiene|sauber/, ["spray-can", "brush-cleaning", "sparkles"]],
+  [/wartung|reparatur|instandhalt|störung|stoerung|service/, ["wrench", "hammer", "settings"]],
+  [/\bbau\b|\bbau(?:stelle|vorhaben|leit|herr|projekt)|handwerk|montage/, ["hard-hat", "construction", "ruler"]],
+  [/patient|praxis|behandlung|\btier|arzt/, ["stethoscope", "heart-pulse", "paw-print"]],
+  [/küche|kueche|speise|gastro|\bessen\b|catering/, ["chef-hat", "utensils", "soup"]],
+  [/veranstaltung|event|messe|feier/, ["party-popper", "ticket", "calendar-heart"]],
+  [/reise|dienstreise|flug|hotel/, ["plane", "luggage", "map-pin"]],
+  [/schulung|seminar|\bkurs|weiterbildung|ausbildung/, ["graduation-cap", "book-open", "presentation"]],
+  [/reklamation|mangel|schaden|beschwerde|meldung/, ["triangle-alert", "message-square-warning", "siren"]],
+  [/versand|lieferung|liefer|spedition|paket/, ["truck", "package", "container"]],
+  [/einkauf|bestell|beschaffung|lieferant/, ["shopping-cart", "package-check", "store"]],
+  [/bewerb|\bstelle\b|einstellung|recruit/, ["user-search", "briefcase", "user-plus"]],
+  [/spende|verein|mitglied|ehrenamt/, ["heart-handshake", "users-round", "hand-heart"]],
+  [/garten|pflanz|landschaft|grün|gruen/, ["sprout", "trees", "flower-2"]],
+  [/immobilie|miete|wohnung|haus|objekt/, ["building-2", "house", "key-round"]],
+  [/sicherheit|zutritt|schlüssel|schluessel/, ["shield-check", "key-round", "lock"]],
 ];
+
+/** Umlaute als ae, oe, ue, ss: eine Kennung hat keine, ein Titel hat sie, und beide sollen dasselbe treffen. */
+const glatt = (text) => String(text).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+const STICHWORTE = STICHWORTE_ROH.map(([muster, namen]) => [new RegExp(glatt(muster.source)), namen]);
 
 /** Bilder, die auf jede App passen: sie füllen auf, wenn die Worte weniger als drei hergeben. */
 const ALLGEMEIN = [SYMBOL_FALLBACK, "layout-grid", "folder-open", "clipboard-list"];
@@ -2000,15 +2055,32 @@ const ALLGEMEIN = [SYMBOL_FALLBACK, "layout-grid", "folder-open", "clipboard-lis
  * mischt sich danach ein; was fehlt, füllen allgemeine Bilder auf.
  */
 export function suggestSymbols(...texte) {
-  const text = texte.filter(Boolean).join(" ").toLowerCase();
+  const stuecke = texte.filter(Boolean).map(glatt);
   const out = [];
   const nimm = (name) => {
     if (out.length < 3 && LUCIDE_NAMEN.has(name) && !out.includes(name)) out.push(name);
   };
-  const treffer = STICHWORTE.filter(([muster]) => muster.test(text)).map(([, namen]) => namen);
+  // Was ein Wort wiegt: die ersten drei Texte (Kennung, Titel, Beschreibung) dreifach, jeder weitere Text,
+  // den ein Prozess liefert (Ziel, Papiere, Schritte), einfach. Ein Bild, auf das viele Worte des Prozesses
+  // zeigen, schlägt ein Wort, das nur einmal im Titel steht. Bei gleichem Gewicht gilt der frühere Text,
+  // im selben Text das Wort, das früher steht, dann die Reihe der Stichworte.
+  const treffer = STICHWORTE.map(([muster, namen], i) => {
+    const rang = stuecke.findIndex((x) => muster.test(x));
+    const gewicht = stuecke.reduce((summe, x, at) => summe + (muster.test(x) ? (at < 3 ? 3 : 1) : 0), 0);
+    return { rang, gewicht, stelle: rang < 0 ? 0 : stuecke[rang].search(muster), i, namen };
+  })
+    .filter((x) => x.rang >= 0)
+    .sort((a, b) => b.gewicht - a.gewicht || a.rang - b.rang || a.stelle - b.stelle || a.i - b.i)
+    .map((x) => x.namen);
   for (let stelle = 0; stelle < 3; stelle++) for (const namen of treffer) nimm(namen[stelle]);
   for (const name of ALLGEMEIN) nimm(name);
   return out;
+}
+
+/** Trifft irgendein Wort der Texte ein Stichwort? Sonst sind die Vorschläge nur die allgemeinen Bilder. */
+export function symbolFits(...texte) {
+  const stuecke = texte.filter(Boolean).map(glatt);
+  return STICHWORTE.some(([muster]) => stuecke.some((x) => muster.test(x)));
 }
 
 /** Ein Vorschlag aus den Worten der App. Trifft kein Stichwort, ein Bild, das auf jede App passt. */

@@ -14,7 +14,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { BUSINESS, customerPath, readFrontmatter } from "./kit.mjs";
 import { t } from "./i18n.mjs";
-import { parseAenderbar, parseAusloeser, parseFelder, parseStufen } from "./felder.mjs";
+import { describeSheetConnections, servicesFromSheet } from "./connections.mjs";
+import { conditionalFlowName, parseAenderbar, parseAusloeser, parseFelder, parseStufen } from "./felder.mjs";
 import { validName } from "./appfile.mjs";
 
 /** Abschnitt zu Kennung, mit den Ueberschriften beider Sprachen. */
@@ -24,6 +25,7 @@ const SECTIONS = Object.freeze({
   steps: ["Steps", "Schritte"],
   papers: ["Papers", "Papiere"],
   decisions: ["Decisions", "Entscheidungen"],
+  services: ["Outside services", "Dienste von außen"],
   exceptions: ["Exceptions", "Ausnahmen"],
   visibility: ["Who sees what", "Wer sieht was"],
   excluded: ["Not part of it", "Gehört nicht dazu"],
@@ -66,7 +68,8 @@ const is = (names, text) => names.some((n) => lower(n) === lower(text));
 export const isNothing = (cell) => /^\s*(?:-+|\u2013|\u2014|n\/a)?\s*$/i.test(String(cell ?? ""));
 
 /** Eine Zelle, die "keine" sagt, wo eine Liste steht (zu lesende, aenderbare Felder). */
-export const isNone = (cell) => isNothing(cell) || /^\s*(?:none|no|keine?r?s?|nein)\s*$/i.test(String(cell));
+export const isNone = (cell) =>
+  isNothing(cell) || /^\s*(?:none|no|keine?r?s?|nein)\s*$/i.test(String(cell)) || /^\s*(?:not said|nicht gesagt)\b.*(?:see open|siehe offen)\s*$/i.test(String(cell));
 
 /** Eine Entscheidung, die in jedem Fall kommt, und nicht nur in manchen. */
 export const isAlways = (cell) => /^\s*(?:always|every(?: case| time| run)?|each (?:case|time)|immer|jedes mal|in jedem fall|stets)\s*$/i.test(String(cell ?? ""));
@@ -171,6 +174,7 @@ export function parseSheet(path) {
     papers: tableObjects(sections.papers ?? [], COLUMNS.papers),
     decisions: tableObjects(sections.decisions ?? [], COLUMNS.decisions),
     exceptions: bullets("exceptions"),
+    services: bullets("services"),
     open: bullets("open"),
   };
 }
@@ -196,7 +200,7 @@ export function checkSheet(sheet) {
   if (!sheet.title || PLACEHOLDER.test(sheet.title)) err("The sheet has no title.", "Das Blatt hat keinen Titel.");
 
   for (const key of Object.keys(SECTIONS)) {
-    if (key === "open") continue;
+    if (key === "open" || key === "services") continue;
     if (!(key in sheet.sections)) {
       err(`The section ${names(key)} is missing.`, `Der Abschnitt ${names(key)} fehlt.`);
     }
@@ -302,8 +306,8 @@ export function checkSheet(sheet) {
       stages.push(row.stage);
       if (!isNothing(row.cases) && !isAlways(row.cases)) {
         hint(
-          `Decision ${i + 1} (${row.stage}) comes only in some cases (${row.cases}). The flow asks every stage in every run, so how that is built is settled in the /app interview.`,
-          `Entscheidung ${i + 1} (${row.stage}) kommt nur in manchen Fällen (${row.cases}). Der Flow fragt jede Stufe in jedem Lauf, wie das gebaut wird, klärt das Interview von /app.`
+          `Decision ${i + 1} (${row.stage}) comes only in some cases (${row.cases}). It is built as a flow of its own that the app starts only then; the condition is a line of code that /app writes and the check looks for.`,
+          `Entscheidung ${i + 1} (${row.stage}) kommt nur in manchen Fällen (${row.cases}). Sie wird als eigener Flow gebaut, den die App nur dann startet; die Bedingung ist eine Zeile Code, die /app schreibt und die Prüfung sucht.`
         );
       }
     }
@@ -316,6 +320,12 @@ export function checkSheet(sheet) {
     }
   }
 
+  if (!("services" in sheet.sections) || (!sheet.services.length && !sheet.text("services"))) {
+    hint(
+      `The section ${names("services")} is missing or empty. Ask whether the process calls on anything outside the device (a mail provider, a tax portal, a bank, a lookup on the internet); "None" is an answer. Until then no connection is suggested.`,
+      `Der Abschnitt ${names("services")} fehlt oder ist leer. Frag, ob der Ablauf etwas außerhalb des Geräts in Anspruch nimmt (Mail-Anbieter, Steuerportal, Bank, Nachschlagen im Internet); „Keine“ ist eine Antwort. Bis dahin wird keine Verbindung vorgeschlagen.`
+    );
+  }
   if (!sheet.open.length) {
     hint("Nothing under Open. Is everything really clear?", "Unter Offen steht nichts. Ist wirklich alles klar?");
   }
@@ -338,18 +348,22 @@ export function deriveApp(sheet) {
   const out = { titel: sheet.title };
   const aim = sheet.text("aim").replace(/\s+/g, " ").trim();
   const first = aim.match(/^(.+?[.!?])(\s|$)/);
-  out.beschreibung = (first ? first[1] : aim).slice(0, 200);
+  const satz = first ? first[1] : aim;
+  // Länger als 200 Zeichen: am letzten Wortende davor kürzen, mit Auslassungspunkten, nicht mitten im Wort.
+  out.beschreibung = satz.length <= 200 ? satz : `${satz.slice(0, 199).replace(/[\s,;:]+\S*$/, "")}…`;
 
   if (sheet.trigger.kit) {
     const parsed = parseAusloeser(sheet.trigger.kit);
     if (!parsed.error && !(parsed.ausloeser.length === 1 && parsed.ausloeser[0].typ === "hand")) out.ausloeser = sheet.trigger.kit;
   }
 
-  const stages = [...sheet.decisions.rows]
-    .filter((r) => !isNothing(r.stage))
-    .sort((a, b) => Number(a.after) - Number(b.after))
-    .map((r) => r.stage);
-  if (stages.length) out.stufen = stages.join(",");
+  const decided = [...sheet.decisions.rows].filter((r) => !isNothing(r.stage)).sort((a, b) => Number(a.after) - Number(b.after));
+  // Eine Stufe, die nur manchmal kommt, steht nicht im Flow `freigabe` (der fragt jede Stufe in jedem
+  // Lauf), sondern in einem eigenen Flow, den die App nur bei erfuellter Bedingung startet.
+  const always = decided.filter((r) => isAlways(r.cases));
+  const some = decided.filter((r) => !isAlways(r.cases));
+  if (always.length) out.stufen = always.map((r) => r.stage).join(",");
+  if (some.length) out.bedingt = some.map((r) => `${r.stage}=${String(r.cases).replace(/[|]/g, "/")}`).join("|");
 
   const felder = [];
   const aenderbar = [];
@@ -371,6 +385,21 @@ export function deriveApp(sheet) {
   return out;
 }
 
+/**
+ * Die Worte des Blattes, aus denen das Symbol der App gewaehlt wird, das Wichtigste zuerst: Titel,
+ * Ziel, Papiere, dann die Schritte. Das Bild soll zum Prozess passen, nicht nur zum Kurznamen.
+ */
+export function symbolWords(sheet) {
+  const rows = (list, key) => list.map((r) => r[key]).filter((w) => w && !isNothing(w));
+  return [sheet.title, sheet.text("aim"), ...rows(sheet.papers.rows, "paper"), ...rows(sheet.steps.rows, "does")];
+}
+
+/** Die Dienste, die das Blatt nennt (und nur sie), samt der Antwort fuer den Menschen. */
+export function sheetServices(sheet) {
+  const entries = servicesFromSheet(sheet.services);
+  return { entries, text: describeSheetConnections(entries), answered: "services" in sheet.sections && (entries.length > 0 || sheet.services.length > 0 || Boolean(sheet.text("services"))) };
+}
+
 /** Findet ein Blatt: ein Pfad, sonst die Kennung im Ordner des Kunden oder des Hauses. */
 export function findSheet(ref, customer = null) {
   if (!ref) return null;
@@ -386,7 +415,7 @@ export function findSheet(ref, customer = null) {
 export function planSections(sheet, sheetRef) {
   const steps = sheet.steps.rows.map((r) => `${r.no}. ${r.who}: ${r.does}${isNothing(r.paper) ? "" : ` (${r.paper})`}, ${r.when}`);
   const personal = sheet.papers.rows.filter((r) => !isNothing(r.paper));
-  const people = [...new Set(sheet.steps.rows.map((r) => r.who).filter((w) => !isNothing(w)))];
+  const people = [...new Set([...sheet.steps.rows, ...sheet.decisions.rows].map((r) => r.who).filter((w) => !isNothing(w)))];
   const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`, only if: ${r.cases}`, `, nur wenn: ${r.cases}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}`);
   const lines = (list) => list.join("\n");
   const from = t(`From the process sheet ${sheetRef}.`, `Aus dem Prozessblatt ${sheetRef}.`);
@@ -400,6 +429,7 @@ export function planSections(sheet, sheetRef) {
     },
     { en: "The steps", de: "Die Schritte", body: lines(steps) },
     { en: "Where a flow is needed", de: "Wo ein Flow gebraucht wird", body: flowDraft(sheet) },
+    { en: "Connections", de: "Verbindungen", body: sheetServices(sheet).answered ? sheetServices(sheet).text : "" },
     { en: "Where a human decides", de: "Wo ein Mensch entscheidet", body: decisions.length ? lines(decisions) : t("Nobody decides in the process sheet. The scaffold's one approval stays.", "Im Prozessblatt entscheidet niemand. Die eine Freigabe der Vorlage bleibt.") },
     { en: "What expressly does not belong to it", de: "Was ausdrücklich nicht dazugehört", body: sheet.text("excluded") },
     {
@@ -423,11 +453,19 @@ function flowDraft(sheet) {
   lines.push(`- ${t("Starts by", "Startet durch")}: ${d.ausloeser ?? "hand"}`);
   lines.push(`- ${t("Stages, in this order", "Stufen, in dieser Reihenfolge")}: ${d.stufen ?? t("one, from the scaffold", "eine, aus der Vorlage")}`);
   if (d.stufen?.includes(",")) {
-    lines.push(`- ${t("Every stage is asked in every run.", "Jede Stufe wird in jedem Lauf gefragt.")}`);
+    lines.push(`- ${t("Every stage here is asked in every run.", "Jede Stufe hier wird in jedem Lauf gefragt.")}`);
+  }
+  if (!d.stufen && d.bedingt) {
+    lines.push(
+      `- ${t(
+        "No stage comes in every case: the scaffold's flow `freigabe` still asks one approval in every run until the condition code replaces it. The check says so.",
+        "Keine Stufe kommt in jedem Fall: der Flow `freigabe` der Vorlage holt noch in jedem Lauf eine Freigabe ein, bis der Code der Bedingung ihn ersetzt. Die Prüfung meldet es."
+      )}`
+    );
   }
   for (const r of sheet.decisions.rows.filter((x) => !isNothing(x.cases) && !isAlways(x.cases))) {
     lines.push(
-      `- ${t(`The stage ${r.stage} comes only if: ${r.cases}. Settle in the interview how that is built, it is not built in silently.`, `Die Stufe ${r.stage} kommt nur, wenn: ${r.cases}. Wie das gebaut wird, klärt das Interview, es wird nicht stillschweigend eingebaut.`)}`
+      `- ${t(`The stage ${r.stage} comes only if: ${r.cases}. It is a flow of its own, \`${conditionalFlowName(r.stage)}\`, which the app starts only then. The condition is code in the backend that is written in the interview; the check says while it is missing.`, `Die Stufe ${r.stage} kommt nur, wenn: ${r.cases}. Sie ist ein eigener Flow, \`${conditionalFlowName(r.stage)}\`, den die App nur dann startet. Die Bedingung ist Code im Backend, der im Interview geschrieben wird; die Prüfung meldet es, solange er fehlt.`)}`
     );
   }
   if (d.felder) {
