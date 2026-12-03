@@ -15,6 +15,13 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.100.0 (2026-12-03)
+
+Kontrakt: bis 15
+
+- **Der Kaufweg läuft ohne Handgriff zwischen Anfrage und Zahlung (M5, KW14, zweiter Lauf).** Vier Handgriffe aus dem Probelauf vom 14.10.2026 sind weg: das Angebot entsteht mit einem Kit-Befehl (`offer.mjs --customer <kunde> --new --position "Text|Preis" …`, danach `--pdf`), die gedruckte Einheit heißt „Stück“ statt der ASCII-Schreibweise, `customer.mjs --new` nimmt den Namen, wie er kommt („PROBE-KW14“, „Müller Metall GmbH“) und macht Ordnername und Firmierung daraus, und `invoice.mjs --paid` schreibt die Zeile in den Verlauf des Kunden selbst.
+- **Das Angebotswerkzeug füllt, was aus Dateien kommt** (Briefkopf, Anschrift, Daten, Zahlung, Unterschrift) und nimmt, was ein Mensch sagen muss, als Text. Anlage 1 und 5 brauchen weiter ein Gerät und stehen im Angebot als „folgt vor Vertragsschluss“. Der Selbsttest „Der Kaufweg ohne Netz“ spielt den ganzen Weg mit den neuen Befehlen.
+
 ## 0.99.0 (2026-12-03)
 
 Kontrakt: bis 15

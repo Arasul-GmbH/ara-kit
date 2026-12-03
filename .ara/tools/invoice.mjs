@@ -128,6 +128,23 @@ const positionArgs = process.argv
 
 // --- Eine Zahlung vermerken --------------------------------------------------
 
+/** Die Zeile im Verlauf des Kunden. Gibt den Pfad zurück, oder null ohne Kunden. */
+function writePaymentHistory(entry, number, on) {
+  const customer = entry.Customer;
+  if (!customer || !existsSync(join(ROOT, "customers", customer))) return null;
+  const dir = ensureDir(join(ROOT, "customers", customer, "history"));
+  const file = join(dir, `${on}-zahlung-${number}.md`);
+  const amount = entry.Gross ? ` über ${entry.Gross} Euro` : "";
+  if (!existsSync(file)) {
+    writeFileSync(
+      file,
+      `---\ndate: ${on}\ntype: invoice\n---\n\n# Zahlung zu Rechnung ${number}\n\n` +
+        `Zahlung${amount} eingegangen am ${on}. Rechnung ${number} steht im Nummernkreis als bezahlt.\n`
+    );
+  }
+  return relative(ROOT, file);
+}
+
 if (arg.paid) {
   const number = str(arg.paid);
   if (!number || !splitNumber(number)) {
@@ -153,6 +170,7 @@ if (arg.paid) {
   const on = str(arg.on) || today();
   if (!isDate(on)) fail(t(`"${arg.on}" is not a date in the form YYYY-MM-DD.`, `"${arg.on}" ist kein Datum in der Form JJJJ-MM-TT.`));
   updateEntry(number, { State: "bezahlt", Reason: t(`payment received on ${on}`, `Zahlung eingegangen am ${on}`) });
+  const historyFile = writePaymentHistory(entry, number, on);
   console.log(
     t(
       `${number} now stands as paid in the number range, payment received on ${on}.`,
@@ -160,9 +178,9 @@ if (arg.paid) {
     ) +
       t(
         "\nThe kit checks no bank account: you note what you saw on your statement. " +
-          "Put a line into the customer's history as well.",
+          (historyFile ? `The history has its line: ${historyFile}.` : "No customer is named in the number range: put a line into the history by hand."),
         "\nDas Kit prüft kein Bankkonto: du vermerkst, was du auf deinem Kontoauszug gesehen hast. " +
-          "Schreib dazu eine Zeile in den Verlauf des Kunden."
+          (historyFile ? `Der Verlauf hat seine Zeile: ${historyFile}.` : "Im Nummernkreis steht kein Kunde: die Zeile im Verlauf schreibst du von Hand.")
       )
   );
   process.exit(0);
@@ -650,6 +668,12 @@ function nextNumber(ledger) {
   }
 }
 
+/** Die Einheit, wie sie gedruckt wird: mit Umlaut, und ohne Angabe ein Stück. */
+function unitText(unit) {
+  const text = String(unit || "").trim();
+  return !text || /^stueck$/i.test(text) ? "Stück" : text;
+}
+
 /** Woher die Positionen kommen: Angebot, Kommandozeile, oder gar nicht. */
 function positionSource(dir) {
   if (positionArgs.length) {
@@ -739,7 +763,7 @@ function render({ number, date, due, period, mode, rate, seller, buyer, customer
             position.line,
             position.text,
             formatQuantity(position.quantity),
-            position.unit || "Stueck",
+            unitText(position.unit),
             `${formatAmount(position.price)} Euro`,
             ...(withRate ? [`${formatRate(position.rate)} Prozent`] : []),
             `${formatAmount(position.total)} Euro`,
@@ -748,7 +772,7 @@ function render({ number, date, due, period, mode, rate, seller, buyer, customer
             position.line,
             position.text,
             position.raw.quantity ?? "",
-            position.raw.unit || "Stueck",
+            unitText(position.raw.unit),
             position.raw.price ?? "",
             ...(withRate ? [position.raw.rate ?? ""] : []),
             position.raw.total ?? "",

@@ -11417,11 +11417,14 @@ await checkAsync("Der Kaufweg ohne Netz: Probekunde von der Akte bis zur Zahlung
         "| Lizenz, einmalig | 1400 | 2026-10-14 |\n| Wartung, jährlich | 200 | 2026-10-14 |\n" +
         "| Hardware, Probegerät | 2500 | 2026-10-14 |\n"
     );
-    let run = await forkTool("customer.mjs", ["--customer", "probe-kw14", "--new", "--legal-name", "PROBE-KW14 GmbH"]);
+    // Der Name kommt, wie er gesagt wird: Großbuchstaben, ohne dass jemand den Ordner vorformt.
+    let run = await forkTool("customer.mjs", ["--customer", "PROBE-KW14", "--new"]);
     assert(run.status === 0 && existsSync(join(fork, "customers/probe-kw14/customer.md")), `Akte fehlt: ${run.stdout}${run.stderr}`);
+    assert(/^legal_name:\s*PROBE-KW14\s*$/m.test(read("customers/probe-kw14/customer.md")), "der Name steht nicht als Firmierung in der Akte");
     write(
       "customers/probe-kw14/customer.md",
       read("customers/probe-kw14/customer.md")
+        .replace(/^legal_name:.*$/m, "legal_name: PROBE-KW14 GmbH")
         .replace(/^street:.*$/m, "street: Probestraße 1")
         .replace(/^postcode:.*$/m, "postcode: 48143")
         .replace(/^city:.*$/m, "city: Münster")
@@ -11432,19 +11435,24 @@ await checkAsync("Der Kaufweg ohne Netz: Probekunde von der Akte bis zur Zahlung
     run = await forkTool("calculation.mjs", []);
     assert(run.status === 0 && /Alle zehn Zahlen liegen vor/.test(run.stdout), `Kalkulation unvollständig:\n${run.stdout}`);
 
-    // 3. Angebot als PDF. Es ist ein ausgefülltes Angebot ohne Platzhalter.
-    const angebot = "customers/probe-kw14/documents/angebot.md";
-    write(
-      angebot,
-      "# Angebot PROBE-KW14-A1\n\n## Leistungen\n\n| Pos | Leistung | Menge | Einzelpreis netto | Gesamt netto |\n" +
-        "| --- | --- | --- | --- | --- |\n" +
-        "| 1 | Hardware, Probegerät | 1 | 2875,00 Euro | 2875,00 Euro |\n" +
-        "| 2 | Arasul-Lizenz, einmalig, an das Gerät gebunden | 1 | 1610,00 Euro | 1610,00 Euro |\n" +
-        "| 3 | Installation und Datenanbindung, 1 Tag vor Ort | 1 | 440,00 Euro | 440,00 Euro |\n" +
-        "| 4 | Wartung und Sicherheits-Updates, erstes Jahr | 1 | 530,00 Euro | 530,00 Euro |\n" +
-        "| | **Summe netto** | | | **5455,00 Euro** |\n"
-    );
-    run = await forkTool("pdf.mjs", [angebot]);
+    // 3. Angebot mit einem Kit-Befehl, dann als PDF. Anlage 1 und 5 bleiben außen vor.
+    run = await forkTool("offer.mjs", [
+      "--customer", "probe-kw14", "--new", "--date", "2026-10-14",
+      "--position", "Hardware, Probegerät|2875,00",
+      "--position", "Arasul-Lizenz, einmalig, an das Gerät gebunden|1610,00",
+      "--position", "Installation und Datenanbindung, 1 Tag vor Ort|440,00",
+      "--position", "Wartung und Sicherheits-Updates, erstes Jahr|530,00",
+      "--about", "Die Firma will ihre Belege selbst auf eigenem Gerät ablegen.",
+      "--included", "Gerät mit Lizenz|Einrichtung vor Ort",
+      "--excluded", "Bauliche Vorbereitungen",
+      "--needs", "Strom und Netzwerk",
+      "--schedule", "Installation|zwei Wochen nach Auftrag",
+    ]);
+    const angebot = "customers/probe-kw14/documents/2026-10-14-angebot-1.md";
+    assert(run.status === 0 && existsSync(join(fork, angebot)), `Angebot fehlt: ${run.stdout}${run.stderr}`);
+    assert(/5\.455,00 Euro/.test(read(angebot)), "die Summe des Angebots stimmt nicht");
+    assert(!/\{[^}\n]+\}/.test(read(angebot)), `im Angebot steht ein Platzhalter:\n${read(angebot).match(/\{[^}\n]+\}/g)}`);
+    run = await forkTool("offer.mjs", ["--pdf", angebot]);
     const ohneChromium = /Kein Chromium gefunden/.test(run.stdout + run.stderr);
     if (!ohneChromium) {
       assert(run.status === 0, `Angebot ohne PDF: ${run.stdout}${run.stderr}`);
@@ -11456,6 +11464,8 @@ await checkAsync("Der Kaufweg ohne Netz: Probekunde von der Akte bis zur Zahlung
     assert(run.status === 0 && /2026-0001/.test(run.stdout), `Rechnung fehlt: ${run.stdout}${run.stderr}`);
     assert(/Alle Pflichtangaben stehen/.test(run.stdout), `Pflichtangaben offen:\n${run.stdout}`);
     assert(/6\.491,45/.test(run.stdout), `Rechnungsbetrag stimmt nicht:\n${run.stdout}`);
+    assert(/\| Stück \|/.test(read("customers/probe-kw14/documents/2026-10-14-rechnung-2026-0001.md")), "die Einheit steht nicht als Stück im Beleg");
+    assert(!/Stueck/.test(read("customers/probe-kw14/documents/2026-10-14-rechnung-2026-0001.md")), "Stueck steht im Beleg");
     const beleg = "customers/probe-kw14/documents/2026-10-14-rechnung-2026-0001.md";
 
     // 5. Bezahlt sein kann nur, was gestellt ist.
@@ -11475,6 +11485,10 @@ await checkAsync("Der Kaufweg ohne Netz: Probekunde von der Akte bis zur Zahlung
     run = await forkTool("invoice.mjs", ["--paid", "2026-0001", "--on", "2026-10-20"]);
     assert(run.status === 0 && /steht jetzt als bezahlt/.test(run.stdout), `Zahlung nicht vermerkt: ${run.stdout}${run.stderr}`);
     assert(/\| 2026-0001 \|[^\n]*bezahlt[^\n]*Zahlung eingegangen am 2026-10-20/.test(read("business/invoices.md")), "der Zahlungseingang steht nicht im Nummernkreis");
+    assert(
+      /Zahlung[^\n]*eingegangen am 2026-10-20/.test(read("customers/probe-kw14/history/2026-10-20-zahlung-2026-0001.md")),
+      "die Verlaufszeile nach der Zahlung fehlt"
+    );
     run = await forkTool("invoice.mjs", ["--paid", "2026-0001"]);
     assert(run.status !== 0, "eine bezahlte Rechnung lässt sich ein zweites Mal als bezahlt vermerken");
     run = await forkTool("invoice.mjs", ["--paid", "2026-9999"]);

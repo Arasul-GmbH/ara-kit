@@ -14,9 +14,9 @@ Weg ohne Netz nach: `node .ara/tools/selftest.mjs`, die Prüfung "Der Kaufweg oh
 | Nr | Schritt | Befehl | Was liegt danach da |
 |---|---|---|---|
 | 1 | Die Anfrage kommt | von Hand, in deinen Worten | noch nichts: das Kontaktformular der Website ist Sache der Website, nicht des Kits |
-| 2 | Kundenakte | `node .ara/tools/customer.mjs --customer probe-kw14 --new --legal-name "PROBE-KW14 GmbH"` | `customers/probe-kw14/customer.md`. Straße, PLZ und Ort trägst du von Hand ein, die Rechnung braucht sie |
+| 2 | Kundenakte | `node .ara/tools/customer.mjs --customer probe-kw14 --new` (der Name, wie er kommt)` | `customers/probe-kw14/customer.md`. Straße, PLZ und Ort trägst du von Hand ein, die Rechnung braucht sie |
 | 3 | Liegt jeder Preis vor | `node .ara/tools/calculation.mjs` | zehn Zahlen oder die Liste der fehlenden |
-| 4 | Angebot als PDF | `.ara/vorlagen/angebot.md` ausfüllen, dann `node .ara/tools/pdf.mjs <angebot>.md` | das Angebot als PDF. Es weigert sich, solange ein Platzhalter drinsteht |
+| 4 | Angebot als PDF | `node .ara/tools/offer.mjs --customer probe-kw14 --new --position "Text|Preis" …`, dann `offer.mjs --pdf <angebot>.md` | das Angebot als Datei und als PDF. Es weigert sich, solange ein Platzhalter drinsteht |
 | 5 | Lizenzcode | siehe "Der Lizenzcode" unten | die Stufe, die das Gerät meldet |
 | 6 | Rechnung als PDF | `node .ara/tools/invoice.mjs --customer probe-kw14 --new --from-offer <angebot>.md`, `--check`, `--pdf` | Rechnung 2026-0001 mit der Datendatei darin, Stand `gestellt` |
 | 7 | Zahlung eingegangen | `node .ara/tools/invoice.mjs --paid 2026-0001 --on <datum>` | Stand `bezahlt` in `business/invoices.md`, mit dem Tag |
@@ -55,8 +55,9 @@ er liegt in dessen Schlüsselbund. Ein Partner bekommt den Code nach dem Kauf au
 
 ## Offen
 
-- **Eine Zeile im Verlauf nach einer Zahlung.** `--paid` erinnert daran, schreibt aber nichts nach
-  `customers/<kunde>/history/`. Vorerst von Hand.
-- **Das Angebot hat kein Werkzeug.** Ausfüllen, prüfen, drucken sind drei getrennte Handgriffe.
-- **Die Einheit in der Rechnung steht als `Stueck`** in ASCII-Schreibweise in der gedruckten Tabelle.
-  Nicht Teil dieses Auftrags, vermerkt.
+- **Anlage 1 und 5** brauchen ein Gerät und den Spiegel. Das Angebot nennt sie als „folgt vor
+  Vertragsschluss“.
+
+Im zweiten Lauf (03.12.2026) waren die vier Handgriffe des ersten weg: das Angebot kommt aus
+`offer.mjs`, die Einheit druckt als „Stück“, `customer.mjs` nimmt `PROBE-KW14` so, wie es kommt, und
+`--paid` schreibt die Verlaufszeile selbst.
