@@ -33,7 +33,7 @@ heute läuft (`.ara/knowledge/process.de.md`): `node .ara/tools/process.mjs --li
   kann: Bildschirme, Formulare, Buttons, die drei Fragen unten, das Bild, was bleiben muss, wann es
   fertig ist. Eine Antwort, die dem Blatt widerspricht, gilt, und das Blatt bekommt die Berichtigung.
   **Eine Stufe, die nur in manchen Fällen kommt**, wird als eigener Flow gebaut
-  (`--bedingt`, `flows/freigabe_<stufe>.md`), und die Bedingung ist eine Zeile im Backend, die ihn
+  (`--bedingt`, `flows/freigabe_<stufe>.md`), und die Bedingung ist Code im Backend, der ihn
   startet: schreib sie, bis dahin meldet es `--check` und **`--build` hält an**.
 - **Mit Lücken** (`process.mjs --check <kennung>`): zurück zu `/process`, nie darauf bauen.
 - **Keines, und niemand hat gesagt, wie die Arbeit läuft:** biete zuerst `/process` an, in einem Satz.
@@ -241,7 +241,7 @@ node .ara/tools/app.mjs --app <name> --plan-erledigt <datei>  aktiv wird erledig
 Pläne liegen unter `apps/<name>/plans/`, und der Ordner ist der Stand. **Aktiv ist höchstens
 einer**, das Werkzeug lässt keinen zweiten zu. **`--plan-aktiv` nimmt nur einen beantworteten
 Plan**: eine Überschrift mit dem Text der Vorlage oder nichts hält es an; was offen blieb, steht dort
-als „Annahme: …“. Erledigt ist ein Plan, wenn seine Fassung **live** steht, nicht wenn der Code fertig ist.
+als „Annahme: …“. Keine Fragen gewollt: `--keine-fragen`. Erledigt ist ein Plan, wenn seine Fassung **live** steht, nicht wenn der Code fertig ist.
 
 ## Bauen und auf ein Gerät
 

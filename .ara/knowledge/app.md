@@ -32,7 +32,7 @@ Look whether the work has a process sheet, the page `/process` writes about how 
   the exceptions (assumptions in the plan). Ask what it cannot say: screens, forms, buttons, the three
   questions below, the picture, what has to stay, when it is finished. An answer that contradicts the
   sheet holds, and the sheet gets the correction. **A stage that comes only in some cases** is built
-  as a flow of its own (`--bedingt`, `flows/freigabe_<stage>.md`), and the condition is a line in the
+  as a flow of its own (`--bedingt`, `flows/freigabe_<stage>.md`), and the condition is code in the
   backend that starts it: write it, until then `--check` says so and **`--build` stops**.
 - **With gaps** (`process.mjs --check <id>`): back to `/process`, never build on it.
 - **None, and nobody said how the work runs:** offer `/process` first, in one sentence.
@@ -231,7 +231,7 @@ node .ara/tools/app.mjs --app <name> --plan-erledigt <file>  active becomes done
 
 Plans lie under `apps/<name>/plans/`, and the folder is the state. **At most one is active**, the
 tool allows no second. **`--plan-aktiv` takes only an answered plan**: a heading with the
-scaffold's text or nothing stops it; what stayed open goes there as "Assumption: ...". A plan is done when its
+scaffold's text or nothing stops it; what stayed open goes there as "Assumption: ...". No questions wanted: `--keine-fragen`. A plan is done when its
 version stands **live**, not when the code is finished.
 
 ## Building and onto a device

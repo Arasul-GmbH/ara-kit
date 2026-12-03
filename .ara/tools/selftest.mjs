@@ -17284,7 +17284,7 @@ for (const lang of ["en", "de"]) {
       const manifest = JSON.parse(readFileSync(join(appDir, "app.json"), "utf8"));
       // Die Beschreibung sagt, was die App tut (Fremdtest 5): die Entscheidungen, die bedingte mit ihrer Bedingung, nicht das Ziel.
       assert(
-        (lang === "en" ? /Ward \(Ward lead\); Office \(Office, only if the swap crosses a night shift\)/ : /Station \(Stationsleitung\); Büro \(Büro, nur wenn der Tausch eine Nachtschicht berührt\)/).test(manifest.beschreibung) && !/Tausch"|swap"/.test(manifest.beschreibung),
+        (lang === "en" ? /^Shift swap: records each case.*Ward \(Ward lead\); Office \(Office\) only if the swap crosses a night shift\./ : /^Diensttausch: hält jeden Fall fest.*Station \(Stationsleitung\); Büro \(Büro\) nur, wenn der Tausch eine Nachtschicht berührt\./).test(manifest.beschreibung) && !/Tausch"|swap"/.test(manifest.beschreibung),
         `die Beschreibung sagt nicht, was die App tut: ${manifest.beschreibung}`
       );
       assert(manifest.name === (lang === "en" ? "Shift swap" : "Diensttausch"), `der Name der App kommt nicht aus dem Blatt: ${manifest.name}`);
@@ -17342,7 +17342,8 @@ for (const lang of ["en", "de"]) {
       }
       // Der Flow `freigabe` fragt jede Stufe in jedem Lauf: der Plan sagt, dass die bedingte Stufe ein eigener Flow ist.
       assert(/flow of its own|eigener Flow/.test(plan) && /freigabe_(office|buero)/.test(plan), "der Plan sagt nicht, dass die bedingte Stufe ein eigener Flow ist");
-      assert(/only if: only when the swap crosses a night shift|nur wenn: nur wenn der Tausch eine Nachtschicht berührt/.test(plan), "eine Entscheidung nur in manchen Fällen steht nicht mit ihrer Bedingung im Plan");
+      assert(/comes only if the swap crosses a night shift|kommt nur, wenn der Tausch eine Nachtschicht berührt/.test(plan), "eine Entscheidung nur in manchen Fällen steht nicht mit ihrer Bedingung im Plan");
+      assert(!/nur wenn: nur wenn|only if: only/.test(plan), "die Bedingung steht doppelt im Plan");
       assert(/comes only if|kommt nur, wenn/.test(plan), "der Flow-Entwurf sagt nicht, dass eine Stufe nur manchmal kommt");
       run = tool("process.mjs", ["--check", gut], "", env);
       assert(/only in some cases|nur in manchen Fällen/.test(run.stdout), "die bedingte Entscheidung bekommt keinen Hinweis");
@@ -17361,6 +17362,8 @@ for (const lang of ["en", "de"]) {
       // Das Symbol folgt dem Titel vor den Nebenworten und kennt auch Häuser jenseits von Steuerbüro und Pflege.
       const { suggestSymbol, symbolFits: symbolFitsFn } = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "symbole.mjs")).href);
       assert(!symbolFitsFn("x", "Zzyzx", "qwertz asdf"), "ein Text ohne passendes Wort gilt als passend");
+      // Ein allgemeines Bürowort allein zeigt nicht sicher auf ein Bild (Fremdtest 1 nach Fremdtest 5).
+      assert(!symbolFitsFn("x", "Aufträge", "ein Auftrag kommt per Mail, der Kunde wird angerufen"), "Auftrag, Mail und Kunde gelten als sicheres Bild");
       for (const [erwartet, ...texte] of [
         ["wrench", "x", "Wartungsberichte Aufzug", "Techniker trägt Termin im Kalender ein"],
         ["clipboard-list", "materialpruefung", "Materialprüfung Seile, Gurte", "Prüfprotokoll im Ordner", "Prüfprotokoll", "Excel-Liste Material", "prüft das Teil genau"],
@@ -17370,6 +17373,7 @@ for (const lang of ["en", "de"]) {
         ["chef-hat", "x", "Küchenbestellung", "Beschaffung für die Gastronomie"],
         ["dog", "x", "Aufnahme eines Hundes in die Pension", "Impfausweis wird angesehen"],
         ["bike", "x", "Fahrradreparatur", "Rad kommt in die Werkstatt"],
+        ["languages", "x", "Übersetzungsaufträge", "Projektleitung prüft jeden Auftrag"],
       ]) {
         assert(suggestSymbol(...texte) === erwartet, `das Symbol zu „${texte[1]}“ ist ${suggestSymbol(...texte)}, erwartet ${erwartet}`);
       }
@@ -17527,7 +17531,7 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
     const manifest = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
     assert(manifest.name === "Heilmittelverordnungen", `der Name der App: ${manifest.name}`);
-    assert(!/erledigt, wenn/.test(manifest.beschreibung) && /Rezeptprüfung \(Praxismanagerin\)/.test(manifest.beschreibung) && /Widerspruch \(Inhaber, nur wenn ein Rezept abgesetzt wurde\)/.test(manifest.beschreibung), `die Beschreibung sagt nicht, was die App tut: ${manifest.beschreibung}`);
+    assert(!/erledigt, wenn/.test(manifest.beschreibung) && /Rezeptprüfung \(Praxismanagerin\)/.test(manifest.beschreibung) && /^Heilmittelverordnungen: hält jeden Fall fest/.test(manifest.beschreibung) && /Widerspruch \(Inhaber\) nur, wenn ein Rezept abgesetzt wurde/.test(manifest.beschreibung), `die Beschreibung sagt nicht, was die App tut: ${manifest.beschreibung}`);
     // Ein Rezept einer Praxis ist keine Arznei, und beide Werkzeuge nennen dasselbe Bild zuerst.
     assert(manifest.symbol !== "pill" && manifest.symbol === "clipboard-plus", `das Symbol passt nicht zum Prozess: ${manifest.symbol}`);
     run = tool("app.mjs", ["--app", name, "--symbole", "--prozess", blatt], "", env);
@@ -17540,10 +17544,10 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     assert(!/eingereicht\. Was darin/.test(flow), "der Text der Freigabe ist noch der der Vorlage");
     // Der Text der Freigabe ist umbrochen: geprüft wird er ohne Zeilenwechsel.
     const widerspruch = readFileSync(join(dir, "flows", "freigabe_widerspruch.md"), "utf8").replace(/\s+/g, " ");
-    assert(/entscheidet: Inhaber/.test(widerspruch) && /kommt nur wenn ein Rezept abgesetzt wurde/.test(widerspruch) && /heißt: kein Widerspruch\./.test(widerspruch), `der bedingte Flow trägt nicht, was das Blatt sagt:\n${widerspruch}`);
+    assert(/entscheidet: Inhaber/.test(widerspruch) && /kommt nur, wenn ein Rezept abgesetzt wurde/.test(widerspruch) && /Bei Nein, mit einer Begründung: kein Widerspruch\./.test(widerspruch) && /# Zeitpunkt: nach Schritt 7, Abrechnungszentrum/.test(widerspruch) && /^.*beschreibung: "Holt zu einem Vorgang von Heilmittelverordnungen die Entscheidung „Widerspruch“ \(Inhaber\) ein, nur wenn/.test(widerspruch), `der bedingte Flow trägt nicht, was das Blatt sagt:\n${widerspruch}`);
     assert(!/nicht gesagt/.test(widerspruch), "„nicht gesagt, siehe Offen“ steht im Text einer Freigabe");
     const readme = readFileSync(join(dir, "README.md"), "utf8");
-    assert(/Rezeptprüfung: Praxismanagerin/.test(readme) && /Widerspruch: Inhaber, nur wenn/.test(readme) && /Bei Nein: Rückfrage beim Arzt/.test(readme), "der Entscheider aus dem Blatt fehlt in der README");
+    assert(/Rezeptprüfung: Praxismanagerin/.test(readme) && /Widerspruch: Inhaber, nur, wenn/.test(readme) && /gehört nicht dazu: Mails werden nicht automatisch verschickt/.test(readme) && !/Hier trägt man ein/.test(readme) && /Bei Nein: Rückfrage beim Arzt/.test(readme), "der Entscheider aus dem Blatt fehlt in der README");
     assert(!/jede Person im Kreis/.test(readme), "die README sagt noch, jede Person im Kreis entscheide");
 
     // Verbindungen: nur das Portal, keine Mail.
@@ -17557,9 +17561,16 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     const nachweisDatei = join(dir, "nachweis.json");
     const schritte = () => (existsSync(nachweisDatei) ? JSON.parse(readFileSync(nachweisDatei, "utf8")).schritte ?? [] : []).map((x) => x.name);
     assert(!schritte().includes("interview"), "der Nachweis trägt ein Interview, das nicht stattfand");
+    const planText = readFileSync(join(dir, "plans", "offen", plan), "utf8");
+    assert(!/Frag je Eintrag/.test(planText) && /Annahme, bis gefragt: keiner davon ist eine Verbindung der App/.test(planText), "im Plan steht eine Anweisung an Ara statt einer Annahme");
+    assert(/Frist der Vorlage, 24 Stunden/.test(planText) && /Stände am Board sind die der Vorlage/.test(planText), "was die Vorlage mitbringt, steht nicht als Annahme im Plan");
+    assert(/Auslöser: eine Patientin oder ein Patient gibt ein Rezept am Empfang ab; rund 300/.test(planText), "die Zeile Auslöser im Plan hat doppelte Satzzeichen");
     beantworten(join(dir, "plans", "offen", plan));
-    run = tool("app.mjs", ["--app", name, "--plan-aktiv", plan], "", env);
+    run = tool("app.mjs", ["--app", name, "--plan-aktiv", plan, "--keine-fragen"], "", env);
     assert(run.status === 0 && schritte().includes("interview"), `der beantwortete Plan wird nicht aktiv: ${run.stderr}`);
+    const interview = JSON.parse(readFileSync(nachweisDatei, "utf8")).schritte.find((x) => x.name === "interview");
+    assert(interview.ohne_fragen === true, "der Nachweis sagt nicht, dass ohne Fragen gearbeitet wurde");
+    assert(!/Aus dem Prozessblatt/.test(readFileSync(join(dir, "README.md"), "utf8")), "die README trägt den Pfad des Blattes als Zweck");
 
     // Ohne die Zeile im Backend, die den bedingten Flow startet, baut das Kit nicht.
     const paketDatei = join(dir, "frontend", "package.json");
@@ -17567,9 +17578,15 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     delete paket.scripts.build;
     writeFileSync(paketDatei, JSON.stringify(paket, null, 2));
     run = tool("app.mjs", ["--app", name, "--build"], "", env);
-    assert(run.status !== 0 && /nie käme/.test(run.stderr) && /freigabe_widerspruch/.test(run.stderr) && /flowStarten/.test(run.stderr), `der Bau ist grün, obwohl nichts den bedingten Flow startet: ${run.stdout}${run.stderr}`);
+    assert(run.status !== 0 && /nie käme/.test(run.stderr) && /freigabe_widerspruch/.test(run.stderr) && /flowStarten/.test(run.stderr) && /nach Schritt 7/.test(run.stderr) && !/eine Zeile/.test(run.stderr.replace("nicht eine Zeile", "")), `der Bau ist grün, obwohl nichts den bedingten Flow startet, oder die Meldung sagt nicht, wann: ${run.stdout}${run.stderr}`);
     assert(!existsSync(join(dir, "build")), "es entstand trotzdem ein Bau");
-    writeFileSync(join(dir, "backend", "kern", "widerspruch.mjs"), 'export const FLOW_WIDERSPRUCH = "freigabe_widerspruch";\n');
+    // Ein Name im Kommentar oder in einem Test startet nichts.
+    writeFileSync(join(dir, "backend", "kern", "widerspruch.mjs"), '// flow: "freigabe_widerspruch"\nexport const FLOW_WIDERSPRUCH = "freigabe_widerspruch";\n');
+    writeFileSync(join(dir, "backend", "test", "widerspruch.test.mjs"), 'const x = { flow: "freigabe_widerspruch" };\n');
+    run = tool("app.mjs", ["--app", name, "--build"], "", env);
+    assert(run.status !== 0 && /nie käme/.test(run.stderr), "ein Name im Kommentar oder im Test lässt den Bau durch");
+    rmSync(join(dir, "backend", "test", "widerspruch.test.mjs"));
+    writeFileSync(join(dir, "backend", "kern", "widerspruch.mjs"), 'export const widerspruchStarten = (anschluss, vereinbarung) => anschluss(vereinbarung, process.env, { name: "x", flow: "freigabe_widerspruch" });\n');
     run = tool("app.mjs", ["--app", name, "--build"], "", env);
     assert(!/nie käme/.test(run.stdout + run.stderr), `der Bau hält an, obwohl das Backend den Flow nennt: ${run.stdout}${run.stderr}`);
     return "immer und bedingt richtig gelesen, Symbol clipboard-plus aus beiden Werkzeugen, Beschreibung und Freigaben aus dem Blatt, kein leerer Plan, kein Bau ohne Bedingung";

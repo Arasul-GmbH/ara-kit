@@ -134,8 +134,25 @@ export function describeSheetConnections(entries) {
     ...entries.map((entry) => `- ${entry.name}: ${t("leaves the device", "verlässt das Gerät")}: ${entry.leaves}`),
     "",
     t(
-      "Ask per entry: is it needed, may it be on from the start or only on request, and may personal data go with it. Write the answer into the plan under `Connections`; the shape of an entry in app.json is the device's contract's to say.",
-      "Frag je Eintrag: Braucht es das, darf es von Anfang an an sein oder nur auf Wunsch, und dürfen personenbezogene Daten mit. Schreib die Antwort in den Plan unter `Verbindungen`; die Form eines Eintrags in app.json bestimmt der Kontrakt des Geräts."
+      "Ask per entry first: does the app itself call it, or does a person use it in the browser? Only what the app calls becomes a connection. Then: may it be on from the start or only on request, and may personal data go with it. Write the answer into the plan under `Connections`; the shape of an entry in app.json is the device's contract's to say.",
+      "Frag je Eintrag zuerst: Ruft die App ihn selbst auf, oder nutzt ihn ein Mensch im Browser? Nur was die App aufruft, wird eine Verbindung. Dann: darf es von Anfang an an sein oder nur auf Wunsch, und dürfen personenbezogene Daten mit. Schreib die Antwort in den Plan unter `Verbindungen`; die Form eines Eintrags in app.json bestimmt der Kontrakt des Geräts."
+    ),
+  ].join("\n");
+}
+
+/**
+ * Die Dienste des Blattes fuer den Plan: was das Blatt nennt, und was noch zu klaeren ist, als Annahme
+ * und nicht als Anweisung an Ara (Fremdtest 1 nach Fremdtest 5: die Frage an Ara stand im Plan des Hauses).
+ */
+export function planSheetConnections(entries) {
+  if (!entries.length) return describeSheetConnections(entries);
+  return [
+    t("The process sheet names these outside services, and only these:", "Das Prozessblatt nennt diese Dienste von außen, und nur diese:"),
+    ...entries.map((entry) => `- ${entry.name}: ${t("leaves the device", "verlässt das Gerät")}: ${entry.leaves}`),
+    "",
+    t(
+      "Assumption until asked: none of them is a connection of the app (a person uses it themselves), nothing leaves the device through the app. Whether the app should call one itself, on from the start or on request, and with personal data or without, is asked in the interview.",
+      "Annahme, bis gefragt: keiner davon ist eine Verbindung der App (ein Mensch nutzt ihn selbst), durch die App verlässt nichts das Gerät. Ob die App einen davon selbst aufrufen soll, von Anfang an oder auf Wunsch, mit personenbezogenen Daten oder ohne, wird im Interview gefragt."
     ),
   ].join("\n");
 }
@@ -157,8 +174,8 @@ export function describeConnections(description) {
     ...found.map((entry) => `- ${entry.name}: ${t("leaves the device", "verlässt das Gerät")}: ${entry.leaves}`),
     "",
     t(
-      "Ask per entry: is it needed, may it be on from the start or only on request, and may personal data go with it. Write the answer into the plan under `Connections`; the shape of an entry in app.json is the device's contract's to say.",
-      "Frag je Eintrag: Braucht es das, darf es von Anfang an an sein oder nur auf Wunsch, und dürfen personenbezogene Daten mit. Schreib die Antwort in den Plan unter `Verbindungen`; die Form eines Eintrags in app.json bestimmt der Kontrakt des Geräts."
+      "Ask per entry first: does the app itself call it, or does a person use it in the browser? Only what the app calls becomes a connection. Then: may it be on from the start or only on request, and may personal data go with it. Write the answer into the plan under `Connections`; the shape of an entry in app.json is the device's contract's to say.",
+      "Frag je Eintrag zuerst: Ruft die App ihn selbst auf, oder nutzt ihn ein Mensch im Browser? Nur was die App aufruft, wird eine Verbindung. Dann: darf es von Anfang an an sein oder nur auf Wunsch, und dürfen personenbezogene Daten mit. Schreib die Antwort in den Plan unter `Verbindungen`; die Form eines Eintrags in app.json bestimmt der Kontrakt des Geräts."
     ),
   ].join("\n");
 }

@@ -169,6 +169,7 @@ import {
   slug as stageSlug,
   conditionalFlow,
   conditionalFlowFindings,
+  startsFlow,
   conditionalFlowName,
   contractKnowsChangeText,
   leftoverScaffoldFinding,
@@ -228,6 +229,7 @@ if (process.argv.length <= 2) {
         '  --plan "<title>"         new plan file under plans/offen/',
         "  --meldungen <a>,<b>      with --plan: the feedback items it implements, so /feedback can close it afterwards",
         "  --plan-aktiv <file>      plan from open to active, at most one",
+        "  --keine-fragen           with --plan-aktiv: the human wanted no questions, the plan carries assumptions; the proof says so",
         "  --plan-erledigt <file>   plan from active to done",
         '  --connections "<text>"   which outside services and research a description names, in plain words. With --prozess <sheet> instead of the text: only what the sheet names as a service',
         '  --patterns "<text>"      which ready-made pattern a description matches, with its sheet',
@@ -284,6 +286,7 @@ if (process.argv.length <= 2) {
         '  --plan "<titel>"         neue Plandatei unter plans/offen/',
         "  --meldungen <a>,<b>      mit --plan: die Rückmeldungen, die er umsetzt, damit /feedback ihn danach abschließt",
         "  --plan-aktiv <datei>     Plan von offen nach aktiv, höchstens einer",
+        "  --keine-fragen           mit --plan-aktiv: der Mensch wollte keine Fragen, der Plan trägt Annahmen; der Nachweis sagt es",
         "  --plan-erledigt <datei>  Plan von aktiv nach erledigt",
         '  --connections "<text>"   welche Dienste und Recherche von außen eine Beschreibung nennt, in einfachen Worten. Mit --prozess <blatt> statt des Textes: nur was das Blatt als Dienst nennt',
         '  --patterns "<text>"      zu welchem fertigen Muster eine Beschreibung passt, mit seinem Blatt',
@@ -381,10 +384,19 @@ if (arg.symbole !== undefined) {
   const vorschlaege = gelesen
     ? suggestSymbols(...sheetSymbolTexts(typeof arg.app === "string" ? arg.app : "", gelesen))
     : suggestSymbols(String(arg.symbole));
+  const sicher = gelesen ? symbolFits(...sheetSymbolTexts(typeof arg.app === "string" ? arg.app : "", gelesen)) : symbolFits(String(arg.symbole));
   console.log(
     [
       t("Three pictures for the sidebar, the closest first:", "Drei Bilder für die Seitenleiste, das naheliegende zuerst:"),
       ...vorschlaege.map((name, i) => `  ${i + 1}. ${name}   https://lucide.dev/icons/${name}`),
+      ...(sicher
+        ? []
+        : [
+            t(
+              "None of them is sure: no word points to a picture, at most a general office word like order or case. Look for one that fits the thing itself.",
+              "Keines davon ist sicher: kein Wort zeigt auf ein Bild, höchstens ein allgemeines Bürowort wie Auftrag oder Vorgang. Such eines, das zur Sache selbst passt."
+            ),
+          ]),
       t(
         "Another one: any name from https://lucide.dev/icons, small letters with hyphens. It goes in with --symbol <name>.",
         "Ein anderes: jeder Name von https://lucide.dev/icons, klein und mit Bindestrichen. Hinein mit --symbol <name>."
@@ -597,6 +609,13 @@ function createApp(name) {
     ausprobieren: readmeAusprobieren(name, fields, blatt),
   });
   for (const state of ["offen", "aktiv", "erledigt"]) ensureDir(join(dir, "plans", state));
+  // Was das Blatt ausdrücklich ausschließt, steht in der README unter „Was sie nicht kann“, nicht die Zeile der Vorlage.
+  const ausgeschlossen = sheet ? sheet.sheet.text("excluded").replace(/\s+/g, " ").trim() : "";
+  if (ausgeschlossen) {
+    const readmeFile = join(dir, "README.md");
+    const readme = readFileSync(readmeFile, "utf8");
+    writeFileSync(readmeFile, readme.replace(/^- Hier trägt man ein, was ausdrücklich nicht dazugehört\.$/m, () => `- Nach dem Prozessblatt gehört nicht dazu: ${ausgeschlossen}`));
+  }
 
   // Die Felder von Kontrakt 8: Symbol in app.json, Arten, Auslöser und Stufen im Kopf des Flows.
   if (fields.symbol) {
@@ -622,7 +641,8 @@ function createApp(name) {
     writeFileSync(flowFile, applyAbschluss(applyRecognition(applyFlowFields(geruest, fields), fields), { route: fields.abschluss }));
     // Eine Stufe, die nur manchmal kommt, ist ein Flow für sich: der Flow `freigabe` kennt keine Bedingung.
     for (const eintrag of fields.bedingt ?? []) {
-      const eigener = conditionalFlow(geruest, eintrag);
+      const zeitpunkt = blatt?.entscheidungen.find((e) => stageSlug(e.stufe) === eintrag.stufe.name)?.zeitpunkt ?? null;
+      const eigener = conditionalFlow(geruest, eintrag, { zeitpunkt });
       writeFileSync(join(dir, "flows", `${eigener.name}.md`), eigener.text);
     }
   }
@@ -634,7 +654,7 @@ function createApp(name) {
       let text = readFileSync(flowFile, "utf8");
       for (const stufe of stufen) {
         const entscheidung = blatt.entscheidungen.find((e) => stageSlug(e.stufe) === stufe.name);
-        if (entscheidung) text = applyDecisionText(text, stufe, entscheidung, titel);
+        if (entscheidung) text = applyDecisionText(text, stufe, entscheidung, titel, { eigeneBeschreibung: file !== "freigabe.md" });
       }
       writeFileSync(flowFile, text);
     }
@@ -684,10 +704,10 @@ function createApp(name) {
         : t(
             symbolFits(...symbolTexte)
               ? `- Symbol: ${fields.symbol} (chosen by the kit; the three that fit: ${suggestSymbols(...symbolTexte).join(", ")}. Another one with --app ${name} --symbol <name>)`
-              : `- Symbol: ${fields.symbol} (a general picture: no word of the app points to a better one. Ask what the house would pick, look at https://lucide.dev/icons, and set it with --app ${name} --symbol <name>)`,
+              : `- Symbol: ${fields.symbol} (only a start: no word of the app points surely to a picture, at most a general office word like order or case. Pick one that fits the thing at https://lucide.dev/icons, ask the house, and set it with --app ${name} --symbol <name>)`,
             symbolFits(...symbolTexte)
               ? `- Symbol: ${fields.symbol} (vom Kit gewählt; die drei, die passen: ${suggestSymbols(...symbolTexte).join(", ")}. Ein anderes mit --app ${name} --symbol <name>)`
-              : `- Symbol: ${fields.symbol} (ein allgemeines Bild: kein Wort der App weist auf ein besseres hin. Frag, was das Haus nehmen würde, sieh auf https://lucide.dev/icons nach und setz es mit --app ${name} --symbol <name>)`
+              : `- Symbol: ${fields.symbol} (nur ein Anfang: kein Wort der App zeigt sicher auf ein Bild, höchstens ein allgemeines Bürowort wie Auftrag oder Vorgang. Such auf https://lucide.dev/icons eines, das zur Sache passt, frag das Haus, und setz es mit --app ${name} --symbol <name>)`
           ),
       abteilungWunsch
         ? `- ${t("Department", "Abteilung")}: ${abteilungWunsch.abteilung}`
@@ -863,7 +883,7 @@ function readmeAusprobieren(name, fields, blatt = null) {
     "5. Den Vorgang in der Liste öffnen: Stand, Entscheider und Begründung stehen daran.",
     ...bedingt.map(
       (e, i) =>
-        `${6 + i}. Die Stufe „${e.stufe}“ kommt ${onlyWhen(e.bedingung, { de: true })}. Einen solchen Fall anlegen und sehen, dass sie kommt, und einen anderen, bei dem sie nicht kommt. Das geht erst, wenn der Code der Bedingung im Backend steht.`
+        `${6 + i}. Die Stufe „${e.stufe}“ kommt ${onlyWhen(e.bedingung, { de: true })}. Einen solchen Fall anlegen und sehen, dass sie kommt, und einen anderen, bei dem sie nicht kommt.`
     ),
   ].join("\n");
 }
@@ -874,7 +894,11 @@ function readmeZweck(app, file) {
   const planFile = join(app.dir, "plans", "aktiv", file);
   if (!existsSync(readmeFile) || !existsSync(planFile)) return false;
   const plan = readFileSync(planFile, "utf8");
-  const abschnitt = plan.match(/^## (?:Wozu|What for)\s*\n([\s\S]*?)(?=^## )/m)?.[1]?.trim();
+  // Die Herkunft aus dem Prozessblatt („Aus dem Prozessblatt business/…“) ist eine Notiz des Plans, kein Zweck für den Leser.
+  const abschnitt = plan
+    .match(/^## (?:Wozu|What for)\s*\n([\s\S]*?)(?=^## )/m)?.[1]
+    ?.replace(/^(?:Aus dem Prozessblatt|From the process sheet) \S+\.\s*$/m, "")
+    .trim();
   if (!abschnitt) return false;
   const vorlage = [PLAN_TEMPLATE, PLAN_TEMPLATE.replace(/\.de\.md$/, ".md"), PLAN_TEMPLATE.replace(/\.md$/, ".de.md")]
     .filter((x) => existsSync(x))
@@ -942,7 +966,13 @@ function shiftPlan(app, file, to) {
   // Ein aktiver Plan ist das Ergebnis des Interviews und beginnt einen neuen Durchlauf des Ablaufs.
   // Bau und Test aus einem früheren Durchlauf gelten für diese Änderung nicht mehr.
   if (to === "aktiv" && app.manifest) {
-    recordStep(app.dir, app.manifest, "interview", { plan: file, plan_pruefsumme: fileDigest(join(app.dir, "plans", "aktiv", file)) });
+    // Wollte der Mensch keine Fragen (AGENTS.md, „No questions wanted“), sagt der Schritt es: der Plan
+    // trägt dann Annahmen statt Antworten, und der Nachweis behauptet kein Gespräch, das nicht stattfand.
+    recordStep(app.dir, app.manifest, "interview", {
+      plan: file,
+      plan_pruefsumme: fileDigest(join(app.dir, "plans", "aktiv", file)),
+      ...(arg["keine-fragen"] ? { ohne_fragen: true } : {}),
+    });
   }
   const zweck = to === "aktiv" && readmeZweck(app, file);
   console.log(
@@ -2090,6 +2120,21 @@ function backendNamesRoute(dir, manifest, route) {
   );
 }
 
+/**
+ * Startet das Backend den Flow? Wie `backendNamesRoute`, aber strenger (`startsFlow`): ein Anschluss
+ * mit `flow: "<name>"` außerhalb von Tests und Kommentaren. Ein Bauordner, den das Kit nicht sicher
+ * lesen kann, gilt als „ja“.
+ */
+function backendStartsFlow(dir, manifest, flow) {
+  const root = safeFolder(dir, manifest, "backend.bauen.verzeichnis");
+  if (!root || !existsSync(root)) return true;
+  const dateien = walkFiles(root, { match: /\.(m?js|cjs|ts|py|go|rb|php|java)$/, skip: ["node_modules"], maxBytes: 2_000_000 }).map((pfad) => ({
+    pfad: relative(root, pfad),
+    text: readFileSync(pfad, "utf8"),
+  }));
+  return startsFlow(flow, dateien);
+}
+
 /** Was kein Schema traegt, in den Flow-Dateien der App: `faehigkeiten` am Werkzeug, eine Stufe ohne Kopfeintrag. */
 /**
  * Was an den bedingten Flows fehlt, ohne Gerät: ein Flow mit Bedingung, den kein Backend startet, und
@@ -2111,7 +2156,7 @@ function conditionFindings(dir, manifest) {
     ...dateien.flatMap((file) =>
       conditionalFlowFindings(file.replace(/\.md$/, ""), readFileSync(join(path, file), "utf8"), {
         backend: Boolean(manifest?.backend),
-        imQuelltext: (flow) => backendNamesRoute(dir, manifest, flow),
+        imQuelltext: (flow) => backendStartsFlow(dir, manifest, flow),
       })
     ),
   ];

@@ -14,7 +14,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { BUSINESS, customerPath, readFrontmatter } from "./kit.mjs";
 import { t } from "./i18n.mjs";
-import { describeSheetConnections, servicesFromSheet } from "./connections.mjs";
+import { describeSheetConnections, planSheetConnections, servicesFromSheet } from "./connections.mjs";
 import { conditionalFlowName, parseAenderbar, parseAusloeser, parseFelder, parseStufen } from "./felder.mjs";
 import { validName } from "./appfile.mjs";
 
@@ -114,9 +114,9 @@ export function onlyWhen(cell, { de = false } = {}) {
   const raw = String(cell ?? "").trim().replace(/[.\s]+$/, "");
   const lang = (en, deText) => (de ? deText : t(en, deText));
   const wenn = raw.match(/^(?:nur,?\s+)?(?:wenn|falls|sofern)\s+(.+)$/i);
-  if (wenn) return lang(`only if ${wenn[1]}`, `nur wenn ${wenn[1]}`);
+  if (wenn) return lang(`only if ${wenn[1]}`, `nur, wenn ${wenn[1]}`);
   const ifs = raw.match(/^(?:only\s+)?(?:if|when|whenever)\s+(.+)$/i);
-  if (ifs) return lang(`only if ${ifs[1]}`, `nur wenn ${ifs[1]}`);
+  if (ifs) return lang(`only if ${ifs[1]}`, `nur, wenn ${ifs[1]}`);
   return lang(`only in these cases: ${raw}`, `nur in diesen Fällen: ${raw}`);
 }
 
@@ -387,8 +387,8 @@ export function checkSheet(sheet) {
       }
       if (isSometimes(row.cases)) {
         hint(
-          `Decision ${i + 1} (${row.stage}) comes only in some cases (${row.cases}). It is built as a flow of its own that the app starts only then; the condition is a line of code that /app writes and the check looks for.`,
-          `Entscheidung ${i + 1} (${row.stage}) kommt nur in manchen Fällen (${row.cases}). Sie wird als eigener Flow gebaut, den die App nur dann startet; die Bedingung ist eine Zeile Code, die /app schreibt und die Prüfung sucht.`
+          `Decision ${i + 1} (${row.stage}) comes only in some cases (${row.cases}). It is built as a flow of its own that the app starts only then; the condition is code in the backend that /app writes, and --build stops until it starts the flow.`,
+          `Entscheidung ${i + 1} (${row.stage}) kommt nur in manchen Fällen (${row.cases}). Sie wird als eigener Flow gebaut, den die App nur dann startet; die Bedingung ist Code im Backend, den /app schreibt, und --build hält an, bis er den Flow startet.`
         );
       }
     }
@@ -474,16 +474,17 @@ export function describeApp(sheet) {
   const who = (r) => (isNothing(r.who) ? "" : r.who.trim());
   // Die Bedingung bis zum ersten Komma: „nur wenn ein Rezept abgesetzt wurde, etwa zweimal im Quartal“ zu „nur wenn ein Rezept abgesetzt wurde“.
   const when = (r) => onlyWhen(String(r.cases).split(/[,;]/)[0]);
-  const part = (r) => {
-    const inner = [who(r), isSometimes(r.cases) ? when(r) : ""].filter(Boolean).join(", ");
-    return inner ? `${r.stage} (${inner})` : r.stage;
-  };
+  const part = (r) => `${r.stage}${who(r) ? ` (${who(r)})` : ""}${isSometimes(r.cases) ? ` ${when(r)}` : ""}`;
   const people = [...new Set(sheet.steps.rows.map(who).filter(Boolean))];
   const rest = rows.length
     ? t(`collects the decisions: ${rows.map(part).join("; ")}`, `holt die Entscheidungen ein: ${rows.map(part).join("; ")}`)
     : t(`takes it through the steps: ${people.join(", ")}`, `führt ihn durch die Schritte: ${people.join(", ")}`);
-  const mit = what ? t(`Records each case as soon as it starts (${what}) and ${rest}.`, `Hält jeden Fall fest, sobald er beginnt (${what}), und ${rest}.`) : "";
-  const ohne = t(`Records each case and ${rest}.`, `Hält jeden Fall fest und ${rest}.`);
+  // Wovon die App handelt, sagt der Titel: „Übersetzungsaufträge: hält jeden Fall fest …“, nicht nur „jeden Fall“.
+  const titel = String(sheet.title ?? "").trim();
+  const vorn = titel ? `${titel}: ` : "";
+  const klein = (x) => (titel ? x.charAt(0).toLowerCase() + x.slice(1) : x);
+  const mit = what ? vorn + klein(t(`Records each case as soon as it starts (${what}) and ${rest}.`, `Hält jeden Fall fest, sobald er beginnt (${what}), und ${rest}.`)) : "";
+  const ohne = vorn + klein(t(`Records each case and ${rest}.`, `Hält jeden Fall fest und ${rest}.`));
   const satz = mit && mit.length <= 200 ? mit : ohne;
   // Länger als 200 Zeichen: am letzten Wortende davor kürzen, mit Auslassungspunkten, nicht mitten im Wort.
   return satz.length <= 200 ? satz : `${satz.slice(0, 199).replace(/[\s,;:]+\S*$/, "")}…`;
@@ -494,10 +495,18 @@ export function describeApp(sheet) {
  * was bei Nein geschieht, und ob sie nur manchmal kommt. „nicht gesagt, siehe Offen“ faellt weg.
  */
 export function sheetDecisions(sheet) {
+  const schritt = (nr) => sheet.steps.rows.find((x) => Number(x.no) === Number(nr));
+  const zeitpunkt = (nr) => {
+    const x = schritt(nr);
+    if (!x) return null;
+    const tut = String(x.does).replace(/\s+/g, " ").trim();
+    return t(`after step ${nr}, ${x.who}: ${tut.length > 100 ? `${tut.slice(0, 99).replace(/[\s,;:]+\S*$/, "")}…` : tut}`, `nach Schritt ${nr}, ${x.who}: ${tut.length > 100 ? `${tut.slice(0, 99).replace(/[\s,;:]+\S*$/, "")}…` : tut}`);
+  };
   return [...sheet.decisions.rows]
     .filter((r) => !isNothing(r.stage))
     .sort((a, b) => Number(a.after) - Number(b.after))
     .map((r) => ({
+      zeitpunkt: zeitpunkt(r.after),
       stufe: r.stage.trim(),
       wer: stated(r.who),
       grundlage: stated(r.basis),
@@ -539,11 +548,11 @@ export function planSections(sheet, sheetRef) {
   const steps = sheet.steps.rows.map((r) => `${r.no}. ${r.who}: ${r.does}${isNothing(r.paper) ? "" : ` (${r.paper})`}, ${r.when}`);
   const personal = sheet.papers.rows.filter((r) => !isNothing(r.paper));
   const people = [...new Set([...sheet.steps.rows, ...sheet.decisions.rows].map((r) => r.who).filter((w) => !isNothing(w)))];
-  const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`, only if: ${r.cases}`, `, nur wenn: ${r.cases}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}`);
+  const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`; comes ${onlyWhen(r.cases)}`, `; kommt ${onlyWhen(r.cases)}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}`);
   const lines = (list) => list.join("\n");
   const from = t(`From the process sheet ${sheetRef}.`, `Aus dem Prozessblatt ${sheetRef}.`);
   return [
-    { en: "What for", de: "Wozu", body: `${from}\n\n${sheet.text("aim")}\n\n${t("Trigger", "Auslöser")}: ${sheet.trigger.what}; ${sheet.trigger.often}; ${sheet.trigger.who}.` },
+    { en: "What for", de: "Wozu", body: `${from}\n\n${sheet.text("aim")}\n\n${t("Trigger", "Auslöser")}: ${[sheet.trigger.what, sheet.trigger.often, sheet.trigger.who].filter((x) => x && !isNothing(x)).map((x) => String(x).trim().replace(/[.;,\s]+$/, "")).join("; ")}.` },
     { en: "Who uses it", de: "Wer es benutzt", body: `${t("Roles in the process", "Rollen im Ablauf")}: ${people.join(", ")}.\n\n${sheet.text("visibility")}` },
     {
       en: "Which data",
@@ -552,7 +561,7 @@ export function planSections(sheet, sheetRef) {
     },
     { en: "The steps", de: "Die Schritte", body: lines(steps) },
     { en: "Where a flow is needed", de: "Wo ein Flow gebraucht wird", body: flowDraft(sheet) },
-    { en: "Connections", de: "Verbindungen", body: sheetServices(sheet).answered ? sheetServices(sheet).text : "" },
+    { en: "Connections", de: "Verbindungen", body: sheetServices(sheet).answered ? planSheetConnections(sheetServices(sheet).entries) : "" },
     { en: "Where a human decides", de: "Wo ein Mensch entscheidet", body: decisions.length ? lines(decisions) : t("Nobody decides in the process sheet. The scaffold's one approval stays.", "Im Prozessblatt entscheidet niemand. Die eine Freigabe der Vorlage bleibt.") },
     { en: "What expressly does not belong to it", de: "Was ausdrücklich nicht dazugehört", body: sheet.text("excluded") },
     {
@@ -561,6 +570,11 @@ export function planSections(sheet, sheetRef) {
       body: lines([
         ...sheet.open.map((o) => `- ${o}`),
         ...sheet.exceptions.map((e) => `- ${t("Exception, to be handled in the app or by hand", "Ausnahme, in der App oder von Hand zu behandeln")}: ${e}`),
+        // Was das Kit aus der Vorlage mitbringt und das Blatt nicht sagt, steht hier, nicht still im Code.
+        ...(sheet.decisions.rows.length
+          ? [`- ${t("Every approval has the scaffold's deadline of 24 hours (`frist_minuten: 1440` in the flow); the sheet names none.", "Jede Freigabe hat die Frist der Vorlage, 24 Stunden (`frist_minuten: 1440` im Flow); das Blatt nennt keine.")}`]
+          : []),
+        `- ${t("The states on the board are the scaffold's (backend/kern/stufen.mjs); which ones this process needs is set there, the steps of the sheet are the draft.", "Die Stände am Board sind die der Vorlage (backend/kern/stufen.mjs); welche dieser Ablauf braucht, wird dort festgelegt, die Schritte des Blattes sind der Entwurf.")}`,
       ]),
     },
   ];
@@ -588,7 +602,7 @@ function flowDraft(sheet) {
   }
   for (const r of sheet.decisions.rows.filter((x) => isSometimes(x.cases))) {
     lines.push(
-      `- ${t(`The stage ${r.stage} comes only if: ${r.cases}. It is a flow of its own, \`${conditionalFlowName(r.stage)}\`, which the app starts only then. The condition is code in the backend that is written in the interview; the check says while it is missing.`, `Die Stufe ${r.stage} kommt nur, wenn: ${r.cases}. Sie ist ein eigener Flow, \`${conditionalFlowName(r.stage)}\`, den die App nur dann startet. Die Bedingung ist Code im Backend, der im Interview geschrieben wird; die Prüfung meldet es, solange er fehlt.`)}`
+      `- ${t(`The stage ${r.stage} comes ${onlyWhen(r.cases)}. It is a flow of its own, \`${conditionalFlowName(r.stage)}\`, which the app starts only then. The condition is code in the backend that is written in the interview; the check says while it is missing.`, `Die Stufe ${r.stage} kommt ${onlyWhen(r.cases)}. Sie ist ein eigener Flow, \`${conditionalFlowName(r.stage)}\`, den die App nur dann startet. Die Bedingung ist Code im Backend, der im Interview geschrieben wird; die Prüfung meldet es, solange er fehlt.`)}`
     );
   }
   if (d.felder) {

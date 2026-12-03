@@ -420,10 +420,11 @@ export function decisionContext(entscheidung, app) {
   if (entscheidung.bedingung) teile.push(`Diese Stufe kommt ${entscheidung.nurWenn ?? `nur in diesen Fällen: ${satz(entscheidung.bedingung)}`}.`);
   if (entscheidung.grundlage) teile.push(`Worauf es sich stützt: ${satz(entscheidung.grundlage)}.`);
   teile.push(`Was im Vorgang steht, zeigt ${app} unter dieser Nummer.`);
+  teile.push("Bestätigen heißt: es geht weiter.");
   teile.push(
     entscheidung.beiNein
-      ? `Bestätigen heißt: es geht weiter. Ablehnen, mit einer Begründung, heißt: ${satz(entscheidung.beiNein)}.`
-      : "Bestätigen heißt: es geht weiter. Ablehnen, mit einer Begründung, wenn es so nicht weitergehen kann."
+      ? `Bei Nein, mit einer Begründung: ${satz(entscheidung.beiNein)}.`
+      : "Ablehnen, mit einer Begründung, wenn es so nicht weitergehen kann."
   );
   return teile.join(" ").replace(/[\r\n]+/g, " ");
 }
@@ -433,7 +434,7 @@ export function decisionContext(entscheidung, app) {
  * Gesucht wird der Schritt mit `stufe: <name>`; einen Schritt, den es nicht gibt (die Erkennung ist die
  * erste Stufe), laesst die Funktion, wie er ist.
  */
-export function applyDecisionText(text, stufe, entscheidung, app) {
+export function applyDecisionText(text, stufe, entscheidung, app, { eigeneBeschreibung = false } = {}) {
   const at = new RegExp(`( {6}stufe: ${stufe.name}\\n {6}titel: )"[^"\\n]*"\\n( {6}zusammenhang: >-\\n)((?: {8}.*\\n)+)`);
   const words = decisionContext(entscheidung, app).split(/\s+/);
   const lines = [];
@@ -442,7 +443,14 @@ export function applyDecisionText(text, stufe, entscheidung, app) {
     else lines.push(w);
   }
   const titel = quote(`${app}, ${entscheidung.stufe}: Vorgang {{vorgang}} von {{von}}`);
-  return text.replace(at, (_, head, key) => `${head}${titel}\n${key}${lines.map((l) => `        ${l}`).join("\n")}\n`);
+  let out = text.replace(at, (_, head, key) => `${head}${titel}\n${key}${lines.map((l) => `        ${l}`).join("\n")}\n`);
+  // Ein Flow mit genau einer Stufe sagt in seiner Beschreibung, welche: zwei Flows mit demselben Satz verwechselt man.
+  if (eigeneBeschreibung) {
+    const wer = entscheidung.wer ? ` (${entscheidung.wer.replace(/[.\s]+$/, "")})` : "";
+    const wann = entscheidung.nurWenn ? `, ${entscheidung.nurWenn.replace(/^nur, wenn/, "nur wenn")}` : "";
+    out = out.replace(/^beschreibung: .*$/m, () => `beschreibung: ${quote(`Holt zu einem Vorgang von ${app} die Entscheidung „${entscheidung.stufe}“${wer} ein${wann}, und schreibt sie in einem Satz auf.`)}`);
+  }
+  return out;
 }
 
 /** Der Name des Flows zu einer Stufe, die nur manchmal kommt: `freigabe_<stufe>`, hoechstens 31 Zeichen. */
@@ -488,12 +496,14 @@ export function parseBedingt(value, stufen = []) {
  * Namen, ohne Ausloeser (die App startet ihn). Im Kopf steht die Bedingung als Kommentar; `--check`
  * sucht, ob das Backend den Flow nennt, also ob jemand die Bedingung geschrieben hat.
  */
-export function conditionalFlow(scaffold, { stufe, bedingung }) {
+export function conditionalFlow(scaffold, { stufe, bedingung }, { zeitpunkt = null } = {}) {
   const name = conditionalFlowName(stufe.bezeichnung || stufe.name);
   let out = applyFlowFields(scaffold, { stufen: [stufe] });
   out = out.replace(/^name:\s*\S+/m, `name: ${name}`);
   const note = `# Bedingung: ${bedingung.replace(/[\r\n]+/g, " ")}. Diesen Flow startet die App nur dann, im Backend.`;
-  return { name, text: out.replace(/^---\n/, `---\n${note}\n`) };
+  // Wann im Ablauf die Stufe kommt (Fremdtest 1 nach Fremdtest 5): nicht beim Einreichen, sondern nach dem Schritt, den das Blatt nennt.
+  const wann = zeitpunkt ? `\n# Zeitpunkt: ${zeitpunkt.replace(/[\r\n]+/g, " ")}` : "";
+  return { name, text: out.replace(/^---\n/, `---\n${note}${wann}\n`) };
 }
 
 /**
@@ -514,14 +524,36 @@ export function leftoverScaffoldFinding(flows, serverText) {
   ];
 }
 
-/** Ein Flow mit Bedingung, den kein Backend startet: die Stufe kaeme nie. `imQuelltext(name)` sagt, ob eine Datei des Backends ihn nennt. */
+/**
+ * Startet eine Datei des Backends den Flow? Gezaehlt wird nur, was ihn wirklich anfordert: ein
+ * Anschluss mit `flow: "<name>"` in einer Datei, die kein Test ist, in einer Zeile, die kein Kommentar
+ * ist. Ein Kommentar oder ein Test mit dem Namen liess bis 0.103.0 den Bau durch (Fremdtest 1 nach
+ * Fremdtest 5). `dateien` ist eine Liste von `{ pfad, text }`.
+ */
+export function startsFlow(name, dateien) {
+  const anschluss = new RegExp(`\\bflow\\s*:\\s*(["'\`])${name}\\1`);
+  return dateien.some(({ pfad, text }) => {
+    if (/(^|[\\/])(test|tests|__tests__)[\\/]|\.test\.|\.spec\./.test(pfad)) return false;
+    return String(text)
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .split("\n")
+      .some((zeile) => !/^\s*(\/\/|#|\*)/.test(zeile) && anschluss.test(zeile));
+  });
+}
+
+/**
+ * Ein Flow mit Bedingung, den kein Backend startet: die Stufe kaeme nie. `imQuelltext(name)` sagt, ob
+ * das Backend ihn startet (siehe `startsFlow`). Die Meldung sagt, was zu schreiben ist: der Anschluss,
+ * der Start zum Zeitpunkt des Blattes, die Angabe, an der die Bedingung haengt, und was ein Nein heisst.
+ */
 export function conditionalFlowFindings(name, text, { backend, imQuelltext }) {
   const bedingung = text.match(/^# Bedingung: (.+?)\. Diesen Flow startet die App nur dann, im Backend\.$/m)?.[1];
   if (!bedingung || !backend || imQuelltext(name)) return [];
+  const zeitpunkt = text.match(/^# Zeitpunkt: (.+)$/m)?.[1]?.trim() ?? null;
   return [
     t(
-      `Flow ${name} comes only in these cases: ${bedingung}. No file of the backend names it, so nothing starts it and the stage never comes. Write the condition where the app submits (in backend/kern/) and start the flow there: in backend/server.mjs a second connection, \`const ${name} = anschluss(vereinbarung, process.env, { name: NAME, flow: "${name}" })\`, and where the condition holds \`await ${name}.flowStarten({ vorgang, von }, { einreicher })\`.`,
-      `Der Flow ${name} kommt nur in diesen Fällen: ${bedingung}. Keine Datei des Backends nennt ihn, also startet ihn nichts und die Stufe kommt nie. Schreib die Bedingung dorthin, wo die App einreicht (in backend/kern/), und starte den Flow dort: in backend/server.mjs ein zweiter Anschluss, \`const ${name} = anschluss(vereinbarung, process.env, { name: NAME, flow: "${name}" })\`, und wo die Bedingung gilt \`await ${name}.flowStarten({ vorgang, von }, { einreicher })\`.`
+      `Flow ${name} comes only in these cases: ${bedingung}. No file of the backend starts it, so the stage never comes. That is code in the backend, not one line: (1) in backend/server.mjs a second connection, \`const ${name} = anschluss(vereinbarung, process.env, { name: NAME, flow: "${name}" })\`; (2) start it ${zeitpunkt ? `at the moment the sheet names (${zeitpunkt}), not on submitting,` : "at the moment the stage comes in the process,"} and only where the condition holds: \`await ${name}.flowStarten({ vorgang, von }, { einreicher })\`; (3) the condition needs the detail it depends on: if the form does not ask it, it belongs there; (4) what a yes or no there means, the app reads from that connection's approvals (\`${name}.freigaben()\`) and sets on the case (backend/kern/stufen.mjs).`,
+      `Der Flow ${name} kommt nur in diesen Fällen: ${bedingung}. Keine Datei des Backends startet ihn, also kommt die Stufe nie. Das ist Code im Backend, nicht eine Zeile: (1) in backend/server.mjs ein zweiter Anschluss, \`const ${name} = anschluss(vereinbarung, process.env, { name: NAME, flow: "${name}" })\`; (2) gestartet ${zeitpunkt ? `zu dem Zeitpunkt, den das Blatt nennt (${zeitpunkt}), nicht beim Einreichen,` : "zu dem Zeitpunkt, an dem die Stufe im Ablauf kommt,"} und nur, wo die Bedingung gilt: \`await ${name}.flowStarten({ vorgang, von }, { einreicher })\`; (3) die Bedingung braucht die Angabe, an der sie hängt: fragt das Formular sie nicht, gehört sie dazu; (4) was ein Ja oder Nein dort heißt, liest die App an den Freigaben dieses Anschlusses (\`${name}.freigaben()\`) und setzt es am Vorgang um (backend/kern/stufen.mjs).`
     ),
   ];
 }
