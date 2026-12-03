@@ -566,6 +566,7 @@ export function fristAusWann(text) {
     const faktor = EINHEIT.find(([re]) => re.test(m[2]))?.[1];
     if (zahl && faktor) return zahl * faktor;
   }
+  if (/\b(?:am (?:selben|gleichen) tag|noch am selben tag|same day|binnen eines tages)\b/.test(s)) return 1440;
   if (pro) {
     const wort = pro[1] || pro[2] || (/(monatlich)/.test(pro[0]) ? "monat" : /wöchentlich/.test(pro[0]) ? "woche" : "tag");
     return { monat: 43200, month: 43200, woche: 10080, week: 10080, tag: 1440 }[wort] ?? null;
@@ -672,7 +673,7 @@ export function planSections(sheet, sheetRef) {
   const lines = (list) => list.join("\n");
   const from = t(`From the process sheet ${sheetRef}.`, `Aus dem Prozessblatt ${sheetRef}.`);
   return [
-    { en: "What for", de: "Wozu", body: `${from}\n\n${sheet.text("aim")}\n\n${t("Trigger", "Auslöser")}: ${[sheet.trigger.what, sheet.trigger.often, sheet.trigger.who].filter((x) => x && !isNothing(x)).map((x) => String(x).trim().replace(/[.;,\s]+$/, "")).join("; ")}.` },
+    { en: "What for", de: "Wozu", body: `${from}\n\n${sheet.text("aim")}\n\n${t("Trigger", "Auslöser")}: ${[[null, sheet.trigger.what], [t("how often", "wie oft"), sheet.trigger.often], [t("set off by", "angestoßen von"), sheet.trigger.who]].filter(([, x]) => x && !isNothing(x) && !/^\s*(?:nicht gesagt|not said)\b/i.test(x)).map(([label, x]) => `${label ? `${label}: ` : ""}${String(x).trim().replace(/[.;,\s]+$/, "")}`).join("; ")}.` },
     { en: "Who uses it", de: "Wer es benutzt", body: `${t("Roles in the process", "Rollen im Ablauf")}: ${people.join("; ")}.\n\n${sheet.text("visibility")}` },
     {
       en: "Which data",
@@ -689,8 +690,9 @@ export function planSections(sheet, sheetRef) {
       en: "Assumptions",
       de: "Annahmen",
       body: lines([
-        ...sheet.open.map((o) => `- ${o}`),
-        ...sheet.exceptions.map((e) => `- ${t("Exception, to be handled in the app or by hand", "Ausnahme, in der App oder von Hand zu behandeln")}: ${e}`),
+        // „Keine offenen Punkte“ und „Keine bekannt“ sind Antworten, keine Annahmen (Fremdtest C nach PR 140).
+        ...sheet.open.filter((o) => !/^\s*(?:keine?|none|nichts)\b/i.test(o)).map((o) => `- ${o}`),
+        ...sheet.exceptions.filter((e) => !/^\s*(?:keine?|none|nichts)\b/i.test(e)).map((e) => `- ${t("Exception, to be handled in the app or by hand", "Ausnahme, in der App oder von Hand zu behandeln")}: ${e}`),
         // Was das Kit aus der Vorlage mitbringt und das Blatt nicht sagt, steht hier, nicht still im Code.
         ...sheetDecisions(sheet).map((e) =>
           e.frist

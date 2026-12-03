@@ -659,11 +659,13 @@ function createApp(name) {
       // Wo die Bedingung hingehört, steht in der Datei selbst: ein Kommentar startet nichts, der Bau hält an, bis sie da ist.
       if (existsSync(weiterDatei)) {
         const text = readFileSync(weiterDatei, "utf8");
-        const zeile = `  // ${eigener.name}: kommt ${onlyWhen(eintrag.bedingung, { de: true })}${zeitpunkt ? `, ${zeitpunkt}` : ""}. Noch zu schreiben, mit Test in test/. Entsteht der Wert erst nach dem Einreichen, bleibt sein Feld frei und wird am genehmigten Vorgang nachgetragen.`;
+        const zeile = `  // ${eigener.name}: kommt ${onlyWhen(eintrag.bedingung, { de: true })}${zeitpunkt ? `, ${zeitpunkt}` : ""}. Noch zu schreiben, mit Test in test/. Entsteht der Wert erst nach dem Einreichen, bleibt sein Feld frei und wird am genehmigten Vorgang nachgetragen.${/euro|€|\beur\b|betrag|kosten|preis/i.test(eintrag.bedingung) ? " Beträge stehen in angaben in Cent: 5.000 Euro sind 500000." : ""}`;
         // Was ein Nein dort heißt, ausdrücklich und mit dem Satz des Blattes: lehnt es alles ab, oder bleibt das Ja davor?
         const beiNein = blatt?.entscheidungen.find((e) => stageSlug(e.stufe) === eintrag.stufe.name)?.beiNein ?? "";
-        const bleibt = /nur (?:das|die|der) (?:vereinbarte|bisherige|genehmigte)|bleibt es bei|bleibt bei|weiter wie (?:vereinbart|genehmigt)|läuft weiter|geht weiter wie/i.test(beiNein);
-        const neinZeile = `  ${eigener.name}: "${bleibt ? "genehmigt" : "abgelehnt"}", // Bei Nein laut Blatt: ${beiNein.replace(/\s+/g, " ").trim() || "nicht gesagt"}`;
+        // Nur ausdrücklich „das Ja davor gilt weiter“ ist genehmigt; „es bleibt bei der Absage“ oder „bei der bisherigen
+        // Leistung“ heißt: der Antrag ist abgelehnt (Fremdtests C und D nach PR 140). Im Zweifel abgelehnt, sichtbar im Kommentar.
+        const bleibt = /\bnur (?:das|die|der) (?:vereinbarte|bereits genehmigte|vorher genehmigte|bisher vereinbarte)\b|\bdas (?:vereinbarte|genehmigte) (?:wird|bleibt) (?:gemacht|bestehen)/i.test(beiNein);
+        const neinZeile = `  ${eigener.name}: "${bleibt ? "genehmigt" : "abgelehnt"}", // Bei Nein laut Blatt: ${beiNein.replace(/\s+/g, " ").trim() || "nicht gesagt"}. "genehmigt" hieße: das Ja davor gilt weiter.`;
         writeFileSync(
           weiterDatei,
           text
@@ -897,7 +899,8 @@ function readmeRollen(fields, blatt = null) {
     );
   }
   if (fields.stufen) {
-    zeilen.push(`- **Stufen der Freigabe**, in dieser Reihenfolge: ${fields.stufen.map((x) => x.bezeichnung).join(", ")}.`);
+    const dazu = (fields.bedingt ?? []).map((e) => `${e.stufe.bezeichnung} (${onlyWhen(e.bedingung, { de: true })})`);
+    zeilen.push(`- **Stufen der Freigabe**, in dieser Reihenfolge: ${[...fields.stufen.map((x) => x.bezeichnung), ...dazu].join(", ")}. Am Board steht jede als „Freigabe“, bis die letzte Ja sagt.`);
   }
   return zeilen.join("\n");
 }
@@ -919,7 +922,7 @@ function readmeAusprobieren(name, fields, blatt = null) {
         `${7 + i}. Die Stufe „${e.stufe}“ kommt ${onlyWhen(e.bedingung, { de: true })}. Einen solchen Fall anlegen und sehen, dass sie nach dem Ja davor kommt (die Karte bleibt in der Freigabe), und einen anderen, bei dem sie nicht kommt. Entsteht der Wert erst später, ihn am genehmigten Vorgang unter „Nachtragen“ eintragen.`
     ),
     "",
-    "Ohne Gerät, nur Formular und Board: in `backend/` `PORT=8080 node server.mjs`, in `frontend/` `npm install` und `npm run dev`. Ohne Gerät gibt es keine Anmeldung und keine Freigabe: ein eingereichter Vorgang bleibt „ohne Entscheidung“, und der Satz daran sagt es.",
+    "Ohne Gerät, nur Formular und Board: in `backend/` `PORT=8080 node server.mjs`, in `frontend/` `npm install` und `npm run dev`. Ohne Gerät gibt es keine Anmeldung und keine Freigabe: ein Vorgang, den man in die Freigabe zieht, bleibt im Entwurf, und der Satz daran sagt warum. Mit Muster 7 legt ohne Gerät niemand eine Akte an, also auch keinen Vorgang.",
   ].join("\n");
 }
 
@@ -1657,18 +1660,6 @@ if (!wantsDevice) {
       zeilen.splice(1, 0, akteZeile(app, akte));
       // Was danach zu entscheiden ist, im Wort des Hauses.
       if (akte?.wort) for (let i = 0; i < zeilen.length; i++) zeilen[i] = zeilen[i].replace(/\balle Mandanten\b/g, `alle ${akte.wort.mehrzahl}`);
-      // Die README sagt danach, wer was sieht und wer entscheidet: mit Muster 7 die Zuordnung, nicht nur die Liste am Gerät.
-      const readmeDatei = join(app.dir, "README.md");
-      if (existsSync(readmeDatei) && !/^## Wer was sieht$/m.test(readFileSync(readmeDatei, "utf8"))) {
-        const w = akte?.wort ?? { einzahl: "Mandant", mehrzahl: "Mandanten", dativ: "Mandanten", mehrzahlDativ: "Mandanten", genus: "m" };
-        const art = { m: "einem", f: "einer", n: "einem" }[w.genus];
-        appendFileSync(
-          readmeDatei,
-          `\n## Wer was sieht\n\nJede Person sieht nur die ${w.mehrzahl}, denen sie zugeordnet ist, und deren Vorgänge; die Verwaltung ordnet unter „${w.mehrzahl}“ zu. ` +
-            `In der ersten Stufe entscheidet, wer ${art} ${w.dativ} als „entscheidet“ zugeordnet ist, nie wer eingereicht hat. ` +
-            "In einer Stufe, die nur manchmal kommt, entscheidet, wem der Administrator deren Flow am Gerät freigibt.\n"
-        );
-      }
       // Sagt der Plan, dass die Verwaltung alles sieht, steht der Schalter danach (Fremdtest B nach PR 140).
       const planText = [...(app.plans.aktiv ?? []).map((x) => ["aktiv", x]), ...(app.plans.offen ?? []).map((x) => ["offen", x])].map(([st, x]) => readFileSync(join(app.dir, "plans", st, x.file), "utf8")).join("\n");
       const siehtAlle = /`?alleSehen`?\s*[:=]?\s*(?:true|ja)\b|\b(?:verwaltung|büro|buero|leitung|management|office)\b[^.\n]{0,40}\b(?:sieht|sehen|sees|see)\s+(?:alle|alles|every\w*|all)\b/i.test(planText);
@@ -1679,6 +1670,28 @@ if (!wantsDevice) {
           writeFileSync(serverDatei, text.replace(/^ {2}alleSehen: false,$/m, "  alleSehen: true,"));
           for (let i = 0; i < zeilen.length; i++) if (/alleSehen/.test(zeilen[i])) zeilen[i] = t("- alleSehen: true in backend/server.mjs, because the plan says the management sees everything.", "- alleSehen: true in backend/server.mjs, weil der Plan sagt, dass die Verwaltung alles sieht.");
         }
+      }
+      const w = akte?.wort ?? { einzahl: "Mandant", mehrzahl: "Mandanten", dativ: "Mandanten", mehrzahlDativ: "Mandanten", genus: "m" };
+      // Die README sagt danach, wer was sieht und wer entscheidet: mit Muster 7 die Zuordnung, nicht nur die Liste am Gerät.
+      const readmeDatei = join(app.dir, "README.md");
+      if (existsSync(readmeDatei) && !/^## Wer was sieht$/m.test(readFileSync(readmeDatei, "utf8"))) {
+        const art = { m: "einem", f: "einer", n: "einem" }[w.genus];
+        appendFileSync(
+          readmeDatei,
+          `\n## Wer was sieht\n\n${siehtAlle ? `Die Verwaltung sieht alle ${w.mehrzahl}; jede andere Person` : "Jede Person"} sieht nur die ${w.mehrzahl}, denen sie zugeordnet ist, und deren Vorgänge; die Verwaltung ordnet unter „${w.mehrzahl}“ zu. ` +
+            `In der ersten Stufe entscheidet, wer ${art} ${w.dativ} als „entscheidet“ zugeordnet ist, nie wer eingereicht hat. ` +
+            "In einer Stufe, die nur manchmal kommt, entscheidet, wem der Administrator deren Flow am Gerät freigibt.\n"
+        );
+      }
+      // Ein Feld des Formulars, das die Akte selbst ist („Klient“), fragt sie ein zweites Mal (Fremdtest D nach PR 140).
+      const doppelt = (appFormular(app.dir)?.felder ?? []).filter((f) => [w.einzahl, w.mehrzahl].some((x) => x.toLowerCase() === String(f.bezeichnung).toLowerCase()));
+      for (const f of doppelt) {
+        zeilen.push(
+          t(
+            `- The field "${f.bezeichnung}" of the form is the file itself, which the pattern already asks for. Strike it from the plan under "Fields per form", then --formular.`,
+            `- Das Feld „${f.bezeichnung}“ im Formular ist die Akte selbst, die das Muster schon fragt. Streich es im Plan unter „Felder je Formular“, dann --formular.`
+          )
+        );
       }
     }
     console.log(zeilen.join("\n"));

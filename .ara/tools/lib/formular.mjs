@@ -47,9 +47,12 @@ export function typVon(wort) {
   return null;
 }
 
+/** Wird das Feld erst nach der Freigabe nachgetragen? „nachtragen“, „später“, „nach der Freigabe“ in der Spalte Pflicht. */
+const NACHHER = /\b(?:nachtragen|nachgetragen|später|spaeter|nach der freigabe|erst nach|nur büro|nur buero|filled in later|later|after approval)\b/i;
+
 /** Pflicht? „ja“, „x“, „Pflicht“ sind ja; alles andere nein. „Pflicht bei Härtefall“ ist `pflichtWenn`. */
 function pflichtVon(zelle) {
-  if (bedingtePflicht(zelle)) return false;
+  if (bedingtePflicht(zelle) || NACHHER.test(String(zelle ?? ""))) return false;
   return /^\s*(?:ja|yes|x|✓|✔|pflicht|required|muss|immer)\b/i.test(String(zelle ?? ""));
 }
 /** „Pflicht bei Härtefall“, „ja, wenn Härtefall“: der Wert, bei dem das Feld Pflicht ist, oder `null`. */
@@ -164,7 +167,10 @@ export function formularAusPlan(planText) {
     if (!leer(regel)) eintrag.regel = String(regel).trim();
     // „Pflicht bei Härtefall“ in der Spalte Pflicht oder in der Prüfregel.
     const pflichtInRegel = String(regel ?? "").match(/\b(?:pflicht|required)\b[^.;]*/i)?.[0] ?? null;
-    const wenn = bedingtePflicht(pflicht) ?? (pflichtInRegel ? bedingtePflicht(pflichtInRegel) : null);
+    const wenn = NACHHER.test(String(pflicht ?? "")) ? null : (bedingtePflicht(pflicht) ?? (pflichtInRegel ? bedingtePflicht(pflichtInRegel) : null));
+    // Ein Feld, das erst nach der Freigabe entsteht (der neue Voranschlag, ob das Budget reicht), steht nicht im Formular „Neu“:
+    // wer einreicht, könnte sonst selbst die Bedingung einer Stufe setzen (Fremdtest D nach PR 140).
+    if (NACHHER.test(String(pflicht ?? ""))) eintrag.nachher = true;
     if (pflichtInRegel && wenn) regel = String(regel).replace(pflichtInRegel, "").replace(/^[\s,;.]+|[\s,;]+$/g, "") || "-";
     if (wenn) eintrag.pflichtWenn = { wert: wenn };
     // Grenzen aus der Prüfregel prüft die App; was sie nicht lesen kann, sagt das Kit, statt es still als Hilfe stehen zu lassen.

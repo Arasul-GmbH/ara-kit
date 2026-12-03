@@ -17583,7 +17583,7 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     const planText = readFileSync(join(dir, "plans", "offen", plan), "utf8");
     assert(!/Frag je Eintrag/.test(planText) && /Annahme, bis gefragt: keiner davon ist eine Verbindung der App/.test(planText), "im Plan steht eine Anweisung an Ara statt einer Annahme");
     assert(/Frist der Vorlage, 24 Stunden|Frist der Stufe/.test(planText) && /Stände am Board sind die der Vorlage/.test(planText) && /Beispielfirmen/.test(planText) && /\| freigabe \| ein Satz über die Entscheidung/.test(planText) && /\| freigabe_widerspruch \| ein Satz/.test(planText) && /schließt von jeder Freigabe aus, wer den Vorgang in der App angelegt hat\. Laut Blatt stößt ihn an: Patientin oder Patient/.test(planText), "was die Vorlage mitbringt, steht nicht als Annahme im Plan");
-    assert(/Auslöser: eine Patientin oder ein Patient gibt ein Rezept am Empfang ab; rund 300/.test(planText), "die Zeile Auslöser im Plan hat doppelte Satzzeichen");
+    assert(/Auslöser: eine Patientin oder ein Patient gibt ein Rezept am Empfang ab; wie oft: rund 300/.test(planText), "die Zeile Auslöser im Plan hat doppelte Satzzeichen");
     beantworten(join(dir, "plans", "offen", plan));
     run = tool("app.mjs", ["--app", name, "--plan-aktiv", plan, "--keine-fragen"], "", env);
     assert(run.status === 0 && schritte().includes("interview"), `der beantwortete Plan wird nicht aktiv: ${run.stderr}`);
@@ -17691,7 +17691,7 @@ await checkAsync("Vorlage folgt dem Plan: Formular aus den Feldern, Wort des Hau
   assert(mitRegeln.hinweise.some((h) => /Steuernummer/.test(h)), "eine Regel, die die App nicht prüft, steht still als Hilfe da");
   assert(/höchstens 100/.test(kern.wertLesen(nach["Prozent"], "250").fehler ?? ""), "der Kern prüft die Grenze nicht");
   // Die Frist aus „Wann“.
-  assert(proc.fristAusWann("innerhalb einer Woche") === 10080 && proc.fristAusWann("etwa einmal im Monat") === 43200 && proc.fristAusWann("sofort") === null && proc.fristAusWann("sein Tag") === null, "die Frist aus „Wann“ wird falsch gelesen");
+  assert(proc.fristAusWann("innerhalb einer Woche") === 10080 && proc.fristAusWann("etwa einmal im Monat") === 43200 && proc.fristAusWann("am selben Tag, vor Arbeitsbeginn") === 1440 && proc.fristAusWann("sofort") === null && proc.fristAusWann("sein Tag") === null, "die Frist aus „Wann“ wird falsch gelesen");
 
   // Entscheider von außen.
   assert(proc.isOutside("Vorstand des Trägervereins, ehrenamtlich, arbeitet nicht im Büro"), "ein ehrenamtlicher Vorstand gilt nicht als Entscheider von außen");
@@ -17724,6 +17724,11 @@ await checkAsync("Vorlage folgt dem Plan: Formular aus den Feldern, Wort des Hau
   const echt = [{ pfad: "backend/test/a.test.mjs", text: 'test("beirat", async () => {\n  assert.equal(await weiter({ nach: "freigabe", angaben: { g: "ja" } }), "freigabe_beirat");\n  assert.equal(await weiter({ nach: "freigabe", angaben: { g: "nein" } }), null);\n});' }];
   const einmal = [{ pfad: "backend/test/a.test.mjs", text: 'test("beirat", async () => {\n  assert.equal(await weiter({ nach: "freigabe" }), "freigabe_beirat");\n});' }];
   assert(!felder.testsCondition("freigabe_beirat", nurName) && !felder.testsCondition("freigabe_beirat", einmal) && felder.testsCondition("freigabe_beirat", echt), "der Test der Bedingung wird falsch erkannt");
+  const getrennt = [{ pfad: "backend/test/a.test.mjs", text: 'test("mit", async () => {\n  assert.equal(await weiter({ nach: "freigabe", angaben: { g: "ja" } }), "freigabe_beirat");\n});\ntest("ohne", async () => {\n  assert.equal(await weiter({ nach: "freigabe", angaben: { g: "nein" } }), null);\n});' }];
+  assert(felder.testsCondition("freigabe_beirat", getrennt), "mit und ohne Bedingung in zwei Testfällen derselben Datei zählen nicht");
+  // Ein Feld, das erst nach der Freigabe entsteht, steht nicht im Formular „Neu“.
+  const spaeter = form.formularAusPlan(`## Felder je Formular\n\n| Formular | Feld | Typ | Pflicht | Beispiel | Regel |\n| --- | --- | --- | --- | --- | --- |\n| Auftrag | Kennzeichen | Text | ja | - | - |\n| Auftrag | Neue Kosten | Betrag | nachtragen | - | nicht negativ |\n`).felder.find((x) => x.bezeichnung === "Neue Kosten");
+  assert(spaeter?.nachher === true && spaeter.pflicht === false, `„nachtragen“ in der Spalte Pflicht wird nicht gelesen: ${JSON.stringify(spaeter)}`);
   assert(!felder.testsCondition("freigabe_beirat", [{ pfad: "backend/kern/x.mjs", text: echt[0].text }]), "Code außerhalb von Tests zählt als Test");
 
   // Der Kern: nach dem Ja kommt, was weiter sagt.
