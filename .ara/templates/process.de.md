@@ -49,6 +49,15 @@ Wo jemand Ja oder Nein sagen muss, bevor es weitergeht. Eine Zeile je Entscheidu
 | --- | --- | --- | --- | --- | --- |
 | 1 | <Kurzname> | <Rolle> | <immer, oder nur wenn ...> | <was sie ansehen> | <was dann geschieht> |
 
+## Dienste von außen
+
+Nur was der Ablauf wirklich außerhalb des Geräts in Anspruch nimmt: ein Mail-Anbieter, ein
+Steuerportal, eine Bank, ein Nachschlagen im Internet. Ein Papier, das per Mail ankommt, ist kein
+Dienst. Eine Zeile je Dienst, mit dem, was hinausgeht. „Keine“ ist eine Antwort und heißt: nichts
+verlässt das Gerät.
+
+- <Dienst: was hinausgeht, oder „Keine“>
+
 ## Ausnahmen
 
 Was schiefgeht oder abweicht, und was die Leute dann tun.

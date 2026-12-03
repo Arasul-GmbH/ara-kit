@@ -1978,17 +1978,33 @@ const STICHWORTE = [
   [/vertrag|recht|compliance/, ["scale", "file-signature", "shield-check"]],
   [/kunde|mandant|kontakt|adress/, ["contact", "users-round", "book-user"]],
   [/angebot|preis|kosten/, ["euro", "hand-coins", "tag"]],
-  [/termin|kalender|plan/, ["calendar-days", "calendar-check", "calendar-clock"]],
+  [/termin|kalender|\bplan(?:ung|er)?\b/, ["calendar-days", "calendar-check", "calendar-clock"]],
   [/aufgabe|todo|ticket|aufträge|auftrag/, ["list-checks", "list-todo", "square-check-big"]],
   [/dokument|akte|ablage|archiv|vorgang|vorgänge/, ["folder-open", "files", "archive"]],
   [/personal|mitarbeit|team|schicht/, ["users", "id-card", "user-round-check"]],
   [/lager|bestand|inventar|material/, ["package", "warehouse", "boxes"]],
-  [/fahr|auto|flotte|kfz/, ["car", "truck", "fuel"]],
+  [/fahr|auto|flotte|kfz|fuhrpark/, ["car", "truck", "fuel"]],
   [/mail|post|brief/, ["mail", "inbox", "send"]],
   [/bericht|auswertung|statistik|kennzahl/, ["chart-column", "chart-line", "file-chart-column"]],
   [/messen|prüf|protokoll|kontrolle/, ["clipboard-list", "gauge", "ruler"]],
   [/wissen|handbuch|anleitung/, ["book-open", "library", "graduation-cap"]],
   [/stunden|zeit/, ["clock", "timer", "hourglass"]],
+  [/reinig|putz|hygiene|sauber/, ["spray-can", "brush-cleaning", "sparkles"]],
+  [/wartung|reparatur|instandhalt|störung|stoerung|service/, ["wrench", "hammer", "settings"]],
+  [/\bbau\b|\bbau(?:stelle|vorhaben|leit|herr|projekt)|handwerk|montage/, ["hard-hat", "construction", "ruler"]],
+  [/patient|praxis|behandlung|\btier|arzt/, ["stethoscope", "heart-pulse", "paw-print"]],
+  [/küche|kueche|speise|gastro|\bessen\b|catering/, ["chef-hat", "utensils", "soup"]],
+  [/veranstaltung|event|messe|feier/, ["party-popper", "ticket", "calendar-heart"]],
+  [/reise|dienstreise|flug|hotel/, ["plane", "luggage", "map-pin"]],
+  [/schulung|seminar|\bkurs|weiterbildung|ausbildung/, ["graduation-cap", "book-open", "presentation"]],
+  [/reklamation|mangel|schaden|beschwerde|meldung/, ["triangle-alert", "message-square-warning", "siren"]],
+  [/versand|lieferung|liefer|spedition|paket/, ["truck", "package", "container"]],
+  [/einkauf|bestell|beschaffung|lieferant/, ["shopping-cart", "package-check", "store"]],
+  [/bewerb|\bstelle\b|einstellung|recruit/, ["user-search", "briefcase", "user-plus"]],
+  [/spende|verein|mitglied|ehrenamt/, ["heart-handshake", "users-round", "hand-heart"]],
+  [/garten|pflanz|landschaft|grün|gruen/, ["sprout", "trees", "flower-2"]],
+  [/immobilie|miete|wohnung|haus|objekt/, ["building-2", "house", "key-round"]],
+  [/sicherheit|zutritt|schlüssel|schluessel/, ["shield-check", "key-round", "lock"]],
 ];
 
 /** Bilder, die auf jede App passen: sie füllen auf, wenn die Worte weniger als drei hergeben. */
@@ -2000,12 +2016,20 @@ const ALLGEMEIN = [SYMBOL_FALLBACK, "layout-grid", "folder-open", "clipboard-lis
  * mischt sich danach ein; was fehlt, füllen allgemeine Bilder auf.
  */
 export function suggestSymbols(...texte) {
-  const text = texte.filter(Boolean).join(" ").toLowerCase();
+  const stuecke = texte.filter(Boolean).map((x) => String(x).toLowerCase());
   const out = [];
   const nimm = (name) => {
     if (out.length < 3 && LUCIDE_NAMEN.has(name) && !out.includes(name)) out.push(name);
   };
-  const treffer = STICHWORTE.filter(([muster]) => muster.test(text)).map(([, namen]) => namen);
+  // Je früher ein Wort in der Reihe der Texte steht (Kennung, Titel, Beschreibung, dann was ein Prozess
+  // sonst sagt), desto weiter vorn kommen seine Bilder; im selben Text das Wort, das früher steht, dann die Reihe der Stichworte.
+  const treffer = STICHWORTE.map(([muster, namen], i) => {
+    const rang = stuecke.findIndex((x) => muster.test(x));
+    return { rang, stelle: rang < 0 ? 0 : stuecke[rang].search(muster), i, namen };
+  })
+    .filter((x) => x.rang >= 0)
+    .sort((a, b) => a.rang - b.rang || a.stelle - b.stelle || a.i - b.i)
+    .map((x) => x.namen);
   for (let stelle = 0; stelle < 3; stelle++) for (const namen of treffer) nimm(namen[stelle]);
   for (const name of ALLGEMEIN) nimm(name);
   return out;

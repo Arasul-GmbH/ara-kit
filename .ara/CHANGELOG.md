@@ -13,6 +13,12 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.102.0 (2026-12-03)
+
+Contract: up to 15
+
+- **The process sheet reaches the app without a guess (K17, second outside test).** Three places where `/app` still had to guess from a complete sheet are closed. (1) **A stage that comes only in some cases** is no longer asked in every run: the flow `freigabe` takes only the stages marked "always", and every other stage becomes a flow of its own, `flows/freigabe_<stage>.md`, with its condition in the head (`--bedingt "<stage>=<when>|…"`, filled from the sheet by `--new --prozess`). The device's flow has no condition field, so the app starts that flow, and `--check` says while no file of the backend names it. (2) **Connections only from a real service:** the process sheet has the optional section "Outside services" (`## Dienste von außen`), and `app.mjs --connections --prozess <id>` names only what stands there; a word like "mail" in a step makes no service, a sheet without the section is told what to ask, and the plan's `Connections` is filled from it. `process.mjs --check` hints when the section is missing. (3) **The symbol fits the process:** `--new --prozess` picks it from title, aim, papers and steps, the earliest word of the earliest text first, and the word list covers cleaning, maintenance, building, practice, kitchen, events, travel, training, complaints, shipping, purchasing, applications, clubs, garden, property and security.
+
 ## 0.101.0 (2026-12-03)
 
 Contract: up to 15

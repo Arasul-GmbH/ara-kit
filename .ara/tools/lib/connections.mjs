@@ -91,6 +91,54 @@ export function detectConnections(description) {
   }));
 }
 
+/**
+ * Was ein Prozessblatt unter "Dienste von außen" nennt, als Liste von Eintraegen.
+ *
+ * Nur das, was das Blatt als Dienst nennt: ein Papier, das "per Mail kommt", ist kein Dienst, und
+ * ein Wort wie "Mail" im Ablauf macht keinen. Jede Zeile des Abschnitts ist ein Eintrag; kennt das
+ * Kit den Dienst (`KNOWN`), tragen sie dessen Namen und Satz, sonst die Worte des Blattes selbst.
+ * Eine Zeile, die "keine" sagt, ist die Antwort, dass nichts hinausgeht, und gibt keinen Eintrag.
+ */
+export function servicesFromSheet(lines) {
+  const out = [];
+  for (const line of lines ?? []) {
+    const text = String(line).trim();
+    if (!text || /^(?:-+|none|no|keine?r?s?|nichts|nein|nothing(?: leaves the device)?)\b[.\s]*$/i.test(text)) continue;
+    const [head, ...rest] = text.split(":");
+    const said = rest.join(":").trim();
+    const known = KNOWN.find((entry) => entry.words.test(text));
+    out.push({
+      id: known?.id ?? "sheet",
+      kind: known?.kind ?? "service",
+      name: head.trim(),
+      leaves: said || (known ? t(known.en.leaves, known.de.leaves) : t("not said, ask", "nicht gesagt, nachfragen")),
+    });
+  }
+  return out;
+}
+
+/** Die Dienste eines Blattes als Text fuer Mensch und Plan; ohne Eintrag die Antwort "nichts geht hinaus". */
+export function describeSheetConnections(entries) {
+  if (!entries.length) {
+    return t(
+      "The process sheet names no outside service: nothing leaves the device. No suggestion is made from words in the description, and no connection is entered.",
+      "Das Prozessblatt nennt keinen Dienst von außen: nichts verlässt das Gerät. Aus Wörtern der Beschreibung wird nichts vorgeschlagen und keine Verbindung eingetragen."
+    );
+  }
+  return [
+    t(
+      "The process sheet names these outside services, and only these. Nothing goes out unless somebody agrees to it:",
+      "Das Prozessblatt nennt diese Dienste von außen, und nur diese. Nichts geht hinaus, solange niemand zugestimmt hat:"
+    ),
+    ...entries.map((entry) => `- ${entry.name}: ${t("leaves the device", "verlässt das Gerät")}: ${entry.leaves}`),
+    "",
+    t(
+      "Ask per entry: is it needed, may it be on from the start or only on request, and may personal data go with it. Write the answer into the plan under `Connections`; the shape of an entry in app.json is the device's contract's to say.",
+      "Frag je Eintrag: Braucht es das, darf es von Anfang an an sein oder nur auf Wunsch, und dürfen personenbezogene Daten mit. Schreib die Antwort in den Plan unter `Verbindungen`; die Form eines Eintrags in app.json bestimmt der Kontrakt des Geräts."
+    ),
+  ].join("\n");
+}
+
 /** Die erkannten Dienste als Text fuer Mensch und Plan, in einfacher Sprache. */
 export function describeConnections(description) {
   const found = detectConnections(description);

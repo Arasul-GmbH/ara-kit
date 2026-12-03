@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.102.0 (2026-12-03)
+
+Contract: up to 15
+
+- **Das Prozessblatt kommt ohne Vermutung bis zur App (K17, zweiter Fremdtest).** Drei Stellen, an denen `/app` aus einem vollständigen Blatt noch raten musste, sind zu. (1) **Eine Stufe, die nur in manchen Fällen kommt**, wird nicht mehr in jedem Lauf gefragt: der Flow `freigabe` nimmt nur die Stufen mit „immer“, jede andere wird ein eigener Flow, `flows/freigabe_<stufe>.md`, mit ihrer Bedingung im Kopf (`--bedingt "<Stufe>=<wann>|…"`, von `--new --prozess` aus dem Blatt gefüllt). Der Flow des Geräts hat kein Feld für eine Bedingung, also startet die App diesen Flow, und `--check` meldet es, solange keine Datei des Backends ihn nennt. (2) **Verbindungen nur bei echtem Dienst:** das Prozessblatt hat den freiwilligen Abschnitt „Dienste von außen“, und `app.mjs --connections --prozess <kennung>` nennt nur, was dort steht; ein Wort wie „Mail“ in einem Schritt macht keinen Dienst, ein Blatt ohne den Abschnitt erfährt, was zu fragen ist, und `Verbindungen` im Plan wird daraus gefüllt. `process.mjs --check` weist darauf hin, wenn der Abschnitt fehlt. (3) **Das Symbol passt zum Prozess:** `--new --prozess` wählt es aus Titel, Ziel, Papieren und Schritten, das früheste Wort des frühesten Textes zuerst, und die Wortliste kennt jetzt Reinigung, Wartung, Bau, Praxis, Küche, Veranstaltungen, Reisen, Schulung, Reklamation, Versand, Einkauf, Bewerbung, Verein, Garten, Immobilien und Sicherheit.
+
 ## 0.101.0 (2026-12-03)
 
 Contract: up to 15
