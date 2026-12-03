@@ -481,8 +481,8 @@ export function conditionalFlowFindings(name, text, { backend, imQuelltext }) {
   if (!bedingung || !backend || imQuelltext(name)) return [];
   return [
     t(
-      `Flow ${name} comes only if: ${bedingung}. No file of the backend names it, so nothing starts it and the stage never comes. Write the condition where the app submits (backend/kern/vorgaenge.mjs) and start the flow there.`,
-      `Der Flow ${name} kommt nur, wenn: ${bedingung}. Keine Datei des Backends nennt ihn, also startet ihn nichts und die Stufe kommt nie. Schreib die Bedingung dorthin, wo die App einreicht (backend/kern/vorgaenge.mjs), und starte den Flow dort.`
+      `Flow ${name} comes only if: ${bedingung}. No file of the backend names it, so nothing starts it and the stage never comes. Write the condition where the app submits (in backend/kern/) and start the flow there.`,
+      `Der Flow ${name} kommt nur, wenn: ${bedingung}. Keine Datei des Backends nennt ihn, also startet ihn nichts und die Stufe kommt nie. Schreib die Bedingung dorthin, wo die App einreicht (in backend/kern/), und starte den Flow dort.`
     ),
   ];
 }

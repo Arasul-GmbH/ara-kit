@@ -1987,8 +1987,40 @@ const STICHWORTE = [
   [/fahr|auto|flotte|kfz|fuhrpark/, ["car", "truck", "fuel"]],
   [/mail|post|brief/, ["mail", "inbox", "send"]],
   [/bericht|auswertung|statistik|kennzahl/, ["chart-column", "chart-line", "file-chart-column"]],
-  [/messen|prüf|protokoll|kontrolle/, ["clipboard-list", "gauge", "ruler"]],
+  [/messen|\bprüf|protokoll|kontrolle|abnahme/, ["clipboard-list", "gauge", "ruler"]],
   [/wissen|handbuch|anleitung/, ["book-open", "library", "graduation-cap"]],
+  [/\bhund|welpe|hunde/, ["dog", "bone", "paw-print"]],
+  [/\bkatze|kater/, ["cat", "paw-print", "fish"]],
+  [/pferd|reit|stall\b|\bstall/, ["paw-print", "wheat", "tractor"]],
+  [/\btiere?\b|tierheim|tierpension|pension|tierarzt|zucht/, ["paw-print", "dog", "heart-pulse"]],
+  [/hotel|übernachtung|uebernachtung|zimmer|pension\b|ferienwohnung|gast\b|gäste|gaeste/, ["bed-double", "concierge-bell", "key-round"]],
+  [/restaurant|café|cafe|bäckerei|baeckerei|metzger|konditor|backstube/, ["utensils-crossed", "croissant", "coffee"]],
+  [/friseur|kosmetik|nagel|studio\b|massage|wellness/, ["scissors", "sparkles", "flower-2"]],
+  [/foto|film|video|kamera/, ["camera", "film", "image"]],
+  [/druck|werbung|grafik|design|schild/, ["printer", "palette", "pen-tool"]],
+  [/musik|konzert|band\b|instrument|proberaum/, ["music", "guitar", "mic"]],
+  [/kirche|gemeinde|pfarr|seelsorg/, ["church", "heart-handshake", "users-round"]],
+  [/schule|kita|kindergarten|unterricht|\bklasse|schüler|schueler/, ["school", "backpack", "graduation-cap"]],
+  [/apotheke|medikament|rezept|pflege|senioren|klinik/, ["pill", "heart-pulse", "stethoscope"]],
+  [/zahn|dental|labor\b/, ["microscope", "stethoscope", "syringe"]],
+  [/schreiner|tischler|holz|möbel|moebel/, ["hammer", "ruler", "armchair"]],
+  [/maler|lackier|farbe|streich/, ["paint-roller", "paintbrush", "palette"]],
+  [/elektr|photovoltaik|solar|strom\b|energie/, ["zap", "sun", "plug"]],
+  [/heizung|sanitär|sanitaer|klima|installat|rohr/, ["thermometer", "wrench", "droplets"]],
+  [/dach|fassade|gerüst|geruest|zimmerei/, ["house", "hard-hat", "ruler"]],
+  [/umzug|transport|kurier|fracht|spedition|logistik/, ["truck", "package", "route"]],
+  [/schlüsseldienst|schluesseldienst|schloss|schließ|schliess/, ["key-round", "lock", "shield-check"]],
+  [/landwirt|\bhof\b|ernte|acker|vieh|molkerei|imker|honig/, ["wheat", "tractor", "sprout"]],
+  [/\bwein|brauerei|getränk|getraenk|bier\b|brennerei/, ["wine", "beer", "grape"]],
+  [/spende|stiftung|förder|foerder|zuschuss|antragstell/, ["hand-heart", "landmark", "file-pen-line"]],
+  [/versicherung|police|schadenfall|makler/, ["shield", "file-check", "umbrella"]],
+  [/steuer|finanz|kredit|darlehen|konto\b/, ["landmark", "calculator", "wallet"]],
+  [/bewerbung|personalakte|onboarding|einarbeit/, ["user-plus", "id-card", "clipboard-check"]],
+  [/\bit-|computer|software|netzwerk|rechner\b|drucker|hardware/, ["monitor", "laptop", "server"]],
+  [/verleih|vermiet|leihe|ausleih|leihgabe/, ["handshake", "calendar-clock", "key-round"]],
+  [/inventur|zählung|zaehlung|bestandsaufnahme/, ["clipboard-list", "boxes", "scan-line"]],
+  [/umwelt|abfall|müll|muell|entsorg|recycl/, ["recycle", "trash-2", "leaf"]],
+  [/\bbrand\b|brandschutz|feuer|rettung|notfall|unfall|erste hilfe/, ["flame", "siren", "cross"]],
   [/stunden|zeit/, ["clock", "timer", "hourglass"]],
   [/reinig|putz|hygiene|sauber/, ["spray-can", "brush-cleaning", "sparkles"]],
   [/wartung|reparatur|instandhalt|störung|stoerung|service/, ["wrench", "hammer", "settings"]],
@@ -2034,6 +2066,12 @@ export function suggestSymbols(...texte) {
   for (let stelle = 0; stelle < 3; stelle++) for (const namen of treffer) nimm(namen[stelle]);
   for (const name of ALLGEMEIN) nimm(name);
   return out;
+}
+
+/** Trifft irgendein Wort der Texte ein Stichwort? Sonst sind die Vorschläge nur die allgemeinen Bilder. */
+export function symbolFits(...texte) {
+  const stuecke = texte.filter(Boolean).map((x) => String(x).toLowerCase());
+  return STICHWORTE.some(([muster]) => stuecke.some((x) => muster.test(x)));
 }
 
 /** Ein Vorschlag aus den Worten der App. Trifft kein Stichwort, ein Bild, das auf jede App passt. */

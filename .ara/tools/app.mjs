@@ -121,7 +121,7 @@ import { localized, t } from "./lib/i18n.mjs";
 import { call, reason } from "./lib/arasul.mjs";
 import { einmalWiederholen, liveKonflikt, netzSatz } from "./lib/fassung.mjs";
 import { connect, withContract } from "./lib/link.mjs";
-import { suggestSymbol, suggestSymbols, symbolFindings } from "./lib/symbole.mjs";
+import { suggestSymbol, suggestSymbols, symbolFindings, symbolFits } from "./lib/symbole.mjs";
 import { catchUpLines, checkManifest, promisedFolders, summarize } from "./lib/contract.mjs";
 import { ARRANGEMENT_FILE, appArrangement, arrangementFile, arrangementLines, redeployLines, releaseLines } from "./lib/appways.mjs";
 import {
@@ -650,8 +650,12 @@ function createApp(name) {
       wunsch
         ? `- Symbol: ${fields.symbol}`
         : t(
-            `- Symbol: ${fields.symbol} (chosen by the kit; the three that fit: ${suggestSymbols(...symbolTexte).join(", ")}. Another one with --app ${name} --symbol <name>)`,
-            `- Symbol: ${fields.symbol} (vom Kit gewählt; die drei, die passen: ${suggestSymbols(...symbolTexte).join(", ")}. Ein anderes mit --app ${name} --symbol <name>)`
+            symbolFits(...symbolTexte)
+              ? `- Symbol: ${fields.symbol} (chosen by the kit; the three that fit: ${suggestSymbols(...symbolTexte).join(", ")}. Another one with --app ${name} --symbol <name>)`
+              : `- Symbol: ${fields.symbol} (a general picture: no word of the app points to a better one. Ask what the house would pick, look at https://lucide.dev/icons, and set it with --app ${name} --symbol <name>)`,
+            symbolFits(...symbolTexte)
+              ? `- Symbol: ${fields.symbol} (vom Kit gewählt; die drei, die passen: ${suggestSymbols(...symbolTexte).join(", ")}. Ein anderes mit --app ${name} --symbol <name>)`
+              : `- Symbol: ${fields.symbol} (ein allgemeines Bild: kein Wort der App weist auf ein besseres hin. Frag, was das Haus nehmen würde, sieh auf https://lucide.dev/icons nach und setz es mit --app ${name} --symbol <name>)`
           ),
       abteilungWunsch
         ? `- ${t("Department", "Abteilung")}: ${abteilungWunsch.abteilung}`

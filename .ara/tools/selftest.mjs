@@ -16300,8 +16300,11 @@ const FACH_APP_LADESATZ = {
  * Seit 0.87.0 19.500: wie jede Seite beginnt (Kopf mit Werkzeugen, Symbole über die Bibliothek) und
  * die Frage nach dem Symbol mit drei Vorschlägen kosten rund 220 Tokens, und ohne sie baut der Agent
  * die Seite mit eigener Kopfzeile und freien Symbolen, und der Bau hält am fehlenden Symbol an.
+ * Seit 0.102.0 19.700: die Sätze zur bedingten Stufe (eigener Flow, Bedingung im Backend) und zu den
+ * Verbindungen aus dem Blatt kosten rund 130 Tokens, und ohne sie rät /app, wie eine Stufe nur
+ * manchmal kommt und welche Dienste das Haus nutzt.
  */
-const FACH_APP_GRENZE = 19500;
+const FACH_APP_GRENZE = 19700;
 
 check("Der Ladesatz von /app fuer eine Fach-App bleibt unter 19.000 Tokens, in beiden Sprachen", () => {
   // Bis 0.36.0 las /app fuer eine Fach-App rund 31.000 Tokens, davon ein
@@ -17309,13 +17312,16 @@ for (const lang of ["en", "de"]) {
       assert(felderLib.leftoverScaffoldFinding({ freigabe: vorlageFlow.replace("---\n", "---\nstufen:\n  - name: a\n"), freigabe_bedingt: bedingterFlow }, serverVorlage).length === 0, "eine Stufe in jedem Fall wird gemahnt");
       assert(felderLib.leftoverScaffoldFinding({ freigabe: vorlageFlow, freigabe_bedingt: bedingterFlow }, 'const FLOW = "freigabe_bedingt";\n').length === 0, "die Mahnung bleibt, obwohl FLOW umgestellt ist");
       // Das Symbol folgt dem Titel vor den Nebenworten und kennt auch Häuser jenseits von Steuerbüro und Pflege.
-      const { suggestSymbol } = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "symbole.mjs")).href);
+      const { suggestSymbol, symbolFits: symbolFitsFn } = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "symbole.mjs")).href);
+      assert(!symbolFitsFn("x", "Zzyzx", "qwertz asdf"), "ein Text ohne passendes Wort gilt als passend");
       for (const [erwartet, ...texte] of [
         ["wrench", "x", "Wartungsberichte Aufzug", "Techniker trägt Termin im Kalender ein"],
         ["tree-palm", "x", "Urlaubsantrag", "Büro trägt den Termin im Kalender ein"],
         ["triangle-alert", "x", "Reklamationen", "Lieferung beschädigt, Kunde meldet"],
         ["hard-hat", "x", "Baustellenabnahme", "Bauleiter prüft die Mängel"],
         ["chef-hat", "x", "Küchenbestellung", "Beschaffung für die Gastronomie"],
+        ["dog", "x", "Aufnahme eines Hundes in die Pension", "Impfausweis wird angesehen"],
+        ["bike", "x", "Fahrradreparatur", "Rad kommt in die Werkstatt"],
       ]) {
         assert(suggestSymbol(...texte) === erwartet, `das Symbol zu „${texte[1]}“ ist ${suggestSymbol(...texte)}, erwartet ${erwartet}`);
       }

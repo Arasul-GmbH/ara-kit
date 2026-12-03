@@ -68,7 +68,8 @@ const is = (names, text) => names.some((n) => lower(n) === lower(text));
 export const isNothing = (cell) => /^\s*(?:-+|\u2013|\u2014|n\/a)?\s*$/i.test(String(cell ?? ""));
 
 /** Eine Zelle, die "keine" sagt, wo eine Liste steht (zu lesende, aenderbare Felder). */
-export const isNone = (cell) => isNothing(cell) || /^\s*(?:none|no|keine?r?s?|nein)\s*$/i.test(String(cell));
+export const isNone = (cell) =>
+  isNothing(cell) || /^\s*(?:none|no|keine?r?s?|nein)\s*$/i.test(String(cell)) || /^\s*(?:not said|nicht gesagt)\b.*(?:see open|siehe offen)\s*$/i.test(String(cell));
 
 /** Eine Entscheidung, die in jedem Fall kommt, und nicht nur in manchen. */
 export const isAlways = (cell) => /^\s*(?:always|every(?: case| time| run)?|each (?:case|time)|immer|jedes mal|in jedem fall|stets)\s*$/i.test(String(cell ?? ""));
