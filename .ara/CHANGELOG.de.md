@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.101.0 (2026-12-03)
+
+Contract: up to 15
+
+- **Das Angebot streicht den Plattform-Vorbehalt nicht mehr durch einen vergessenen Schalter (M5).** `offer.mjs` braucht genau eins von `--platform <name>` (nicht auf echter Hardware erprobt, der Vorbehaltsabsatz bleibt im Angebot) oder `--platform-tried <name>` (der Absatz entfällt). Das zweite nimmt es nur für eine Plattform an, die die eine Liste des Kits, `.ara/tools/lib/tried-platforms.mjs` (heute der NVIDIA Jetson AGX Orin 64GB), als auf echter Hardware erprobt führt. Ohne beides bricht das Werkzeug mit einem Satz ab, der beide Wege nennt. Der Selbsttest prüft alle drei Fälle und dass Leistungsbeschreibung und Blatt `purchase-path` mit der Liste übereinstimmen.
+
 ## 0.100.0 (2026-12-03)
 
 Kontrakt: bis 15

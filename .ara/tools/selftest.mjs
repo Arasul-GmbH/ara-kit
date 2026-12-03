@@ -11438,6 +11438,7 @@ await checkAsync("Der Kaufweg ohne Netz: Probekunde von der Akte bis zur Zahlung
     // 3. Angebot mit einem Kit-Befehl, dann als PDF. Anlage 1 und 5 bleiben außen vor.
     run = await forkTool("offer.mjs", [
       "--customer", "probe-kw14", "--new", "--date", "2026-10-14",
+      "--platform-tried", "NVIDIA Jetson AGX Orin 64GB",
       "--position", "Hardware, Probegerät|2875,00",
       "--position", "Arasul-Lizenz, einmalig, an das Gerät gebunden|1610,00",
       "--position", "Installation und Datenanbindung, 1 Tag vor Ort|440,00",
@@ -11452,6 +11453,29 @@ await checkAsync("Der Kaufweg ohne Netz: Probekunde von der Akte bis zur Zahlung
     assert(run.status === 0 && existsSync(join(fork, angebot)), `Angebot fehlt: ${run.stdout}${run.stderr}`);
     assert(/5\.455,00 Euro/.test(read(angebot)), "die Summe des Angebots stimmt nicht");
     assert(!/\{[^}\n]+\}/.test(read(angebot)), `im Angebot steht ein Platzhalter:\n${read(angebot).match(/\{[^}\n]+\}/g)}`);
+    assert(!/nicht auf echter Hardware erprobt/.test(read(angebot)), "mit --platform-tried steht der Vorbehalt noch im Angebot");
+    // Die Entscheidung zur Plattform wird erzwungen: ohne Angabe, mit unerprobter Plattform als erprobt, mit beiden.
+    const basis = ["--customer", "probe-kw14", "--new", "--date", "2026-10-15", "--position", "Hardware, Probegerät|2875,00"];
+    run = await forkTool("offer.mjs", basis);
+    assert(run.status !== 0 && /--platform /.test(run.stderr) && /--platform-tried/.test(run.stderr), `ohne Angabe bricht das Angebot nicht ab:\n${run.stdout}${run.stderr}`);
+    assert(!existsSync(join(fork, "customers/probe-kw14/documents/2026-10-15-angebot-2.md")), "ohne Angabe ist trotzdem ein Angebot entstanden");
+    run = await forkTool("offer.mjs", [...basis, "--platform-tried", "NVIDIA DGX Spark"]);
+    assert(run.status !== 0 && /Liste der auf echter Hardware erprobten/.test(run.stderr), `DGX Spark als erprobt wurde angenommen:\n${run.stdout}${run.stderr}`);
+    run = await forkTool("offer.mjs", [...basis, "--platform", "NVIDIA DGX Spark", "--platform-tried", "NVIDIA Jetson AGX Orin 64GB"]);
+    assert(run.status !== 0 && /schließen einander aus/.test(run.stderr), "beide Schalter wurden angenommen");
+    run = await forkTool("offer.mjs", [...basis, "--platform", "NVIDIA DGX Spark"]);
+    const mitVorbehalt = readdirSync(join(fork, "customers/probe-kw14/documents")).find((f) => /^2026-10-15-angebot-/.test(f) && f.endsWith(".md"));
+    assert(run.status === 0 && mitVorbehalt, `mit --platform kein Angebot:\n${run.stdout}${run.stderr}`);
+    assert(/Die Plattform "NVIDIA DGX Spark" ist bislang nicht auf echter Hardware erprobt worden/.test(read(`customers/probe-kw14/documents/${mitVorbehalt}`)), "mit --platform fehlt der Vorbehaltsabsatz");
+    // Die Liste steht an einer Stelle: Leistungsbeschreibung und Wissensblatt führen genau ihre Plattformen als live.
+    const liste = (await import("./lib/tried-platforms.mjs")).TRIED_PLATFORMS;
+    const lb = readFileSync(join(ROOT, ".ara/vorlagen/leistungsbeschreibung.md"), "utf8");
+    const live = [...lb.matchAll(/^\| (.+?) \| \*\*live\*\* \|/gm)].map((m) => m[1]);
+    assert(live.join("|") === liste.map((p) => p.name).join("|"), `Leistungsbeschreibung und Liste der erprobten Plattformen weichen ab: ${live} gegen ${liste.map((p) => p.name)}`);
+    for (const blatt of ["purchase-path.md", "purchase-path.de.md"]) {
+      const text = readFileSync(join(ROOT, ".ara/knowledge", blatt), "utf8");
+      assert(liste.every((p) => text.includes(p.name)) && /tried-platforms\.mjs/.test(text), `${blatt} nennt die Liste der erprobten Plattformen nicht`);
+    }
     run = await forkTool("offer.mjs", ["--pdf", angebot]);
     const ohneChromium = /Kein Chromium gefunden/.test(run.stdout + run.stderr);
     if (!ohneChromium) {

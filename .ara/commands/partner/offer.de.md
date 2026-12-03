@@ -145,6 +145,7 @@ hast, sagst du als ungeprüft an.
       Ende des Blattes geprüft. Recht ändert sich, das Blatt nicht von allein
 - [ ] Anlage 5 Nachweis Datenverarbeitung beigefügt und Abschnitt 3 entweder am Gerät
       gemessen oder ausdrücklich als noch zu messen gekennzeichnet
+- [ ] Plattform mit `--platform` oder `--platform-tried` entschieden (das Werkzeug weigert sich sonst; Liste der erprobten: `.ara/tools/lib/tried-platforms.mjs`)?
 - [ ] Steht eine Plattform drin, die in der Leistungsbeschreibung nicht als erprobt
       geführt wird? Dann ist der Vorbehaltsabsatz zwingend, im Angebot **und** im
       Kaufvertrag, § 444 BGB
