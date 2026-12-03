@@ -16,7 +16,7 @@ without a network: `node .ara/tools/selftest.mjs`, the check "Der Kaufweg ohne N
 | 1 | The request arrives | by hand, in your words | nothing yet: the contact form of the website is the business of the website, not of the kit |
 | 2 | Customer file | `node .ara/tools/customer.mjs --customer probe-kw14 --new` (the name as it comes)` | `customers/probe-kw14/customer.md`. Street, postcode and city are filled in by hand, the invoice needs them |
 | 3 | Is every price there | `node .ara/tools/calculation.mjs` | ten numbers or the list of missing ones |
-| 4 | Offer as PDF | `node .ara/tools/offer.mjs --customer probe-kw14 --new --position "Text|Price" …`, then `offer.mjs --pdf <offer>.md` | the offer as file and as PDF. It refuses while a placeholder stands in it |
+| 4 | Offer as PDF | `node .ara/tools/offer.mjs --customer probe-kw14 --new --position "Text|Price" --platform-tried "<name>" …` (or `--platform "<name>"`), then `offer.mjs --pdf <offer>.md` | the offer as file and as PDF. It refuses while a placeholder stands in it |
 | 5 | Licence code | see "The licence code" below | the level the device reports |
 | 6 | Invoice as PDF | `node .ara/tools/invoice.mjs --customer probe-kw14 --new --from-offer <offer>.md`, `--check`, `--pdf` | invoice 2026-0001 with the data file inside, state `gestellt` |
 | 7 | Payment received | `node .ara/tools/invoice.mjs --paid 2026-0001 --on <date>` | state `bezahlt` in `business/invoices.md`, with the date |
@@ -36,6 +36,16 @@ without a network: `node .ara/tools/selftest.mjs`, the check "Der Kaufweg ohne N
   `storniert`, and nothing for money. `--paid` is new: it only works on a number that stands as
   `gestellt`, takes the day of the receipt, and sets the state `bezahlt`. **The kit does not look
   at a bank account.** You note what you saw on your statement.
+
+## Which platform counts as tried
+
+The offer refuses to be written without a decision on the platform: `--platform <name>` (not tried
+on real hardware, the reservation paragraph stands in the offer) or `--platform-tried <name>` (the
+paragraph is struck). The second only works for platforms that the kit's one list carries as tried
+on real hardware, `.ara/tools/lib/tried-platforms.mjs`, today the NVIDIA Jetson AGX Orin 64GB. The
+same list is the source for the Leistungsbeschreibung, section 2, row `live`. A platform that is
+not on it, the DGX Spark for one, only goes with `--platform`. A forgotten switch never strikes the
+reservation: the tool stops with a sentence that names both ways.
 
 ## The licence code
 

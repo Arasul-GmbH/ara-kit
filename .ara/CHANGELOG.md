@@ -13,6 +13,12 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.101.0 (2026-12-03)
+
+Contract: up to 15
+
+- **The offer no longer strikes the platform reservation by a forgotten switch (M5).** `offer.mjs` needs exactly one of `--platform <name>` (not tried on real hardware, the reservation paragraph stays in the offer) or `--platform-tried <name>` (the paragraph is struck). The second is only accepted for a platform that the kit's one list, `.ara/tools/lib/tried-platforms.mjs` (today the NVIDIA Jetson AGX Orin 64GB), carries as tried on real hardware. Without either the tool stops with a sentence that names both ways. The self-test checks all three cases and that the Leistungsbeschreibung and the sheet `purchase-path` agree with the list.
+
 ## 0.100.0 (2026-12-03)
 
 Contract: up to 15

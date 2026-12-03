@@ -17,7 +17,9 @@
  *       --schedule "Step|When;Step|When"   the time plan
  *       --valid-days <n>                   validity, default 30
  *       --care-yearly "300,00"             care price from year two, else care_yearly of company.md
- *       --platform <name>                  only if it is not tried on real hardware
+ *       --platform <name>                  the platform is not tried on real hardware: the reservation stays in
+ *       --platform-tried <name>            the platform is on the kit's list of tried ones: the reservation goes
+ *                                          (exactly one of the two is required, the list: lib/tried-platforms.mjs)
  *   node .ara/tools/offer.mjs --pdf <offer.md>   print it. Refuses while a placeholder stands
  *
  * The annexes 1 and 5 need the mirror and the device. This tool does not make them: the
@@ -43,7 +45,9 @@
  *       --schedule "Schritt|Wann;Schritt|Wann"   der Zeitplan
  *       --valid-days <n>                   Gültigkeit, Vorgabe 30
  *       --care-yearly "300,00"             Wartung ab Jahr zwei, sonst care_yearly aus company.md
- *       --platform <name>                  nur wenn sie nicht auf echter Hardware erprobt ist
+ *       --platform <name>                  die Plattform ist nicht auf echter Hardware erprobt: der Vorbehalt bleibt
+ *       --platform-tried <name>            die Plattform steht auf der Liste der erprobten im Kit: der Vorbehalt entfällt
+ *                                          (genau eins von beiden ist Pflicht, die Liste: lib/tried-platforms.mjs)
  *   node .ara/tools/offer.mjs --pdf <angebot.md>   drucken. Weigert sich, solange ein Platzhalter steht
  *
  * Die Anlagen 1 und 5 brauchen Spiegel und Gerät. Dieses Werkzeug macht sie nicht: das
@@ -58,6 +62,7 @@ import { fileURLToPath } from "node:url";
 import { ROOT, customerPath, ensureDir, fail, helpOnly, parseArgs, readFrontmatter, today } from "./lib/kit.mjs";
 import { t } from "./lib/i18n.mjs";
 import { addDays, formatAmount, isDate } from "./lib/invoice.mjs";
+import { triedNames, triedPlatform } from "./lib/tried-platforms.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -105,6 +110,29 @@ const customerFile = join(customerPath(customer), "customer.md");
 if (!existsSync(customerFile)) fail(t(`There is no customer "${customer}".`, `Den Kunden "${customer}" gibt es nicht.`));
 if (!positionArgs.length) {
   fail(t('At least one --position "Text|Price" is needed.', 'Mindestens eine --position "Text|Preis" ist nötig.'));
+}
+
+// Plattform-Vorbehalt: die Entscheidung wird erzwungen, nicht vorausgesetzt.
+const platform = str(arg.platform);
+const platformTried = str(arg["platform-tried"]);
+if (platform && platformTried) {
+  fail(t("--platform and --platform-tried exclude each other: say which one holds.", "--platform und --platform-tried schließen einander aus: sag, welches gilt."));
+}
+if (!platform && !platformTried) {
+  fail(
+    t(
+      `No offer without a decision on the platform: pass --platform <name> (not tried on real hardware, the reservation stands in the offer) or --platform-tried <name> (only for ${triedNames()}, then the reservation is struck).`,
+      `Kein Angebot ohne Entscheidung zur Plattform: gib --platform <name> an (nicht auf echter Hardware erprobt, der Vorbehalt steht im Angebot) oder --platform-tried <name> (nur für ${triedNames()}, dann entfällt der Vorbehalt).`
+    )
+  );
+}
+if (platformTried && !triedPlatform(platformTried)) {
+  fail(
+    t(
+      `"${platformTried}" is not on the kit's list of platforms tried on real hardware (${triedNames()}). Use --platform "${platformTried}" so the reservation stands in the offer.`,
+      `"${platformTried}" steht nicht auf der Liste der auf echter Hardware erprobten Plattformen des Kits (${triedNames()}). Nimm --platform "${platformTried}", dann steht der Vorbehalt im Angebot.`
+    )
+  );
 }
 
 const company = readFrontmatter(join(ROOT, "business", "company.md")).fields;
@@ -238,8 +266,7 @@ text = text
   .replace(/\{Gemessen am \{JJJJ-MM-TT\} am gelieferten Gerät\. \| (Die Messung[\s\S]*?nachgereicht\.)\}/, "$1")
   .replace(/dir nachgereicht\./, "Ihnen nachgereicht.");
 
-// Plattform-Vorbehalt: nur mit --platform, sonst gestrichen.
-const platform = str(arg.platform);
+// Plattform-Vorbehalt: nur mit --platform im Angebot, gestrichen nur mit --platform-tried.
 text = text.replace(/\{Nur wenn Position 1[\s\S]*?\}\n(Die Plattform "\{Plattform\}"[\s\S]*?Kaufvertrag, den\s+du mit dem Kunden schließt\.)\n\n/, (_, body) =>
   platform ? `${body.replace("{Plattform}", platform).replace(/ Derselbe Vorbehalt[\s\S]*$/, "")}\n\n` : ""
 );

@@ -66,7 +66,9 @@ A missing value is not filled with a plausible one. It stays a placeholder in cu
 3. **Fill in the Leistungsbeschreibung.** It comes before the offer, not after. It fixes what is
    owed, and the offer refers to it. Procedure below.
 4. **Write the offer.** `node .ara/tools/offer.mjs --customer <customer> --new --position "Text|Price" …`
-   fills `.ara/vorlagen/angebot.md`, sender from `business/company.md`.
+   with `--platform <name>` (not tried on real hardware: reservation paragraph stays) or
+   `--platform-tried <name>` (only for a platform on `.ara/tools/lib/tried-platforms.mjs`: paragraph
+   struck), one of the two is required; fills `.ara/vorlagen/angebot.md`, sender from `business/company.md`.
 5. **Assemble the annexes.** Five, see below. All five, or the offer does not go out.
 6. **Work through the checklists.** Every template carries an HTML comment with its own list at the
    end. The comment does not land in the PDF, the list is binding nevertheless.

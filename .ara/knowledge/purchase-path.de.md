@@ -16,7 +16,7 @@ Weg ohne Netz nach: `node .ara/tools/selftest.mjs`, die Prüfung "Der Kaufweg oh
 | 1 | Die Anfrage kommt | von Hand, in deinen Worten | noch nichts: das Kontaktformular der Website ist Sache der Website, nicht des Kits |
 | 2 | Kundenakte | `node .ara/tools/customer.mjs --customer probe-kw14 --new` (der Name, wie er kommt)` | `customers/probe-kw14/customer.md`. Straße, PLZ und Ort trägst du von Hand ein, die Rechnung braucht sie |
 | 3 | Liegt jeder Preis vor | `node .ara/tools/calculation.mjs` | zehn Zahlen oder die Liste der fehlenden |
-| 4 | Angebot als PDF | `node .ara/tools/offer.mjs --customer probe-kw14 --new --position "Text|Preis" …`, dann `offer.mjs --pdf <angebot>.md` | das Angebot als Datei und als PDF. Es weigert sich, solange ein Platzhalter drinsteht |
+| 4 | Angebot als PDF | `node .ara/tools/offer.mjs --customer probe-kw14 --new --position "Text|Preis" --platform-tried "<name>" …` (oder `--platform "<name>"`), dann `offer.mjs --pdf <angebot>.md` | das Angebot als Datei und als PDF. Es weigert sich, solange ein Platzhalter drinsteht |
 | 5 | Lizenzcode | siehe "Der Lizenzcode" unten | die Stufe, die das Gerät meldet |
 | 6 | Rechnung als PDF | `node .ara/tools/invoice.mjs --customer probe-kw14 --new --from-offer <angebot>.md`, `--check`, `--pdf` | Rechnung 2026-0001 mit der Datendatei darin, Stand `gestellt` |
 | 7 | Zahlung eingegangen | `node .ara/tools/invoice.mjs --paid 2026-0001 --on <datum>` | Stand `bezahlt` in `business/invoices.md`, mit dem Tag |
@@ -36,6 +36,16 @@ Weg ohne Netz nach: `node .ara/tools/selftest.mjs`, die Prüfung "Der Kaufweg oh
   `storniert`, und nichts für Geld. `--paid` ist neu: es geht nur an einer Nummer, die als `gestellt`
   steht, nimmt den Tag des Eingangs und setzt den Stand `bezahlt`. **Das Kit sieht in kein
   Bankkonto.** Du vermerkst, was du auf deinem Kontoauszug gesehen hast.
+
+## Welche Plattform als erprobt gilt
+
+Das Angebot entsteht nicht ohne Entscheidung zur Plattform: `--platform <name>` (nicht auf echter
+Hardware erprobt, der Vorbehaltsabsatz steht im Angebot) oder `--platform-tried <name>` (der Absatz
+entfällt). Das zweite geht nur für Plattformen, die die eine Liste des Kits als auf echter Hardware
+erprobt führt, `.ara/tools/lib/tried-platforms.mjs`, heute der NVIDIA Jetson AGX Orin 64GB. Dieselbe
+Liste ist die Quelle für die Leistungsbeschreibung, Abschnitt 2, Zeile `live`. Eine Plattform, die
+nicht darauf steht, etwa der DGX Spark, geht nur mit `--platform`. Ein vergessener Schalter streicht
+den Vorbehalt nie: das Werkzeug bricht mit einem Satz ab, der beide Wege nennt.
 
 ## Der Lizenzcode
 

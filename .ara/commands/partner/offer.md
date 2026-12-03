@@ -145,6 +145,7 @@ announce as unchecked.
       the end of the sheet checked. Law changes, the sheet does not change by itself
 - [ ] Annex 5 Nachweis Datenverarbeitung attached and section 3 either measured on the
       device or explicitly marked as still to be measured
+- [ ] Platform decided with `--platform` or `--platform-tried` (the tool refuses without; the list of tried ones: `.ara/tools/lib/tried-platforms.mjs`)?
 - [ ] Is a platform named in it that the service description does not carry as tried? Then
       the reservation paragraph is mandatory, in the offer **and** in the sales contract,
       section 444 BGB
