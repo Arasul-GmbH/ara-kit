@@ -348,7 +348,9 @@ export function deriveApp(sheet) {
   const out = { titel: sheet.title };
   const aim = sheet.text("aim").replace(/\s+/g, " ").trim();
   const first = aim.match(/^(.+?[.!?])(\s|$)/);
-  out.beschreibung = (first ? first[1] : aim).slice(0, 200);
+  const satz = first ? first[1] : aim;
+  // Länger als 200 Zeichen: am letzten Wortende davor kürzen, mit Auslassungspunkten, nicht mitten im Wort.
+  out.beschreibung = satz.length <= 200 ? satz : `${satz.slice(0, 199).replace(/[\s,;:]+\S*$/, "")}…`;
 
   if (sheet.trigger.kit) {
     const parsed = parseAusloeser(sheet.trigger.kit);
