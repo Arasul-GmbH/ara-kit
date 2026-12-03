@@ -209,6 +209,13 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
           return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist genehmigt; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.join(", ")}). Nachtragen geht nur in leere Felder.` };
         }
       }
+      // Ein Feld, das erst nach der Freigabe entsteht (`nachher`), setzt nicht, wer einreicht: sonst setzte er die Bedingung einer Stufe selbst.
+      if (!nachtrag && rumpf.angaben && typeof rumpf.angaben === "object") {
+        const spaeter = (formular.felder ?? []).filter((f) => f.nachher && rumpf.angaben[f.name] !== undefined && rumpf.angaben[f.name] !== null && rumpf.angaben[f.name] !== "");
+        if (spaeter.length) {
+          return { status: 409, datensatz: null, fehler: `${spaeter.map((f) => f.bezeichnung || f.name).join(", ")} wird erst am genehmigten Vorgang nachgetragen, nicht beim Anlegen.` };
+        }
+      }
       if (inhalt && !darfAendern(vorgang) && !nachtrag) {
         return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist eingereicht; Auswahl, Positionen und Angaben ändern sich nicht mehr.` };
       }

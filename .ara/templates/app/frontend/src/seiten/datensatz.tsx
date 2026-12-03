@@ -46,6 +46,7 @@ import {
   Textarea,
   Werkzeug,
 } from "@marken";
+import { useFormular } from "../formular";
 import {
   anhangAdresse,
   euro,
@@ -366,6 +367,8 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
   const anhaenge = useAnhaenge(offenId);
   const notieren = useNotieren(offenId ?? 0);
   const anhaengen = useAnhaengen(offenId ?? 0);
+  // Den Reiter „Positionen“ gibt es nur, wenn das Formular Positionen hat (oder schon welche da sind).
+  const formularFelder = useFormular().data?.felder;
 
   const x = letzter.current;
   if (!x) return null;
@@ -381,7 +384,7 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
 
   const bereiche = [
     { id: "daten", titel: "Daten" },
-    { id: "positionen", titel: "Positionen", zahl: d.positionen.length },
+    ...(!formularFelder || formularFelder.some((f) => f.typ === "positionen") || d.positionen.length ? [{ id: "positionen", titel: "Positionen", zahl: d.positionen.length }] : []),
     { id: "anhaenge", titel: "Anhänge", zahl: d.anhaenge },
     { id: "notizen", titel: "Notizen", zahl: d.notizen },
   ];

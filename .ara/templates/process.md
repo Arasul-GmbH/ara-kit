@@ -43,7 +43,8 @@ off the paper by itself, "May be corrected" the ones a person may still change.
 
 ## Decisions
 
-Where somebody has to say yes or no before it goes on. One row per decision.
+Where somebody has to say yes or no before it goes on. One row per decision. "After step" is the
+step after which it is decided; the deciding itself is no step of its own above.
 
 | After step | Stage | Who decides | In which cases | Based on what | If no |
 | --- | --- | --- | --- | --- | --- |

@@ -12,7 +12,8 @@
  * `gruppe`. Ein Feld mit `titel: true` gibt dem Vorgang seinen Titel, wenn kein Feld `titel` heißt.
  * Grenzen aus der Prüfregel des Plans prüft `wertLesen`: `min`, `max`, `groesserAls`, `kleinerAls`
  * (Zahl, Betrag in Euro), `maxLaenge` (Text); `pflichtWenn: { feld, wert }` macht ein Feld zur
- * Pflicht, wenn ein anderes diesen Wert hat („Pflicht bei Härtefall“).
+ * Pflicht, wenn ein anderes diesen Wert hat („Pflicht bei Härtefall“). `nachher: true` heißt: das Feld
+ * entsteht erst nach der Freigabe und wird am genehmigten Vorgang nachgetragen, nie beim Anlegen.
  *
  * Die Typen: `text`, `langtext`, `zahl`, `betrag` (Euro, gespeichert in Cent), `datum`, `janein`,
  * `auswahl` (einer der `werte`), `email`, `telefon`. Sechs Namen haben ihren Platz in der

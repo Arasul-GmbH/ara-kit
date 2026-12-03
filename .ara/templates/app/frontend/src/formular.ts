@@ -27,6 +27,29 @@ export interface Feld {
   maxLaenge?: number;
   /** Pflicht, wenn ein anderes Feld diesen Wert hat („Pflicht bei Härtefall“). */
   pflichtWenn?: { feld: string; wert: string };
+  groesserAls?: number;
+  kleinerAls?: number;
+  /** Wird erst am genehmigten Vorgang nachgetragen, nicht im Formular „Neu“. */
+  nachher?: boolean;
+}
+
+/** Das erste Feld, dessen Wert die Grenzen aus der Prüfregel verletzt, mit dem Satz dazu; dieselben Sätze wie im Backend. */
+export function erstesFalsches(felder: Feld[], werte: Record<string, string>): { feld: Feld; satz: string } | null {
+  for (const feld of felder) {
+    const roh = (werte[feld.name] ?? "").trim();
+    if (!roh) continue;
+    const name = feld.bezeichnung;
+    if (feld.maxLaenge && roh.length > feld.maxLaenge) return { feld, satz: `${name}: höchstens ${feld.maxLaenge} Zeichen, hier sind es ${roh.length}.` };
+    if (feld.typ !== "zahl" && feld.typ !== "betrag") continue;
+    const zahl = Number((/,/.test(roh) ? roh.replace(/\./g, "").replace(",", ".") : roh).replace(/\s|€/g, ""));
+    if (!Number.isFinite(zahl)) return { feld, satz: `${name}: „${roh}“ ist keine Zahl.` };
+    const z = (x: number) => x.toLocaleString("de-DE");
+    if (feld.min !== undefined && zahl < feld.min) return { feld, satz: `${name}: mindestens ${z(feld.min)}.` };
+    if (feld.max !== undefined && zahl > feld.max) return { feld, satz: `${name}: höchstens ${z(feld.max)}.` };
+    if (feld.groesserAls !== undefined && !(zahl > feld.groesserAls)) return { feld, satz: `${name}: größer als ${z(feld.groesserAls)}.` };
+    if (feld.kleinerAls !== undefined && !(zahl < feld.kleinerAls)) return { feld, satz: `${name}: kleiner als ${z(feld.kleinerAls)}.` };
+  }
+  return null;
 }
 
 /** Ist das Feld bei diesen Werten Pflicht? */

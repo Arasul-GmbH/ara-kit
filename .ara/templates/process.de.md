@@ -43,7 +43,8 @@ die das Gerät selbst vom Papier lesen soll, „Änderbar“ die, die ein Mensch
 
 ## Entscheidungen
 
-Wo jemand Ja oder Nein sagen muss, bevor es weitergeht. Eine Zeile je Entscheidung.
+Wo jemand Ja oder Nein sagen muss, bevor es weitergeht. Eine Zeile je Entscheidung. „Nach Schritt“
+ist der Schritt, nach dem entschieden wird; das Entscheiden selbst ist kein eigener Schritt oben.
 
 | Nach Schritt | Stufe | Wer entscheidet | In welchen Fällen | Worauf es sich stützt | Bei Nein |
 | --- | --- | --- | --- | --- | --- |

@@ -34,7 +34,7 @@ import { Feldgruppe, Formularseite, Hauptkapsel, Icon, Input, Kopf, Label, Meldu
 import { useAnmeldung } from "../rahmen/anmeldung";
 import { useEinreichen } from "../vorgaenge";
 import { useAuswahl, useDatensaetze, useSpeichern } from "../datensaetze";
-import { EIGENE_PLAETZE, erstesLeeres, gruppiert, istPflicht, titelAus, useFormular, type Feld, type Formular } from "../formular";
+import { EIGENE_PLAETZE, erstesFalsches, erstesLeeres, gruppiert, istPflicht, titelAus, useFormular, type Feld, type Formular } from "../formular";
 import { AuswahlFeld, LEERE_ZEILE, PositionenEingabe, positionenAus, type Zeile } from "./datensatz";
 
 /** Das Wort neben einem Feldnamen: ob es sein muss oder sein darf. */
@@ -44,7 +44,9 @@ function Pflicht({ muss }: { muss: boolean }) {
 
 /** Was unter einem Feld steht: die Hilfe, die Prüfregel und ein Beispiel aus dem Plan. */
 function Hilfe({ feld }: { feld: Feld }) {
-  const teile = [feld.hilfe, feld.regel, feld.beispiel ? `Zum Beispiel: ${feld.beispiel}` : null].filter(Boolean);
+  // Bei einer Auswahl steht die Regel („eins aus: …“) schon in der Liste; dort nicht noch einmal als Satz.
+  const regel = feld.typ === "auswahl" || feld.typ === "janein" ? null : feld.regel;
+  const teile = [feld.hilfe, regel, feld.beispiel && feld.typ !== "auswahl" ? `Zum Beispiel: ${feld.beispiel}` : null].filter(Boolean);
   return teile.length ? <p className="text-ui-xs text-muted-foreground">{teile.join(" · ")}</p> : null;
 }
 
@@ -60,11 +62,13 @@ export function Neu() {
 
 function Formularseite_({ formular }: { formular: Formular }) {
   const anmeldung = useAnmeldung();
-  const felder = formular.felder;
+  // Was erst nach der Freigabe nachgetragen wird (`nachher`), steht hier nicht: wer einreicht, setzt es nicht selbst.
+  const felder = formular.felder.filter((f) => !f.nachher);
   const hat = (name: string) => felder.some((f) => f.name === name);
   const [werte, setWerte] = useState<Record<string, string>>(() => (hat("zustaendig") ? { zustaendig: anmeldung.nutzer ?? "" } : ({} as Record<string, string>)));
   const [zeilen, setZeilen] = useState<Zeile[]>([{ ...LEERE_ZEILE }, { ...LEERE_ZEILE }]);
   const [fehlt, setFehlt] = useState<string | null>(null);
+  const [warum, setWarum] = useState<string | null>(null);
   const [zeilenFehler, setZeilenFehler] = useState<string | null>(null);
   const feldRefs = useRef<Record<string, HTMLElement | null>>({});
   const einreichen = useEinreichen();
@@ -86,13 +90,17 @@ function Formularseite_({ formular }: { formular: Formular }) {
     if (laeuft) return;
     const leer = erstesLeeres(felder, werte);
     const titel = titelAus(felder, werte);
-    if (leer || !titel) {
-      const feld = leer ?? felder[0];
+    // Erst prüfen, dann anlegen: ein Wert außerhalb der Grenzen legte sonst einen leeren Vorgang an (Fremdtest D nach PR 140).
+    const falsch = leer ? null : erstesFalsches(felder, werte);
+    if (leer || !titel || falsch) {
+      const feld = leer ?? falsch?.feld ?? felder[0];
       setFehlt(feld?.name ?? null);
+      setWarum(falsch?.satz ?? null);
       if (feld) feldRefs.current[feld.name]?.focus();
       return;
     }
     setFehlt(null);
+    setWarum(null);
     const { positionen, fehler } = hat("positionen") ? positionenAus(zeilen) : { positionen: [], fehler: null };
     setZeilenFehler(fehler);
     if (fehler) return;
@@ -173,7 +181,7 @@ function Formularseite_({ formular }: { formular: Formular }) {
           // hielte im hellen Thema keine 4,5:1.
           <p id={`${id}-fehlt`} className="flex items-center gap-1.5 text-ui-sm text-foreground">
             <Icon symbol={CircleAlert} className="text-destructive" />
-            {feld.bezeichnung} fehlt noch. Ohne diese Angabe geht der Vorgang nicht in die Freigabe.
+            {warum ?? `${feld.bezeichnung} fehlt noch. Ohne diese Angabe geht der Vorgang nicht in die Freigabe.`}
           </p>
         )}
       </div>
