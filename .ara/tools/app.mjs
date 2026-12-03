@@ -671,6 +671,14 @@ function createApp(name) {
             ),
           ]
         : []),
+      ...(fields.bedingt && !fields.stufen
+        ? [
+            t(
+              "- No stage comes in every case: the flow freigabe is still the scaffold's and asks one approval in every run. It goes when the condition code is written (--check says so): FLOW in backend/server.mjs then points at the flow the condition picks.",
+              "- Keine Stufe kommt in jedem Fall: der Flow freigabe ist noch der der Vorlage und holt in jedem Lauf eine Freigabe ein. Er entfällt, wenn der Code der Bedingung geschrieben ist (--check sagt es): FLOW in backend/server.mjs zeigt dann auf den Flow, den die Bedingung wählt."
+            ),
+          ]
+        : []),
       ...(fields.bedingt
         ? fields.bedingt.map((e) =>
             t(

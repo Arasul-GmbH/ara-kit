@@ -1969,7 +1969,7 @@ export const LUCIDE_NAMEN = new Set(NAMEN);
  * Wörter aus Kennung, Titel und Beschreibung einer App und die Bilder, die ein Mensch dazu
  * erwartet, das naheliegende zuerst. `/app` legt drei davon zur Wahl vor (`suggestSymbols`).
  */
-const STICHWORTE = [
+const STICHWORTE_ROH = [
   [/beleg|quittung|rechnung|kassenbon|ausgabe/, ["receipt", "receipt-euro", "file-text"]],
   [/abschluss|jahresabschluss|bilanz|buchhaltung|buchung/, ["calculator", "book-open-check", "landmark"]],
   [/urlaub|abwesen|ferien/, ["tree-palm", "calendar-off", "plane"]],
@@ -1987,7 +1987,7 @@ const STICHWORTE = [
   [/fahr|auto|flotte|kfz|fuhrpark/, ["car", "truck", "fuel"]],
   [/mail|post|brief/, ["mail", "inbox", "send"]],
   [/bericht|auswertung|statistik|kennzahl/, ["chart-column", "chart-line", "file-chart-column"]],
-  [/messen|\bprüf|protokoll|kontrolle|abnahme/, ["clipboard-list", "gauge", "ruler"]],
+  [/messen|prüf|protokoll|kontrolle|abnahme/, ["clipboard-list", "gauge", "ruler"]],
   [/wissen|handbuch|anleitung/, ["book-open", "library", "graduation-cap"]],
   [/\bhund|welpe|hunde/, ["dog", "bone", "paw-print"]],
   [/\bkatze|kater/, ["cat", "paw-print", "fish"]],
@@ -2021,6 +2021,8 @@ const STICHWORTE = [
   [/inventur|zählung|zaehlung|bestandsaufnahme/, ["clipboard-list", "boxes", "scan-line"]],
   [/umwelt|abfall|müll|muell|entsorg|recycl/, ["recycle", "trash-2", "leaf"]],
   [/\bbrand\b|brandschutz|feuer|rettung|notfall|unfall|erste hilfe/, ["flame", "siren", "cross"]],
+  [/\bsicherheit|sicherung|absturz|arbeitsschutz|gefahr|schutzausrüstung|schutzausruestung/, ["shield-check", "shield-alert", "siren"]],
+  [/kletter|seil|karabiner|\bgurt|bergsport|wandern/, ["mountain", "mountain-snow", "route"]],
   [/stunden|zeit/, ["clock", "timer", "hourglass"]],
   [/reinig|putz|hygiene|sauber/, ["spray-can", "brush-cleaning", "sparkles"]],
   [/wartung|reparatur|instandhalt|störung|stoerung|service/, ["wrench", "hammer", "settings"]],
@@ -2040,6 +2042,10 @@ const STICHWORTE = [
   [/sicherheit|zutritt|schlüssel|schluessel/, ["shield-check", "key-round", "lock"]],
 ];
 
+/** Umlaute als ae, oe, ue, ss: eine Kennung hat keine, ein Titel hat sie, und beide sollen dasselbe treffen. */
+const glatt = (text) => String(text).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+const STICHWORTE = STICHWORTE_ROH.map(([muster, namen]) => [new RegExp(glatt(muster.source)), namen]);
+
 /** Bilder, die auf jede App passen: sie füllen auf, wenn die Worte weniger als drei hergeben. */
 const ALLGEMEIN = [SYMBOL_FALLBACK, "layout-grid", "folder-open", "clipboard-list"];
 
@@ -2049,19 +2055,22 @@ const ALLGEMEIN = [SYMBOL_FALLBACK, "layout-grid", "folder-open", "clipboard-lis
  * mischt sich danach ein; was fehlt, füllen allgemeine Bilder auf.
  */
 export function suggestSymbols(...texte) {
-  const stuecke = texte.filter(Boolean).map((x) => String(x).toLowerCase());
+  const stuecke = texte.filter(Boolean).map(glatt);
   const out = [];
   const nimm = (name) => {
     if (out.length < 3 && LUCIDE_NAMEN.has(name) && !out.includes(name)) out.push(name);
   };
-  // Je früher ein Wort in der Reihe der Texte steht (Kennung, Titel, Beschreibung, dann was ein Prozess
-  // sonst sagt), desto weiter vorn kommen seine Bilder; im selben Text das Wort, das früher steht, dann die Reihe der Stichworte.
+  // Was ein Wort wiegt: die ersten drei Texte (Kennung, Titel, Beschreibung) dreifach, jeder weitere Text,
+  // den ein Prozess liefert (Ziel, Papiere, Schritte), einfach. Ein Bild, auf das viele Worte des Prozesses
+  // zeigen, schlägt ein Wort, das nur einmal im Titel steht. Bei gleichem Gewicht gilt der frühere Text,
+  // im selben Text das Wort, das früher steht, dann die Reihe der Stichworte.
   const treffer = STICHWORTE.map(([muster, namen], i) => {
     const rang = stuecke.findIndex((x) => muster.test(x));
-    return { rang, stelle: rang < 0 ? 0 : stuecke[rang].search(muster), i, namen };
+    const gewicht = stuecke.reduce((summe, x, at) => summe + (muster.test(x) ? (at < 3 ? 3 : 1) : 0), 0);
+    return { rang, gewicht, stelle: rang < 0 ? 0 : stuecke[rang].search(muster), i, namen };
   })
     .filter((x) => x.rang >= 0)
-    .sort((a, b) => a.rang - b.rang || a.stelle - b.stelle || a.i - b.i)
+    .sort((a, b) => b.gewicht - a.gewicht || a.rang - b.rang || a.stelle - b.stelle || a.i - b.i)
     .map((x) => x.namen);
   for (let stelle = 0; stelle < 3; stelle++) for (const namen of treffer) nimm(namen[stelle]);
   for (const name of ALLGEMEIN) nimm(name);
@@ -2070,7 +2079,7 @@ export function suggestSymbols(...texte) {
 
 /** Trifft irgendein Wort der Texte ein Stichwort? Sonst sind die Vorschläge nur die allgemeinen Bilder. */
 export function symbolFits(...texte) {
-  const stuecke = texte.filter(Boolean).map((x) => String(x).toLowerCase());
+  const stuecke = texte.filter(Boolean).map(glatt);
   return STICHWORTE.some(([muster]) => stuecke.some((x) => muster.test(x)));
 }
 

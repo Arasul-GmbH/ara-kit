@@ -103,7 +103,8 @@ export function servicesFromSheet(lines) {
   const out = [];
   for (const line of lines ?? []) {
     const text = String(line).trim();
-    if (!text || /^(?:-+|none|no|keine?r?s?|nichts|nein|nothing(?: leaves the device)?)\b[.\s]*$/i.test(text)) continue;
+    // "Keine", auch mit einem Satz dahinter ("Keine. Ersatz wird per Mail bestellt"): wer "keine" sagt, nennt keinen Dienst.
+    if (!text || /^(?:-+|none|no|keine?r?s?|nichts|nein|nothing(?: leaves the device)?)(?![\p{L}\p{N}-])/iu.test(text)) continue;
     const [head, ...rest] = text.split(":");
     const said = rest.join(":").trim();
     const known = KNOWN.find((entry) => entry.words.test(text));

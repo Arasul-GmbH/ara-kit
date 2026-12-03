@@ -17279,6 +17279,11 @@ for (const lang of ["en", "de"]) {
       run = tool("app.mjs", ["--app", appName, "--connections", "--prozess", mitDienst], "", env);
       assert(run.status === 0 && /Mail provider|Mail-Anbieter/.test(run.stdout) && /Duty roster service|Dienstplan-Dienst/.test(run.stdout), `die Dienste des Blattes werden nicht genannt: ${run.stdout}`);
       assert(!/Calendar service|Kalender-Dienst/.test(run.stdout), `ein Wort im Schritt wird als Dienst vorgeschlagen: ${run.stdout}`);
+      // "Keine" mit einem Satz dahinter ist weiter "keine".
+      const keineMitSatz = join(work, "keine-mit-satz.md");
+      writeFileSync(keineMitSatz, BLATT[lang].text(false).replace(lang === "en" ? "- None\n" : "- Keine\n", lang === "en" ? "- None. Parts are ordered by mail, as always\n" : "- Keine. Ersatz wird wie immer per Mail bestellt\n"));
+      run = tool("app.mjs", ["--app", appName, "--connections", "--prozess", keineMitSatz], "", env);
+      assert(run.status === 0 && /no outside service|keinen Dienst von außen/.test(run.stdout), `"Keine" mit Satz dahinter wird als Dienst gelesen: ${run.stdout}`);
       // Ohne den Abschnitt rät das Kit nicht, es sagt, was zu fragen ist.
       const ohneDienste = join(work, "ohne-dienste.md");
       writeFileSync(ohneDienste, BLATT[lang].text(false).replace(/## (Outside services|Dienste von außen)\n\n- (None|Keine)\n\n/, ""));
@@ -17316,6 +17321,7 @@ for (const lang of ["en", "de"]) {
       assert(!symbolFitsFn("x", "Zzyzx", "qwertz asdf"), "ein Text ohne passendes Wort gilt als passend");
       for (const [erwartet, ...texte] of [
         ["wrench", "x", "Wartungsberichte Aufzug", "Techniker trägt Termin im Kalender ein"],
+        ["clipboard-list", "materialpruefung", "Materialprüfung Seile, Gurte", "Prüfprotokoll im Ordner", "Prüfprotokoll", "Excel-Liste Material", "prüft das Teil genau"],
         ["tree-palm", "x", "Urlaubsantrag", "Büro trägt den Termin im Kalender ein"],
         ["triangle-alert", "x", "Reklamationen", "Lieferung beschädigt, Kunde meldet"],
         ["hard-hat", "x", "Baustellenabnahme", "Bauleiter prüft die Mängel"],
