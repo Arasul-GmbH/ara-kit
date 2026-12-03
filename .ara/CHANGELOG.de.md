@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.104.0 (2026-12-03)
+
+Contract: up to 15
+
+- **Die App-Vorlage folgt dem Plan (K17).** (1) **Das Formular „Neu“ kommt aus den Feldern des Plans:** `--plan-aktiv` schreibt das erste Formular aus „Felder und Formulare“ nach `backend/kern/formular.json` (Text, Langtext, Zahl, Betrag, Datum, Auswahl mit Werten, Ja/Nein; Pflicht, Gruppe, Hilfe), die Seite zeichnet daraus, der Kern prüft jede Angabe und lässt einen Vorgang erst in die Freigabe, wenn alle Pflichtfelder gefüllt sind. `--build` hält an, wenn Formular und Plan auseinanderlaufen, und nennt die Felder; `--app <app> --formular` schreibt es neu. (2) **Muster 7 spricht das Wort des Hauses:** das Prozessblatt hat unter „Wer sieht was“ die Zeile „Die Akte heißt im Haus: das Haus, die Häuser“, der Plan übernimmt sie, `--add-pattern clients` und `--akte "<der Fall, die Fälle>"` schreiben das Wort mit Artikel und Fällen in `akte.mjs` und `akte.ts`, und jede Seite und Meldung des Musters nimmt es von dort. Ohne Wort bleibt „Mandant“, und das Werkzeug sagt es. (3) **Ein Platz für den Schritt nach dem Ja:** `backend/kern/weiter.mjs` sagt, welcher Flow nach dem Ja einer Stufe kommt; der Kern startet ihn am selben Vorgang, ein Nein in einer späteren Stufe legt den Vorgang wie bisher zurück, und kommt gar keine Stufe, ist er ohne Freigabe genehmigt. Wer in einer bedingten Stufe entscheidet, steht in `geraete` in `server.mjs`. `--new --prozess` schreibt je bedingte Stufe die Zeile vor, die ihre Bedingung tragen soll. (4) **Entscheider von außen:** entscheidet im Blatt jemand außerhalb des Hauses (Beirat, Kunde, Eigentümer, Behörde), trägt die Zeile im Plan „Konto am Gerät: offen“, `/app` fragt es, und `--plan-aktiv` nimmt den Plan erst, wenn es beantwortet ist; die Frist von 24 Stunden steht für sie als Annahme. (5) **Der Test einer bedingten Stufe prüft die Bedingung:** `--build` verlangt einen Test, der `weiter(` mindestens zweimal aufruft und einmal den Flow, einmal etwas anderes erwartet; nur den Namen zu nennen reicht nicht mehr. Die README der App beschreibt die echten Schritte der Vorlage (Entwurf, in die Freigabe ziehen).
+
 ## 0.103.0 (2026-12-03)
 
 Contract: up to 15

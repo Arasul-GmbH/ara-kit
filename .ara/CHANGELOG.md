@@ -13,6 +13,12 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.104.0 (2026-12-03)
+
+Contract: up to 15
+
+- **The app template follows the plan (K17).** (1) **The form "Neu" comes from the plan's fields:** `--plan-aktiv` writes the first form of "Felder und Formulare" to `backend/kern/formular.json` (text, long text, number, amount, date, choice with values, yes/no; required, group, help), the page draws from it, the core checks every entry and lets an item into approval only once every required field is filled. `--build` stops when form and plan drift apart and names the fields; `--app <app> --formular` writes it again. (2) **Pattern 7 speaks the word of the house:** the process sheet has the line "What a file is called here: das Haus, die Häuser" under "Who sees what", the plan takes it over, `--add-pattern clients` and `--akte "<der Fall, die Fälle>"` write the word with article and cases into `akte.mjs` and `akte.ts`, and every page and message of the pattern takes it from there. Without a word "Mandant" stays, and the tool says so. (3) **A place for the step after the yes:** `backend/kern/weiter.mjs` says which flow follows the yes of a stage; the core starts it on the same item, a no in a later stage puts the item back as before, and when no stage is due it is approved without approval. Who decides in a conditional stage stands in `geraete` in `server.mjs`. `--new --prozess` writes for each conditional stage the line that is to carry its condition. (4) **Deciders outside the house:** when somebody outside the house decides in the sheet (board, customer, owner, authority), the line in the plan carries "Konto am Gerät: offen", `/app` asks it, and `--plan-aktiv` takes the plan only once it is answered; the deadline of 24 hours stands as an assumption for them. (5) **The test of a conditional stage checks the condition:** `--build` wants a test that calls `weiter(` at least twice and expects the flow once and something else once; naming the flow is no longer enough. The app's README describes the real steps of the template (draft, drag into approval).
+
 ## 0.103.0 (2026-12-03)
 
 Contract: up to 15

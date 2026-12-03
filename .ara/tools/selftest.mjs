@@ -7238,7 +7238,7 @@ await checkAsync("Eine Beleg-App aus Vorlage und den Mustern Mandanten, Belege u
     bericht = addPatterns(wurzel, ["documents", "clients", "receipts", "history"], { id: "belege", name: "Belegeingang" });
     assert(!bericht.missing.length && !bericht.hand.length && !bericht.kept.length, `das Einhängen braucht Handarbeit: ${JSON.stringify(bericht)}`);
     const migrationen = readdirSync(join(paket, "ablage", "migrationen")).sort();
-    assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "003-datensaetze.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
+    assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "003-datensaetze.sql", "004-stufenfolge.sql", "005-angaben.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
     const flow = readFileSync(join(wurzel, "flows", "freigabe.md"), "utf8");
     assert(/original: "api\/vorgaenge\/\{\{vorgang\}\}\/beleg\.\{\{endung\}\}"/.test(flow) && /- name: endung/.test(flow), `das Original folgt nicht der Endung des Belegs:\n${flow}`);
     const befundeFlow = flowFieldFindings("freigabe", flow);
@@ -17598,7 +17598,7 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     delete paket.scripts.build;
     writeFileSync(paketDatei, JSON.stringify(paket, null, 2));
     run = tool("app.mjs", ["--app", name, "--build"], "", env);
-    assert(run.status !== 0 && /nie käme/.test(run.stderr) && /freigabe_widerspruch/.test(run.stderr) && /flowStarten/.test(run.stderr) && /nach Schritt 7/.test(run.stderr) && !/eine Zeile/.test(run.stderr.replace("nicht eine Zeile", "")), `der Bau ist grün, obwohl nichts den bedingten Flow startet, oder die Meldung sagt nicht, wann: ${run.stdout}${run.stderr}`);
+    assert(run.status !== 0 && /nie käme/.test(run.stderr) && /freigabe_widerspruch/.test(run.stderr) && /geraete/.test(run.stderr) && /kern\/weiter\.mjs/.test(run.stderr) && /nach Schritt 7/.test(run.stderr) && !/eine Zeile/.test(run.stderr.replace("nicht eine Zeile", "")), `der Bau ist grün, obwohl nichts den bedingten Flow startet, oder die Meldung sagt nicht, wann: ${run.stdout}${run.stderr}`);
     assert(!existsSync(join(dir, "build")), "es entstand trotzdem ein Bau");
     // Ein Name im Kommentar oder in einem Test startet nichts.
     writeFileSync(join(dir, "backend", "kern", "widerspruch.mjs"), '// flow: "freigabe_widerspruch"\nexport const FLOW_WIDERSPRUCH = "freigabe_widerspruch";\n');
@@ -17609,10 +17609,19 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     writeFileSync(join(dir, "backend", "kern", "widerspruch.mjs"), 'export const widerspruchStarten = (anschluss, vereinbarung) => anschluss(vereinbarung, process.env, { name: "x", flow: "freigabe_widerspruch" });\n');
     // Gestartet ist er jetzt, aber ob nur unter der Bedingung, zeigt erst ein Test (Fremdtest 2 nach Fremdtest 5).
     run = tool("app.mjs", ["--app", name, "--build"], "", env);
-    assert(run.status !== 0 && /kein Test in backend\/test\/ nennt ihn/.test(run.stderr), `ein Start ohne Test der Bedingung lässt den Bau durch: ${run.stdout}${run.stderr}`);
+    assert(run.status !== 0 && /kein Test in backend\/test\/ prüft seine Bedingung/.test(run.stderr), `ein Start ohne Test der Bedingung lässt den Bau durch: ${run.stdout}${run.stderr}`);
+    // Ein Test, der nur den Namen nennt, prüft keine Bedingung (K17, 0.104.0).
     writeFileSync(join(dir, "backend", "test", "widerspruch.test.mjs"), 'import { test } from "node:test";\ntest("freigabe_widerspruch startet nur nach einer Absetzung", () => {});\n');
     run = tool("app.mjs", ["--app", name, "--build"], "", env);
-    assert(!/nie käme/.test(run.stdout + run.stderr), `der Bau hält an, obwohl das Backend den Flow nennt: ${run.stdout}${run.stderr}`);
+    assert(run.status !== 0 && /prüft seine Bedingung/.test(run.stderr), `ein Test, der den Flow nur nennt, lässt den Bau durch: ${run.stdout}${run.stderr}`);
+    // Die Bedingung steht in kern/weiter.mjs, der Test ruft weiter mit und ohne sie.
+    const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
+    const weiterText = readFileSync(weiterDatei, "utf8");
+    assert(/freigabe_widerspruch/.test(weiterText), "--new --prozess schreibt die bedingte Stufe nicht nach kern/weiter.mjs");
+    writeFileSync(weiterDatei, weiterText.replace(/\n  return null;\n\}\s*$/, '\n  if (nach === "freigabe" && angaben.abgesetzt === "ja") return "freigabe_widerspruch";\n  return null;\n}\n'));
+    writeFileSync(join(dir, "backend", "test", "widerspruch.test.mjs"), 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { weiter } from "../kern/weiter.mjs";\ntest("freigabe_widerspruch nur nach einer Absetzung", async () => {\n  assert.equal(await weiter({ vorgang: {}, nach: "freigabe", angaben: { abgesetzt: "ja" } }), "freigabe_widerspruch");\n  assert.equal(await weiter({ vorgang: {}, nach: "freigabe", angaben: { abgesetzt: "nein" } }), null);\n});\n');
+    run = tool("app.mjs", ["--app", name, "--build"], "", env);
+    assert(!/nie käme|prüft seine Bedingung/.test(run.stdout + run.stderr), `der Bau hält an, obwohl ein Test die Bedingung prüft: ${run.stdout}${run.stderr}`);
     return "immer und bedingt richtig gelesen, Symbol clipboard-plus aus beiden Werkzeugen, Beschreibung und Freigaben aus dem Blatt, kein leerer Plan, kein Bau ohne Bedingung";
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -17620,6 +17629,95 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     if (merker === null) rmSync(stateFile, { force: true });
     else writeFileSync(stateFile, merker);
   }
+});
+
+// K17, 0.104.0: die App-Vorlage folgt dem Plan. Formular aus den Feldern, Wort des Hauses, Entscheider von außen, Test der Bedingung.
+await checkAsync("Vorlage folgt dem Plan: Formular aus den Feldern, Wort des Hauses, Entscheider von außen, Test prüft die Bedingung", async () => {
+  const form = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "formular.mjs")).href);
+  const akte = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "akte.mjs")).href);
+  const felder = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "felder.mjs")).href);
+  const proc = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "process.mjs")).href);
+  // Das Formular aus der Tabelle des Plans.
+  const plan = `## Felder je Formular\n\n| Formular | Feld | Typ | Pflicht | Beispiel | Regel |\n| --- | --- | --- | --- | --- | --- |\n| Schadensmeldung | Objekt | Text | ja | Lindenstraße 4 | - |\n| Schadensmeldung | Art des Schadens | Auswahl | ja | Wasser, Dach, Heizung | - |\n| Schadensmeldung | Kosten geschätzt | Betrag | nein | 1.200 € | - |\n| Schadensmeldung | Gemeinschaftseigentum | Ja/Nein | ja | ja | - |\n| Schadensmeldung | Foto | Anhang | nein | - | - |\n| Rückmeldung | Antwort | Langtext | ja | - | - |\n\n## Weiter\n`;
+  const aus = form.formularAusPlan(plan);
+  assert(aus.titel === "Schadensmeldung" && aus.fehler.length === 0, `das Formular wird nicht gelesen: ${JSON.stringify(aus)}`);
+  const typen = Object.fromEntries(aus.felder.map((f) => [f.bezeichnung, f.typ]));
+  assert(typen["Objekt"] === "text" && typen["Art des Schadens"] === "auswahl" && typen["Kosten geschätzt"] === "betrag" && typen["Gemeinschaftseigentum"] === "janein" && !("Foto" in typen) && !("Antwort" in typen), `Typen oder Auswahl der Felder stimmen nicht: ${JSON.stringify(typen)}`);
+  assert(aus.felder.find((f) => f.typ === "auswahl").werte?.join("|") === "Wasser|Dach|Heizung", "die Werte der Auswahl kommen nicht aus dem Beispiel");
+  assert(aus.felder.find((f) => f.bezeichnung === "Objekt").titel === true, "das erste Pflichtfeld mit Text ist nicht der Titel");
+  assert(aus.hinweise.some((h) => /Foto/.test(h)), "ein Anhang wird ohne Hinweis übergangen");
+  assert(form.formularAusPlan(plan.replace("| Betrag |", "| Farbe |")).fehler.some((f) => /Farbe/.test(f)), "ein unbekannter Typ wird geraten");
+  assert(form.formularAbweichungen(aus, aus).length === 0, "ein gleiches Formular weicht ab");
+  const anders = { felder: aus.felder.filter((f) => f.bezeichnung !== "Objekt").map((f) => (f.typ === "betrag" ? { ...f, pflicht: true } : f)) };
+  const abw = form.formularAbweichungen(aus, anders);
+  assert(abw.some((x) => /Objekt/.test(x)) && abw.some((x) => /Kosten geschätzt/.test(x) && /Pflicht/.test(x)), `Abweichungen werden nicht genannt: ${abw}`);
+  // Der Kern der Vorlage nimmt dasselbe Format.
+  const kern = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "kern", "formular.mjs")).href);
+  const f = kern.formular({ quelle: "plan", titel: aus.titel, felder: aus.felder });
+  assert(/Objekt/.test(String(f.vollstaendig({ titel: "", angaben: {} }))), "ein fehlendes Pflichtfeld hält den Vorgang nicht an");
+
+  // Das Wort des Hauses.
+  const haus = akte.parseAkte("das Haus, die Häuser").wort;
+  assert(haus.genus === "n" && haus.genitiv === "Hauses" && haus.mehrzahlDativ === "Häusern", `die Formen von Haus stimmen nicht: ${JSON.stringify(haus)}`);
+  const kunde = akte.parseAkte("der Kunde, die Kunden").wort;
+  assert(kunde.akkusativ === "Kunden" && kunde.genitiv === "Kunden", "Kunde wird nicht schwach gebeugt");
+  const fall = akte.parseAkte("der Fall, die Fälle").wort;
+  assert(fall.akkusativ === "Fall" && fall.genitiv === "Falls" && fall.mehrzahlDativ === "Fällen", `die Formen von Fall stimmen nicht: ${JSON.stringify(fall)}`);
+  assert(akte.parseAkte("Haus, Häuser").error && akte.parseAkte("das Haus").error, "ein Wort ohne Artikel oder Mehrzahl wird geraten");
+  assert(akte.akteAusText("- Die Akte heißt im Haus: das Objekt, die Objekte.") === "das Objekt, die Objekte" && akte.akteAusText("- Die Akte heißt im Haus: <mit Artikel>") === null, "die Zeile des Plans wird nicht gelesen");
+  const probe = mkdtempSync(join(tmpdir(), "ara-akte-"));
+  try {
+    for (const rel of akte.AKTE_DATEIEN) {
+      mkdirSync(join(probe, dirname(rel)), { recursive: true });
+      copyFileSync(join(ROOT, ".ara", "templates", "app-patterns", "clients", rel), join(probe, rel));
+    }
+    akte.akteSchreiben(probe, haus);
+    const backendAkte = await import(pathToFileURL(join(probe, akte.AKTE_DATEIEN[0])).href);
+    assert(backendAkte.WORT.einzahl === "Haus" && /Haus/.test(readFileSync(join(probe, akte.AKTE_DATEIEN[1]), "utf8")), "das Wort landet nicht in beiden Dateien des Musters");
+  } finally {
+    rmSync(probe, { recursive: true, force: true });
+  }
+  for (const rel of ["frontend/src/seiten/mandanten.tsx", "backend/kern/mandanten.mjs"]) {
+    const text = readFileSync(join(ROOT, ".ara", "templates", "app-patterns", "clients", rel), "utf8");
+    const fest = text.replace(/^\s*(\/\/|\*).*$/gm, "").match(/"[^"\n]*\bMandant(?:en)?\b[^"\n]*"|`[^`\n]*\bMandant(?:en)?\b[^`\n]*`|>[^<{}\n]*\bMandant(?:en)?\b[^<{}\n]*</g);
+    assert(!fest, `${rel} sagt noch fest „Mandant“: ${fest}`);
+  }
+
+  // Entscheider von außen.
+  assert(proc.isOutside("Verwaltungsbeirat") && proc.isOutside("die Kundin") && !proc.isOutside("Inhaber") && !proc.isOutside("Praxismanagerin"), "wer von außen entscheidet, wird nicht erkannt");
+  const appName = "selftest-k17-konto";
+  const appDir = join(ROOT, "apps", appName);
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const merker = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  try {
+    assert(tool("app.mjs", ["--app", appName, "--new", "--titel", "Kontoprobe", "--beschreibung", "Probe der Kontofrage"], "", {}).status === 0, "--new scheitert");
+    assert(tool("app.mjs", ["--app", appName, "--plan", "Beirat"], "", {}).status === 0, "--plan scheitert");
+    const planDatei = join(appDir, "plans", "offen", readdirSync(join(appDir, "plans", "offen"))[0]);
+    beantworten(planDatei);
+    const mitKonto = readFileSync(planDatei, "utf8").replace(/(## (?:Wo ein Mensch entscheidet|Where a human decides)\n)/, "$1\n- Beirat (Verwaltungsbeirat), nur bei Gemeinschaftseigentum. Konto am Gerät: offen (fragt /app)\n");
+    writeFileSync(planDatei, mitKonto);
+    let lauf = tool("app.mjs", ["--app", appName, "--plan-aktiv", basename(planDatei)], "", {});
+    assert(lauf.status !== 0 && /(Konto am Gerät|account on the device)/i.test(lauf.stderr), `der Plan wird aktiv, obwohl offen ist, ob der Beirat ein Konto bekommt: ${lauf.stdout}${lauf.stderr}`);
+    writeFileSync(planDatei, mitKonto.replace("Konto am Gerät: offen (fragt /app)", "Konto am Gerät: nein, die Verwalterin trägt die Entscheidung ein"));
+    lauf = tool("app.mjs", ["--app", appName, "--plan-aktiv", basename(planDatei)], "", {});
+    assert(lauf.status === 0, `der Plan mit beantworteter Kontofrage wird nicht aktiv: ${lauf.stderr}`);
+  } finally {
+    rmSync(appDir, { recursive: true, force: true });
+    if (merker === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, merker);
+  }
+
+  // Der Test einer bedingten Stufe muss die Bedingung prüfen, nicht nur den Namen nennen.
+  const nurName = [{ pfad: "backend/test/a.test.mjs", text: 'test("freigabe_beirat", () => { assert.ok("freigabe_beirat"); });' }];
+  const echt = [{ pfad: "backend/test/a.test.mjs", text: 'test("beirat", async () => {\n  assert.equal(await weiter({ nach: "freigabe", angaben: { g: "ja" } }), "freigabe_beirat");\n  assert.equal(await weiter({ nach: "freigabe", angaben: { g: "nein" } }), null);\n});' }];
+  const einmal = [{ pfad: "backend/test/a.test.mjs", text: 'test("beirat", async () => {\n  assert.equal(await weiter({ nach: "freigabe" }), "freigabe_beirat");\n});' }];
+  assert(!felder.testsCondition("freigabe_beirat", nurName) && !felder.testsCondition("freigabe_beirat", einmal) && felder.testsCondition("freigabe_beirat", echt), "der Test der Bedingung wird falsch erkannt");
+  assert(!felder.testsCondition("freigabe_beirat", [{ pfad: "backend/kern/x.mjs", text: echt[0].text }]), "Code außerhalb von Tests zählt als Test");
+
+  // Der Kern: nach dem Ja kommt, was weiter sagt.
+  const weiter = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "kern", "weiter.mjs")).href);
+  assert((await weiter.weiter({ vorgang: {}, nach: null })) === weiter.ERSTER_FLOW && (await weiter.weiter({ vorgang: {}, nach: "freigabe" })) === null, "die Vorlage von weiter.mjs führt nicht genau eine Stufe");
+  return "Formular, Abweichungen, Wort des Hauses mit Fällen, Entscheider von außen, Test der Bedingung, weiter";
 });
 
 // Der Nachweis des Ablaufs: eine Vorlagen-App trägt ihn, und was von Hand geschieht, nimmt ihn ihr.
