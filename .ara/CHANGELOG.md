@@ -13,6 +13,12 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.103.0 (2026-12-03)
+
+Contract: up to 15
+
+- **The process sheet reaches the app without a guess, second run (K17, outside test 5).** Six findings from a physiotherapy practice are closed. (1) **"always, for every new prescription" is always:** "In which cases" is read as always, only sometimes or unclear; "always" may carry an explanation, "always when ...", "every invoice from 5,000 euros" and "for contracts" are conditional, and what reads as neither ("yes") stops `process.mjs --check` instead of a guess. (2) **The symbol:** "Rezept" no longer leads to the pharmacy (prescriptions for therapy, physiotherapy, occupational therapy have a row of their own, `clipboard-plus`), and `--app <name> --symbole --prozess <id>` picks from the same words as `--new --prozess`, both name the same first picture. (3) **`--build` stops** when no file of the backend starts a conditional flow or the scaffold's flow is left over; the message names the two lines that start it. (4) **The description says what the app does** ("Records each case ... and collects the decisions: ...; ... (..., only if ...)"), not the end state from the aim; the sheet's title is a short name of at most 30 characters, `--check` and `process.mjs --new` say so with a suggestion. (5) **The text of every approval carries the sheet's decision:** who decides, based on what, when a conditional stage comes and what a no means (the column "If no"); the README names the deciders per stage instead of "every person in the circle", and who sets a case off. (6) **`--plan-aktiv` takes only an answered plan:** while a heading still carries the scaffold's text or nothing, it stops and names the headings, and the proof records no interview that did not happen. The selftest carries the outside test's sheet as a case.
+
 ## 0.102.0 (2026-12-03)
 
 Contract: up to 15

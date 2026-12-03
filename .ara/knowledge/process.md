@@ -49,7 +49,7 @@ with questions unless the human wants none (see below). Each point lands in its 
 | **Which paper or file each step uses** | Steps, Papers | "What lay on the desk, or was open on the screen?" Every named paper gets a row in Papers |
 | **What stands on the paper, whether it holds personal data, where it lies today** | Papers | Name personal data explicitly. "Folder in the office, mailbox, Excel file?" |
 | **What the device should read off a paper itself, and what a person may still correct** | Papers | Only for a paper that is typed off or filed by hand today. Suggest the often misread details as changeable, **never all by habit** |
-| **Where somebody says yes or no, who, in which cases, based on what, and what happens on no** | Decisions | "Who looks at it before it goes on? Every time, or only in some cases (above an amount, for one kind of case)? What do they look at? And if the answer is no?" A short name per stage, at most five. Nobody decides is an answer |
+| **Where somebody says yes or no, who, in which cases, based on what, and what happens on no** | Decisions | "Who looks at it before it goes on? Every time, or only in some cases (above an amount, for one kind of case)? What do they look at? And if the answer is no?" A short name per stage, at most five. In "In which cases" write "always" (an explanation may follow: "always, for every new order") or "only if ..."; what reads as neither, `--check` asks about. Nobody decides is an answer |
 | **Whether the process calls on anything outside the device** | Outside services | "Does somebody look something up on the internet, use a mail provider, a tax portal or a bank for this?" A paper that only arrives by mail is not a service. "None" is an answer. `/app` suggests connections only from this section |
 | **What goes wrong or deviates** | Exceptions | "The last time something did not fit the usual way: what happened?" "None known" is an answer |
 | **Who may see what** | Who sees what | Everybody everything, or only their own cases, clients, departments, and who hands them out |
@@ -91,7 +91,9 @@ under "Open" with "assumed from <material>", and say it in one sentence at the s
 node .ara/tools/process.mjs --new <id> [--customer <customer>] [--title "<title>"]
 ```
 
-writes the scaffold. Replace every `<...>` with what the human said, in the human's words and in
+writes the scaffold. **The title is a short name for the thing, at most 30 characters** ("Holiday
+requests", not "Check and approve holiday requests"): it becomes the name of the app in the
+sidebar, what happens to the thing goes under Aim. Replace every `<...>` with what the human said, in the human's words and in
 the language of the house, with real umlauts. Then:
 
 ```

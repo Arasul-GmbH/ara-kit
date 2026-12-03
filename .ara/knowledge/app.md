@@ -33,7 +33,7 @@ Look whether the work has a process sheet, the page `/process` writes about how 
   questions below, the picture, what has to stay, when it is finished. An answer that contradicts the
   sheet holds, and the sheet gets the correction. **A stage that comes only in some cases** is built
   as a flow of its own (`--bedingt`, `flows/freigabe_<stage>.md`), and the condition is a line in the
-  backend that starts it: write it, `--check` says while no file of the backend names the flow.
+  backend that starts it: write it, until then `--check` says so and **`--build` stops**.
 - **With gaps** (`process.mjs --check <id>`): back to `/process`, never build on it.
 - **None, and nobody said how the work runs:** offer `/process` first, in one sentence.
 
@@ -150,8 +150,9 @@ Asked in **every** `/app` interview, with drafts as options. The kit writes the 
 says what each does on this device.
 
 1. **The picture of the app.** Every app has one, for the device's sidebar. `node .ara/tools/app.mjs
-   --symbole "<title and description>"` gives three from lucide.dev: offer them as options with a
-   free answer ("receipt, receipt-euro or file-text?"). The choice goes to `--new --symbol <name>`,
+   --symbole "<title and description>"` (with a sheet `--app <name> --symbole --prozess <id>`) gives
+   three from lucide.dev: offer them as options with a free answer ("receipt, receipt-euro or
+   file-text?"). The choice goes to `--new --symbol <name>`,
    later `--app <app> --symbol <name>`. No answer: `--new` takes the first. **Without a valid
    symbol `--build` stops**, and the proof carries it.
    1a. **The department** in the device's store: Einkauf, Produktion, Vertrieb, Verwaltung or a free
@@ -229,8 +230,9 @@ node .ara/tools/app.mjs --app <name> --plan-erledigt <file>  active becomes done
 ```
 
 Plans lie under `apps/<name>/plans/`, and the folder is the state. **At most one is active**, the
-tool allows no second. A plan is done when its version stands **live**, not when the code is
-finished.
+tool allows no second. **`--plan-aktiv` takes only an answered plan**: a heading with the
+scaffold's text or nothing stops it; what stayed open goes there as "Assumption: ...". A plan is done when its
+version stands **live**, not when the code is finished.
 
 ## Building and onto a device
 

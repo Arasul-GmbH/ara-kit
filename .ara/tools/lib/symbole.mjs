@@ -2001,7 +2001,9 @@ const STICHWORTE_ROH = [
   [/musik|konzert|band\b|instrument|proberaum/, ["music", "guitar", "mic"]],
   [/kirche|gemeinde|pfarr|seelsorg/, ["church", "heart-handshake", "users-round"]],
   [/schule|kita|kindergarten|unterricht|\bklasse|schüler|schueler/, ["school", "backpack", "graduation-cap"]],
-  [/apotheke|medikament|rezept|pflege|senioren|klinik/, ["pill", "heart-pulse", "stethoscope"]],
+  // „Rezept“ allein ist kein Arzneimittel: eine Heilmittelverordnung prüft eine Praxis, keine Apotheke (Fremdtest 5).
+  [/heilmittel|verordnung|rezept|physio|krankengymnast|ergotherap|logopäd|logopaed/, ["clipboard-plus", "file-check", "stethoscope"]],
+  [/apotheke|medikament|arznei|tablette|pflege|senioren|klinik/, ["pill", "heart-pulse", "stethoscope"]],
   [/zahn|dental|labor\b/, ["microscope", "stethoscope", "syringe"]],
   [/schreiner|tischler|holz|möbel|moebel/, ["hammer", "ruler", "armchair"]],
   [/maler|lackier|farbe|streich/, ["paint-roller", "paintbrush", "palette"]],

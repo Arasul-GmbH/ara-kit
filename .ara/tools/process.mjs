@@ -40,7 +40,7 @@ import { relative } from "node:path";
 import { ROOT, customerPath, ensureDir, fail, helpOnly, parseArgs, today } from "./lib/kit.mjs";
 import { localized, t } from "./lib/i18n.mjs";
 import { validName } from "./lib/appfile.mjs";
-import { checkSheet, deriveApp, findSheet, listSheets, parseSheet, sheetDir, sheetPath } from "./lib/process.mjs";
+import { TITLE_MAX, checkSheet, deriveApp, findSheet, listSheets, parseSheet, sheetDir, sheetPath } from "./lib/process.mjs";
 import { join } from "node:path";
 
 helpOnly(import.meta.url);
@@ -90,6 +90,14 @@ if (arg.new !== undefined) {
   if (existsSync(path)) fail(t(`${relative(ROOT, path)} already exists. Open it instead.`, `${relative(ROOT, path)} gibt es schon. Öffne es stattdessen.`));
   const template = localized(join(ROOT, ".ara", "templates", "process.md"));
   const title = str(arg.title) || id;
+  if (title.length > TITLE_MAX) {
+    fail(
+      t(
+        `The title "${title}" has ${title.length} characters. It becomes the name of the app in the sidebar, at most ${TITLE_MAX}: a short name for the thing ("Holiday requests"), what happens to it goes under Aim.`,
+        `Der Titel „${title}“ hat ${title.length} Zeichen. Er wird der Name der App in der Seitenleiste, höchstens ${TITLE_MAX}: ein Kurzname für die Sache („Urlaubsanträge“), was damit geschieht, steht unter Ziel.`
+      )
+    );
+  }
   const text = readFileSync(template, "utf8").replace(/\{\{([a-z]+)\}\}/g, (whole, key) => ({ id, title, customer: customer ?? "", date: today() })[key] ?? whole);
   ensureDir(sheetDir(customer));
   writeFileSync(path, text);

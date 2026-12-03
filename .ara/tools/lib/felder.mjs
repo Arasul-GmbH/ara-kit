@@ -406,6 +406,45 @@ export function applyFlowFields(text, { arten, ausloeser, stufen, felder } = {})
   return out;
 }
 
+/**
+ * Der Text, den ein Mensch an einer Freigabe liest, aus der Entscheidung des Prozessblatts: wer
+ * entscheidet, worauf es sich stuetzt, wann die Stufe kommt und was ein Nein bedeutet. Ohne das sagte
+ * jede Freigabe „eingereicht … bestätigen oder ablehnen“, und die Spalte „Bei Nein“ kam nirgends an
+ * (Fremdtest 5, 03.12.2026). `entscheidung` hat `stufe` (Bezeichnung), `wer`, `grundlage`, `beiNein`,
+ * `bedingung`; `app` ist der Name der App. Der Text steht deutsch wie die Vorlage des Flows.
+ */
+export function decisionContext(entscheidung, app) {
+  const satz = (x) => x.replace(/[.\s]+$/, "");
+  const teile = [`Vorgang {{vorgang}} in ${app}, angelegt von {{von}}.`];
+  teile.push(`Zu entscheiden: ${entscheidung.stufe}${entscheidung.wer ? `, entscheidet: ${satz(entscheidung.wer)}` : ""}.`);
+  if (entscheidung.bedingung) teile.push(`Diese Stufe kommt ${entscheidung.nurWenn ?? `nur in diesen Fällen: ${satz(entscheidung.bedingung)}`}.`);
+  if (entscheidung.grundlage) teile.push(`Worauf es sich stützt: ${satz(entscheidung.grundlage)}.`);
+  teile.push(`Was im Vorgang steht, zeigt ${app} unter dieser Nummer.`);
+  teile.push(
+    entscheidung.beiNein
+      ? `Bestätigen heißt: es geht weiter. Ablehnen, mit einer Begründung, heißt: ${satz(entscheidung.beiNein)}.`
+      : "Bestätigen heißt: es geht weiter. Ablehnen, mit einer Begründung, wenn es so nicht weitergehen kann."
+  );
+  return teile.join(" ").replace(/[\r\n]+/g, " ");
+}
+
+/**
+ * Setzt in einem Flow den Text der Freigabe einer Stufe aus dem Prozessblatt (siehe `decisionContext`).
+ * Gesucht wird der Schritt mit `stufe: <name>`; einen Schritt, den es nicht gibt (die Erkennung ist die
+ * erste Stufe), laesst die Funktion, wie er ist.
+ */
+export function applyDecisionText(text, stufe, entscheidung, app) {
+  const at = new RegExp(`( {6}stufe: ${stufe.name}\\n {6}titel: )"[^"\\n]*"\\n( {6}zusammenhang: >-\\n)((?: {8}.*\\n)+)`);
+  const words = decisionContext(entscheidung, app).split(/\s+/);
+  const lines = [];
+  for (const w of words) {
+    if (lines.length && `${lines[lines.length - 1]} ${w}`.length <= 90) lines[lines.length - 1] += ` ${w}`;
+    else lines.push(w);
+  }
+  const titel = quote(`${app}, ${entscheidung.stufe}: Vorgang {{vorgang}} von {{von}}`);
+  return text.replace(at, (_, head, key) => `${head}${titel}\n${key}${lines.map((l) => `        ${l}`).join("\n")}\n`);
+}
+
 /** Der Name des Flows zu einer Stufe, die nur manchmal kommt: `freigabe_<stufe>`, hoechstens 31 Zeichen. */
 export function conditionalFlowName(label) {
   const stage = slug(label);
@@ -481,8 +520,8 @@ export function conditionalFlowFindings(name, text, { backend, imQuelltext }) {
   if (!bedingung || !backend || imQuelltext(name)) return [];
   return [
     t(
-      `Flow ${name} comes only if: ${bedingung}. No file of the backend names it, so nothing starts it and the stage never comes. Write the condition where the app submits (in backend/kern/) and start the flow there.`,
-      `Der Flow ${name} kommt nur, wenn: ${bedingung}. Keine Datei des Backends nennt ihn, also startet ihn nichts und die Stufe kommt nie. Schreib die Bedingung dorthin, wo die App einreicht (in backend/kern/), und starte den Flow dort.`
+      `Flow ${name} comes only in these cases: ${bedingung}. No file of the backend names it, so nothing starts it and the stage never comes. Write the condition where the app submits (in backend/kern/) and start the flow there: in backend/server.mjs a second connection, \`const ${name} = anschluss(vereinbarung, process.env, { name: NAME, flow: "${name}" })\`, and where the condition holds \`await ${name}.flowStarten({ vorgang, von }, { einreicher })\`.`,
+      `Der Flow ${name} kommt nur in diesen Fällen: ${bedingung}. Keine Datei des Backends nennt ihn, also startet ihn nichts und die Stufe kommt nie. Schreib die Bedingung dorthin, wo die App einreicht (in backend/kern/), und starte den Flow dort: in backend/server.mjs ein zweiter Anschluss, \`const ${name} = anschluss(vereinbarung, process.env, { name: NAME, flow: "${name}" })\`, und wo die Bedingung gilt \`await ${name}.flowStarten({ vorgang, von }, { einreicher })\`.`
     ),
   ];
 }

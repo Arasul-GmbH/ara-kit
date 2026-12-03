@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.103.0 (2026-12-03)
+
+Contract: up to 15
+
+- **Das Prozessblatt kommt ohne Vermutung bis zur App, zweiter Lauf (K17, Fremdtest 5).** Sechs Funde aus einer Physiotherapie sind zu. (1) **„immer, bei jedem neuen Rezept“ ist immer:** „In welchen Fällen“ wird als immer, nur manchmal oder unklar gelesen; „immer“ darf eine Erläuterung tragen, „immer wenn …“, „jede Rechnung ab 5.000 Euro“ und „bei Verträgen“ sind bedingt, und was sich weder so noch so lesen lässt („ja“), hält `process.mjs --check` an, statt zu raten. (2) **Das Symbol:** „Rezept“ führt nicht mehr zur Apotheke (Heilmittelverordnung, Physiotherapie, Ergotherapie haben eine eigene Zeile, `clipboard-plus`), und `--app <name> --symbole --prozess <kennung>` wählt aus denselben Worten wie `--new --prozess`, beide nennen dasselbe Bild zuerst. (3) **`--build` hält an**, wenn ein bedingter Flow von keiner Datei des Backends gestartet wird oder der Flow der Vorlage übrig ist; die Meldung nennt die zwei Zeilen, die ihn starten. (4) **Die Beschreibung sagt, was die App tut** („Hält jeden Fall fest … und holt die Entscheidungen ein: Rezeptprüfung (Praxismanagerin); Widerspruch (Inhaber, nur wenn …)“), nicht den Endzustand aus dem Ziel; der Titel des Blattes ist ein Kurzname von höchstens 30 Zeichen, `--check` und `process.mjs --new` sagen es mit einem Vorschlag. (5) **Der Text jeder Freigabe trägt die Entscheidung des Blattes:** wer entscheidet, worauf es sich stützt, wann eine bedingte Stufe kommt und was ein Nein heißt (die Spalte „Bei Nein“); die README nennt die Entscheider je Stufe statt „jede Person im Kreis“ und wer einen Fall anstößt. (6) **`--plan-aktiv` nimmt nur einen beantworteten Plan:** steht unter einer Überschrift noch der Text der Vorlage oder nichts, hält es an und nennt die Überschriften, und der Nachweis trägt kein Interview, das nicht stattfand. Der Selbsttest führt das Blatt des Fremdtests als Fall.
+
 ## 0.102.0 (2026-12-03)
 
 Contract: up to 15
