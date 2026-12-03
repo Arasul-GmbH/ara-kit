@@ -17299,6 +17299,15 @@ for (const lang of ["en", "de"]) {
       // Was das Blatt nicht sagen kann, bleibt dem Gespräch: die Tabelle der Bildschirme ist leer geblieben.
       const bildschirme = plan.split(/^## /m).find((teil) => /^(Screens|Bildschirme)/.test(teil)) ?? "";
       assert(bildschirme && bildschirme.split("\n").filter((z) => /^\|/.test(z)).length === 2, "der Plan hat Bildschirme erfunden, die das Blatt nicht kennt");
+      // Sind alle Stufen bedingt, bleibt der Flow der Vorlage übrig, und die Prüfung sagt es, bis FLOW umgestellt ist.
+      const felderLib = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "felder.mjs")).href);
+      assert(felderLib.conditionalFlowName("Freigabe") === "freigabe_bedingt" && felderLib.conditionalFlowName("Büro") === "freigabe_buero", "der Name des bedingten Flows kollidiert mit dem der Vorlage");
+      const vorlageFlow = "---\nname: freigabe\n---\n";
+      const bedingterFlow = "---\n# Bedingung: ab 150 Euro. Diesen Flow startet die App nur dann, im Backend.\nname: freigabe_bedingt\n---\n";
+      const serverVorlage = 'const FLOW = "freigabe";\n';
+      assert(felderLib.leftoverScaffoldFinding({ freigabe: vorlageFlow, freigabe_bedingt: bedingterFlow }, serverVorlage).length === 1, "der übrig gebliebene Flow der Vorlage fällt nicht auf");
+      assert(felderLib.leftoverScaffoldFinding({ freigabe: vorlageFlow.replace("---\n", "---\nstufen:\n  - name: a\n"), freigabe_bedingt: bedingterFlow }, serverVorlage).length === 0, "eine Stufe in jedem Fall wird gemahnt");
+      assert(felderLib.leftoverScaffoldFinding({ freigabe: vorlageFlow, freigabe_bedingt: bedingterFlow }, 'const FLOW = "freigabe_bedingt";\n').length === 0, "die Mahnung bleibt, obwohl FLOW umgestellt ist");
       // Das Symbol folgt dem Titel vor den Nebenworten und kennt auch Häuser jenseits von Steuerbüro und Pflege.
       const { suggestSymbol } = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "symbole.mjs")).href);
       for (const [erwartet, ...texte] of [

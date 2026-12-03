@@ -1983,6 +1983,7 @@ const STICHWORTE = [
   [/dokument|akte|ablage|archiv|vorgang|vorgänge/, ["folder-open", "files", "archive"]],
   [/personal|mitarbeit|team|schicht/, ["users", "id-card", "user-round-check"]],
   [/lager|bestand|inventar|material/, ["package", "warehouse", "boxes"]],
+  [/fahrrad|e-?bike|pedelec|radwerkstatt/, ["bike", "wrench", "bolt"]],
   [/fahr|auto|flotte|kfz|fuhrpark/, ["car", "truck", "fuel"]],
   [/mail|post|brief/, ["mail", "inbox", "send"]],
   [/bericht|auswertung|statistik|kennzahl/, ["chart-column", "chart-line", "file-chart-column"]],

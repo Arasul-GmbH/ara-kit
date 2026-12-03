@@ -408,7 +408,9 @@ export function applyFlowFields(text, { arten, ausloeser, stufen, felder } = {})
 
 /** Der Name des Flows zu einer Stufe, die nur manchmal kommt: `freigabe_<stufe>`, hoechstens 31 Zeichen. */
 export function conditionalFlowName(label) {
-  return `freigabe_${slug(label)}`.slice(0, 31).replace(/_+$/, "");
+  const stage = slug(label);
+  // `freigabe_freigabe` sagt nichts und `freigabe` waere der Flow der Vorlage selbst.
+  return `freigabe_${stage === "freigabe" ? "bedingt" : stage}`.slice(0, 31).replace(/_+$/, "");
 }
 
 /**
@@ -453,6 +455,24 @@ export function conditionalFlow(scaffold, { stufe, bedingung }) {
   out = out.replace(/^name:\s*\S+/m, `name: ${name}`);
   const note = `# Bedingung: ${bedingung.replace(/[\r\n]+/g, " ")}. Diesen Flow startet die App nur dann, im Backend.`;
   return { name, text: out.replace(/^---\n/, `---\n${note}\n`) };
+}
+
+/**
+ * Der Flow `freigabe` der Vorlage holt in jedem Lauf eine Freigabe ein. Kommt keine Stufe in jedem Fall
+ * (alle sind bedingt), stimmt das nicht mehr, solange `FLOW` im Backend noch auf ihn zeigt.
+ * `flows` ist Name zu Text, `serverText` die Datei `backend/server.mjs` (oder null).
+ */
+export function leftoverScaffoldFinding(flows, serverText) {
+  const scaffold = flows.freigabe;
+  const bedingt = Object.entries(flows).filter(([n, text]) => n !== "freigabe" && /^# Bedingung: /m.test(text)).map(([n]) => n);
+  if (scaffold === undefined || !bedingt.length || /^stufen:/m.test(scaffold)) return [];
+  if (!serverText || !/const FLOW = "freigabe";/.test(serverText)) return [];
+  return [
+    t(
+      `The flow freigabe is still the scaffold's: it asks one approval in every run, and no stage of the process comes in every case (${bedingt.join(", ")} come only on a condition). Point FLOW in backend/server.mjs at the flow the condition picks, or, if no approval is due in the other cases, let the app go on without one, and delete flows/freigabe.md.`,
+      `Der Flow freigabe ist noch der der Vorlage: er holt in jedem Lauf eine Freigabe ein, und keine Stufe des Ablaufs kommt in jedem Fall (${bedingt.join(", ")} kommen nur unter einer Bedingung). Lass FLOW in backend/server.mjs auf den Flow zeigen, den die Bedingung wählt, oder, wenn in den anderen Fällen keine Freigabe fällig ist, lass die App ohne weitergehen, und lösche flows/freigabe.md.`
+    ),
+  ];
 }
 
 /** Ein Flow mit Bedingung, den kein Backend startet: die Stufe kaeme nie. `imQuelltext(name)` sagt, ob eine Datei des Backends ihn nennt. */

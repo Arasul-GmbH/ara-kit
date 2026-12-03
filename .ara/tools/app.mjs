@@ -168,6 +168,7 @@ import {
   conditionalFlowFindings,
   conditionalFlowName,
   contractKnowsChangeText,
+  leftoverScaffoldFinding,
   parseAenderungstext,
   parseArten,
   parseAusloeser,
@@ -1976,8 +1977,14 @@ function flowFindings(dir, manifest, contract) {
   const deviceContract = contract?.kontrakt;
   const path = safeFolder(dir, manifest, "flows.verzeichnis");
   if (!path || !existsSync(path) || !statSync(path).isDirectory()) return [];
-  return readdirSync(path)
-    .filter((file) => file.endsWith(".md"))
+  const dateien = readdirSync(path).filter((file) => file.endsWith(".md"));
+  const buildRoot = safeFolder(dir, manifest, "backend.bauen.verzeichnis");
+  const serverFile = buildRoot ? join(buildRoot, "server.mjs") : null;
+  const uebrig = leftoverScaffoldFinding(
+    Object.fromEntries(dateien.map((file) => [file.replace(/\.md$/, ""), readFileSync(join(path, file), "utf8")])),
+    serverFile && existsSync(serverFile) ? readFileSync(serverFile, "utf8") : null
+  );
+  return [...uebrig, ...dateien
     .flatMap((file) => {
       const name = file.replace(/\.md$/, "");
       const text = readFileSync(join(path, file), "utf8");
@@ -1994,7 +2001,7 @@ function flowFindings(dir, manifest, contract) {
           deviceContract,
         }),
       ];
-    });
+    })];
 }
 
 /**

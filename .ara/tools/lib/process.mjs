@@ -412,7 +412,7 @@ export function findSheet(ref, customer = null) {
 export function planSections(sheet, sheetRef) {
   const steps = sheet.steps.rows.map((r) => `${r.no}. ${r.who}: ${r.does}${isNothing(r.paper) ? "" : ` (${r.paper})`}, ${r.when}`);
   const personal = sheet.papers.rows.filter((r) => !isNothing(r.paper));
-  const people = [...new Set(sheet.steps.rows.map((r) => r.who).filter((w) => !isNothing(w)))];
+  const people = [...new Set([...sheet.steps.rows, ...sheet.decisions.rows].map((r) => r.who).filter((w) => !isNothing(w)))];
   const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`, only if: ${r.cases}`, `, nur wenn: ${r.cases}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}`);
   const lines = (list) => list.join("\n");
   const from = t(`From the process sheet ${sheetRef}.`, `Aus dem Prozessblatt ${sheetRef}.`);
@@ -451,6 +451,14 @@ function flowDraft(sheet) {
   lines.push(`- ${t("Stages, in this order", "Stufen, in dieser Reihenfolge")}: ${d.stufen ?? t("one, from the scaffold", "eine, aus der Vorlage")}`);
   if (d.stufen?.includes(",")) {
     lines.push(`- ${t("Every stage here is asked in every run.", "Jede Stufe hier wird in jedem Lauf gefragt.")}`);
+  }
+  if (!d.stufen && d.bedingt) {
+    lines.push(
+      `- ${t(
+        "No stage comes in every case: the scaffold's flow `freigabe` still asks one approval in every run until the condition code replaces it. The check says so.",
+        "Keine Stufe kommt in jedem Fall: der Flow `freigabe` der Vorlage holt noch in jedem Lauf eine Freigabe ein, bis der Code der Bedingung ihn ersetzt. Die Prüfung meldet es."
+      )}`
+    );
   }
   for (const r of sheet.decisions.rows.filter((x) => !isNothing(x.cases) && !isAlways(x.cases))) {
     lines.push(
