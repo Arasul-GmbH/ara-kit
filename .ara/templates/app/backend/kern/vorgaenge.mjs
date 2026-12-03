@@ -50,8 +50,9 @@
  * `einreichen(id)` fragt `bereit` und startet erst dann den Lauf. `bereit`
  * bekommt den Vorgang und gibt `true` oder den Satz, was noch fehlt, auch
  * asynchron; ein Vorgang, der nicht bereit ist, bleibt in Arbeit ohne Lauf,
- * und der Satz steht an ihm. Die Vorlage gibt immer `true` und reicht gleich
- * nach dem Anlegen ein, weil ihr Formular mit dem Titel vollständig ist.
+ * und der Satz steht an ihm. Davor fragt `vollstaendig` dasselbe für das
+ * Formular: hat jedes Pflichtfeld aus `kern/formular.json` einen Wert? Die
+ * Vorlage setzt nur `vollstaendig`; ein Muster setzt `bereit` (etwa: ein Beleg hängt dran).
  *
  * **Was eingereicht ist, ändert niemand mehr.** `darfAendern(vorgang)` sagt, ob
  * noch etwas dazukommen oder gehen darf: nur in Arbeit. Jede Ablage, die etwas
@@ -64,6 +65,17 @@
  * abgelaufen, nicht gezählt. Die Vorlage meldet niemandem; das Muster Verlauf schreibt es
  * in eine Tabelle, an die nur angehängt wird. Ein Fehler beim Mitschreiben hält den
  * Vorgang nicht an, er steht im Protokoll des Containers.
+ *
+ * **Nach dem Ja einer Stufe kommt, was `weiter` sagt.** `weiter({ vorgang, nach })` gibt den
+ * Namen des Flows, der als nächster entscheidet, oder `null`, wenn nichts mehr zu entscheiden ist.
+ * `nach` ist `null` beim Einreichen (welcher Flow zuerst) und sonst der Flow, der eben Ja gesagt
+ * hat. Eine Stufe, die nur manchmal kommt, ist ein eigener Flow (`flows/freigabe_<stufe>.md`); ob
+ * sie kommt, entscheidet `weiter` an den Angaben des Vorgangs, in `kern/weiter.mjs`. Jeder Flow
+ * außer dem ersten braucht seinen Anschluss in `geraete` (Name zu Anschluss, `server.mjs`). Die
+ * Vorlage beginnt mit `flow` und hört nach dessen Ja auf. Ein Nein in irgendeiner Stufe beendet
+ * den Vorgang als abgelehnt; die Karte bleibt in der Freigabe, bis die letzte Stufe Ja sagt.
+ * `regel(vorgang, { flow })` und `zustaendig(vorgang, name, { flow })` bekommen den Flow mit:
+ * wer in der bedingten Stufe entscheidet, kann ein anderer sein als in der ersten.
  *
  * `argumente` gibt dem Lauf außer Nummer und Einreicher weitere Argumente mit, aus dem
  * Vorgang, auch asynchron: das Muster Belege nennt dort die Endung des Belegs, damit das
@@ -97,12 +109,68 @@ export function vorgaenge({
   ablage,
   geraet,
   name,
+  flow = "freigabe",
+  geraete = {},
+  weiter = ({ nach }) => (nach === null ? flow : null),
   regel = () => null,
   zustaendig = () => true,
   bereit = () => true,
+  vollstaendig = () => true,
   argumente = () => ({}),
   melden = () => {},
 }) {
+  /** Der Anschluss, über den ein Flow startet: der erste über `geraet`, jeder weitere aus `geraete`. */
+  const anschlussFuer = (name) => (!name || name === flow ? geraet : geraete[name] ?? null);
+  /** Vorgänge, für die gerade die nächste Stufe angefordert wird: zwei Abfragen starten sie nicht doppelt. */
+  const unterwegs = new Set();
+
+  /**
+   * Einen Flow für einen Vorgang starten. Zurück kommt `{ lauf, fehler }` wie von `flowStarten`, oder
+   * ein Satz, warum keiner startete: kein Anschluss für den Flow, oder die Regel lässt niemanden zu.
+   */
+  async function starten(vorgang, welcher) {
+    const ziel = anschlussFuer(welcher);
+    if (!ziel) {
+      return { lauf: null, fehler: `Für den Flow ${welcher} hat ${name} keinen Anschluss: in backend/server.mjs fehlt er unter \`geraete\`.` };
+    }
+    const freigabe = await regel(vorgang, { flow: welcher });
+    if (typeof freigabe === "string") return { lauf: null, fehler: freigabe, regel: true };
+    // Der Titel steht vorn an jeder Freigabe des Laufs, und die Karte sieht jeder, der entscheiden darf:
+    // wie die Anfrage selbst nennt er einen Verweis (Nummer, Einreicher), nie Titel oder Text des Vorgangs.
+    return await ziel.flowStarten(
+      { ...(await argumente(vorgang)), vorgang: String(vorgang.id), von: vorgang.von },
+      { einreicher: vorgang.von === "unbekannt" ? null : vorgang.von, freigabe, titel: `Vorgang ${vorgang.id} von ${vorgang.von}` }
+    );
+  }
+
+  /**
+   * Nach dem Ja einer Stufe: kommt noch eine? Dann startet sie, und der Vorgang wartet weiter, mit dem
+   * neuen Lauf. Zurück kommt der Vorgang danach, oder `null`, wenn keine Stufe mehr kommt.
+   */
+  async function naechsteStufe(vorgang, freigabe) {
+    const jetzt = vorgang.flow || flow;
+    const danach = await weiter({ vorgang, nach: jetzt });
+    if (!danach) return null;
+    if (danach === jetzt) {
+      return await ablage.fortschreiben(vorgang.id, { ...vorgang, hinweis: `Nach dem Ja in ${jetzt} nennt die App denselben Flow noch einmal; das wäre eine Schleife (backend/kern/weiter.mjs).` });
+    }
+    if (typeof ablage.weiterLaufen !== "function") {
+      return await ablage.fortschreiben(vorgang.id, { ...vorgang, hinweis: `Nach dem Ja kommt ${danach}, und die Ablage dieser App kennt keinen zweiten Lauf (weiterLaufen fehlt in backend/ablage/vorgaenge.mjs).` });
+    }
+    await melde(vorgang, "genehmigt", freigabe.entschieden_von, { flow: jetzt, weiter: danach });
+    const { lauf, fehler } = await starten({ ...vorgang, flow: danach }, danach);
+    if (lauf === null) {
+      return await ablage.fortschreiben(vorgang.id, {
+        ...vorgang,
+        status: "ohne lauf",
+        entschieden_von: freigabe.entschieden_von || null,
+        hinweis: `${jetzt} ist genehmigt; die nächste Stufe (${danach}) kam nicht zustande: ${fehler}`,
+      });
+    }
+    await melde(vorgang, "eingereicht", vorgang.von, { lauf, flow: danach });
+    return await ablage.weiterLaufen(vorgang.id, { lauf, flow: danach });
+  }
+
   /** Ein Ereignis an den, der mitschreibt. Was dabei scheitert, hält den Vorgang nicht an. */
   async function melde(vorgang, was, wer, angaben = null) {
     try {
@@ -137,7 +205,7 @@ export function vorgaenge({
     // Entschieden hat jemand, der für diesen Vorgang nicht mehr zuständig
     // ist. Das Gerät hat es angenommen, die App zählt es nicht.
     if (freigabe.entschieden_von && (stand === "genehmigt" || stand === "abgelehnt")) {
-      if (!(await zustaendig(vorgang, freigabe.entschieden_von))) {
+      if (!(await zustaendig(vorgang, freigabe.entschieden_von, { flow: vorgang.flow || flow }))) {
         await melde(vorgang, "nicht gezählt", freigabe.entschieden_von, { grund: "nicht mehr zuständig" });
         return await ablage.fortschreiben(vorgang.id, {
           ...vorgang,
@@ -145,6 +213,17 @@ export function vorgaenge({
           entschieden_von: freigabe.entschieden_von,
           hinweis: `${freigabe.entschieden_von} hat entschieden und ist für diesen Vorgang nicht mehr zuständig. Die Entscheidung zählt nicht; der Vorgang muss neu eingereicht werden.`,
         });
+      }
+    }
+
+    // Ja in dieser Stufe, und es kommt noch eine: der Vorgang wartet weiter, mit dem Lauf der nächsten.
+    if (stand === "genehmigt" && vorgang.status === "wartet" && !unterwegs.has(vorgang.id)) {
+      unterwegs.add(vorgang.id);
+      try {
+        const weiterGelaufen = await naechsteStufe(vorgang, freigabe);
+        if (weiterGelaufen) return weiterGelaufen;
+      } finally {
+        unterwegs.delete(vorgang.id);
       }
     }
 
@@ -170,7 +249,7 @@ export function vorgaenge({
    * dann fragt niemand mehr.
    */
   async function satzDanach(vorgang) {
-    const lauf = await geraet.lauf(vorgang.lauf);
+    const lauf = await (anschlussFuer(vorgang.flow) ?? geraet).lauf(vorgang.lauf);
     return lauf?.status === "fertig" ? lauf.result || lauf.ergebnis || "" : null;
   }
 
@@ -188,7 +267,7 @@ export function vorgaenge({
 
   /** Wer einen wartenden Vorgang entscheidet, aus der Regel der App. */
   async function wer(vorgang) {
-    const freigabe = await regel(vorgang);
+    const freigabe = await regel(vorgang, { flow: vorgang.flow || flow });
     // Ein Satz heißt: nach heutiger Regel könnte niemand entscheiden.
     if (typeof freigabe === "string") return { konten: [], ohne: null };
     if (!freigabe || typeof freigabe !== "object") return { konten: null, ohne: null };
@@ -285,7 +364,9 @@ export function vorgaenge({
         return { status: 409, vorgang, fehler: `Vorgang ${id} ist schon eingereicht und steht auf "${vorgang.status}".` };
       }
 
-      const fertig = await bereit(vorgang);
+      // Erst das Formular (jedes Pflichtfeld hat einen Wert, `kern/formular.mjs`), dann was die App sonst verlangt.
+      const ausgefuellt = await vollstaendig(vorgang);
+      const fertig = ausgefuellt === true ? await bereit(vorgang) : ausgefuellt;
       if (fertig !== true) {
         const satz = typeof fertig === "string" && fertig ? fertig : `Vorgang ${id} ist noch nicht vollständig.`;
         return { status: 409, vorgang: await ablage.fortschreiben(id, { ...vorgang, hinweis: satz }), fehler: satz };
@@ -298,19 +379,23 @@ export function vorgaenge({
         return { status: 200, vorgang: await ablage.fortschreiben(id, { ...vorgang, status: "ohne entscheidung", hinweis: fehlt }), fehler: null };
       }
 
-      const freigabe = await regel(vorgang);
-      if (typeof freigabe === "string") {
-        return { status: 409, vorgang: await ablage.fortschreiben(id, { ...vorgang, hinweis: freigabe }), fehler: freigabe };
+      // Welche Stufe zuerst entscheidet, sagt `weiter`; keine heißt: für diesen Vorgang ist keine Freigabe fällig.
+      const erster = await weiter({ vorgang, nach: null });
+      if (!erster) {
+        await melde(vorgang, "genehmigt", null, { grund: "keine Stufe fällig" });
+        return {
+          status: 200,
+          vorgang: await ablage.fortschreiben(id, { ...vorgang, status: "genehmigt", bemerkung: "Für diesen Vorgang war nach der Regel der App keine Freigabe fällig.", hinweis: null }),
+          fehler: null,
+        };
       }
-      // Der Titel steht vorn an jeder Freigabe des Laufs, und die Karte sieht jeder, der entscheiden darf:
-      // wie die Anfrage selbst nennt er einen Verweis (Nummer, Einreicher), nie Titel oder Text des Vorgangs.
-      const { lauf, fehler } = await geraet.flowStarten(
-        { ...(await argumente(vorgang)), vorgang: String(vorgang.id), von: vorgang.von },
-        { einreicher: vorgang.von === "unbekannt" ? null : vorgang.von, freigabe, titel: `Vorgang ${vorgang.id} von ${vorgang.von}` }
-      );
+      const { lauf, fehler, regel: nachRegel } = await starten(vorgang, erster);
+      if (nachRegel) {
+        return { status: 409, vorgang: await ablage.fortschreiben(id, { ...vorgang, hinweis: fehler }), fehler };
+      }
       if (lauf !== null) {
-        await melde(vorgang, "eingereicht", wer || vorgang.von, { lauf });
-        return { status: 200, vorgang: await ablage.fortschreiben(id, { ...vorgang, status: "wartet", lauf, hinweis: null }), fehler: null };
+        await melde(vorgang, "eingereicht", wer || vorgang.von, { lauf, ...(erster !== flow ? { flow: erster } : {}) });
+        return { status: 200, vorgang: await ablage.fortschreiben(id, { ...vorgang, status: "wartet", lauf, flow: erster, hinweis: null }), fehler: null };
       }
 
       // Der Rahmen steht, der Lauf kam trotzdem nicht zustande. Das ist etwas

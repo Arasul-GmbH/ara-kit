@@ -3,9 +3,10 @@
  *
  *   GET    /stufen                              Ablauf und Stufen daneben (`kern/stufen.mjs`)
  *   GET    /auswahl                             die Liste, aus der man beim Anlegen wählt
+ *   GET    /formular                            die Felder des Formulars „Neu“ (`kern/formular.json`)
  *   GET    /datensaetze                         je sichtbarem Vorgang Stufe, Summe, Fälligkeit, Zahlen
  *   GET    /datensaetze/{id}                    einer, mit Positionen
- *   PUT    /datensaetze/{id}                    Auswahl, Zuständig, Fälligkeit, Positionen speichern
+ *   PUT    /datensaetze/{id}                    Auswahl, Zuständig, Fälligkeit, Positionen, Angaben speichern
  *   POST   /datensaetze/{id}/stufe              in eine Stufe ziehen, `{ stufe, grund }`
  *   GET    /datensaetze/{id}/notizen            die Notizen, die älteste oben
  *   POST   /datensaetze/{id}/notizen            eine Notiz, `{ text }`
@@ -96,6 +97,10 @@ export function datensatzWege({ kern, sicht, einreichen, von }) {
     }
     if (pfad === "/auswahl" && methode === "GET") {
       json(antwort, 200, kern.auswahl);
+      return true;
+    }
+    if (pfad === "/formular" && methode === "GET") {
+      json(antwort, 200, kern.formular ?? { titel: "Neuer Vorgang", felder: [] });
       return true;
     }
     if (teile[0] !== "datensaetze") return false;

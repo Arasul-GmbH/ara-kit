@@ -48,6 +48,7 @@ import {
   type Stufen,
 } from "../datensaetze";
 import { DatensatzBlatt, GrundDialog } from "./datensatz";
+import { EIGENE_PLAETZE, useFormular, wertText } from "../formular";
 
 function passt(vorgang: Vorgang, ansicht: Ansicht): boolean {
   if (ansicht === "offen") return vorgang.status === "wartet";
@@ -84,13 +85,25 @@ function Angabe({ name, children }: { name: string; children: React.ReactNode })
 
 function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vorgang; datensatz?: Datensatz; auswahlTitel?: string }) {
   const wer = vorgang.status === "wartet" ? werEntscheidet(vorgang) : null;
+  // Die Felder aus dem Plan (kern/formular.json), die keinen eigenen Platz in der Vorlage haben.
+  const felder = useFormular().data?.felder;
+  const eigene = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name));
+  // Zuständig und Fälligkeit nur, wenn das Formular sie fragt oder ein Wert da ist: ein Plan ohne sie zeigt sie nicht.
+  const fragt = (name: string) => !felder || felder.some((f) => f.name === name);
   return (
     <dl className="flex flex-col gap-3 text-ui-sm">
+      {eigene.map((feld) => (
+        <Angabe key={feld.name} name={feld.bezeichnung}>
+          {wertText(feld, datensatz?.angaben?.[feld.name]) || "nicht angegeben"}
+        </Angabe>
+      ))}
       {datensatz?.auswahl_name && <Angabe name={auswahlTitel}>{datensatz.auswahl_name}</Angabe>}
-      <Angabe name="Zuständig">{datensatz?.zustaendig || vorgang.von}</Angabe>
-      <Angabe name="Fällig am">
-        {datensatz?.faellig ? `${datumText(datensatz.faellig)}${frist(datensatz.faellig) === "ueberfaellig" ? ", überfällig" : ""}` : "ohne Frist"}
-      </Angabe>
+      {(fragt("zustaendig") || datensatz?.zustaendig) && <Angabe name="Zuständig">{datensatz?.zustaendig || vorgang.von}</Angabe>}
+      {(fragt("faellig") || datensatz?.faellig) && (
+        <Angabe name="Fällig am">
+          {datensatz?.faellig ? `${datumText(datensatz.faellig)}${frist(datensatz.faellig) === "ueberfaellig" ? ", überfällig" : ""}` : "ohne Frist"}
+        </Angabe>
+      )}
       {datensatz && datensatz.positionen.length > 0 && <Angabe name="Summe">{euro(datensatz.summe_cent)}</Angabe>}
       {datensatz?.grund && <Angabe name="Grund">{datensatz.grund}</Angabe>}
       <Angabe name="Freigabe">

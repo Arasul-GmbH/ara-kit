@@ -197,3 +197,96 @@ test("ein Anhang kommt nicht dazu, solange entschieden wird, und nur als Bild od
   assert.equal(gut.anhang.name, ".._a.pdf");
   assert.equal((await kern.entfernen({ id: 6, status: "genehmigt" }, 1)).status, 409);
 });
+
+// Das Formular „Neu“ (kern/formular.json, aus dem Plan) und was nach dem Ja einer Stufe kommt (kern/weiter.mjs).
+import { FORMULAR, TYPEN, formular, wertLesen } from "../kern/formular.mjs";
+import { ERSTER_FLOW, weiter } from "../kern/weiter.mjs";
+import { vorgaenge } from "../kern/vorgaenge.mjs";
+
+test("das Formular der App ist gültig: jeder Name ASCII und einmal, jeder Typ bekannt, jede Auswahl mit Werten", () => {
+  const namen = FORMULAR.felder.map((f) => f.name);
+  assert.ok(namen.length > 0, "das Formular hat Felder");
+  assert.equal(new Set(namen).size, namen.length, "jeder Name steht einmal");
+  for (const feld of FORMULAR.felder) {
+    assert.match(feld.name, /^[a-z][a-z0-9_]*$/, `der Name ${feld.name} ist ASCII`);
+    assert.ok(TYPEN.includes(feld.typ), `den Typ ${feld.typ} von ${feld.name} kennt die Vorlage`);
+    assert.ok(typeof feld.bezeichnung === "string" && feld.bezeichnung.trim(), `${feld.name} hat eine Bezeichnung`);
+    if (feld.typ === "auswahl") assert.ok(Array.isArray(feld.werte) && feld.werte.length >= 2, `die Auswahl ${feld.name} hat Werte`);
+  }
+});
+
+test("ein Wert im Formular wird nach seinem Typ gelesen, und vollständig heißt: jedes Pflichtfeld hat einen", () => {
+  assert.deepEqual(wertLesen({ typ: "betrag" }, "1.234,50"), { wert: 123450 });
+  assert.match(wertLesen({ typ: "datum", bezeichnung: "Termin" }, "morgen").fehler, /Termin/);
+  assert.match(wertLesen({ typ: "auswahl", bezeichnung: "Art", werte: ["Dach", "Keller"] }, "Garten").fehler, /Dach, Keller/);
+  assert.deepEqual(wertLesen({ typ: "janein" }, "Ja"), { wert: "ja" });
+  const probe = formular({ felder: [{ name: "ort", bezeichnung: "Ort", typ: "text", pflicht: true }, { name: "kosten", bezeichnung: "Kosten", typ: "betrag", pflicht: false }] });
+  assert.match(probe.vollstaendig({ angaben: {} }), /Ort/);
+  assert.equal(probe.vollstaendig({ angaben: { ort: "Keller" } }), true);
+  assert.deepEqual(probe.angabenLesen({ ort: "Keller", kosten: "12", fremd: "x" }), { angaben: { ort: "Keller", kosten: 1200 } });
+});
+
+test("weiter: beim Einreichen entscheidet der erste Flow, nach seinem Ja kommt in der Vorlage nichts mehr", async () => {
+  assert.equal(await weiter({ vorgang: { id: 1 }, nach: null, angaben: {} }), ERSTER_FLOW);
+  assert.equal(await weiter({ vorgang: { id: 1 }, nach: ERSTER_FLOW, angaben: {} }), null);
+});
+
+/** Eine Ablage und ein Gerät zum Spielen: das Gerät nummeriert die Läufe und entscheidet, wie `stand` es sagt. */
+function zweiStufen() {
+  const zeilen = new Map();
+  const ablage = {
+    anlegen: async (v) => (zeilen.set(1, { ...v, id: 1, flow: null }), zeilen.get(1)),
+    alle: async () => [...zeilen.values()],
+    wartende: async () => [...zeilen.values()].filter((v) => v.lauf && (v.status === "wartet" || (v.status === "genehmigt" && v.bemerkung == null))),
+    eines: async (id) => zeilen.get(id) ?? null,
+    fortschreiben: async (id, f) => (zeilen.set(id, { ...zeilen.get(id), ...f, lauf: zeilen.get(id).lauf ?? f.lauf ?? null, flow: zeilen.get(id).flow ?? f.flow ?? null }), zeilen.get(id)),
+    weiterLaufen: async (id, { lauf, flow }) => (zeilen.set(id, { ...zeilen.get(id), status: "wartet", lauf, flow, entschieden_von: null, begruendung: null, bemerkung: null }), zeilen.get(id)),
+  };
+  let nummer = 0;
+  const stand = new Map();
+  const gestartet = [];
+  const anschluss = (flow) => ({
+    warumKeinRahmen: () => null,
+    flowStarten: async () => (gestartet.push(flow), { lauf: String(++nummer), fehler: null }),
+    freigaben: async () => ({ eintraege: [...stand].map(([lauf, status]) => ({ lauf, status, entschieden_von: "berta" })), fehler: null }),
+    lauf: async () => ({ status: "fertig", result: "Satz" }),
+  });
+  return { ablage, stand, gestartet, anschluss };
+}
+
+test("nach dem Ja der ersten Stufe startet die zweite, wenn weiter sie nennt, und erst ihr Ja genehmigt", async () => {
+  const { ablage, stand, gestartet, anschluss } = zweiStufen();
+  const kern = vorgaenge({
+    ablage,
+    geraet: anschluss("freigabe"),
+    geraete: { freigabe_beirat: anschluss("freigabe_beirat") },
+    name: "Probe",
+    weiter: ({ nach }) => (nach === null ? "freigabe" : nach === "freigabe" ? "freigabe_beirat" : null),
+  });
+  await kern.anlegen({ titel: "Dach", text: "", von: "anna" });
+  assert.equal((await kern.einreichen(1)).vorgang.status, "wartet");
+  stand.set("1", "genehmigt");
+  let [v] = await kern.auflisten();
+  assert.equal(v.status, "wartet", "nach dem ersten Ja wartet der Vorgang auf die zweite Stufe");
+  assert.equal(v.flow, "freigabe_beirat");
+  assert.deepEqual(gestartet, ["freigabe", "freigabe_beirat"]);
+  stand.set("2", "abgelehnt");
+  [v] = await kern.auflisten();
+  assert.equal(v.status, "abgelehnt", "ein Nein in der zweiten Stufe beendet den Vorgang");
+});
+
+test("nennt weiter nach dem Ja keinen Flow, ist der Vorgang genehmigt, und beim Einreichen ohne Flow ist keine Freigabe fällig", async () => {
+  const { ablage, stand, gestartet, anschluss } = zweiStufen();
+  const kern = vorgaenge({ ablage, geraet: anschluss("freigabe"), name: "Probe" });
+  await kern.anlegen({ titel: "Dach", text: "", von: "anna" });
+  await kern.einreichen(1);
+  stand.set("1", "genehmigt");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "genehmigt");
+  assert.deepEqual(gestartet, ["freigabe"]);
+  const ohne = zweiStufen();
+  const frei = vorgaenge({ ablage: ohne.ablage, geraet: ohne.anschluss("freigabe"), name: "Probe", weiter: () => null });
+  await frei.anlegen({ titel: "klein", text: "", von: "anna" });
+  assert.equal((await frei.einreichen(1)).vorgang.status, "genehmigt");
+  assert.deepEqual(ohne.gestartet, []);
+});

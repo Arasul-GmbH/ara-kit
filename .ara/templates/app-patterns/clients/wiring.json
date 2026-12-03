@@ -14,7 +14,7 @@
     {
       "file": "backend/server.mjs",
       "seam": "setup",
-      "text": "const mandantenFall = mandantenKern({\n  ablage: mandantAblage(db),\n  verwaltung: verwaltungsRolle(vereinbarung),\n  // true: die Verwaltung sieht alle Mandanten, ohne zugeordnet zu sein. Das Interview fragt danach.\n  alleSehen: false,\n});\n// Der Kern der Vorgänge in einer Sicht, mit der Regel der Mandanten: für die Wege der Mandanten und\n// für das Ziehen in die Freigabe auf dem Board.\nconst vorgangsKernJeSicht = (sicht) =>\n    kern({\n      ablage: vorgangsAblage(db, sicht),\n      geraet,\n      name: NAME,\n      regel: mandantenFall.regel,\n      zustaendig: mandantenFall.zustaendig,\n      // Was fehlt, bevor eingereicht wird: true oder der Satz dazu.\n      bereit: () => true,\n      melden,\n    });\nconst mandanten = mandantenWege({\n  mandanten: mandantenFall,\n  // `sicht` ist ein Name, oder `{ benutzer, alle }` für eine Verwaltung, die alle sieht.\n  vorgaenge: vorgangsKernJeSicht,\n  angemeldet: (anfrage) => geraet.angemeldet(anfrage.headers),\n});\n"
+      "text": "const mandantenFall = mandantenKern({\n  ablage: mandantAblage(db),\n  verwaltung: verwaltungsRolle(vereinbarung),\n  // true: die Verwaltung sieht alle Mandanten, ohne zugeordnet zu sein. Das Interview fragt danach.\n  alleSehen: false,\n});\n// Der Kern der Vorgänge in einer Sicht, mit der Regel der Mandanten: für die Wege der Mandanten und\n// für das Ziehen in die Freigabe auf dem Board.\nconst vorgangsKernJeSicht = (sicht) =>\n    kern({\n      ablage: vorgangsAblage(db, sicht),\n      geraet,\n      name: NAME,\n      // Nach dem Ja einer Stufe die nächste (kern/weiter.mjs), und erst mit jedem Pflichtfeld des Formulars\n      // in die Freigabe. Beides kennt eine App aus der Vorlage ab Kit 0.104.0; eine ältere geht ohne.\n      ...(typeof weiterNachJa === \"function\" ? { flow: FLOW, geraete, weiter: weiterNachJa, vollstaendig: pflichtfelderDa } : {}),\n      regel: mandantenFall.regel,\n      zustaendig: mandantenFall.zustaendig,\n      // Was fehlt, bevor eingereicht wird: true oder der Satz dazu.\n      bereit: () => true,\n      melden,\n    });\nconst mandanten = mandantenWege({\n  mandanten: mandantenFall,\n  // `sicht` ist ein Name, oder `{ benutzer, alle }` für eine Verwaltung, die alle sieht.\n  vorgaenge: vorgangsKernJeSicht,\n  angemeldet: (anfrage) => geraet.angemeldet(anfrage.headers),\n});\n"
     },
     {
       "file": "backend/server.mjs",
@@ -63,7 +63,7 @@
       "after": [
         "import { CircleCheck, ClipboardCheck, Clock, FilePlus, Inbox, type LucideIcon } from \"@marken/symbole\";\n"
       ],
-      "text": "import { Users } from \"@marken/symbole\";\nimport { useMandanten } from \"../mandanten\";\n"
+      "text": "import { Users } from \"@marken/symbole\";\nimport { useMandanten } from \"../mandanten\";\nimport { WORT } from \"../akte\";\n"
     },
     {
       "file": "frontend/src/rahmen/seitenleiste.tsx",
@@ -77,7 +77,7 @@
       "before": [
         "  ];\n\n  return (\n    <Leiste"
       ],
-      "text": "    ...(verwaltet\n      ? [\n          {\n            titel: \"Verwaltung\",\n            eintraege: [\n              {\n                kennung: \"weg-mandanten\",\n                name: \"Mandanten\",\n                symbol: <Icon symbol={Users} />,\n                aktiv: ort.pathname === \"/mandanten\",\n                aufKlick: () => gehe(\"/mandanten\"),\n              },\n            ],\n          },\n        ]\n      : []),\n"
+      "text": "    ...(verwaltet\n      ? [\n          {\n            titel: \"Verwaltung\",\n            eintraege: [\n              {\n                kennung: \"weg-mandanten\",\n                name: WORT.mehrzahl,\n                symbol: <Icon symbol={Users} />,\n                aktiv: ort.pathname === \"/mandanten\",\n                aufKlick: () => gehe(\"/mandanten\"),\n              },\n            ],\n          },\n        ]\n      : []),\n"
     },
     {
       "file": "frontend/src/seiten/neu.tsx",
@@ -102,6 +102,7 @@
     {
       "file": "frontend/src/seiten/neu.tsx",
       "before": [
+        "          {gruppiert(felder).map((gruppe) => (",
         "          <Feldgruppe titel=\"Worum es geht\""
       ],
       "text": "          <MandantWahl wert={mandant} aufWert={setMandant} />\n"

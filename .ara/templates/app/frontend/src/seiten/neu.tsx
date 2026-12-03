@@ -2,11 +2,15 @@
  * Die Formularseite: einen Vorgang anlegen.
  *
  * Sie ist aus `Formularseite` und `Feldgruppe` gebaut, den Mustern der
- * Bibliothek, und fragt, was eine Fach-App beim Anlegen braucht: worum es
- * geht, die Auswahl aus einer Liste (oben die drei zuletzt gewählten), die
- * Positionen mit ihrer Summe, wer zuständig ist und bis wann. Der Vorgang
- * entsteht im Entwurf; eingereicht wird er, wenn jemand ihn auf dem Board in
- * die Freigabe zieht.
+ * Bibliothek, und **fragt, was der Plan unter „Felder je Formular“ nennt**:
+ * die Felder kommen vom Backend (`kern/formular.json`, `GET api/formular`),
+ * und die Datei entsteht aus dem Plan (`--plan-aktiv`, `--formular`). Wer ein
+ * Feld will, schreibt es in den Plan, nicht in diese Seite. Ohne Plan sind es
+ * die Felder der Vorlage: Titel, die Auswahl aus einer Liste (oben die drei
+ * zuletzt gewählten), die Positionen mit ihrer Summe, wer zuständig ist und bis
+ * wann. Der Vorgang entsteht im Entwurf; eingereicht wird er, wenn jemand ihn
+ * auf dem Board in die Freigabe zieht, und erst, wenn jedes Pflichtfeld einen
+ * Wert hat.
  *
  * Ein `form` bleibt es, und das ist mehr als eine Ansammlung von Eingaben: die
  * Eingabetaste im letzten Feld sendet ab, und der Browser bietet seine Hilfen
@@ -25,10 +29,12 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, CircleAlert } from "@marken/symbole";
-import { Feldgruppe, Formularseite, Hauptkapsel, Icon, Input, Kopf, Label, Meldung, Textarea, Werkzeug } from "@marken";
+import { AsyncBoundary } from "../rahmen/async-boundary";
+import { Feldgruppe, Formularseite, Hauptkapsel, Icon, Input, Kopf, Label, Meldung, Suchauswahl, Textarea, Werkzeug } from "@marken";
 import { useAnmeldung } from "../rahmen/anmeldung";
 import { useEinreichen } from "../vorgaenge";
 import { useAuswahl, useDatensaetze, useSpeichern } from "../datensaetze";
+import { EIGENE_PLAETZE, erstesLeeres, gruppiert, titelAus, useFormular, type Feld, type Formular } from "../formular";
 import { AuswahlFeld, LEERE_ZEILE, PositionenEingabe, positionenAus, type Zeile } from "./datensatz";
 
 /** Das Wort neben einem Feldnamen: ob es sein muss oder sein darf. */
@@ -36,56 +42,148 @@ function Pflicht({ muss }: { muss: boolean }) {
   return <span className="text-ui-xs font-normal text-muted-foreground">{muss ? "Pflichtfeld" : "freiwillig"}</span>;
 }
 
+/** Was unter einem Feld steht: die Hilfe, die Prüfregel und ein Beispiel aus dem Plan. */
+function Hilfe({ feld }: { feld: Feld }) {
+  const teile = [feld.hilfe, feld.regel, feld.beispiel ? `Zum Beispiel: ${feld.beispiel}` : null].filter(Boolean);
+  return teile.length ? <p className="text-ui-xs text-muted-foreground">{teile.join(" · ")}</p> : null;
+}
+
+/** Wo das Formular steht, solange die Felder geholt werden. */
 export function Neu() {
+  const formular = useFormular();
+  return (
+    <AsyncBoundary abfrage={formular} laedt="Das Formular wird geholt">
+      {(daten: Formular) => <Formularseite_ formular={daten} />}
+    </AsyncBoundary>
+  );
+}
+
+function Formularseite_({ formular }: { formular: Formular }) {
   const anmeldung = useAnmeldung();
-  const [titel, setTitel] = useState("");
-  const [text, setText] = useState("");
-  const [wahl, setWahl] = useState("");
+  const felder = formular.felder;
+  const hat = (name: string) => felder.some((f) => f.name === name);
+  const [werte, setWerte] = useState<Record<string, string>>(() => (hat("zustaendig") ? { zustaendig: anmeldung.nutzer ?? "" } : ({} as Record<string, string>)));
   const [zeilen, setZeilen] = useState<Zeile[]>([{ ...LEERE_ZEILE }, { ...LEERE_ZEILE }]);
-  const [zustaendig, setZustaendig] = useState(anmeldung.nutzer ?? "");
-  const [faellig, setFaellig] = useState("");
-  const [versucht, setVersucht] = useState(false);
+  const [fehlt, setFehlt] = useState<string | null>(null);
   const [zeilenFehler, setZeilenFehler] = useState<string | null>(null);
-  const titelFeld = useRef<HTMLInputElement>(null);
+  const feldRefs = useRef<Record<string, HTMLElement | null>>({});
   const einreichen = useEinreichen();
   const daten = useSpeichern();
   const auswahl = useAuswahl();
   const bisher = useDatensaetze();
   const weiter = useNavigate();
-  const titelFehlt = versucht && !titel.trim();
   const laeuft = einreichen.isPending || daten.isPending;
   const zuletzt = [...(bisher.data ?? [])]
     .sort((a, b) => b.vorgang - a.vorgang)
     .map((d) => d.auswahl)
     .filter((w): w is string => Boolean(w));
+  const setze = (name: string, wert: string) => setWerte((alt) => ({ ...alt, [name]: wert }));
 
   // Der Knopf ist nie grau, solange nichts läuft. Ein grauer Knopf sagt
   // nicht, warum; ein Klick darauf sagt es am Feld und setzt den Fokus hin.
   const absenden = (ereignis: React.FormEvent) => {
     ereignis.preventDefault();
     if (laeuft) return;
-    if (!titel.trim()) {
-      setVersucht(true);
-      titelFeld.current?.focus();
+    const leer = erstesLeeres(felder, werte);
+    const titel = titelAus(felder, werte);
+    if (leer || !titel) {
+      const feld = leer ?? felder[0];
+      setFehlt(feld?.name ?? null);
+      if (feld) feldRefs.current[feld.name]?.focus();
       return;
     }
-    const { positionen, fehler } = positionenAus(zeilen);
+    setFehlt(null);
+    const { positionen, fehler } = hat("positionen") ? positionenAus(zeilen) : { positionen: [], fehler: null };
     setZeilenFehler(fehler);
     if (fehler) return;
+    const angaben = Object.fromEntries(felder.filter((f) => !EIGENE_PLAETZE.includes(f.name)).map((f) => [f.name, werte[f.name] ?? ""]));
+    const text = werte.text ?? "";
     einreichen.mutate({ titel, text }, {
       onSuccess: ({ vorgang }) =>
         daten.mutate(
-          { vorgang: vorgang.id, auswahl: wahl || null, positionen, zustaendig, faellig: faellig || null },
+          {
+            vorgang: vorgang.id,
+            ...(hat("auswahl") ? { auswahl: werte.auswahl || null } : {}),
+            ...(hat("positionen") ? { positionen } : {}),
+            ...(hat("zustaendig") ? { zustaendig: werte.zustaendig ?? "" } : {}),
+            ...(hat("faellig") ? { faellig: werte.faellig || null } : {}),
+            angaben,
+          },
           // Auch wenn der Datensatz nicht ankam: der Vorgang ist da, und im Blatt lässt er sich nachtragen.
           { onSettled: () => weiter(`/?nr=${vorgang.id}`) }
         ),
     });
   };
 
+  // Ein Feld nach seinem Typ. Die Liste der Vorlage und die Positionen haben ihre eigenen Bausteine.
+  // Eine Funktion und kein Baustein: ein Baustein, der hier drin entstünde, wäre bei jedem Tastendruck
+  // ein neuer, und das Feld verlöre den Fokus.
+  const eingabeFuer = (feld: Feld) => {
+    const id = `feld-${feld.name}`;
+    const wert = werte[feld.name] ?? "";
+    const falsch = fehlt === feld.name;
+    const gemeinsam = {
+      id,
+      "aria-required": feld.pflicht ? ("true" as const) : undefined,
+      "aria-invalid": falsch || undefined,
+      "aria-describedby": falsch ? `${id}-fehlt` : undefined,
+    };
+    const ref = (el: HTMLElement | null) => {
+      feldRefs.current[feld.name] = el;
+    };
+    let eingabe: React.ReactNode;
+    if (feld.typ === "positionen") {
+      return <PositionenEingabe zeilen={zeilen} aufZeilen={setZeilen} fehler={zeilenFehler} />;
+    }
+    if (feld.typ === "liste") {
+      if (!auswahl.data) return null;
+      eingabe = <AuswahlFeld id={id} auswahl={auswahl.data} zuletzt={zuletzt} wert={wert} aufWert={(w) => setze(feld.name, w)} />;
+    } else if (feld.typ === "auswahl" || feld.typ === "janein") {
+      const moeglichkeiten = (feld.typ === "janein" ? ["ja", "nein"] : feld.werte ?? []).map((w) => ({ wert: w, name: w }));
+      eingabe = (
+        <Suchauswahl id={id} moeglichkeiten={moeglichkeiten} wert={wert} aufWert={(w) => setze(feld.name, w)} platzhalter={`${feld.bezeichnung} wählen`} className="w-full sm:w-80" />
+      );
+    } else if (feld.typ === "langtext") {
+      eingabe = <Textarea {...gemeinsam} ref={ref} value={wert} onChange={(e) => setze(feld.name, e.target.value)} rows={4} />;
+    } else {
+      const art = { datum: "date", email: "email", telefon: "tel", zahl: "text", betrag: "text" }[feld.typ as string] ?? "text";
+      const modus = feld.typ === "zahl" || feld.typ === "betrag" ? ("decimal" as const) : undefined;
+      eingabe = (
+        <Input
+          {...gemeinsam}
+          ref={ref}
+          type={art}
+          inputMode={modus}
+          value={wert}
+          maxLength={feld.typ === "text" ? 200 : undefined}
+          placeholder={feld.typ === "betrag" ? "0,00 €" : undefined}
+          onChange={(e) => setze(feld.name, e.target.value)}
+        />
+      );
+    }
+    return (
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={id}>
+          {feld.name === "auswahl" && auswahl.data ? auswahl.data.titel : feld.bezeichnung} <Pflicht muss={feld.pflicht} />
+        </Label>
+        {eingabe}
+        <Hilfe feld={feld} />
+        {falsch && (
+          // Der Satz in Textfarbe, das Zeichen in Rot: Rot als Text
+          // hielte im hellen Thema keine 4,5:1.
+          <p id={`${id}-fehlt`} className="flex items-center gap-1.5 text-ui-sm text-foreground">
+            <Icon symbol={CircleAlert} className="text-destructive" />
+            {feld.bezeichnung} fehlt noch. Ohne diese Angabe geht der Vorgang nicht in die Freigabe.
+          </p>
+        )}
+      </div>
+    );
+  };
+
   return (
     <>
       <Kopf
-        titel="Neuer Vorgang"
+        titel={formular.titel}
         beschreibung={
           anmeldung.nutzer
             ? `Angelegt als ${anmeldung.nutzer}. Er beginnt im Entwurf.`
@@ -112,69 +210,15 @@ export function Neu() {
           nicht als Blase des Browsers, die bei jedem anders aussieht. */}
       <form onSubmit={absenden} noValidate>
         <Formularseite>
-          <Feldgruppe titel="Worum es geht" beschreibung="Ein Satz, an dem man den Vorgang wiedererkennt.">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="titel">
-                Titel <Pflicht muss />
-              </Label>
-              <Input
-                id="titel"
-                ref={titelFeld}
-                value={titel}
-                onChange={(e) => setTitel(e.target.value)}
-                maxLength={200}
-                aria-required="true"
-                aria-invalid={titelFehlt || undefined}
-                aria-describedby={titelFehlt ? "titel-fehlt" : undefined}
-              />
-              {titelFehlt && (
-                // Der Satz in Textfarbe, das Zeichen in Rot: Rot als Text
-                // hielte im hellen Thema keine 4,5:1.
-                <p id="titel-fehlt" className="flex items-center gap-1.5 text-ui-sm text-foreground">
-                  <Icon symbol={CircleAlert} className="text-destructive" />
-                  Ohne Titel findet den Vorgang niemand wieder. Ein Satz genügt.
-                </p>
-              )}
-            </div>
-            {auswahl.data && (
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="auswahl">
-                  {auswahl.data.titel} <Pflicht muss={false} />
-                </Label>
-                <AuswahlFeld id="auswahl" auswahl={auswahl.data} zuletzt={zuletzt} wert={wahl} aufWert={setWahl} />
+          {gruppiert(felder).map((gruppe) => (
+            <Feldgruppe key={gruppe.titel} titel={gruppe.titel} beschreibung={gruppe.felder.length === 1 ? gruppe.felder[0]?.hilfe : undefined}>
+              <div className="flex flex-col gap-4">
+                {gruppe.felder.map((feld) => (
+                  <div key={feld.name}>{eingabeFuer(feld)}</div>
+                ))}
               </div>
-            )}
-          </Feldgruppe>
-
-          <Feldgruppe titel="Positionen" beschreibung="Leistung, Menge und Einzelpreis. Die Summe rechnet mit.">
-            <PositionenEingabe zeilen={zeilen} aufZeilen={setZeilen} fehler={zeilenFehler} />
-          </Feldgruppe>
-
-          <Feldgruppe titel="Zuständig und Frist" beschreibung="Wer sich kümmert und bis wann.">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="zustaendig">
-                  Zuständig <Pflicht muss={false} />
-                </Label>
-                <Input id="zustaendig" value={zustaendig} maxLength={120} onChange={(e) => setZustaendig(e.target.value)} />
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="faellig">
-                  Fällig am <Pflicht muss={false} />
-                </Label>
-                <Input id="faellig" type="date" value={faellig} onChange={(e) => setFaellig(e.target.value)} />
-              </div>
-            </div>
-          </Feldgruppe>
-
-          <Feldgruppe titel="Was dazu zu sagen ist" beschreibung="Was der braucht, der entscheidet.">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="text">
-                Beschreibung <Pflicht muss={false} />
-              </Label>
-              <Textarea id="text" value={text} onChange={(e) => setText(e.target.value)} rows={4} />
-            </div>
-          </Feldgruppe>
+            </Feldgruppe>
+          ))}
 
           <div className="flex justify-end">
             <Hauptkapsel typ="absenden" kennzeichen="einreichen" gesperrt={laeuft}>
