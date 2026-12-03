@@ -14,9 +14,9 @@ without a network: `node .ara/tools/selftest.mjs`, the check "Der Kaufweg ohne N
 | No | Step | Command | What it leaves behind |
 |---|---|---|---|
 | 1 | The request arrives | by hand, in your words | nothing yet: the contact form of the website is the business of the website, not of the kit |
-| 2 | Customer file | `node .ara/tools/customer.mjs --customer probe-kw14 --new --legal-name "PROBE-KW14 GmbH"` | `customers/probe-kw14/customer.md`. Street, postcode and city are filled in by hand, the invoice needs them |
+| 2 | Customer file | `node .ara/tools/customer.mjs --customer probe-kw14 --new` (the name as it comes)` | `customers/probe-kw14/customer.md`. Street, postcode and city are filled in by hand, the invoice needs them |
 | 3 | Is every price there | `node .ara/tools/calculation.mjs` | ten numbers or the list of missing ones |
-| 4 | Offer as PDF | fill `.ara/vorlagen/angebot.md`, then `node .ara/tools/pdf.mjs <offer>.md` | the offer as PDF. It refuses while a placeholder stands in it |
+| 4 | Offer as PDF | `node .ara/tools/offer.mjs --customer probe-kw14 --new --position "Text|Price" …`, then `offer.mjs --pdf <offer>.md` | the offer as file and as PDF. It refuses while a placeholder stands in it |
 | 5 | Licence code | see "The licence code" below | the level the device reports |
 | 6 | Invoice as PDF | `node .ara/tools/invoice.mjs --customer probe-kw14 --new --from-offer <offer>.md`, `--check`, `--pdf` | invoice 2026-0001 with the data file inside, state `gestellt` |
 | 7 | Payment received | `node .ara/tools/invoice.mjs --paid 2026-0001 --on <date>` | state `bezahlt` in `business/invoices.md`, with the date |
@@ -55,8 +55,9 @@ lies in their keychain. A partner gets the code from the portal after buying.
 
 ## Open
 
-- **A line in the history after a payment.** `--paid` reminds you, but writes nothing into
-  `customers/<customer>/history/`. By hand for now.
-- **The offer has no tool.** Fill in, check, print are three separate hands.
-- **The unit in the invoice reads `Stueck`** with the ASCII spelling in the printed table. Not part
-  of this job, noted.
+- **Annex 1 and 5** need a device and the mirror. The offer names them as following before the
+  contract is concluded.
+
+On the second run (2026-12-03) the four hands of the first run were gone: the offer comes from
+`offer.mjs`, the unit prints as "Stück", `customer.mjs` takes `PROBE-KW14` as it is, and `--paid`
+writes the history line itself.

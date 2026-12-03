@@ -64,8 +64,8 @@ Ein fehlender Wert wird nicht durch einen plausiblen ersetzt. Er bleibt ein Plat
    entsteht kein Angebot, weil sonst Plattform und Erprobungsstand geraten wären.
 3. **Leistungsbeschreibung füllen.** Sie kommt vor dem Angebot, nicht danach. Sie legt
    fest, was geschuldet ist, und das Angebot verweist auf sie. Verfahren unten.
-4. **Angebot schreiben.** `.ara/vorlagen/angebot.md` als Gerüst, Absender aus
-   `business/company.md`.
+4. **Angebot schreiben.** `node .ara/tools/offer.mjs --customer <kunde> --new --position "Text|Preis" …`
+   füllt `.ara/vorlagen/angebot.md`, Absender aus `business/company.md`.
 5. **Anlagen zusammenstellen.** Fünf, siehe unten. Alle fünf, oder das Angebot geht nicht
    raus.
 6. **Prüflisten abarbeiten.** Jede Vorlage trägt am Ende einen HTML-Kommentar mit ihrer

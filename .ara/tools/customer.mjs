@@ -129,18 +129,35 @@ function when(date) {
 
 // --- Anlegen -----------------------------------------------------------------
 
+/** Aus einem Namen, wie er kommt, ein Ordnername: klein, ASCII, Bindestriche. */
+function folderName(text) {
+  return text
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 if (arg.new) {
-  const name = str(arg.customer);
-  if (!name) fail(t("To create one I need --customer <folder name>.", "Zum Anlegen brauche ich --customer <ordnername>."));
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
+  const given = str(arg.customer);
+  if (!given) fail(t("To create one I need --customer <name>.", "Zum Anlegen brauche ich --customer <name>."));
+  // Der Name darf so kommen, wie er gesagt wird: "PROBE-KW14" oder "Müller Metallbau GmbH".
+  // Der Ordner wird daraus gemacht (klein, ohne Umlaute, mit Bindestrichen), der Name selbst
+  // bleibt als Firmierung in der Akte stehen.
+  const name = folderName(given);
+  if (!name) {
     fail(
       t(
-        `"${name}" does not work as a folder name. Speaking, lower case, with hyphens, without ` +
-          'the legal form: mueller-metallbau, not "Müller Metallbau GmbH" and not kunde-01.',
-        `"${name}" passt nicht als Ordnername. Sprechend, klein, mit Bindestrichen, ohne ` +
-          'Rechtsform: mueller-metallbau, nicht "Müller Metallbau GmbH" und nicht kunde-01.'
+        `"${given}" gives no usable folder name. It needs at least one letter or digit.`,
+        `Aus "${given}" lässt sich kein Ordnername machen. Es braucht mindestens einen Buchstaben oder eine Ziffer.`
       )
     );
+  }
+  if (name !== given) {
+    console.log(t(`Folder name: ${name} (from "${given}")`, `Ordnername: ${name} (aus "${given}")`));
   }
   const dir = customerPath(name);
   const file = join(dir, "customer.md");
@@ -173,13 +190,13 @@ if (arg.new) {
   writeFileSync(file, readFileSync(localized(join(ROOT, ".ara", "templates", "customer.md")), "utf8"));
   writeFrontmatter(file, {
     id: name,
-    legal_name: str(arg["legal-name"]) || "",
+    legal_name: str(arg["legal-name"]) || (name !== given ? given : ""),
     status: str(arg.status) || "lead",
     created: today(),
     last_contact: today(),
   });
   const fehlt = [
-    ...(str(arg["legal-name"]) ? [] : [t("the full legal name", "die vollständige Firmierung")]),
+    ...(str(arg["legal-name"]) || name !== given ? [] : [t("the full legal name", "die vollständige Firmierung")]),
     t("the contact", "der Ansprechpartner"),
     t("what they intend", "was sie vorhaben"),
     t("a follow-up", "eine Wiedervorlage"),

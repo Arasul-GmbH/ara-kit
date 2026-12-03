@@ -13,6 +13,13 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.100.0 (2026-12-03)
+
+Contract: up to 15
+
+- **The purchase path runs without a hand between the request and the payment (M5, KW14, second run).** Four hands from the trial run of 2026-10-14 are gone: the offer now comes from a kit command (`offer.mjs --customer <customer> --new --position "Text|Price" …`, then `--pdf`), the printed unit reads "Stück" instead of "Stueck", `customer.mjs --new` takes the name as it comes ("PROBE-KW14", "Müller Metall GmbH") and makes the folder name and the legal name from it, and `invoice.mjs --paid` writes the line into the customer's history itself.
+- **The offer tool fills what comes from files** (letterhead, address, dates, payment, signature) and takes what a person has to say as text. Annexes 1 and 5 still need a device and are named in the offer as following before the contract. The self-test "Der Kaufweg ohne Netz" plays the whole path with the new commands.
+
 ## 0.99.0 (2026-12-03)
 
 Contract: up to 15

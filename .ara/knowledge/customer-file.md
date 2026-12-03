@@ -44,7 +44,8 @@ plus `country` and `vat_id` if there is one. An invoice needs them individually 
 section 14(4) no. 1 UStG, and an offer without an address does not go out either. Write them down
 as soon as you have them, not only when a document is waiting on them.
 
-**Folder name:** speaking, lower case, with hyphens, without the legal form.
+**Folder name:** speaking, lower case, with hyphens, without the legal form. `customer.mjs --new`
+makes it from the name as it comes and keeps the name as `legal_name`.
 `mueller-metallbau`, not `Müller Metallbau GmbH` and not `kunde-01`. The full legal name stands
 in the frontmatter under `legal_name`.
 

@@ -46,7 +46,8 @@ Verfahren: `.ara/knowledge/paperwork.de.md`.
 und vollständig, § 14 Abs. 4 Nr. 1 UStG, und ein Angebot ohne Anschrift geht auch nicht
 raus. Schreib sie hin, sobald du sie hast, nicht erst, wenn ein Dokument darauf wartet.
 
-**Ordnername:** sprechend, klein, mit Bindestrichen, ohne Rechtsform.
+**Ordnername:** sprechend, klein, mit Bindestrichen, ohne Rechtsform. `customer.mjs --new`
+macht ihn aus dem Namen, wie er kommt, und behält den Namen als `legal_name`.
 `mueller-metallbau`, nicht `Müller Metallbau GmbH` und nicht `kunde-01`.
 Die vollständige Firmierung steht im Frontmatter unter `legal_name`.
 
