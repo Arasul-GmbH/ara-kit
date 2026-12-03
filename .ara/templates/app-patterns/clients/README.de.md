@@ -41,6 +41,8 @@ sieht, `MandantWahl` in `seiten/neu.tsx`, `VorgangEinreichen` in die Einzelheite
 In `server.mjs` stehen danach der Schalter `alleSehen` und `bereit`, das sagt, wann ein Vorgang
 vollständig ist.
 
+**Das Wort des Hauses** (statt „Mandant“) steht in `akte.ts` und `akte.mjs`; `--akte "das Haus, die Häuser"` oder die Zeile im Plan schreibt es.
+
 **Der Test, der mitkommt**: `backend/probe/fremde-akte.mjs` legt zwei Probe-Akten an, weist je eine
 zwei Mitarbeitern zu und versucht von der einen Seite aus alles, was die Akte der anderen erreichen
 könnte: ansehen, ändern, einreichen, darin anlegen, sie in der Liste finden. Jede Antwort muss 404

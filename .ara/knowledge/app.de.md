@@ -33,8 +33,8 @@ heute läuft (`.ara/knowledge/process.de.md`): `node .ara/tools/process.mjs --li
   kann: Bildschirme, Formulare, Buttons, die drei Fragen unten, das Bild, was bleiben muss, wann es
   fertig ist. Eine Antwort, die dem Blatt widerspricht, gilt, und das Blatt bekommt die Berichtigung.
   **Eine Stufe, die nur in manchen Fällen kommt**, wird als eigener Flow gebaut
-  (`--bedingt`, `flows/freigabe_<stufe>.md`), und die Bedingung ist Code im Backend, der ihn
-  startet: schreib sie, bis dahin meldet es `--check` und **`--build` hält an**.
+  (`--bedingt`, `flows/freigabe_<stufe>.md`); seine Bedingung steht in `backend/kern/weiter.mjs`,
+  nach dem Ja davor, mit einem Test mit und ohne sie: bis dahin **hält `--build` an**.
 - **Mit Lücken** (`process.mjs --check <kennung>`): zurück zu `/process`, nie darauf bauen.
 - **Keines, und niemand hat gesagt, wie die Arbeit läuft:** biete zuerst `/process` an, in einem Satz.
 
@@ -60,8 +60,8 @@ Sag zu Beginn in einem Satz, dass du ohne Fragen weitermachst und die Annahmen i
 | **Welche Daten** | Was hinein geht, liegen bleibt, hinaus geht. Personenbezogenes ausdrücklich benennen |
 | **Die Schritte** | Aus Sicht des Menschen davor, ein Schritt je Zeile |
 | **Wo ein Flow gebraucht wird** | Wo wirklich ein Sprachmodell arbeitet. Daten schieben ist ein Programm, kein Flow |
-| **Wo ein Mensch entscheidet** | Jede Freigabe, wann ein Vorgang vollständig genug dafür ist, wer entscheidet und wer ausdrücklich nicht |
-| **Wer was sehen darf** | Jeder darin alles, oder nur seine Mandanten, Abteilungen, Akten. Das entscheidet die App. Mit Mandanten (Muster 7) außerdem: sieht die Verwaltung alle Mandanten oder nur die ihr zugeordneten (`alleSehen`)? In einer Kanzlei sehen die Partner meist alle. Wer welchen Mandanten bekommt, lässt sich festlegen, bevor die Person die App je geöffnet hat |
+| **Wo ein Mensch entscheidet** | Jede Freigabe, wann ein Vorgang vollständig genug dafür ist, wer entscheidet und wer ausdrücklich nicht. Jemand außerhalb des Hauses (ein Beirat, ein Kunde): ein Konto am Gerät, oder wer trägt es ein? |
+| **Wer was sehen darf** | Jeder darin alles, oder nur seine Mandanten, Abteilungen, Akten. Das entscheidet die App. Mit Mandanten (Muster 7) außerdem: sieht die Verwaltung alle Mandanten oder nur die ihr zugeordneten (`alleSehen`)? Welches Wort das Haus für eine Akte nimmt (`--akte "das Haus, die Häuser"`). Wer welchen Mandanten bekommt, lässt sich festlegen, bevor die Person die App je geöffnet hat |
 | **Rollen, was ins Netz geht, welches Modell je Flow** | **Wird immer gefragt**, weil niemand ohne Programmiererfahrung es von selbst anspricht. Vorgaben: ein Admin und Mitarbeiter, die nur ihre Akten sehen, nichts verlässt das Gerät, ein Modellvorschlag je Flow. Siehe „Drei Fragen, die jede App bekommt" |
 | **Bild, Freigabestufen, was gelesen wird** | Siehe „Weitere Fragen" |
 | **Was bleiben muss** | Was eine neue Fassung, ein Schalten und ein Jahr überlebt. Siehe „Daten, die bleiben" |
@@ -82,9 +82,10 @@ nichts darin wurde geraten.
    ob Liste oder Einzelheit, was der Mensch zuerst sieht, was eine leere Seite sagt, wohin die
    Seitenleiste führt.
 2. **Felder je Formular.** Je Formular, je Feld: die Beschriftung, wie der Mensch sie kennt, der
-   Typ (Text, Zahl, Datum, Auswahl, Datei, Person), Pflicht oder freiwillig, ein Beispielwert,
+   Typ (Text, Langtext, Zahl, Betrag, Datum, Ja/Nein, Auswahl mit Werten, E-Mail, Telefon; eine Datei ist ein Anhang), Pflicht oder freiwillig, ein Beispielwert,
    die Prüfregel (Bereich, Format, „Ende nicht vor Beginn"). Welche Felder der Freigebende sieht
-   und welche der Einreichende nach dem Absenden nicht mehr ändern darf.
+   und welche der Einreichende nach dem Absenden nicht mehr ändern darf. Das erste Formular wird
+   bei `--plan-aktiv` das Formular „Neu“ der App; `--build` hält beide zusammen.
 3. **Buttons je Rolle.** Ein Raster aus Rolle und Seite: welcher Button da ist, was er tut, in
    welchem Zustand der Vorgang danach steht, wer Bescheid bekommt. Auch die Buttons, nach denen
    keiner fragte und die eine Runde braucht: zurückziehen, zurückgeben, kommentieren.

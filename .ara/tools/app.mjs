@@ -12,7 +12,13 @@
  *   node .ara/tools/app.mjs --app beispiel --plan "<title>" --meldungen 9,12   the same, for these feedback items
  *   node .ara/tools/app.mjs --app beispiel --plan-aktiv <file>
  *   node .ara/tools/app.mjs --app beispiel --plan-erledigt <file>
- *   node .ara/tools/app.mjs --app beispiel --add-pattern clients,receipts   wire patterns in
+ *   node .ara/tools/app.mjs --app beispiel --add-pattern clients,receipts [--akte "das Haus, die Häuser"]   wire patterns in
+ *   node .ara/tools/app.mjs --app beispiel --akte "<der Fall, die Fälle>"   the house's word in pattern 7
+ *   node .ara/tools/app.mjs --app beispiel --formular          write the form "Neu" again from the active plan
+ *   node .ara/tools/app.mjs --app beispiel --symbole [--prozess <sheet>]   pictures that fit; set one with --symbol <name>
+ *   node .ara/tools/app.mjs --app beispiel --connections [--prozess <sheet>]   which services from outside the app uses
+ *   with --new also: --symbol <name>, --abteilung <name>, --stufen "<a>|<b>", --bedingt "<stage>=<when>|…"
+ *   with --plan-aktiv also: --keine-fragen (nobody wanted questions; the proof says so)
  *   node .ara/tools/app.mjs --app beispiel --build            package into build/, runs the tests, writes the proof of the flow
  *   node .ara/tools/app.mjs --app beispiel --test             run the tests, note the result
  *   node .ara/tools/app.mjs --app beispiel --nachweis [<folder>]   does the proof of the flow hold (.ara/knowledge/nachweis.md)
@@ -103,6 +109,7 @@
  */
 
 import {
+  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -171,6 +178,7 @@ import {
   conditionalFlowFindings,
   startsFlow,
   testsNameFlow,
+  testsCondition,
   conditionalFlowName,
   contractKnowsChangeText,
   leftoverScaffoldFinding,
@@ -190,6 +198,8 @@ import { cleanLines, logsPath, logsWay } from "./lib/applogs.mjs";
 import { contractRows, fillPath, listOf, routeRows, shareWays } from "./lib/adminways.mjs";
 import { kontenMitZugang, kreisHinweis, nutztFreigaben } from "./lib/kreis.mjs";
 import { addPatterns, wirablePatterns, wiringLines } from "./lib/wiring.mjs";
+import { AKTE_DATEIEN, akteAusText, akteSchreiben, nenne, parseAkte } from "./lib/akte.mjs";
+import { appFormular, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI } from "./lib/formular.mjs";
 import { checkSheet, deriveApp, findSheet, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
 
 helpOnly(import.meta.url);
@@ -641,10 +651,28 @@ function createApp(name) {
     const geruest = readFileSync(flowFile, "utf8");
     writeFileSync(flowFile, applyAbschluss(applyRecognition(applyFlowFields(geruest, fields), fields), { route: fields.abschluss }));
     // Eine Stufe, die nur manchmal kommt, ist ein Flow für sich: der Flow `freigabe` kennt keine Bedingung.
+    const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
     for (const eintrag of fields.bedingt ?? []) {
       const zeitpunkt = blatt?.entscheidungen.find((e) => stageSlug(e.stufe) === eintrag.stufe.name)?.zeitpunkt ?? null;
       const eigener = conditionalFlow(geruest, eintrag, { zeitpunkt });
       writeFileSync(join(dir, "flows", `${eigener.name}.md`), eigener.text);
+      // Wo die Bedingung hingehört, steht in der Datei selbst: ein Kommentar startet nichts, der Bau hält an, bis sie da ist.
+      if (existsSync(weiterDatei)) {
+        const text = readFileSync(weiterDatei, "utf8");
+        const zeile = `  // ${eigener.name}: kommt ${onlyWhen(eintrag.bedingung, { de: true })}${zeitpunkt ? `, ${zeitpunkt}` : ""}. Noch zu schreiben, mit Test in test/. Entsteht der Wert erst nach dem Einreichen, bleibt sein Feld frei und wird am genehmigten Vorgang nachgetragen.${/euro|€|\beur\b|betrag|kosten|preis/i.test(eintrag.bedingung) ? " Beträge stehen in angaben in Cent: 5.000 Euro sind 500000." : ""}`;
+        // Was ein Nein dort heißt, ausdrücklich und mit dem Satz des Blattes: lehnt es alles ab, oder bleibt das Ja davor?
+        const beiNein = blatt?.entscheidungen.find((e) => stageSlug(e.stufe) === eintrag.stufe.name)?.beiNein ?? "";
+        // Nur ausdrücklich „das Ja davor gilt weiter“ ist genehmigt; „es bleibt bei der Absage“ oder „bei der bisherigen
+        // Leistung“ heißt: der Antrag ist abgelehnt (Fremdtests C und D nach PR 140). Im Zweifel abgelehnt, sichtbar im Kommentar.
+        const bleibt = /\bnur (?:das|die|der) (?:vereinbarte|bereits genehmigte|vorher genehmigte|bisher vereinbarte)\b|\bdas (?:vereinbarte|genehmigte) (?:wird|bleibt) (?:gemacht|bestehen)/i.test(beiNein);
+        const neinZeile = `  ${eigener.name}: "${bleibt ? "genehmigt" : "abgelehnt"}", // Bei Nein laut Blatt: ${beiNein.replace(/\s+/g, " ").trim() || "nicht gesagt"}. "genehmigt" hieße: das Ja davor gilt weiter.`;
+        writeFileSync(
+          weiterDatei,
+          text
+            .replace("  // Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier.\n", (m) => `${m}${zeile}\n`)
+            .replace("export const BEI_NEIN = {\n", (m) => `${m}${neinZeile}\n`)
+        );
+      }
     }
   }
   // Der Text jeder Freigabe sagt, was das Blatt zur Entscheidung sagt: wer, worauf gestützt, was ein Nein heißt.
@@ -656,6 +684,8 @@ function createApp(name) {
       for (const stufe of stufen) {
         const entscheidung = blatt.entscheidungen.find((e) => stageSlug(e.stufe) === stufe.name);
         if (entscheidung) text = applyDecisionText(text, stufe, entscheidung, titel, { eigeneBeschreibung: file !== "freigabe.md" });
+        // Die Frist aus „Wann“ des Blattes statt der 24 Stunden der Vorlage.
+        if (entscheidung?.frist) text = text.replace(new RegExp(`( {6}stufe: ${stufe.name}\\n[\\s\\S]*?frist_minuten: )\\d+`), (_, kopf) => `${kopf}${entscheidung.frist.minuten}`);
       }
       writeFileSync(flowFile, text);
     }
@@ -784,11 +814,13 @@ function createApp(name) {
           )
         : t("- Design system: none, the scaffold carries no library", "- Designsystem: keines, die Vorlage trägt keine Bibliothek"),
       "",
-      t(
-        "Next: write the plan that says what this app should do.",
-        "Als Nächstes: den Plan schreiben, der sagt, was diese App tun soll."
-      ),
-      `  node .ara/tools/app.mjs --app ${name} --plan "<titel>"`,
+      // Mit Prozessblatt legt --new den Plan gleich an (die Zeilen danach): dann nicht noch einen zweiten verlangen.
+      ...(sheet
+        ? [t("Next: answer the plan created below, then --plan-aktiv.", "Als Nächstes: den Plan unten beantworten, dann --plan-aktiv.")]
+        : [
+            t("Next: write the plan that says what this app should do.", "Als Nächstes: den Plan schreiben, der sagt, was diese App tun soll."),
+            `  node .ara/tools/app.mjs --app ${name} --plan "<titel>"`,
+          ]),
       t(
         "What an app can do beyond a form, with code that runs: .ara/knowledge/app-patterns.md",
         "Was eine App jenseits des Formulars kann, mit Code, der läuft: .ara/knowledge/app-patterns.de.md"
@@ -867,25 +899,30 @@ function readmeRollen(fields, blatt = null) {
     );
   }
   if (fields.stufen) {
-    zeilen.push(`- **Stufen der Freigabe**, in dieser Reihenfolge: ${fields.stufen.map((x) => x.bezeichnung).join(", ")}.`);
+    const dazu = (fields.bedingt ?? []).map((e) => `${e.stufe.bezeichnung} (${onlyWhen(e.bedingung, { de: true })})`);
+    zeilen.push(`- **Stufen der Freigabe**, in dieser Reihenfolge: ${[...fields.stufen.map((x) => x.bezeichnung), ...dazu].join(", ")}. Am Board steht jede als „Freigabe“, bis die letzte Ja sagt.`);
   }
   return zeilen.join("\n");
 }
 
 function readmeAusprobieren(name, fields, blatt = null) {
   const bedingt = (blatt?.entscheidungen ?? []).filter((e) => e.bedingung);
+  // Die Schritte der Vorlage, wie sie sind: „Neu“ legt im Entwurf an, eingereicht wird auf dem Board (Fremdtest 3 nach Fremdtest 5).
   return [
     "1. Als Administrator die App einem oder zwei Konten freigeben (Verwaltung des Geräts).",
     `2. Den Teststand öffnen: \`node .ara/tools/app.mjs --device <gerät> --app ${name} --deploy\` spielt ihn ein und nennt die Adresse.`,
+    "3. Als erstes Konto unter „Neu“ das Formular ausfüllen und „Anlegen“: der Vorgang steht danach im Entwurf. Ein Pflichtfeld, das fehlt, steht am Feld.",
     fields.felder
-      ? "3. Als erstes Konto einen Vorgang mit Dokument einreichen; die Freigabe zeigt links das Original, rechts die erkannten Felder."
-      : "3. Als erstes Konto unter „Neu“ einen Vorgang einreichen.",
-    "4. Als zweites Konto unter „Freigaben“ den Vorgang bestätigen oder mit Begründung ablehnen. Wer einreicht, sieht ihn dort nicht.",
-    "5. Den Vorgang in der Liste öffnen: Stand, Entscheider und Begründung stehen daran.",
+      ? "4. Ein Dokument anhängen und die Karte auf dem Board in „Freigabe“ ziehen (oder im Blatt „Zur Freigabe geben“): das reicht ihn ein. Die Freigabe zeigt links das Original, rechts die erkannten Felder."
+      : "4. Die Karte auf dem Board in „Freigabe“ ziehen (oder im Blatt „Zur Freigabe geben“): das reicht ihn ein.",
+    "5. Als zweites Konto unter „Freigaben“ den Vorgang bestätigen oder mit Begründung ablehnen. Wer einreicht, sieht ihn dort nicht.",
+    "6. Den Vorgang in der Liste öffnen: Stand, Entscheider und Begründung stehen daran; nach dem Ja rückt die Karte in die Stufe nach der Freigabe.",
     ...bedingt.map(
       (e, i) =>
-        `${6 + i}. Die Stufe „${e.stufe}“ kommt ${onlyWhen(e.bedingung, { de: true })}. Einen solchen Fall anlegen und sehen, dass sie kommt, und einen anderen, bei dem sie nicht kommt.`
+        `${7 + i}. Die Stufe „${e.stufe}“ kommt ${onlyWhen(e.bedingung, { de: true })}. Einen solchen Fall anlegen und sehen, dass sie nach dem Ja davor kommt (die Karte bleibt in der Freigabe), und einen anderen, bei dem sie nicht kommt. Entsteht der Wert erst später, ihn am genehmigten Vorgang unter „Nachtragen“ eintragen.`
     ),
+    "",
+    "Ohne Gerät, nur Formular und Board: in `backend/` `PORT=8080 node server.mjs`, in `frontend/` `npm install` und `npm run dev`. Ohne Gerät gibt es keine Anmeldung und keine Freigabe: ein Vorgang, den man in die Freigabe zieht, bleibt im Entwurf, und der Satz daran sagt warum. Mit Muster 7 legt ohne Gerät niemand eine Akte an, also auch keinen Vorgang.",
   ].join("\n");
 }
 
@@ -941,11 +978,110 @@ function unansweredSections(planText) {
   return offen;
 }
 
+/**
+ * Die Zeilen eines Plans, in denen ein Entscheider von außerhalb des Hauses noch ohne Antwort steht:
+ * `planSections` schreibt sie als „Konto am Gerät: offen“ unter „Wo ein Mensch entscheidet“.
+ */
+function offeneKonten(planText) {
+  return [...String(planText).matchAll(/^- .*?(?:Konto am Gerät|Account on the device): (?:offen|open)\b.*$/gim)].map((m) =>
+    m[0].replace(/^- /, "").replace(/\s*\((?:fragt|asks)[^)]*\)\s*$/, "").trim()
+  );
+}
+
+/**
+ * Was die Antworten auf die Kontofrage heißen. „Konto am Gerät: nein, … trägt ein“: der Text der
+ * Freigabe sagt, wer im Haus einträgt, und die Meldung sagt, wem der Administrator den Flow freigibt.
+ * Bis dahin verlangte `--plan-aktiv` die Antwort und benutzte sie nicht (Fremdtest A nach PR 140).
+ */
+function kontenAnwenden(app, planText) {
+  const zeilen = [];
+  for (const m of String(planText).matchAll(/^- (?:(?:Nach Schritt|After step) \d+, )?([^:(,\n]+?)\s*[:(,].*?(?:Konto am Gerät|Account on the device): (?:nein|no)\b[,:;]?\s*(.+?)\s*$/gim)) {
+    const stufe = m[1].trim();
+    const antwort = m[2].replace(/[.\s]+$/, "");
+    const bedingt = join(app.dir, "flows", `${conditionalFlowName(stufe)}.md`);
+    const datei = existsSync(bedingt) ? bedingt : join(app.dir, "flows", "freigabe.md");
+    if (existsSync(datei)) {
+      const text = readFileSync(datei, "utf8");
+      // Der Satz „entscheidet: …“ steht umbrochen im Text der Freigabe; die Antwort kommt dahinter.
+      const neu = text.replace(/(Zu entscheiden:\s+[^.]*?entscheidet:\s+[^.]*?)\./, (_, kopf) => (kopf.includes("eingetragen im Haus") ? `${kopf}.` : `${kopf}, eingetragen im Haus: ${antwort}.`));
+      if (neu !== text) writeFileSync(datei, neu);
+    }
+    zeilen.push(
+      t(
+        `${stufe}: no account on the device (${antwort}). In ${relative(app.dir, datei)} the approval says so; on the device the administrator releases that flow to whoever enters the decision.`,
+        `${stufe}: kein Konto am Gerät (${antwort}). In ${relative(app.dir, datei)} sagt es der Text der Freigabe; am Gerät gibt der Administrator diesen Flow der Person frei, die die Entscheidung einträgt.`
+      )
+    );
+  }
+  // Sieht jeder nur die eigenen, und hat das Haus ein Wort für die Akte: das ist Muster 7.
+  const wort = akteAusText(planText);
+  const nurEigene = /\bnur\b[^.\n]*\b(?:eigen\w*|zugeordnet\w*|zugeteilt\w*)|\bonly\b[^.\n]*\b(?:own|assigned)\b/i.test(planText);
+  if (wort && wort !== "-" && nurEigene && !existsSync(join(app.dir, "backend", "kern", "mandanten.mjs"))) {
+    zeilen.push(
+      t(
+        `The plan names what a file is called here (${wort}): whoever sees only their own needs pattern 7, node .ara/tools/app.mjs --app ${app.name} --add-pattern clients.`,
+        `Der Plan nennt, wie die Akte im Haus heißt (${wort}): wer nur die eigenen sieht, braucht Muster 7, node .ara/tools/app.mjs --app ${app.name} --add-pattern clients.`
+      )
+    );
+  }
+  return zeilen;
+}
+
+/**
+ * Das Formular „Neu“ aus dem aktiven Plan in die App schreiben (`backend/kern/formular.json`), und
+ * sagen, was geschah. Eine App ohne die Datei (von vor 0.104.0) bekommt nur einen Hinweis.
+ */
+function formularAusDemPlan(app, file, formular) {
+  if (!formular) return [];
+  if (!formular.felder) {
+    return [t(`The plan names no fields under "Fields per form": the form "Neu" stays the scaffold's (title, selection, positions, due date).`, `Der Plan nennt unter „Felder je Formular“ keine Felder: das Formular „Neu“ bleibt das der Vorlage (Titel, Auswahl, Positionen, Fällig).`)];
+  }
+  if (!appFormular(app.dir)) {
+    return [t(`The plan names ${formular.felder.length} fields, and this app has no ${FORMULAR_DATEI} (it is older than kit 0.104.0): its form follows the plan only by hand.`, `Der Plan nennt ${formular.felder.length} Felder, und diese App hat keine ${FORMULAR_DATEI} (sie ist älter als Kit 0.104.0): ihr Formular folgt dem Plan nur von Hand.`)];
+  }
+  formularSchreiben(app.dir, formular, `plan ${file}`);
+  return [
+    t(
+      `The form "${formular.titel}" now follows the plan: ${formular.felder.map((f) => `${f.bezeichnung}${f.pflicht ? "*" : ""}`).join(", ")} (* required), in ${FORMULAR_DATEI}.`,
+      `Das Formular „${formular.titel}“ folgt jetzt dem Plan: ${formular.felder.map((f) => `${f.bezeichnung}${f.pflicht ? "*" : ""}`).join(", ")} (* Pflicht), in ${FORMULAR_DATEI}.`
+    ),
+    ...formular.hinweise,
+    ...(formular.weitere.length
+      ? [
+          t(
+            `The plan names further forms (${formular.weitere.join(", ")}): the scaffold builds only the first one, the others are code of the app.`,
+            `Der Plan nennt weitere Formulare (${formular.weitere.join(", ")}): die Vorlage baut nur das erste, die anderen sind Code der App.`
+          ),
+        ]
+      : []),
+  ];
+}
+
 function shiftPlan(app, file, to) {
   if (!app.exists) fail(t(`The app ${app.name} does not exist yet.`, `Die App ${app.name} gibt es noch nicht.`));
+  let formular = null;
   if (to === "aktiv") {
     const liegt = PLAN_STATES.map((state) => join(app.dir, "plans", state, file)).find((x) => existsSync(x));
     const offen = liegt ? unansweredSections(readFileSync(liegt, "utf8")) : [];
+    // Das Formular „Neu“ entsteht aus dem Plan: ein Feld, das die Vorlage nicht bauen kann, hält hier an, nicht erst im Bau.
+    formular = liegt ? formularAusPlan(readFileSync(liegt, "utf8")) : null;
+    if (formular?.fehler.length) {
+      fail(
+        t(
+          `${file}: the form "${formular.titel}" under "Fields per form" cannot be built like that:\n- ${formular.fehler.join("\n- ")}\nFix the table in the plan, then --plan-aktiv again.`,
+          `${file}: das Formular „${formular.titel}“ unter „Felder je Formular“ lässt sich so nicht bauen:\n- ${formular.fehler.join("\n- ")}\nBessere die Tabelle im Plan nach, dann noch einmal --plan-aktiv.`
+        )
+      );
+    }
+    const extern = liegt ? offeneKonten(readFileSync(liegt, "utf8")) : [];
+    if (extern.length && !offen.length) {
+      fail(
+        t(
+          `${file}: whoever decides from outside the house is not settled yet: ${extern.join("; ")}.\nAsk whether they get an account on the device and decide there themselves, or whether somebody in the house enters their decision. Write the answer into the line ("Account on the device: yes, ..." or "no, ... enters it"), or "Assumption: ..."; then --plan-aktiv again.`,
+          `${file}: wer von außerhalb des Hauses entscheidet, ist noch nicht geklärt: ${extern.join("; ")}.\nFrag, ob sie ein Konto am Gerät bekommen und dort selbst entscheiden, oder ob jemand im Haus ihre Entscheidung einträgt. Schreib die Antwort in die Zeile („Konto am Gerät: ja, …“ oder „nein, … trägt sie ein“), oder „Annahme: …“; dann noch einmal --plan-aktiv.`
+        )
+      );
+    }
     if (offen.length) {
       fail(
         t(
@@ -978,10 +1114,12 @@ function shiftPlan(app, file, to) {
     });
   }
   const zweck = to === "aktiv" && readmeZweck(app, file);
+  const formularZeilen = to === "aktiv" ? [...formularAusDemPlan(app, file, formular), ...kontenAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8"))] : [];
   console.log(
     [
       `${file}: ${moved.from} → ${moved.to}`,
       ...(zweck ? [t("The purpose from the plan now stands in the README.", "Der Zweck aus dem Plan steht jetzt in der README.")] : []),
+      ...formularZeilen,
       to === "aktiv"
         ? t(
             `Now it gets built. When it stands: node .ara/tools/app.mjs --app ${app.name} --build`,
@@ -1124,6 +1262,21 @@ function buildApp(app) {
       ].join("\n")
     );
   }
+  // Das Formular „Neu“ folgt dem aktiven Plan (Fremdtest 3 nach Fremdtest 5: Kunde, Positionen, Fällig
+  // standen da, wo der Plan Meldung, Ort und Dringlichkeit nannte).
+  const formularFunde = formularVomPlan(app);
+  if (formularFunde.length) {
+    fail(
+      [
+        t(`The form of ${app.name} does not follow the active plan. Nothing gets built like that:`, `Das Formular von ${app.name} folgt nicht dem aktiven Plan. So wird nichts gebaut:`),
+        ...formularFunde.map((line) => `- ${line}`),
+        t(
+          `The plan is the source: change the plan under "Fields per form", then node .ara/tools/app.mjs --app ${app.name} --formular writes ${FORMULAR_DATEI} from it.`,
+          `Der Plan ist die Quelle: ändere den Plan unter „Felder je Formular“, dann schreibt node .ara/tools/app.mjs --app ${app.name} --formular die ${FORMULAR_DATEI} daraus.`
+        ),
+      ].join("\n")
+    );
+  }
   const designCheck = failOnStandard(app);
 
   const buildDir = join(app.dir, "build");
@@ -1226,7 +1379,9 @@ function buildApp(app) {
 
   // Die Auswahlliste der Vorlage trägt Beispielfirmen. Sie gehen sonst still ins Paket (Fremdtest 2 nach Fremdtest 5).
   const auswahlDatei = join(app.dir, "backend", "kern", "auswahl.mjs");
-  const beispiele = existsSync(auswahlDatei) && readFileSync(auswahlDatei, "utf8").includes("Beispiel Bau GmbH");
+  // Nur wenn das Formular die Liste überhaupt fragt: folgt es dem Plan ohne sie, geht sie niemanden an.
+  const fragtListe = !appFormular(app.dir) || appFormular(app.dir).felder?.some((f) => f.typ === "liste");
+  const beispiele = fragtListe && existsSync(auswahlDatei) && readFileSync(auswahlDatei, "utf8").includes("Beispiel Bau GmbH");
   console.log(
     [
       "",
@@ -1262,6 +1417,54 @@ function buildApp(app) {
 }
 
 /**
+ * Das Wort des Hauses für Muster 7: aus `--akte`, sonst aus dem aktiven oder einem offenen Plan, sonst
+ * „Mandant“. Zurück kommt `{ wort, quelle }`; eine `--akte`, die nicht passt, hält an.
+ */
+function report7Wort(app, wanted) {
+  if (!wanted.includes("clients") && arg.akte === undefined) return null;
+  if (arg.akte !== undefined) {
+    if (arg.akte === true) fail(t('--akte needs the word: --akte "das Haus, die Häuser".', '--akte braucht das Wort: --akte "das Haus, die Häuser".'));
+    const { wort, error } = parseAkte(arg.akte);
+    if (error) fail(error);
+    return { wort, quelle: "--akte" };
+  }
+  for (const state of ["aktiv", "offen"]) {
+    for (const plan of app.plans[state] ?? []) {
+      const roh = akteAusText(readFileSync(join(app.dir, "plans", state, plan.file), "utf8"));
+      if (!roh) continue;
+      const { wort, error } = parseAkte(roh);
+      if (error) fail(t(`The plan ${plan.file} names the word of the house as "${roh}": ${error}`, `Der Plan ${plan.file} nennt das Wort des Hauses „${roh}“: ${error}`));
+      return { wort, quelle: plan.file };
+    }
+  }
+  return { wort: null, quelle: null };
+}
+
+/** Das Wort in die App schreiben und sagen, welches es ist und woher. */
+function akteZeile(app, akte) {
+  if (!akte?.wort) {
+    return t(
+      `- Word of the house: "Mandant" (the pattern's; neither --akte nor the plan names one). If the house says Haus, Projekt or Fall: --app ${app.name} --akte "das Haus, die Häuser"`,
+      `- Wort des Hauses: „Mandant“ (das des Musters; weder --akte noch der Plan nennt eines). Sagt das Haus Haus, Projekt oder Fall: --app ${app.name} --akte "das Haus, die Häuser"`
+    );
+  }
+  const dateien = akteSchreiben(app.dir, akte.wort);
+  return t(
+    `- Word of the house: ${nenne(akte.wort)} (from ${akte.quelle}), on every screen and in every message of the pattern (${dateien.join(", ")})`,
+    `- Wort des Hauses: ${nenne(akte.wort)} (aus ${akte.quelle}), auf jeder Seite und in jeder Meldung des Musters (${dateien.join(", ")})`
+  );
+}
+
+/** Wo das Formular der App vom aktiven Plan abweicht. Ohne aktiven Plan, ohne Felder darin oder ohne Datei: nichts. */
+function formularVomPlan(app) {
+  const aktiv = app.plans.aktiv[0];
+  if (!aktiv || !appFormular(app.dir)) return [];
+  const plan = formularAusPlan(readFileSync(join(app.dir, "plans", "aktiv", aktiv.file), "utf8"));
+  if (plan.fehler.length) return plan.fehler;
+  return formularAbweichungen(plan, appFormular(app.dir));
+}
+
+/**
  * Bau und Test in die Akte der App eintragen. Gebaut ist, wenn das Paket liegt, getestet, wenn die
  * Tests gegen genau diesen Stand liefen: darum läuft der Test hier und nicht davor.
  */
@@ -1286,7 +1489,11 @@ function proofReport(run) {
   }
   return [
     t("Tests: not green. The package is built, but it will not be deployed until the tests pass. The run:", "Tests: nicht grün. Das Paket ist gebaut, wird aber erst eingespielt, wenn die Tests bestehen. Der Lauf:"),
-    ...run.ausgabe.split("\n").slice(0, 40).map((line) => `  ${line}`),
+    // Ab dem ersten roten Fall, nicht die ersten grünen: wer liest, braucht den Fall und seine Abweichung.
+    ...((zeilen) => {
+      const rot = zeilen.findIndex((z) => /^\s*(?:not ok\b|✖|failing tests)/.test(z));
+      return zeilen.slice(Math.max(0, rot < 0 ? 0 : rot - 1), (rot < 0 ? 0 : rot) + 60);
+    })(run.ausgabe.split("\n")).map((line) => `  ${line}`),
   ];
 }
 
@@ -1445,9 +1652,58 @@ if (!wantsDevice) {
       );
     }
     const wanted = String(arg["add-pattern"]).split(",").map((id) => id.trim()).filter(Boolean);
+    // Das Wort des Hauses für Muster 7 wird vorher geprüft: eine Angabe, die nicht passt, hängt nichts halb ein.
+    const akte = report7Wort(app, wanted);
     const report = addPatterns(app.dir, wanted, { id: name, name: app.manifest?.name || name });
-    console.log(wiringLines(name, report, wanted).join("\n"));
+    const zeilen = wiringLines(name, report, wanted);
+    if (report.order.includes("clients") && (wanted.includes("clients") || arg.akte !== undefined)) {
+      zeilen.splice(1, 0, akteZeile(app, akte));
+      // Was danach zu entscheiden ist, im Wort des Hauses.
+      if (akte?.wort) for (let i = 0; i < zeilen.length; i++) zeilen[i] = zeilen[i].replace(/\balle Mandanten\b/g, `alle ${akte.wort.mehrzahl}`);
+      // Sagt der Plan, dass die Verwaltung alles sieht, steht der Schalter danach (Fremdtest B nach PR 140).
+      const planText = [...(app.plans.aktiv ?? []).map((x) => ["aktiv", x]), ...(app.plans.offen ?? []).map((x) => ["offen", x])].map(([st, x]) => readFileSync(join(app.dir, "plans", st, x.file), "utf8")).join("\n");
+      const siehtAlle = /`?alleSehen`?\s*[:=]?\s*(?:true|ja)\b|\b(?:verwaltung|büro|buero|leitung|management|office)\b[^.\n]{0,40}\b(?:sieht|sehen|sees|see)\s+(?:alle|alles|every\w*|all)\b/i.test(planText);
+      const serverDatei = join(app.dir, "backend", "server.mjs");
+      if (siehtAlle && existsSync(serverDatei)) {
+        const text = readFileSync(serverDatei, "utf8");
+        if (/^ {2}alleSehen: false,$/m.test(text)) {
+          writeFileSync(serverDatei, text.replace(/^ {2}alleSehen: false,$/m, "  alleSehen: true,"));
+          for (let i = 0; i < zeilen.length; i++) if (/alleSehen/.test(zeilen[i])) zeilen[i] = t("- alleSehen: true in backend/server.mjs, because the plan says the management sees everything.", "- alleSehen: true in backend/server.mjs, weil der Plan sagt, dass die Verwaltung alles sieht.");
+        }
+      }
+      const w = akte?.wort ?? { einzahl: "Mandant", mehrzahl: "Mandanten", dativ: "Mandanten", mehrzahlDativ: "Mandanten", genus: "m" };
+      // Die README sagt danach, wer was sieht und wer entscheidet: mit Muster 7 die Zuordnung, nicht nur die Liste am Gerät.
+      const readmeDatei = join(app.dir, "README.md");
+      if (existsSync(readmeDatei) && !/^## Wer was sieht$/m.test(readFileSync(readmeDatei, "utf8"))) {
+        const art = { m: "einem", f: "einer", n: "einem" }[w.genus];
+        appendFileSync(
+          readmeDatei,
+          `\n## Wer was sieht\n\n${siehtAlle ? `Die Verwaltung sieht alle ${w.mehrzahl}; jede andere Person` : "Jede Person"} sieht nur die ${w.mehrzahl}, denen sie zugeordnet ist, und deren Vorgänge; die Verwaltung ordnet unter „${w.mehrzahl}“ zu. ` +
+            `In der ersten Stufe entscheidet, wer ${art} ${w.dativ} als „entscheidet“ zugeordnet ist, nie wer eingereicht hat. ` +
+            "In einer Stufe, die nur manchmal kommt, entscheidet, wem der Administrator deren Flow am Gerät freigibt.\n"
+        );
+      }
+      // Ein Feld des Formulars, das die Akte selbst ist („Klient“), fragt sie ein zweites Mal (Fremdtest D nach PR 140).
+      const doppelt = (appFormular(app.dir)?.felder ?? []).filter((f) => [w.einzahl, w.mehrzahl].some((x) => x.toLowerCase() === String(f.bezeichnung).toLowerCase()));
+      for (const f of doppelt) {
+        zeilen.push(
+          t(
+            `- The field "${f.bezeichnung}" of the form is the file itself, which the pattern already asks for. Strike it from the plan under "Fields per form", then --formular.`,
+            `- Das Feld „${f.bezeichnung}“ im Formular ist die Akte selbst, die das Muster schon fragt. Streich es im Plan unter „Felder je Formular“, dann --formular.`
+          )
+        );
+      }
+    }
+    console.log(zeilen.join("\n"));
     process.exit(report.unknown.length || report.missing.length || report.hand.length ? 1 : 0);
+  }
+  if (arg.akte !== undefined) {
+    if (!app.exists) fail(t(`The app ${name} does not exist yet. First --new.`, `Die App ${name} gibt es noch nicht. Zuerst --new.`));
+    if (!AKTE_DATEIEN.some((rel) => existsSync(join(app.dir, rel)))) {
+      fail(t(`--akte is the word of pattern 7 (clients), and ${name} has not wired it: --add-pattern clients --akte "<das Haus, die Häuser>".`, `--akte ist das Wort von Muster 7 (Mandanten), und ${name} hat es nicht eingehängt: --add-pattern clients --akte "<das Haus, die Häuser>".`));
+    }
+    console.log(akteZeile(app, report7Wort(app, ["clients"])));
+    process.exit(0);
   }
   if (typeof arg.plan === "string") {
     let meldungen = null;
@@ -1467,6 +1723,15 @@ if (!wantsDevice) {
   }
   if (typeof arg["plan-erledigt"] === "string") {
     shiftPlan(app, arg["plan-erledigt"], "erledigt");
+    process.exit(0);
+  }
+  if (arg.formular) {
+    if (!app.exists) fail(t(`The app ${name} does not exist yet. First --new.`, `Die App ${name} gibt es noch nicht. Zuerst --new.`));
+    const aktiv = app.plans.aktiv[0];
+    if (!aktiv) fail(t(`No plan of ${name} is active: the form follows the active plan.`, `Kein Plan von ${name} ist aktiv: das Formular folgt dem aktiven Plan.`));
+    const formular = formularAusPlan(readFileSync(join(app.dir, "plans", "aktiv", aktiv.file), "utf8"));
+    if (formular.fehler.length) fail(`- ${formular.fehler.join("\n- ")}`);
+    console.log(formularAusDemPlan(app, aktiv.file, formular).join("\n"));
     process.exit(0);
   }
   if (arg.build) {
@@ -2153,10 +2418,10 @@ function backendStartsFlow(dir, manifest, flow) {
   return dateien === null ? true : startsFlow(flow, dateien);
 }
 
-/** Nennt ein Test des Backends den Flow (`testsNameFlow`)? Ein Bauordner, den das Kit nicht lesen kann, gilt als „ja“. */
+/** Prüft ein Test des Backends die Bedingung des Flows (`testsCondition`)? Ein Bauordner, den das Kit nicht lesen kann, gilt als „ja“. */
 function backendTestsFlow(dir, manifest, flow) {
   const dateien = backendSources(dir, manifest);
-  return dateien === null ? true : testsNameFlow(flow, dateien);
+  return dateien === null ? true : testsCondition(flow, dateien);
 }
 
 /** Was kein Schema traegt, in den Flow-Dateien der App: `faehigkeiten` am Werkzeug, eine Stufe ohne Kopfeintrag. */
@@ -2173,7 +2438,8 @@ function conditionFindings(dir, manifest) {
   const serverFile = buildRoot ? join(buildRoot, "server.mjs") : null;
   const uebrig = leftoverScaffoldFinding(
     Object.fromEntries(dateien.map((file) => [file.replace(/\.md$/, ""), readFileSync(join(path, file), "utf8")])),
-    serverFile && existsSync(serverFile) ? readFileSync(serverFile, "utf8") : null
+    serverFile && existsSync(serverFile) ? readFileSync(serverFile, "utf8") : null,
+    buildRoot && existsSync(join(buildRoot, "kern", "weiter.mjs")) ? readFileSync(join(buildRoot, "kern", "weiter.mjs"), "utf8") : null
   );
   return [
     ...uebrig,

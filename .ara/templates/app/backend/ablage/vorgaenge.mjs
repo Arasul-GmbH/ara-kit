@@ -23,7 +23,7 @@
 
 import { likeMuster } from "./db.mjs";
 
-const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis";
+const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, flow";
 
 /** Was die Zeile ist, wenn niemand mehr auf die Tabelle sieht. */
 function alsVorgang(zeile) {
@@ -109,7 +109,8 @@ export function vorgangsAblage(db) {
     async fortschreiben(id, felder) {
       await db.ausfuehren(
         `UPDATE vorgaenge
-            SET status = $1, lauf = COALESCE(lauf, $2), entschieden_von = $3, begruendung = $4, bemerkung = $5, hinweis = $6
+            SET status = $1, lauf = COALESCE(lauf, $2), entschieden_von = $3, begruendung = $4, bemerkung = $5, hinweis = $6,
+                flow = COALESCE(flow, $8)
           WHERE id = $7`,
         [
           felder.status,
@@ -119,7 +120,22 @@ export function vorgangsAblage(db) {
           felder.bemerkung ?? null,
           felder.hinweis ?? null,
           id,
+          felder.flow ?? null,
         ]
+      );
+      return ablage.eines(id);
+    },
+
+    /**
+     * Nach dem Ja einer Stufe kommt die nächste (`kern/weiter.mjs`): der Vorgang wartet wieder, mit dem
+     * Lauf und dem Flow dieser Stufe. Wer zuletzt entschieden hat, steht dann im Verlauf, nicht hier.
+     */
+    async weiterLaufen(id, { lauf, flow }) {
+      await db.ausfuehren(
+        `UPDATE vorgaenge
+            SET status = 'wartet', lauf = $1, flow = $2, entschieden_von = NULL, begruendung = NULL, bemerkung = NULL, hinweis = NULL
+          WHERE id = $3`,
+        [alsLauf(lauf), flow, id]
       );
       return ablage.eines(id);
     },

@@ -11,6 +11,8 @@
  *   `kern/feldlisten.mjs`   die Listen für Felder einer Freigabe, etwa die Konten (`GET /feldlisten`)
  *   `kern/suche.mjs`        was die Suche des Geräts findet (`GET /suche`)
  *   `kern/stufen.mjs`       die Stufen der Fach-App: Ablauf und Stufen daneben
+ *   `kern/weiter.mjs`       was nach dem Ja einer Stufe kommt: eine weitere Stufe oder nichts
+ *   `kern/formular.json`    die Felder des Formulars „Neu“, aus dem Plan (`kern/formular.mjs` prüft sie)
  *   `kern/auswahl.mjs`      die Liste, aus der man beim Anlegen wählt
  *   `kern/datensatz.mjs`    Stufe, Auswahl, Zuständig, Fälligkeit, Positionen, Notizen, Anhänge
  *   `wege/datensaetze.mjs`  die Wege dazu (`/stufen`, `/auswahl`, `/datensaetze/…`)
@@ -69,6 +71,8 @@ import { FELDLISTEN } from "./kern/feldlisten.mjs";
 import { STUFEN } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
+import { BEI_NEIN, weiter } from "./kern/weiter.mjs";
+import { FORMULAR } from "./kern/formular.mjs";
 import { datensatzWege } from "./wege/datensaetze.mjs";
 import { geraet as anschluss, vereinbarungLesen } from "./arasul.mjs";
 
@@ -94,6 +98,11 @@ const melden = async (ereignis) => {
 
 const vereinbarung = vereinbarungLesen();
 const geraet = anschluss(vereinbarung, process.env, { name: NAME, flow: FLOW });
+// Jeder weitere Flow dieser App, Name zu Anschluss: eine Stufe, die nur manchmal kommt, ist ein
+// eigener Flow (flows/), und ob er kommt, sagt `weiter` in kern/weiter.mjs. Je Flow eine Zeile:
+//   freigabe_beirat: anschluss(vereinbarung, process.env, { name: NAME, flow: "freigabe_beirat" }),
+const geraete = {
+};
 
 const datenbankName = vereinbarung.umgebung?.datenbank || null;
 const adresse = datenbankName ? process.env[datenbankName] || "" : null;
@@ -109,10 +118,20 @@ const { db, angewandt, stand } = await oeffnen({ adresse, datei: join(DATEN, "{{
 // seine Liste. Die Vorlage sieht alle Vorgänge, also findet jeder alle. Ein Muster mit eigener Liste
 // hängt seine Quelle an (`suchquellen.push`); eines, das die Liste enger zieht, ersetzt diese Zeile.
 const suchquellen = [vorgangsQuelle(() => vorgangsAblage(db))];
+// Was nach dem Ja einer Stufe kommt (kern/weiter.mjs), mit den Angaben aus dem Formular „Neu“, und
+// ob jedes Pflichtfeld des Formulars einen Wert hat, bevor ein Vorgang in die Freigabe geht.
+const angabenVon = async (vorgang) => (await datensatzAblage(db).eines(vorgang.id))?.angaben ?? {};
+const weiterNachJa = async ({ vorgang, nach }) => weiter({ vorgang, nach, angaben: await angabenVon(vorgang) });
+const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensatzAblage(db).eines(vorgang.id)) ?? {});
 const vorgangsKern = kern({
   ablage: vorgangsAblage(db),
   geraet,
   name: NAME,
+  flow: FLOW,
+  geraete,
+  weiter: weiterNachJa,
+  beiNein: BEI_NEIN,
+  vollstaendig: pflichtfelderDa,
   // Wer einreicht, entscheidet nie selbst: das setzt das Gerät durch, ohne Regel der App (der
   // Kontrakt sagt es unter `freigaben`). `regel` zieht den Kreis nur enger, mit `entscheider`;
   // eine Fach-App nennt dort die Zuständigen eines Vorgangs (Muster 7).
@@ -126,7 +145,7 @@ const vorgangsKern = kern({
 // Freigabe ziehen heißt einreichen, über den Kern der Vorgänge. `sicht` gibt die Vorgänge, die der
 // Fragende sieht; die Vorlage sieht alle, ein Muster mit eigener Sicht setzt sie hier ein.
 const datensaetze = datensatzWege({
-  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: STUFEN, auswahl: AUSWAHL, melden }),
+  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: STUFEN, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id) }),
   sicht: () => vorgangsAblage(db),
   einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),
   von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,
@@ -270,7 +289,7 @@ server.listen(PORT, "0.0.0.0", () => {
       : `Ablage auf Stand ${stand}, nichts anzuwenden.`) +
       (db.dauerhaft
         ? ` Sie liegt in der Datenbank des Geräts aus ${datenbankName}.\n`
-        : " Sie liegt in einer Datei im Container und überlebt das nächste Einspielen nicht.\n")
+        : " Sie liegt in einer Datei neben dem Backend (am Gerät im Container) und überlebt dort das nächste Einspielen nicht.\n")
   );
   // Beim Start einmal sagen, woran diese App hängt. Wer im Protokoll des
   // Containers nachsieht, soll die Antwort dort finden und nicht raten.

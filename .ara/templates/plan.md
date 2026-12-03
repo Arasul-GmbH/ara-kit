@@ -47,7 +47,9 @@ One row per page. Nothing here is guessed: what was not answered stands under As
 
 ## Fields per form
 
-One row per field.
+One row per field. Required: yes, no, "bei <value>" or "nachtragen" (only arises after the
+approval, say a new estimate). Check rule: "höchstens 12 Zeichen", "zwischen 1 und 100",
+"nicht negativ", "größer als 0"; a choice: "eins aus: A, B, C".
 
 | Form | Field | Type | Required | Example value | Check rule |
 | --- | --- | --- | --- | --- | --- |

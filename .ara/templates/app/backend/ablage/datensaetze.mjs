@@ -8,11 +8,12 @@
  * Datensatz ist kein zweites Ding, sondern das, was eine Fach-App über einen
  * Vorgang mehr weiß als die Vorlage.
  *
- * Positionen kommen als Liste herein und gehen als Liste hinaus; dass sie als
- * JSON-Text in einer Spalte liegen, sieht nur diese Datei.
+ * Positionen kommen als Liste herein und gehen als Liste hinaus, die Angaben
+ * aus dem Formular als Objekt; dass beide als JSON-Text in einer Spalte
+ * liegen, sieht nur diese Datei.
  */
 
-const FELDER = "vorgang, stufe, grund, auswahl, zustaendig, faellig, positionen, geaendert";
+const FELDER = "vorgang, stufe, grund, auswahl, zustaendig, faellig, positionen, angaben, geaendert";
 
 function alsListe(text) {
   try {
@@ -23,8 +24,18 @@ function alsListe(text) {
   }
 }
 
+/** Die Angaben aus dem Formular, ein Objekt aus Feld und Wert; was keines ist, wird ein leeres. */
+function alsAngaben(text) {
+  try {
+    const angaben = JSON.parse(text || "{}");
+    return angaben && typeof angaben === "object" && !Array.isArray(angaben) ? angaben : {};
+  } catch {
+    return {};
+  }
+}
+
 function alsDatensatz(zeile) {
-  return zeile ? { ...zeile, vorgang: Number(zeile.vorgang), positionen: alsListe(zeile.positionen) } : null;
+  return zeile ? { ...zeile, vorgang: Number(zeile.vorgang), positionen: alsListe(zeile.positionen), angaben: alsAngaben(zeile.angaben) } : null;
 }
 
 function alsNotiz(zeile) {
@@ -69,17 +80,18 @@ export function datensatzAblage(db) {
         JSON.stringify(datensatz.positionen ?? []),
         new Date().toISOString(),
         datensatz.vorgang,
+        JSON.stringify(datensatz.angaben ?? {}),
       ];
       const geaendert = await db.ausfuehren(
         `UPDATE datensaetze
-            SET stufe = $1, grund = $2, auswahl = $3, zustaendig = $4, faellig = $5, positionen = $6, geaendert = $7
+            SET stufe = $1, grund = $2, auswahl = $3, zustaendig = $4, faellig = $5, positionen = $6, geaendert = $7, angaben = $9
           WHERE vorgang = $8`,
         werte
       );
       if (!geaendert) {
         await db.ausfuehren(
-          `INSERT INTO datensaetze (stufe, grund, auswahl, zustaendig, faellig, positionen, geaendert, vorgang)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          `INSERT INTO datensaetze (stufe, grund, auswahl, zustaendig, faellig, positionen, geaendert, vorgang, angaben)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
           werte
         );
       }

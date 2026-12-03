@@ -1,0 +1,12 @@
+{
+  "quelle": "vorlage",
+  "titel": "Neuer Vorgang",
+  "felder": [
+    { "name": "titel", "bezeichnung": "Titel", "typ": "text", "pflicht": true, "gruppe": "Worum es geht", "hilfe": "Ein Satz, an dem man den Vorgang wiedererkennt." },
+    { "name": "auswahl", "bezeichnung": "Auswahl", "typ": "liste", "pflicht": false, "gruppe": "Worum es geht" },
+    { "name": "positionen", "bezeichnung": "Positionen", "typ": "positionen", "pflicht": false, "gruppe": "Positionen", "hilfe": "Leistung, Menge und Einzelpreis. Die Summe rechnet mit." },
+    { "name": "zustaendig", "bezeichnung": "Zuständig", "typ": "text", "pflicht": false, "gruppe": "Zuständig und Frist" },
+    { "name": "faellig", "bezeichnung": "Fällig am", "typ": "datum", "pflicht": false, "gruppe": "Zuständig und Frist" },
+    { "name": "text", "bezeichnung": "Beschreibung", "typ": "langtext", "pflicht": false, "gruppe": "Was dazu zu sagen ist", "hilfe": "Was der braucht, der entscheidet." }
+  ]
+}

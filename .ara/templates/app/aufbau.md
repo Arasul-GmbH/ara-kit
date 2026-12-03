@@ -27,11 +27,16 @@ Plan erledigt ist:
   Stufenleiste und die nächste Aktion, darunter die Reiter Daten, Positionen, Anhänge
   (Bild und PDF, mit Vorschau) und Notizen (mit `@`-Erwähnung). Ab 900 Pixeln steht das
   Blatt rechts neben dem Board, darunter kommt es von unten.
-- **Anlegen mit Auswahl aus einer Liste.** Das Formular fragt Titel, Kunde (Suchauswahl,
-  die zuletzt gewählten oben; die Einträge stehen in `backend/kern/auswahl.mjs`),
-  Positionen mit laufender Summe, Zuständig, Fällig am und eine Beschreibung. Angelegt
-  wird ein Entwurf, eingereicht erst durch das Ziehen. `?neu=1`, der Plus-Knopf des
-  Geräts, öffnet das Formular.
+- **Das Formular „Neu“ folgt dem Plan.** Seine Felder stehen in `backend/kern/formular.json`,
+  und die schreibt das Kit aus dem Abschnitt „Felder je Formular“ des aktiven Plans
+  (`--plan-aktiv`, noch einmal mit `--formular`); `--build` hält an, solange beide nicht
+  übereinstimmen. Typen: Text, Langtext, Zahl, Betrag, Datum, Ja/Nein, Auswahl, E-Mail,
+  Telefon, Positionen. Was ein Feld sein darf, prüft das Backend (`kern/formular.mjs`), und in
+  die Freigabe geht ein Vorgang erst, wenn jedes Pflichtfeld einen Wert hat. Ohne Felder im
+  Plan bleibt das Formular der Vorlage: Titel, Auswahl aus einer Liste (die zuletzt gewählten
+  oben; `backend/kern/auswahl.mjs`), Positionen mit laufender Summe, Zuständig, Fällig am und
+  eine Beschreibung. Angelegt wird ein Entwurf, eingereicht erst durch das Ziehen. `?neu=1`,
+  der Plus-Knopf des Geräts, öffnet das Formular.
 - Was nur im Entwurf geändert werden darf (Kunde, Positionen), sperrt das Backend, sobald
   ein Lauf wartet; Zuständig und Frist bleiben änderbar. Wer einreicht, kommt von der
   Anmeldung des Geräts und nicht aus dem Formular.
@@ -149,6 +154,32 @@ in dieser App. Wer entscheidet, liest den Vorgang hier unter seiner Nummer.
 Eine Ablehnung braucht eine Begründung. Entscheidet niemand innerhalb der Frist, endet der
 Lauf ohne Entscheidung, und der Vorgang steht auf abgelaufen. Das ist kein Fehler.
 
+**Nach dem Ja einer Stufe kommt, was `backend/kern/weiter.mjs` sagt.** `weiter({ vorgang, nach,
+angaben })` nennt den Flow, der als nächster entscheidet, oder `null`: dann ist der Vorgang
+genehmigt, und die Karte rückt hinter die Freigabe. Eine Stufe, die nur manchmal kommt, ist ein
+eigener Flow (`flows/freigabe_<stufe>.md`), ihr Anschluss steht in `server.mjs` unter `geraete`,
+ihre Bedingung in `weiter`, an den Angaben aus dem Formular. Solange eine weitere Stufe
+entscheidet, wartet der Vorgang weiter und die Karte bleibt in der Freigabe. Ein Nein lehnt den
+Vorgang ab, außer `BEI_NEIN` in derselben Datei sagt für diesen Flow `"genehmigt"`: dann bleibt das
+Ja davor stehen („bei Nein wird nur das Vereinbarte gemacht“). Wer in einer Stufe entscheiden darf,
+sagt `regel(vorgang, { flow })`. Ein Test in `backend/test/` ruft `weiter` mit einem Fall mit und
+einem ohne die Bedingung; ohne ihn baut das Kit nicht.
+
+**Was erst später entsteht, wird nachgetragen.** Hängt eine Stufe an einem Wert, den es beim
+Einreichen noch nicht gibt (ein neuer Kostenvoranschlag während der Reparatur), bleibt sein Feld im
+Formular frei. Am genehmigten Vorgang steht unter „Daten“ dann „Nachtragen“: nur leere Felder, was
+genehmigt wurde, bleibt. Danach fragt der Kern `weiter` noch einmal, und gilt die Bedingung jetzt,
+wartet der Vorgang auf die Stufe.
+
+**Die Prüfregel des Plans gilt.** „höchstens 12 Zeichen“, „zwischen 1 und 100“, „nicht negativ“,
+„größer als 0“ werden zu Grenzen am Feld (`maxLaenge`, `min`, `max`, `groesserAls`), „Pflicht bei
+Härtefall“ zu `pflichtWenn`; was das Kit nicht lesen kann, sagt `--plan-aktiv`, und dann ist es Code
+in `kern/formular.mjs`. Die Frist einer Freigabe kommt aus „Wann“ im Blatt, wo es eine nennt.
+
+**Ohne Gerät ausprobieren:** in `backend/` `PORT=8080 node server.mjs`, in `frontend/` `npm run
+dev`. Die Oberfläche nimmt dann die Kopie der Bibliothek und schickt `api/` an das Backend; eine
+Anmeldung und eine Freigabe gibt es ohne Gerät nicht.
+
 ## Was sie nicht kann
 
 - **Test und live haben getrennte Daten.** Am Gerät liegen die Vorgänge in der Datenbank,
@@ -204,6 +235,8 @@ Das Backend, von außen nach innen:
 | `kern/suche.mjs` | Was die Suche des Geräts bekommt: höchstens zehn Treffer, unter zwei Zeichen keiner, jede Quelle in der Sicht dessen, der fragt |
 | `kern/csv.mjs` | Ein Export als CSV |
 | `kern/stufen.mjs`, `kern/auswahl.mjs` | Die Stufen des Boards und die Liste, aus der beim Anlegen gewählt wird |
+| `kern/formular.json`, `kern/formular.mjs` | Die Felder des Formulars „Neu“, aus dem Plan, und was ein Wert darin sein darf |
+| `kern/weiter.mjs` | Was nach dem Ja einer Stufe kommt: eine weitere Stufe, die nur manchmal kommt, oder nichts |
 | `kern/datensatz.mjs` | Was an einem Datensatz erlaubt ist: welche Stufe aus dem Stand am Gerät folgt, wohin gezogen werden darf, was im Entwurf gesperrt ist, welche Anhänge angenommen werden |
 | `ablage/datensaetze.mjs` | Das SQL der Datensätze, Notizen und Anhänge |
 | `ablage/vorgaenge.mjs` | Die eine Naht zur Datenbank. Hier steht das SQL der Vorgänge, im Dialekt von PostgreSQL. Eine Ablage je Entität, keine zweite |

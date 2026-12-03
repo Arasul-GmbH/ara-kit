@@ -96,6 +96,8 @@ function hauptzahlVomGeraet(): string | null {
   // die Shell von npm unter Windows nicht.
   const modus = process.argv.indexOf("--mode");
   if (process.env.MARKEN_KOPIE || (modus > -1 && process.argv[modus + 1] === "kopie")) return null;
+  // `npm run dev` (vite ohne `build`) hat kein Gerät: dann immer die Kopie.
+  if (!process.argv.includes("build")) return null;
   const manifest = hier("../app.json");
   if (!existsSync(manifest)) return null;
   try {
@@ -179,6 +181,9 @@ function stilVomGeraet(hauptzahl: string): Plugin {
  */
 export default defineConfig({
   base: "./",
+  // `npm run dev`: die Anfragen an `api/` gehen an das Backend auf diesem Rechner (`PORT=8080 node
+  // server.mjs` in backend/). Ohne Gerät gibt es keine Anmeldung; die Seite sagt das.
+  server: { proxy: { "/api": { target: `http://127.0.0.1:${process.env.BACKEND_PORT || 8080}`, rewrite: (pfad) => pfad.replace(/^\/api/, "") } } },
   resolve: {
     alias: haupt
       ? [...vomGeraet(haupt), { find: /^@stil$/, replacement: hier("./src/geraet.css") }]

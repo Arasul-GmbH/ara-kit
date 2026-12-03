@@ -20,7 +20,7 @@
 import { likeMuster } from "./db.mjs";
 import { nurZugeordnete, sicht } from "./mandanten.mjs";
 
-const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, mandant";
+const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, mandant, flow";
 
 function alsVorgang(zeile) {
   return zeile
@@ -121,7 +121,8 @@ export function vorgangsAblage(db, benutzer = null) {
     async fortschreiben(id, felder) {
       await db.ausfuehren(
         `UPDATE vorgaenge
-            SET status = $1, lauf = COALESCE(lauf, $2), entschieden_von = $3, begruendung = $4, bemerkung = $5, hinweis = $6
+            SET status = $1, lauf = COALESCE(lauf, $2), entschieden_von = $3, begruendung = $4, bemerkung = $5, hinweis = $6,
+                flow = COALESCE(flow, $9)
           WHERE id = $7 AND ${filter("mandant", "$8")}`,
         [
           felder.status,
@@ -132,7 +133,19 @@ export function vorgangsAblage(db, benutzer = null) {
           felder.hinweis ?? null,
           id,
           wer,
+          felder.flow ?? null,
         ]
+      );
+      return ablage.eines(id);
+    },
+
+    /** Nach dem Ja einer Stufe die nächste, wie in der Vorlage, und nur, wenn dieser Name ihn sieht. */
+    async weiterLaufen(id, { lauf, flow }) {
+      await db.ausfuehren(
+        `UPDATE vorgaenge
+            SET status = 'wartet', lauf = $1, flow = $2, entschieden_von = NULL, begruendung = NULL, bemerkung = NULL, hinweis = NULL
+          WHERE id = $3 AND ${filter("mandant", "$4")}`,
+        [alsLauf(lauf), flow, id, wer]
       );
       return ablage.eines(id);
     },

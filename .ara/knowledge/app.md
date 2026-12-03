@@ -32,8 +32,8 @@ Look whether the work has a process sheet, the page `/process` writes about how 
   the exceptions (assumptions in the plan). Ask what it cannot say: screens, forms, buttons, the three
   questions below, the picture, what has to stay, when it is finished. An answer that contradicts the
   sheet holds, and the sheet gets the correction. **A stage that comes only in some cases** is built
-  as a flow of its own (`--bedingt`, `flows/freigabe_<stage>.md`), and the condition is code in the
-  backend that starts it: write it, until then `--check` says so and **`--build` stops**.
+  as a flow of its own (`--bedingt`, `flows/freigabe_<stage>.md`); its condition goes into
+  `backend/kern/weiter.mjs`, tested with and without it: until then **`--build` stops**.
 - **With gaps** (`process.mjs --check <id>`): back to `/process`, never build on it.
 - **None, and nobody said how the work runs:** offer `/process` first, in one sentence.
 
@@ -59,8 +59,8 @@ you are going on without questions and that the assumptions stand in the plan.
 | **Which data** | What goes in, stays, goes out. Name personal data explicitly |
 | **The steps** | From the point of view of the human in front of it, one step per line |
 | **Where a flow is needed** | Where a language model really does the work. Shifting data is a program, not a flow |
-| **Where a human decides** | Every approval, when an item is complete enough for it, who decides and who explicitly not |
-| **Who may see what** | Everything for everybody inside, or only their clients, departments, files. The app decides that. With clients (pattern 7) also: does the management see every client, or only those handed to it (`alleSehen`)? In a tax office the partners usually see all. Who is handed which client may be set before that person ever opened the app |
+| **Where a human decides** | Every approval, when an item is ready for it, who decides and who not. Deciders outside the house: an account on the device, or who enters it? |
+| **Who may see what** | Everything for everybody, or only their clients, departments, files. With clients (pattern 7): does the management see every client, or only those handed to it (`alleSehen`)? The house's word for a file (`--akte "das Haus, die Häuser"`). Clients may be handed out before the person first opens the app |
 | **Roles, what leaves the device, which model per flow** | **Always asked**, because nobody without programming experience raises them. Defaults: an administrator and employees who see only their files, nothing leaves, a model suggestion per flow. See "Three questions every app gets" |
 | **Picture, approval stages, what is read** | See "More questions" |
 | **What has to stay** | What survives a new version, a switch and a year. See "Data that stays" |
@@ -81,9 +81,10 @@ was guessed.
    whether it is a list or a single item, what the human sees first, what an empty page says,
    where the sidebar leads.
 2. **Fields per form.** Per form, per field: the label as the human knows it, the type (text,
-   number, date, choice, file, person), required or optional, an example value, the check rule
+   long text, number, amount, date, yes/no, choice, e-mail, phone; a file is an attachment), required or optional, an example value, the check rule
    (range, format, "end not before start"). Which fields the approver sees, and which the
-   submitter may no longer change after sending.
+   submitter may no longer change after sending. The first form becomes the app's form "Neu" at
+   `--plan-aktiv`; `--build` holds both together.
 3. **Buttons per role.** A grid of role by page: which button is there, what it does, what state
    the item has afterwards, who is told. Include the buttons nobody asked for but that a round
    needs: withdraw, send back, comment.

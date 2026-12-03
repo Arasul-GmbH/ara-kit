@@ -47,6 +47,8 @@ export interface Datensatz {
   faellig: string | null;
   positionen: Position[];
   summe_cent: number;
+  /** Was im Formular „Neu“ eingetragen wurde, je Feld aus `backend/kern/formular.json`. */
+  angaben?: Record<string, unknown>;
   notizen: number;
   anhaenge: number;
   /** Was dieser Mensch mit dem Datensatz darf, nach der Regel des Backends. */
@@ -101,7 +103,7 @@ function nachziehen(speicher: ReturnType<typeof useQueryClient>) {
 export function useSpeichern() {
   const speicher = useQueryClient();
   return useMutation({
-    mutationFn: ({ vorgang, ...daten }: { vorgang: number } & Partial<Pick<Datensatz, "auswahl" | "zustaendig" | "faellig" | "positionen">>) =>
+    mutationFn: ({ vorgang, ...daten }: { vorgang: number } & Partial<Pick<Datensatz, "auswahl" | "zustaendig" | "faellig" | "positionen">> & { angaben?: Record<string, string> }) =>
       hole<{ datensatz: Datensatz }>(`api/datensaetze/${vorgang}`, { method: "PUT", body: JSON.stringify(daten) }),
     onSuccess: () => nachziehen(speicher),
   });

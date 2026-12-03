@@ -2004,7 +2004,9 @@ const STICHWORTE_ROH = [
   [/schule|kita|kindergarten|unterricht|\bklasse|schüler|schueler/, ["school", "backpack", "graduation-cap"]],
   // „Rezept“ allein ist kein Arzneimittel: eine Heilmittelverordnung prüft eine Praxis, keine Apotheke (Fremdtest 5).
   [/heilmittel|verordnung|rezept|physio|krankengymnast|ergotherap|logopäd|logopaed/, ["clipboard-plus", "file-check", "stethoscope"]],
-  [/apotheke|medikament|arznei|tablette|pflege|senioren|klinik/, ["pill", "heart-pulse", "stethoscope"]],
+  // Pflege ist Zuwendung, keine Tablette (Fremdtest D nach PR 140).
+  [/pflegedienst|pflegekraft|pflegekräfte|ambulante pflege|pflege|senioren|betreuung/, ["hand-heart", "heart-handshake", "house-heart"]],
+  [/apotheke|medikament|arznei|tablette|klinik/, ["pill", "heart-pulse", "stethoscope"]],
   [/zahn|dental|labor\b/, ["microscope", "stethoscope", "syringe"]],
   [/schreiner|tischler|holz|möbel|moebel/, ["hammer", "ruler", "armchair"]],
   [/maler|lackier|farbe|streich/, ["paint-roller", "paintbrush", "palette"]],
@@ -2020,7 +2022,8 @@ const STICHWORTE_ROH = [
   [/steuer|finanz|kredit|darlehen|konto\b/, ["landmark", "calculator", "wallet"]],
   [/bewerbung|personalakte|onboarding|einarbeit/, ["user-plus", "id-card", "clipboard-check"]],
   [/\bit-|computer|software|netzwerk|rechner\b|drucker|hardware/, ["monitor", "laptop", "server"]],
-  [/verleih|vermiet|leihe|ausleih|leihgabe/, ["handshake", "calendar-clock", "key-round"]],
+  [/verleih|vermiet|mietanfrage|mietpreis|leihe|ausleih|leihgabe/, ["handshake", "calendar-clock", "key-round"]],
+  [/veranstaltungstechnik|tontechnik|lichttechnik|bühnentechnik|beschallung/, ["speaker", "projector", "lightbulb"]],
   [/inventur|zählung|zaehlung|bestandsaufnahme/, ["clipboard-list", "boxes", "scan-line"]],
   [/umwelt|abfall|müll|muell|entsorg|recycl/, ["recycle", "trash-2", "leaf"]],
   [/\bbrand\b|brandschutz|feuer|rettung|notfall|unfall|erste hilfe/, ["flame", "siren", "cross"]],
@@ -2036,7 +2039,8 @@ const STICHWORTE_ROH = [
   // „Plattenpreise“ enthält „reise“ (Fremdtest 2 nach Fremdtest 5): die Reise nur am Wortanfang oder als Dienstreise.
   [/\breise|dienstreise|\bflug|hotel/, ["plane", "luggage", "map-pin"]],
   [/schulung|seminar|\bkurs|weiterbildung|ausbildung/, ["graduation-cap", "book-open", "presentation"]],
-  [/reklamation|mangel|schaden|beschwerde|meldung/, ["triangle-alert", "message-square-warning", "siren"]],
+  // „Meldung“ allein ist kein Schaden: eine Leistungsänderung ist keine Warnung (Fremdtest D nach PR 140).
+  [/reklamation|mangel|schaden|beschwerde|störungsmeldung|stoerungsmeldung/, ["triangle-alert", "message-square-warning", "siren"]],
   [/versand|lieferung|liefer|spedition|paket/, ["truck", "package", "container"]],
   [/einkauf|bestell|beschaffung|lieferant/, ["shopping-cart", "package-check", "store"]],
   [/bewerb|\bstelle\b|einstellung|recruit/, ["user-search", "briefcase", "user-plus"]],

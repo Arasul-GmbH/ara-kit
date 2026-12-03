@@ -68,7 +68,10 @@ export function positionenLesen(roh) {
   return { positionen };
 }
 
-export function datensatz({ ablage, stufen, auswahl, melden = () => {} }) {
+/** Ohne Formular (eine App von vor 0.104.0): keine Angaben, und vollständig ist jeder Vorgang. */
+const OHNE_FORMULAR = { titel: "Neuer Vorgang", felder: [], angabenLesen: () => ({ angaben: {} }), vollstaendig: () => true };
+
+export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {} }) {
   const ablauf = stufen.ablauf;
   const freigabeIndex = ablauf.findIndex((stufe) => stufe.freigabe);
   const freigabe = ablauf[freigabeIndex];
@@ -144,6 +147,8 @@ export function datensatz({ ablage, stufen, auswahl, melden = () => {} }) {
       faellig: gespeichert?.faellig ?? null,
       positionen,
       summe_cent: summeCent(positionen),
+      // Was im Formular „Neu“ eingetragen wurde, je Feld aus `kern/formular.json`.
+      angaben: gespeichert?.angaben ?? {},
       notizen: zahlen?.notizen ?? 0,
       anhaenge: zahlen?.anhaenge ?? 0,
       darf: { aendern: darfAendern(vorgang), nach: erlaubteZiele(vorgang, stufe) },
@@ -152,12 +157,13 @@ export function datensatz({ ablage, stufen, auswahl, melden = () => {} }) {
 
   /** Was gespeichert ist, oder ein leerer Anfang in der Stufe, die der Stand sagt. */
   async function gespeichertOderLeer(vorgang) {
-    return (await ablage.eines(vorgang.id)) ?? { vorgang: vorgang.id, stufe: stufeVon(vorgang, null).stufe, positionen: [] };
+    return (await ablage.eines(vorgang.id)) ?? { vorgang: vorgang.id, stufe: stufeVon(vorgang, null).stufe, positionen: [], angaben: {} };
   }
 
   const kern = {
     stufen,
     auswahl,
+    formular: { titel: formular.titel, quelle: formular.quelle, felder: formular.felder },
     grenzeBytes: ANHANG_GRENZE_BYTES,
 
     /**
@@ -193,9 +199,32 @@ export function datensatz({ ablage, stufen, auswahl, melden = () => {} }) {
     async speichern(vorgang, rumpf) {
       const da = await gespeichertOderLeer(vorgang);
       const neu = { ...da };
-      const inhalt = "auswahl" in rumpf || "positionen" in rumpf;
-      if (inhalt && !darfAendern(vorgang)) {
-        return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist eingereicht; Auswahl und Positionen ändern sich nicht mehr.` };
+      const inhalt = "auswahl" in rumpf || "positionen" in rumpf || "angaben" in rumpf;
+      // Nachtragen: am genehmigten Vorgang nur Angaben, und nur in Felder, die noch leer sind. Was
+      // genehmigt wurde, bleibt; was erst später entsteht (ein neuer Voranschlag), kommt dazu.
+      const nachtrag = inhalt && !darfAendern(vorgang) && vorgang.status === "genehmigt" && !("auswahl" in rumpf) && !("positionen" in rumpf) && rumpf.angaben && typeof rumpf.angaben === "object";
+      if (nachtrag) {
+        const belegt = Object.keys(rumpf.angaben).filter((name) => da.angaben?.[name] !== undefined && da.angaben?.[name] !== null && da.angaben?.[name] !== "");
+        if (belegt.length) {
+          return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist genehmigt; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.join(", ")}). Nachtragen geht nur in leere Felder.` };
+        }
+      }
+      // Ein Feld, das erst nach der Freigabe entsteht (`nachher`), setzt nicht, wer einreicht: sonst setzte er die Bedingung einer Stufe selbst.
+      if (!nachtrag && rumpf.angaben && typeof rumpf.angaben === "object") {
+        const spaeter = (formular.felder ?? []).filter((f) => f.nachher && rumpf.angaben[f.name] !== undefined && rumpf.angaben[f.name] !== null && rumpf.angaben[f.name] !== "");
+        if (spaeter.length) {
+          return { status: 409, datensatz: null, fehler: `${spaeter.map((f) => f.bezeichnung || f.name).join(", ")} wird erst am genehmigten Vorgang nachgetragen, nicht beim Anlegen.` };
+        }
+      }
+      if (inhalt && !darfAendern(vorgang) && !nachtrag) {
+        return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist eingereicht; Auswahl, Positionen und Angaben ändern sich nicht mehr.` };
+      }
+      if ("angaben" in rumpf) {
+        const { angaben, fehler } = formular.angabenLesen(rumpf.angaben);
+        if (fehler) return { status: 400, datensatz: null, fehler };
+        neu.angaben = { ...(da.angaben ?? {}), ...angaben };
+        // Ein Feld, das leer geschickt wird, ist danach leer.
+        for (const [name, wert] of Object.entries(rumpf.angaben ?? {})) if (wert === null || wert === "") delete neu.angaben[name];
       }
       if ("auswahl" in rumpf) {
         const wert = rumpf.auswahl ? String(rumpf.auswahl) : null;
@@ -219,6 +248,12 @@ export function datensatz({ ablage, stufen, auswahl, melden = () => {} }) {
       }
       neu.stufe = stufeVon(vorgang, neu).stufe;
       await ablage.schreiben(neu);
+      if (nachtrag) {
+        await melde(vorgang, "nachgetragen", null, { felder: Object.keys(rumpf.angaben) });
+        // Kommt mit dem Nachtrag eine Stufe (kern/weiter.mjs), wartet der Vorgang wieder.
+        const danach = await nachgetragen(vorgang);
+        if (danach) vorgang = danach;
+      }
       return { status: 200, datensatz: await kern.holen(vorgang), fehler: null };
     },
 
