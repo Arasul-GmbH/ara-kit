@@ -17582,7 +17582,7 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     assert(!schritte().includes("interview"), "der Nachweis trägt ein Interview, das nicht stattfand");
     const planText = readFileSync(join(dir, "plans", "offen", plan), "utf8");
     assert(!/Frag je Eintrag/.test(planText) && /Annahme, bis gefragt: keiner davon ist eine Verbindung der App/.test(planText), "im Plan steht eine Anweisung an Ara statt einer Annahme");
-    assert(/Frist der Vorlage, 24 Stunden/.test(planText) && /Stände am Board sind die der Vorlage/.test(planText) && /Beispielfirmen/.test(planText) && /\| freigabe \| ein Satz über die Entscheidung/.test(planText) && /\| freigabe_widerspruch \| ein Satz/.test(planText) && /schließt von jeder Freigabe aus, wer den Vorgang in der App angelegt hat\. Laut Blatt stößt ihn an: Patientin oder Patient/.test(planText), "was die Vorlage mitbringt, steht nicht als Annahme im Plan");
+    assert(/Frist der Vorlage, 24 Stunden|Frist der Stufe/.test(planText) && /Stände am Board sind die der Vorlage/.test(planText) && /Beispielfirmen/.test(planText) && /\| freigabe \| ein Satz über die Entscheidung/.test(planText) && /\| freigabe_widerspruch \| ein Satz/.test(planText) && /schließt von jeder Freigabe aus, wer den Vorgang in der App angelegt hat\. Laut Blatt stößt ihn an: Patientin oder Patient/.test(planText), "was die Vorlage mitbringt, steht nicht als Annahme im Plan");
     assert(/Auslöser: eine Patientin oder ein Patient gibt ein Rezept am Empfang ab; rund 300/.test(planText), "die Zeile Auslöser im Plan hat doppelte Satzzeichen");
     beantworten(join(dir, "plans", "offen", plan));
     run = tool("app.mjs", ["--app", name, "--plan-aktiv", plan, "--keine-fragen"], "", env);
@@ -17683,7 +17683,18 @@ await checkAsync("Vorlage folgt dem Plan: Formular aus den Feldern, Wort des Hau
     assert(!fest, `${rel} sagt noch fest „Mandant“: ${fest}`);
   }
 
+  // Grenzen aus der Prüfregel und die Pflicht bei einem Wert (Fremdtests A und B nach PR 140).
+  const mitRegeln = form.formularAusPlan(`## Felder je Formular\n\n| Formular | Feld | Typ | Pflicht | Beispiel | Regel |\n| --- | --- | --- | --- | --- | --- |\n| Antrag | Kennzeichen | Text | ja | - | höchstens 12 Zeichen |\n| Antrag | Grund | Auswahl | ja | - | eins aus: Geschwister, Sozialpass, Härtefall |\n| Antrag | Prozent | Zahl | ja | 20 | zwischen 1 und 100 |\n| Antrag | Begründung | Langtext | nein | - | Pflicht bei Härtefall |\n| Antrag | Nummer | Text | nein | - | gültige Steuernummer |\n`);
+  const nach = Object.fromEntries(mitRegeln.felder.map((x) => [x.bezeichnung, x]));
+  assert(nach["Kennzeichen"].maxLaenge === 12 && nach["Prozent"].min === 1 && nach["Prozent"].max === 100, `die Grenzen kommen nicht aus der Prüfregel: ${JSON.stringify(mitRegeln.felder)}`);
+  assert(JSON.stringify(nach["Begründung"].pflichtWenn) === '{"feld":"grund","wert":"Härtefall"}' && nach["Begründung"].pflicht === false, "die Pflicht bei einem Wert wird nicht gelesen");
+  assert(mitRegeln.hinweise.some((h) => /Steuernummer/.test(h)), "eine Regel, die die App nicht prüft, steht still als Hilfe da");
+  assert(/höchstens 100/.test(kern.wertLesen(nach["Prozent"], "250").fehler ?? ""), "der Kern prüft die Grenze nicht");
+  // Die Frist aus „Wann“.
+  assert(proc.fristAusWann("innerhalb einer Woche") === 10080 && proc.fristAusWann("etwa einmal im Monat") === 43200 && proc.fristAusWann("sofort") === null && proc.fristAusWann("sein Tag") === null, "die Frist aus „Wann“ wird falsch gelesen");
+
   // Entscheider von außen.
+  assert(proc.isOutside("Vorstand des Trägervereins, ehrenamtlich, arbeitet nicht im Büro"), "ein ehrenamtlicher Vorstand gilt nicht als Entscheider von außen");
   assert(proc.isOutside("Verwaltungsbeirat") && proc.isOutside("die Kundin") && !proc.isOutside("Inhaber") && !proc.isOutside("Praxismanagerin"), "wer von außen entscheidet, wird nicht erkannt");
   const appName = "selftest-k17-konto";
   const appDir = join(ROOT, "apps", appName);
@@ -17701,6 +17712,7 @@ await checkAsync("Vorlage folgt dem Plan: Formular aus den Feldern, Wort des Hau
     writeFileSync(planDatei, mitKonto.replace("Konto am Gerät: offen (fragt /app)", "Konto am Gerät: nein, die Verwalterin trägt die Entscheidung ein"));
     lauf = tool("app.mjs", ["--app", appName, "--plan-aktiv", basename(planDatei)], "", {});
     assert(lauf.status === 0, `der Plan mit beantworteter Kontofrage wird nicht aktiv: ${lauf.stderr}`);
+    assert(/Beirat: (kein Konto am Gerät|no account on the device)/.test(lauf.stdout), `die Antwort auf die Kontofrage wird nicht benutzt: ${lauf.stdout}`);
   } finally {
     rmSync(appDir, { recursive: true, force: true });
     if (merker === null) rmSync(stateFile, { force: true });

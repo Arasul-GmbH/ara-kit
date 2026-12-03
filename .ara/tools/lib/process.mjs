@@ -517,6 +517,9 @@ export function describeApp(sheet) {
   // Meister“), und gar nicht, wenn es die Stufe selbst ist („Inhaberin (Inhaberin)“, Fremdtest 2).
   const who = (r) => {
     const kurz = isNothing(r.who) ? "" : firstClause(r.who);
+    // „Kunde (nicht in der Firma)“ in der Stufe „Kunde“: nur die Klammer, sonst stünde „Kunde (Kunde (…))“ da.
+    const ohneKlammer = kurz.replace(/\s*\([^)]*\)/g, "").trim();
+    if (kurz && lower(ohneKlammer) === lower(r.stage)) return kurz.match(/\(([^)]*)\)/)?.[1]?.trim() ?? "";
     return kurz && lower(kurz) !== lower(r.stage) ? kurz : "";
   };
   // Die Bedingung bis zum ersten Komma: „nur wenn ein Rezept abgesetzt wurde, etwa zweimal im Quartal“ zu „nur, wenn ein Rezept abgesetzt wurde“.
@@ -541,8 +544,51 @@ export function describeApp(sheet) {
  * Die Entscheidungen des Blattes fuer Flow und README: Stufe, wer entscheidet, worauf es sich stuetzt,
  * was bei Nein geschieht, und ob sie nur manchmal kommt. „nicht gesagt, siehe Offen“ faellt weg.
  */
+/**
+ * Eine Frist in Minuten aus der Spalte „Wann“, oder `null`: „innerhalb einer Woche“, „binnen 2 Tagen“,
+ * „etwa einmal im Monat“. Ohne Frist im Blatt blieb jede Freigabe bei den 24 Stunden der Vorlage,
+ * auch für einen Vorstand, der einmal im Monat tagt (Fremdtest B nach PR 140).
+ */
+const ZAHLWORT = { ein: 1, eine: 1, einer: 1, einem: 1, eines: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, zehn: 10, vierzehn: 14, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, seven: 7, ten: 10 };
+const EINHEIT = [
+  [/^(?:minute|minuten|minutes?)$/, 1],
+  [/^(?:stunde|stunden|hours?)$/, 60],
+  [/^(?:tag|tage|tagen|tages|werktag|werktage|werktagen|days?|working days?)$/, 1440],
+  [/^(?:woche|wochen|weeks?)$/, 10080],
+  [/^(?:monat|monate|monaten|monats|months?)$/, 43200],
+];
+export function fristAusWann(text) {
+  const s = String(text ?? "").toLowerCase();
+  const m = s.match(/(?<![\p{L}\d])(\d+|ein|eine|einer|einem|eines|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|vierzehn|a|an|one|two|three|four|five|seven|ten)\s+(minuten?|minutes?|stunden?|hours?|tage[ns]?|tag|werktage?n?|working days?|days?|wochen?|weeks?|monate?[ns]?|months?)(?![\p{L}])/u);
+  const pro = s.match(/\b(?:einmal (?:im|pro|in der) (monat|woche)|monatlich|wöchentlich|täglich|once a (month|week))\b/);
+  if (m) {
+    const zahl = /^\d+$/.test(m[1]) ? Number(m[1]) : ZAHLWORT[m[1]];
+    const faktor = EINHEIT.find(([re]) => re.test(m[2]))?.[1];
+    if (zahl && faktor) return zahl * faktor;
+  }
+  if (pro) {
+    const wort = pro[1] || pro[2] || (/(monatlich)/.test(pro[0]) ? "monat" : /wöchentlich/.test(pro[0]) ? "woche" : "tag");
+    return { monat: 43200, month: 43200, woche: 10080, week: 10080, tag: 1440 }[wort] ?? null;
+  }
+  return null;
+}
+
 export function sheetDecisions(sheet) {
   const schritt = (nr) => sheet.steps.rows.find((x) => Number(x.no) === Number(nr));
+  // Die Frist einer Stufe aus „Wann“ des Schrittes, den der Entscheider selbst tut.
+  const fristVon = (r) => {
+    const wer = firstClause(stated(r.who) || "").toLowerCase();
+    if (!wer) return null;
+    const eigen = sheet.steps.rows.filter((x) => {
+      const w = firstClause(String(x.who ?? "")).toLowerCase();
+      return w && (w.includes(wer) || wer.includes(w));
+    });
+    for (const x of eigen) {
+      const minuten = fristAusWann(x.when);
+      if (minuten) return { minuten, text: String(x.when).replace(/\s+/g, " ").trim() };
+    }
+    return null;
+  };
   const geordnet = [...sheet.decisions.rows].filter((r) => !isNothing(r.stage)).sort((a, b) => Number(a.after) - Number(b.after));
   // Wann eine Stufe kommt: nach dem Schritt des Blattes, ganz zitiert, und nach dem Ja jeder Stufe, die immer
   // kommt und nicht später steht. Zwei Entscheidungen „nach Schritt 3“ verloren sonst ihre Reihenfolge, und
@@ -565,6 +611,7 @@ export function sheetDecisions(sheet) {
       bedingung: isSometimes(r.cases) ? String(r.cases).trim() : null,
       nurWenn: isSometimes(r.cases) ? onlyWhen(r.cases, { de: true }) : null,
       faelle: String(r.cases ?? "").trim(),
+      frist: fristVon(r),
     }));
 }
 
@@ -597,7 +644,7 @@ export function findSheet(ref, customer = null) {
  * (Fremdtest 3 nach Fremdtest 5, Verwaltungsbeirat). An den Worten der Spalte „Wer entscheidet“
  * erkannt; was nicht erkannt wird, fragt `/app` trotzdem nach der Liste in `app.md`.
  */
-const AUSSEN = /\b(?:extern\w*|au(?:ß|ss)erhalb|beirat\w*|verwaltungsbeirat\w*|eigentümer\w*|eigentuemer\w*|eigentümergemeinschaft|kund(?:e|in|en|innen)\b|auftraggeber\w*|bauherr\w*|behörde\w*|behoerde\w*|amt\b|gutachter\w*|versicherung\w*|bank\b|vermieter\w*|mieter\w*|lieferant\w*|gericht\w*|patient\w*|eltern\b|mandant\w*|gremium|gremien|aufsichtsrat\w*|notar\w*|external|outside|customer\w*|client\w*|owner\w*|landlord\w*|tenant\w*|insurer\w*|authority|authorities|supplier\w*|board\b|committee\w*|parents?\b)/i;
+const AUSSEN = /\b(?:nicht (?:im|in der|in unserem|bei uns im) (?:haus|büro|buero|betrieb|firma|praxis|kanzlei|team)\b|nicht angestellt|ehrenamt\w*|vorstand\w*|trägerverein\w*|traegerverein\w*|verein\w*|extern\w*|au(?:ß|ss)erhalb|beirat\w*|verwaltungsbeirat\w*|eigentümer\w*|eigentuemer\w*|eigentümergemeinschaft|kund(?:e|in|en|innen)\b|auftraggeber\w*|bauherr\w*|behörde\w*|behoerde\w*|amt\b|gutachter\w*|versicherung\w*|bank\b|vermieter\w*|mieter\w*|lieferant\w*|gericht\w*|patient\w*|eltern\b|mandant\w*|gremium|gremien|aufsichtsrat\w*|notar\w*|external|outside|customer\w*|client\w*|owner\w*|landlord\w*|tenant\w*|insurer\w*|authority|authorities|supplier\w*|board\b|committee\w*|parents?\b)/i;
 export const isOutside = (who) => !isNothing(who) && AUSSEN.test(String(who));
 
 /**
@@ -607,7 +654,12 @@ export const isOutside = (who) => !isNothing(who) && AUSSEN.test(String(who));
 export function planSections(sheet, sheetRef) {
   const steps = sheet.steps.rows.map((r) => `${r.no}. ${r.who}: ${r.does}${isNothing(r.paper) ? "" : ` (${r.paper})`}, ${r.when}`);
   const personal = sheet.papers.rows.filter((r) => !isNothing(r.paper));
-  const people = [...new Set([...sheet.steps.rows, ...sheet.decisions.rows].map((r) => String(r.who ?? "").trim()).filter((w) => !isNothing(w)))];
+  // Jede Rolle einmal: „Vorstand“ aus den Schritten und „Vorstand, ehrenamtlich“ aus den Entscheidungen sind dieselbe.
+  const people = [];
+  for (const w of [...sheet.steps.rows, ...sheet.decisions.rows].map((r) => String(r.who ?? "").trim()).filter((w) => !isNothing(w))) {
+    const kurz = firstClause(w).toLowerCase();
+    if (!people.some((p) => firstClause(p).toLowerCase() === kurz)) people.push(w);
+  }
   // Wer von außen entscheidet, bekommt die Frage nach dem Konto: `--plan-aktiv` nimmt den Plan erst, wenn sie beantwortet ist.
   const konto = (r) =>
     isOutside(r.who)
@@ -640,9 +692,11 @@ export function planSections(sheet, sheetRef) {
         ...sheet.open.map((o) => `- ${o}`),
         ...sheet.exceptions.map((e) => `- ${t("Exception, to be handled in the app or by hand", "Ausnahme, in der App oder von Hand zu behandeln")}: ${e}`),
         // Was das Kit aus der Vorlage mitbringt und das Blatt nicht sagt, steht hier, nicht still im Code.
-        ...(sheet.decisions.rows.length
-          ? [`- ${t("Every approval has the scaffold's deadline of 24 hours (`frist_minuten: 1440` in the flow); the sheet names none.", "Jede Freigabe hat die Frist der Vorlage, 24 Stunden (`frist_minuten: 1440` im Flow); das Blatt nennt keine.")}`]
-          : []),
+        ...sheetDecisions(sheet).map((e) =>
+          e.frist
+            ? `- ${t(`Deadline of the stage ${e.stufe}: ${Math.round(e.frist.minuten / 1440)} days from "When" in the sheet ("${e.frist.text}"), \`frist_minuten: ${e.frist.minuten}\` in its flow; whether the device takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${Math.round(e.frist.minuten / 1440)} Tage aus „Wann“ im Blatt („${e.frist.text}“), \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow; ob das Gerät so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
+            : `- ${t(`The stage ${e.stufe} has the scaffold's deadline of 24 hours (\`frist_minuten: 1440\` in the flow); the sheet names none under "When".`, `Die Stufe ${e.stufe} hat die Frist der Vorlage, 24 Stunden (\`frist_minuten: 1440\` im Flow); das Blatt nennt unter „Wann“ keine.`)}`
+        ),
         ...(sheet.decisions.rows.length
           ? [
               `- ${t(
@@ -662,7 +716,7 @@ export function planSections(sheet, sheetRef) {
               )}`
           ),
         ...sheet.decisions.rows
-          .filter((r) => isOutside(r.who))
+          .filter((r) => isOutside(r.who) && !sheetDecisions(sheet).find((e) => e.stufe === r.stage.trim())?.frist)
           .map(
             (r) =>
               `- ${t(

@@ -47,9 +47,41 @@ export function typVon(wort) {
   return null;
 }
 
-/** Pflicht? „ja“, „x“, „Pflicht“ sind ja; alles andere nein. „ja, wenn …“ ist ja. */
+/** Pflicht? „ja“, „x“, „Pflicht“ sind ja; alles andere nein. „Pflicht bei Härtefall“ ist `pflichtWenn`. */
 function pflichtVon(zelle) {
+  if (bedingtePflicht(zelle)) return false;
   return /^\s*(?:ja|yes|x|✓|✔|pflicht|required|muss|immer)\b/i.test(String(zelle ?? ""));
+}
+/** „Pflicht bei Härtefall“, „ja, wenn Härtefall“: der Wert, bei dem das Feld Pflicht ist, oder `null`. */
+function bedingtePflicht(zelle) {
+  return String(zelle ?? "").match(/\b(?:bei|wenn|falls|sofern|if|when)\s+(?:(?:der|die|das|ein|eine|einem|einer)\s+)?(.+?)\s*$/i)?.[1]?.replace(/^[„"']+|[“"'.]+$/g, "") ?? null;
+}
+
+const ZAHL = "(-?\\d[\\d.]*(?:,\\d+)?)";
+const zahl = (x) => Number(String(x).replace(/\./g, "").replace(",", "."));
+/**
+ * Die Grenzen aus der Prüfregel: höchstens N Zeichen, zwischen A und B, nicht negativ, größer als 0,
+ * mindestens, höchstens. Zurück kommen die erkannten Grenzen und ob von der Regel etwas übrig blieb,
+ * das die App nicht prüft (Fremdtests A und B nach PR 140: die Regel stand nur als Hilfe da).
+ */
+export function grenzenVon(regel) {
+  let rest = ` ${String(regel ?? "").toLowerCase()} `;
+  const g = {};
+  const nimm = (re, fn) => {
+    const m = rest.match(re);
+    if (!m) return;
+    fn(m);
+    rest = rest.replace(m[0], " ");
+  };
+  nimm(new RegExp(`(?:höchstens|maximal|max\\.?|bis zu|at most|up to)\\s+${ZAHL}\\s*(?:zeichen|stellen|buchstaben|characters?)`), (m) => (g.maxLaenge = zahl(m[1])));
+  nimm(new RegExp(`(?:zwischen|von|between)\\s+${ZAHL}\\s+(?:und|bis|and)\\s+${ZAHL}`), (m) => ((g.min = zahl(m[1])), (g.max = zahl(m[2]))));
+  nimm(/nicht negativ|non-?negative|≥\s*0|>=\s*0/, () => (g.min = 0));
+  nimm(new RegExp(`(?:größer als|groesser als|mehr als|über|greater than|more than|>)\\s*${ZAHL}`), (m) => (g.groesserAls = zahl(m[1])));
+  nimm(new RegExp(`(?:kleiner als|weniger als|unter|less than|<)\\s*${ZAHL}`), (m) => (g.kleinerAls = zahl(m[1])));
+  nimm(new RegExp(`(?:mindestens|min\\.?|ab|at least)\\s+${ZAHL}`), (m) => (g.min = zahl(m[1])));
+  nimm(new RegExp(`(?:höchstens|maximal|max\\.?|bis|at most)\\s+${ZAHL}`), (m) => (g.max = zahl(m[1])));
+  const uebrig = rest.replace(/\b(?:euro|eur|prozent|percent|%|€|und|and|,|;|\.|ganze?|zahl|zahlen|wert|werte|der|die|das|ist|sein|muss)\b|[€%,.;]/g, " ").trim();
+  return { grenzen: g, uebrig: uebrig.length > 0 };
 }
 
 const leer = (zelle) => /^\s*(?:-+|\u2013|\u2014|n\/a|keine?|none)?\s*$/i.test(String(zelle ?? ""));
@@ -100,7 +132,7 @@ export function formularAusPlan(planText) {
   const felder = [];
   const fehler = [];
   const hinweise = [];
-  for (const [formular, feld, typWort, pflicht, beispiel, regel] of reihen) {
+  for (let [formular, feld, typWort, pflicht, beispiel, regel] of reihen) {
     if (formular !== titel || leer(feld)) continue;
     const bezeichnung = feld.replace(/\*\*/g, "").trim();
     if (ANHANG.test(String(typWort ?? "").trim().toLowerCase())) {
@@ -130,6 +162,26 @@ export function formularAusPlan(planText) {
     const eintrag = { name, bezeichnung, typ, pflicht: pflichtVon(pflicht) };
     if (!leer(beispiel)) eintrag.beispiel = String(beispiel).trim();
     if (!leer(regel)) eintrag.regel = String(regel).trim();
+    // „Pflicht bei Härtefall“ in der Spalte Pflicht oder in der Prüfregel.
+    const pflichtInRegel = String(regel ?? "").match(/\b(?:pflicht|required)\b[^.;]*/i)?.[0] ?? null;
+    const wenn = bedingtePflicht(pflicht) ?? (pflichtInRegel ? bedingtePflicht(pflichtInRegel) : null);
+    if (pflichtInRegel && wenn) regel = String(regel).replace(pflichtInRegel, "").replace(/^[\s,;.]+|[\s,;]+$/g, "") || "-";
+    if (wenn) eintrag.pflichtWenn = { wert: wenn };
+    // Grenzen aus der Prüfregel prüft die App; was sie nicht lesen kann, sagt das Kit, statt es still als Hilfe stehen zu lassen.
+    if (!leer(regel) && typ !== "auswahl") {
+      const { grenzen, uebrig } = grenzenVon(regel);
+      if (["zahl", "betrag"].includes(typ)) for (const k of ["min", "max", "groesserAls", "kleinerAls"]) if (grenzen[k] !== undefined) eintrag[k] = grenzen[k];
+      if (["text", "langtext", "email", "telefon"].includes(typ) && grenzen.maxLaenge) eintrag.maxLaenge = grenzen.maxLaenge;
+      const genommen = ["min", "max", "groesserAls", "kleinerAls", "maxLaenge"].some((k) => eintrag[k] !== undefined);
+      if (uebrig || !genommen) {
+        hinweise.push(
+          t(
+            `"${bezeichnung}": the check rule "${String(regel).trim()}" is ${genommen ? "only partly" : "not"} checked by the app${genommen ? "" : ""}; it stands as help at the field. If it must hold, that is code in backend/kern/formular.mjs.`,
+            `„${bezeichnung}“: die Prüfregel „${String(regel).trim()}“ prüft die App ${genommen ? "nur zum Teil" : "nicht"}; sie steht als Hilfe am Feld. Soll sie gelten, ist das Code in backend/kern/formular.mjs.`
+          )
+        );
+      }
+    }
     if (typ === "auswahl") {
       const werte = werteVon(regel, beispiel);
       if (!werte) {
@@ -148,6 +200,18 @@ export function formularAusPlan(planText) {
       continue;
     }
     felder.push(eintrag);
+  }
+  // „Pflicht bei Härtefall“: an welchem Feld hängt der Wert? An der Auswahl oder dem Ja/Nein, das ihn führt.
+  for (const f of felder.filter((x) => x.pflichtWenn)) {
+    const wert = f.pflichtWenn.wert.toLowerCase();
+    const quelle = felder.find((x) => x !== f && (x.werte ?? []).some((w) => w.toLowerCase() === wert || wert.includes(w.toLowerCase())));
+    const janein = !quelle && felder.find((x) => x !== f && x.typ === "janein" && wert.includes(x.bezeichnung.toLowerCase()));
+    if (quelle) f.pflichtWenn = { feld: quelle.name, wert: quelle.werte.find((w) => w.toLowerCase() === wert || wert.includes(w.toLowerCase())) };
+    else if (janein) f.pflichtWenn = { feld: janein.name, wert: "ja" };
+    else {
+      hinweise.push(t(`"${f.bezeichnung}" is required "${f.pflichtWenn.wert}", and no choice of the form carries that value: the app does not check it.`, `„${f.bezeichnung}“ ist Pflicht „${f.pflichtWenn.wert}“, und keine Auswahl des Formulars trägt diesen Wert: die App prüft es nicht.`));
+      delete f.pflichtWenn;
+    }
   }
   // Der Titel des Vorgangs: ein Feld `titel`, sonst das erste Pflichtfeld aus Text, sonst das erste Textfeld.
   if (felder.length && !felder.some((f) => f.name === "titel")) {
@@ -199,6 +263,11 @@ export function formularAbweichungen(plan, app) {
     if (f.typ === "auswahl" && !gleicheWerte(a.werte, f.werte)) {
       funde.push(t(`"${f.bezeichnung}": values ${(a.werte ?? []).join(", ")} in the form, ${f.werte.join(", ")} in the plan.`, `„${f.bezeichnung}“: Werte ${(a.werte ?? []).join(", ")} im Formular, ${f.werte.join(", ")} im Plan.`));
     }
+  }
+  const grenzen = (x) => JSON.stringify([x.min, x.max, x.groesserAls, x.kleinerAls, x.maxLaenge, x.pflichtWenn ?? null]);
+  for (const f of plan.felder) {
+    const a = inApp.get(f.name);
+    if (a && grenzen(a) !== grenzen(f)) funde.push(t(`"${f.bezeichnung}": limits or conditional requirement differ from the plan's check rule.`, `„${f.bezeichnung}“: Grenzen oder bedingte Pflicht weichen von der Prüfregel im Plan ab.`));
   }
   for (const a of app.felder) {
     if (!imPlan.has(a.name)) funde.push(t(`"${a.bezeichnung || a.name}" is in the form and not in the plan.`, `„${a.bezeichnung || a.name}“ steht im Formular und nicht im Plan.`));
