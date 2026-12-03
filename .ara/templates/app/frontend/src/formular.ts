@@ -21,6 +21,17 @@ export interface Feld {
   werte?: string[];
   /** Gibt dem Vorgang seinen Titel, wenn kein Feld `titel` heißt. */
   titel?: boolean;
+  /** Grenzen aus der Prüfregel; das Backend prüft sie, hier helfen sie beim Eintippen. */
+  min?: number;
+  max?: number;
+  maxLaenge?: number;
+  /** Pflicht, wenn ein anderes Feld diesen Wert hat („Pflicht bei Härtefall“). */
+  pflichtWenn?: { feld: string; wert: string };
+}
+
+/** Ist das Feld bei diesen Werten Pflicht? */
+export function istPflicht(feld: Feld, werte: Record<string, string>): boolean {
+  return feld.pflicht || (!!feld.pflichtWenn && werte[feld.pflichtWenn.feld] === feld.pflichtWenn.wert);
 }
 
 export interface Formular {
@@ -57,7 +68,7 @@ export function titelAus(felder: Feld[], werte: Record<string, string>): string 
 
 /** Das erste Pflichtfeld ohne Wert, oder `null`. Positionen prüft ihr eigenes Feld. */
 export function erstesLeeres(felder: Feld[], werte: Record<string, string>): Feld | null {
-  return felder.find((f) => f.pflicht && f.typ !== "positionen" && !(werte[f.name] ?? "").trim()) ?? null;
+  return felder.find((f) => istPflicht(f, werte) && f.typ !== "positionen" && !(werte[f.name] ?? "").trim()) ?? null;
 }
 
 /** Wie ein gespeicherter Wert in der Übersicht steht. */

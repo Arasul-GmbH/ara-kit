@@ -40,8 +40,22 @@ function feld(antwort: Record<string, unknown>, namen: string[]): string | null 
   return null;
 }
 
+const OHNE: Anmeldung = { app: null, stand: null, nutzer: null, rolle: null };
+
 async function anmeldungLesen(): Promise<Anmeldung> {
-  const antwort = await hole<Record<string, unknown>>("api/me");
+  // `api/me` beantwortet das Gerät. In `npm run dev` auf diesem Rechner gibt es keins: dann ohne Namen
+  // weiter, damit Formular und Board sich ausprobieren lassen; am Gerät ist das ein Fehler mit Satz.
+  let antwort: Record<string, unknown> | null = null;
+  try {
+    antwort = await hole<Record<string, unknown>>("api/me");
+  } catch (fehler) {
+    if (import.meta.env.DEV) return OHNE;
+    throw fehler;
+  }
+  if (!antwort || typeof antwort !== "object") {
+    if (import.meta.env.DEV) return OHNE;
+    throw new Error("Das Gerät hat nicht gesagt, wer angemeldet ist. Seite neu laden; bleibt es so, die App am Gerät neu öffnen.");
+  }
   return {
     app: feld(antwort, ["app_id", "app"]),
     stand: feld(antwort, ["stand"]),

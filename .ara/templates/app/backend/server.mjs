@@ -71,7 +71,7 @@ import { FELDLISTEN } from "./kern/feldlisten.mjs";
 import { STUFEN } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
-import { weiter } from "./kern/weiter.mjs";
+import { BEI_NEIN, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
 import { datensatzWege } from "./wege/datensaetze.mjs";
 import { geraet as anschluss, vereinbarungLesen } from "./arasul.mjs";
@@ -130,6 +130,7 @@ const vorgangsKern = kern({
   flow: FLOW,
   geraete,
   weiter: weiterNachJa,
+  beiNein: BEI_NEIN,
   vollstaendig: pflichtfelderDa,
   // Wer einreicht, entscheidet nie selbst: das setzt das Gerät durch, ohne Regel der App (der
   // Kontrakt sagt es unter `freigaben`). `regel` zieht den Kreis nur enger, mit `entscheider`;
@@ -144,7 +145,7 @@ const vorgangsKern = kern({
 // Freigabe ziehen heißt einreichen, über den Kern der Vorgänge. `sicht` gibt die Vorgänge, die der
 // Fragende sieht; die Vorlage sieht alle, ein Muster mit eigener Sicht setzt sie hier ein.
 const datensaetze = datensatzWege({
-  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: STUFEN, auswahl: AUSWAHL, formular: FORMULAR, melden }),
+  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: STUFEN, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id) }),
   sicht: () => vorgangsAblage(db),
   einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),
   von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,
@@ -288,7 +289,7 @@ server.listen(PORT, "0.0.0.0", () => {
       : `Ablage auf Stand ${stand}, nichts anzuwenden.`) +
       (db.dauerhaft
         ? ` Sie liegt in der Datenbank des Geräts aus ${datenbankName}.\n`
-        : " Sie liegt in einer Datei im Container und überlebt das nächste Einspielen nicht.\n")
+        : " Sie liegt in einer Datei neben dem Backend (am Gerät im Container) und überlebt dort das nächste Einspielen nicht.\n")
   );
   // Beim Start einmal sagen, woran diese App hängt. Wer im Protokoll des
   // Containers nachsieht, soll die Antwort dort finden und nicht raten.

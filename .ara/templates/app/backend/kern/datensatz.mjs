@@ -71,7 +71,7 @@ export function positionenLesen(roh) {
 /** Ohne Formular (eine App von vor 0.104.0): keine Angaben, und vollständig ist jeder Vorgang. */
 const OHNE_FORMULAR = { titel: "Neuer Vorgang", felder: [], angabenLesen: () => ({ angaben: {} }), vollstaendig: () => true };
 
-export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {} }) {
+export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {} }) {
   const ablauf = stufen.ablauf;
   const freigabeIndex = ablauf.findIndex((stufe) => stufe.freigabe);
   const freigabe = ablauf[freigabeIndex];
@@ -200,7 +200,16 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       const da = await gespeichertOderLeer(vorgang);
       const neu = { ...da };
       const inhalt = "auswahl" in rumpf || "positionen" in rumpf || "angaben" in rumpf;
-      if (inhalt && !darfAendern(vorgang)) {
+      // Nachtragen: am genehmigten Vorgang nur Angaben, und nur in Felder, die noch leer sind. Was
+      // genehmigt wurde, bleibt; was erst später entsteht (ein neuer Voranschlag), kommt dazu.
+      const nachtrag = inhalt && !darfAendern(vorgang) && vorgang.status === "genehmigt" && !("auswahl" in rumpf) && !("positionen" in rumpf) && rumpf.angaben && typeof rumpf.angaben === "object";
+      if (nachtrag) {
+        const belegt = Object.keys(rumpf.angaben).filter((name) => da.angaben?.[name] !== undefined && da.angaben?.[name] !== null && da.angaben?.[name] !== "");
+        if (belegt.length) {
+          return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist genehmigt; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.join(", ")}). Nachtragen geht nur in leere Felder.` };
+        }
+      }
+      if (inhalt && !darfAendern(vorgang) && !nachtrag) {
         return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist eingereicht; Auswahl, Positionen und Angaben ändern sich nicht mehr.` };
       }
       if ("angaben" in rumpf) {
@@ -232,6 +241,12 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       }
       neu.stufe = stufeVon(vorgang, neu).stufe;
       await ablage.schreiben(neu);
+      if (nachtrag) {
+        await melde(vorgang, "nachgetragen", null, { felder: Object.keys(rumpf.angaben) });
+        // Kommt mit dem Nachtrag eine Stufe (kern/weiter.mjs), wartet der Vorgang wieder.
+        const danach = await nachgetragen(vorgang);
+        if (danach) vorgang = danach;
+      }
       return { status: 200, datensatz: await kern.holen(vorgang), fehler: null };
     },
 

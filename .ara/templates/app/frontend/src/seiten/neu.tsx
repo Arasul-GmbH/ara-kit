@@ -34,7 +34,7 @@ import { Feldgruppe, Formularseite, Hauptkapsel, Icon, Input, Kopf, Label, Meldu
 import { useAnmeldung } from "../rahmen/anmeldung";
 import { useEinreichen } from "../vorgaenge";
 import { useAuswahl, useDatensaetze, useSpeichern } from "../datensaetze";
-import { EIGENE_PLAETZE, erstesLeeres, gruppiert, titelAus, useFormular, type Feld, type Formular } from "../formular";
+import { EIGENE_PLAETZE, erstesLeeres, gruppiert, istPflicht, titelAus, useFormular, type Feld, type Formular } from "../formular";
 import { AuswahlFeld, LEERE_ZEILE, PositionenEingabe, positionenAus, type Zeile } from "./datensatz";
 
 /** Das Wort neben einem Feldnamen: ob es sein muss oder sein darf. */
@@ -124,7 +124,7 @@ function Formularseite_({ formular }: { formular: Formular }) {
     const falsch = fehlt === feld.name;
     const gemeinsam = {
       id,
-      "aria-required": feld.pflicht ? ("true" as const) : undefined,
+      "aria-required": istPflicht(feld, werte) ? ("true" as const) : undefined,
       "aria-invalid": falsch || undefined,
       "aria-describedby": falsch ? `${id}-fehlt` : undefined,
     };
@@ -155,7 +155,7 @@ function Formularseite_({ formular }: { formular: Formular }) {
           type={art}
           inputMode={modus}
           value={wert}
-          maxLength={feld.typ === "text" ? 200 : undefined}
+          maxLength={feld.maxLaenge ?? (feld.typ === "text" ? 200 : undefined)}
           placeholder={feld.typ === "betrag" ? "0,00 €" : undefined}
           onChange={(e) => setze(feld.name, e.target.value)}
         />
@@ -164,7 +164,7 @@ function Formularseite_({ formular }: { formular: Formular }) {
     return (
       <div className="flex flex-col gap-2">
         <Label htmlFor={id}>
-          {feld.name === "auswahl" && auswahl.data ? auswahl.data.titel : feld.bezeichnung} <Pflicht muss={feld.pflicht} />
+          {feld.name === "auswahl" && auswahl.data ? auswahl.data.titel : feld.bezeichnung} <Pflicht muss={istPflicht(feld, werte)} />
         </Label>
         {eingabe}
         <Hilfe feld={feld} />

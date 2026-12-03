@@ -77,6 +77,13 @@
  * `regel(vorgang, { flow })` und `zustaendig(vorgang, name, { flow })` bekommen den Flow mit:
  * wer in der bedingten Stufe entscheidet, kann ein anderer sein als in der ersten.
  *
+ * **Was erst später entsteht, wird nachgetragen.** Hängt eine Stufe an einem Wert, den es beim
+ * Einreichen noch nicht gibt (ein neuer Kostenvoranschlag während der Arbeit), bleibt sein Feld im
+ * Formular frei und wird am genehmigten Vorgang nachgetragen; `nachgetragen(id)` fragt `weiter`
+ * dann noch einmal, und kommt eine Stufe, wartet der Vorgang wieder. **Ein Nein muss nicht alles
+ * beenden:** `beiNein` (aus `kern/weiter.mjs`) nennt je Flow außer dem ersten, ob sein Nein den
+ * Vorgang ablehnt (`"abgelehnt"`, die Vorgabe) oder das Ja davor stehen lässt (`"genehmigt"`).
+ *
  * `argumente` gibt dem Lauf außer Nummer und Einreicher weitere Argumente mit, aus dem
  * Vorgang, auch asynchron: das Muster Belege nennt dort die Endung des Belegs, damit das
  * Original des Flows auf `.pdf`, `.png` oder `.jpg` endet. Verweise, keine Inhalte.
@@ -116,6 +123,7 @@ export function vorgaenge({
   zustaendig = () => true,
   bereit = () => true,
   vollstaendig = () => true,
+  beiNein = {},
   argumente = () => ({}),
   melden = () => {},
 }) {
@@ -227,6 +235,19 @@ export function vorgaenge({
       }
     }
 
+    // Nein in einer späteren Stufe, nach der das Ja davor stehen bleibt (`BEI_NEIN` in kern/weiter.mjs).
+    const jetzt = vorgang.flow || flow;
+    if (stand === "abgelehnt" && vorgang.status === "wartet" && jetzt !== flow && beiNein[jetzt] === "genehmigt") {
+      await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, es_gilt: "genehmigt" });
+      return await ablage.fortschreiben(vorgang.id, {
+        status: "genehmigt",
+        entschieden_von: freigabe.entschieden_von || null,
+        begruendung: freigabe.begruendung || null,
+        bemerkung: `Die Stufe ${jetzt} hat abgelehnt${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Es gilt, was vorher genehmigt war.`,
+        hinweis: null,
+      });
+    }
+
     if (stand !== vorgang.status && stand !== "wartet") {
       const angaben = {
         ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}),
@@ -297,6 +318,27 @@ export function vorgaenge({
         if (vorgang.status === "wartet") vorgang.entscheidet = await wer(vorgang);
       }
       return alle;
+    },
+
+    /**
+     * Nach einem Nachtrag an einem genehmigten Vorgang: kommt jetzt eine Stufe? Dann startet sie, und
+     * der Vorgang wartet wieder. Zurück kommt der Vorgang danach.
+     */
+    async nachgetragen(id) {
+      const vorgang = await ablage.eines(id);
+      if (!vorgang || vorgang.status !== "genehmigt" || unterwegs.has(vorgang.id)) return vorgang;
+      unterwegs.add(vorgang.id);
+      try {
+        const jetzt = vorgang.flow || flow;
+        const danach = await weiter({ vorgang, nach: jetzt });
+        if (!danach || danach === jetzt || typeof ablage.weiterLaufen !== "function") return vorgang;
+        const { lauf, fehler } = await starten({ ...vorgang, flow: danach }, danach);
+        if (lauf === null) return await ablage.fortschreiben(vorgang.id, { ...vorgang, hinweis: `Nach dem Nachtrag kommt ${danach}, und die Stufe kam nicht zustande: ${fehler}` });
+        await melde(vorgang, "eingereicht", vorgang.von, { lauf, flow: danach, nach: "nachtrag" });
+        return await ablage.weiterLaufen(vorgang.id, { lauf, flow: danach });
+      } finally {
+        unterwegs.delete(vorgang.id);
+      }
     },
 
     /** Genau einer, wie die Ablage ihn gibt, oder `null`. */

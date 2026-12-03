@@ -290,3 +290,63 @@ test("nennt weiter nach dem Ja keinen Flow, ist der Vorgang genehmigt, und beim 
   assert.equal((await frei.einreichen(1)).vorgang.status, "genehmigt");
   assert.deepEqual(ohne.gestartet, []);
 });
+
+test("ein Nein in einer späteren Stufe lässt das Ja davor stehen, wenn BEI_NEIN es sagt", async () => {
+  const { ablage, stand, anschluss } = zweiStufen();
+  const kern = vorgaenge({
+    ablage,
+    geraet: anschluss("freigabe"),
+    geraete: { freigabe_kunde: anschluss("freigabe_kunde") },
+    name: "Probe",
+    weiter: ({ nach }) => (nach === null ? "freigabe" : nach === "freigabe" ? "freigabe_kunde" : null),
+    beiNein: { freigabe_kunde: "genehmigt" },
+  });
+  await kern.anlegen({ titel: "Bremse", text: "", von: "anna" });
+  await kern.einreichen(1);
+  stand.set("1", "genehmigt");
+  await kern.auflisten();
+  stand.set("2", "abgelehnt");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "genehmigt", "das Ja des Meisters bleibt");
+  assert.match(v.bemerkung, /freigabe_kunde hat abgelehnt.*Es gilt, was vorher genehmigt war/);
+});
+
+test("ein Nachtrag am genehmigten Vorgang fragt weiter noch einmal, und kommt eine Stufe, wartet er wieder", async () => {
+  const { ablage, stand, gestartet, anschluss } = zweiStufen();
+  let neueKosten = null;
+  const kern = vorgaenge({
+    ablage,
+    geraet: anschluss("freigabe"),
+    geraete: { freigabe_kunde: anschluss("freigabe_kunde") },
+    name: "Probe",
+    weiter: ({ nach }) => (nach === null ? "freigabe" : nach === "freigabe" && neueKosten > 115 ? "freigabe_kunde" : null),
+  });
+  await kern.anlegen({ titel: "Bremse", text: "", von: "anna" });
+  await kern.einreichen(1);
+  stand.set("1", "genehmigt");
+  let [v] = await kern.auflisten();
+  assert.equal(v.status, "genehmigt", "ohne Mehrkosten kommt keine zweite Stufe");
+  neueKosten = 100;
+  assert.equal((await kern.nachgetragen(1)).status, "genehmigt", "ein Nachtrag unter der Schwelle startet nichts");
+  neueKosten = 130;
+  v = await kern.nachgetragen(1);
+  assert.equal(v.status, "wartet");
+  assert.equal(v.flow, "freigabe_kunde");
+  assert.deepEqual(gestartet, ["freigabe", "freigabe_kunde"]);
+});
+
+test("die Grenzen aus der Prüfregel gelten, und eine Pflicht bei einem Wert auch", () => {
+  assert.match(wertLesen({ typ: "zahl", bezeichnung: "Prozent", min: 1, max: 100 }, "250").fehler, /höchstens 100/);
+  assert.match(wertLesen({ typ: "betrag", bezeichnung: "Kosten", min: 0 }, "-480").fehler, /mindestens 0/);
+  assert.match(wertLesen({ typ: "zahl", bezeichnung: "Anzahl", groesserAls: 0 }, "0").fehler, /größer als 0/);
+  assert.match(wertLesen({ typ: "text", bezeichnung: "Kennzeichen", maxLaenge: 12 }, "HH-AB 1234567890").fehler, /höchstens 12 Zeichen/);
+  assert.deepEqual(wertLesen({ typ: "zahl", min: 1, max: 100 }, "20"), { wert: 20 });
+  const probe = formular({
+    felder: [
+      { name: "grund", bezeichnung: "Grund", typ: "auswahl", pflicht: true, werte: ["Geschwister", "Härtefall"] },
+      { name: "begruendung", bezeichnung: "Begründung", typ: "langtext", pflicht: false, pflichtWenn: { feld: "grund", wert: "Härtefall" } },
+    ],
+  });
+  assert.equal(probe.vollstaendig({ angaben: { grund: "Geschwister" } }), true);
+  assert.match(probe.vollstaendig({ angaben: { grund: "Härtefall" } }), /Begründung/);
+});

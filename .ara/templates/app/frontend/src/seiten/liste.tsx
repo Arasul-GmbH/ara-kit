@@ -29,7 +29,7 @@
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Board, Kennzahlzeile, Kopf, Meldung, type BoardKarte, type BoardStufe } from "@marken";
+import { Board, Hauptkapsel, Input, Kennzahlzeile, Kopf, Label, Meldung, Suchauswahl, type BoardKarte, type BoardStufe } from "@marken";
 import { AsyncBoundary } from "../rahmen/async-boundary";
 import { NeuLaden } from "../rahmen/neu-laden";
 import { ansichtAus, type Ansicht } from "../rahmen/seitenleiste";
@@ -41,6 +41,7 @@ import {
   fristEtikett,
   useAuswahl,
   useDatensaetze,
+  useSpeichern,
   useStufen,
   useVerschieben,
   type Datensatz,
@@ -48,7 +49,7 @@ import {
   type Stufen,
 } from "../datensaetze";
 import { DatensatzBlatt, GrundDialog } from "./datensatz";
-import { EIGENE_PLAETZE, useFormular, wertText } from "../formular";
+import { EIGENE_PLAETZE, useFormular, wertText, type Feld } from "../formular";
 
 function passt(vorgang: Vorgang, ansicht: Ansicht): boolean {
   if (ansicht === "offen") return vorgang.status === "wartet";
@@ -122,7 +123,47 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
       )}
       {vorgang.bemerkung && <Angabe name="Bemerkung">{vorgang.bemerkung}</Angabe>}
       {vorgang.hinweis && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
+      {vorgang.status === "genehmigt" && datensatz && <Nachtragen vorgang={vorgang.id} leer={eigene.filter((f) => !wertText(f, datensatz.angaben?.[f.name]))} />}
     </dl>
+  );
+}
+
+/**
+ * Was erst nach der Freigabe entsteht (ein neuer Kostenvoranschlag), in ein leeres Feld nachtragen.
+ * Was genehmigt wurde, bleibt; hängt an dem Wert eine Stufe (`kern/weiter.mjs`), wartet der Vorgang
+ * danach wieder auf sie.
+ */
+function Nachtragen({ vorgang, leer }: { vorgang: number; leer: Feld[] }) {
+  const [name, setName] = useState(leer[0]?.name ?? "");
+  const [wert, setWert] = useState("");
+  const speichern = useSpeichern();
+  const feld = leer.find((f) => f.name === name) ?? leer[0];
+  if (!feld) return null;
+  const moeglich = feld.typ === "auswahl" || feld.typ === "janein" ? (feld.typ === "janein" ? ["ja", "nein"] : feld.werte ?? []) : null;
+  return (
+    <form
+      className="flex flex-col gap-2 border-t border-border pt-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        speichern.mutate({ vorgang, angaben: { [feld.name]: wert } }, { onSuccess: () => setWert("") });
+      }}
+    >
+      <Label htmlFor="nachtragen-wert">Nachtragen</Label>
+      {leer.length > 1 && (
+        <Suchauswahl id="nachtragen-feld" moeglichkeiten={leer.map((f) => ({ wert: f.name, name: f.bezeichnung }))} wert={feld.name} aufWert={(w) => { setName(w); setWert(""); }} platzhalter="Feld wählen" />
+      )}
+      {moeglich ? (
+        <Suchauswahl id="nachtragen-wert" moeglichkeiten={moeglich.map((w) => ({ wert: w, name: w }))} wert={wert} aufWert={setWert} platzhalter={`${feld.bezeichnung} wählen`} />
+      ) : (
+        <Input id="nachtragen-wert" type={feld.typ === "datum" ? "date" : "text"} value={wert} placeholder={feld.bezeichnung} onChange={(e) => setWert(e.target.value)} />
+      )}
+      {speichern.isError && <p className="text-ui-sm">{(speichern.error as Error).message}</p>}
+      <div className="flex justify-end">
+        <Hauptkapsel typ="absenden" kennzeichen="nachtragen" gesperrt={speichern.isPending || !wert}>
+          {speichern.isPending ? "Wird nachgetragen …" : `${feld.bezeichnung} nachtragen`}
+        </Hauptkapsel>
+      </div>
+    </form>
   );
 }
 

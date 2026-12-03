@@ -159,10 +159,26 @@ angaben })` nennt den Flow, der als nächster entscheidet, oder `null`: dann ist
 genehmigt, und die Karte rückt hinter die Freigabe. Eine Stufe, die nur manchmal kommt, ist ein
 eigener Flow (`flows/freigabe_<stufe>.md`), ihr Anschluss steht in `server.mjs` unter `geraete`,
 ihre Bedingung in `weiter`, an den Angaben aus dem Formular. Solange eine weitere Stufe
-entscheidet, wartet der Vorgang weiter und die Karte bleibt in der Freigabe; ein Nein in
-irgendeiner Stufe beendet ihn als abgelehnt. Wer in einer Stufe entscheiden darf, sagt
-`regel(vorgang, { flow })`. Ein Test in `backend/test/` ruft `weiter` mit einem Fall mit und
+entscheidet, wartet der Vorgang weiter und die Karte bleibt in der Freigabe. Ein Nein lehnt den
+Vorgang ab, außer `BEI_NEIN` in derselben Datei sagt für diesen Flow `"genehmigt"`: dann bleibt das
+Ja davor stehen („bei Nein wird nur das Vereinbarte gemacht“). Wer in einer Stufe entscheiden darf,
+sagt `regel(vorgang, { flow })`. Ein Test in `backend/test/` ruft `weiter` mit einem Fall mit und
 einem ohne die Bedingung; ohne ihn baut das Kit nicht.
+
+**Was erst später entsteht, wird nachgetragen.** Hängt eine Stufe an einem Wert, den es beim
+Einreichen noch nicht gibt (ein neuer Kostenvoranschlag während der Reparatur), bleibt sein Feld im
+Formular frei. Am genehmigten Vorgang steht unter „Daten“ dann „Nachtragen“: nur leere Felder, was
+genehmigt wurde, bleibt. Danach fragt der Kern `weiter` noch einmal, und gilt die Bedingung jetzt,
+wartet der Vorgang auf die Stufe.
+
+**Die Prüfregel des Plans gilt.** „höchstens 12 Zeichen“, „zwischen 1 und 100“, „nicht negativ“,
+„größer als 0“ werden zu Grenzen am Feld (`maxLaenge`, `min`, `max`, `groesserAls`), „Pflicht bei
+Härtefall“ zu `pflichtWenn`; was das Kit nicht lesen kann, sagt `--plan-aktiv`, und dann ist es Code
+in `kern/formular.mjs`. Die Frist einer Freigabe kommt aus „Wann“ im Blatt, wo es eine nennt.
+
+**Ohne Gerät ausprobieren:** in `backend/` `PORT=8080 node server.mjs`, in `frontend/` `npm run
+dev`. Die Oberfläche nimmt dann die Kopie der Bibliothek und schickt `api/` an das Backend; eine
+Anmeldung und eine Freigabe gibt es ohne Gerät nicht.
 
 ## Was sie nicht kann
 

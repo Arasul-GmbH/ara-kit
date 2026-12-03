@@ -10,6 +10,9 @@
  * Ein Feld: `name` (ASCII, Kennung in der Datenbank), `bezeichnung` (was der Mensch liest), `typ`,
  * `pflicht`, und je nach Typ `werte` (Auswahl), `beispiel`, `regel` (der Satz aus dem Plan) und
  * `gruppe`. Ein Feld mit `titel: true` gibt dem Vorgang seinen Titel, wenn kein Feld `titel` heißt.
+ * Grenzen aus der Prüfregel des Plans prüft `wertLesen`: `min`, `max`, `groesserAls`, `kleinerAls`
+ * (Zahl, Betrag in Euro), `maxLaenge` (Text); `pflichtWenn: { feld, wert }` macht ein Feld zur
+ * Pflicht, wenn ein anderes diesen Wert hat („Pflicht bei Härtefall“).
  *
  * Die Typen: `text`, `langtext`, `zahl`, `betrag` (Euro, gespeichert in Cent), `datum`, `janein`,
  * `auswahl` (einer der `werte`), `email`, `telefon`. Sechs Namen haben ihren Platz in der
@@ -45,20 +48,35 @@ function leer(wert) {
  * Ein Wert eines Feldes, geprüft. Zurück kommt `{ wert }` oder `{ fehler }` mit einem Satz, der das
  * Feld beim Namen nennt.
  */
+/** Liegt eine Zahl in den Grenzen des Feldes? `null` oder der Satz, warum nicht. */
+function grenzeVerletzt(feld, zahl, name) {
+  const z = (x) => x.toLocaleString("de-DE");
+  if (feld.min !== undefined && zahl < feld.min) return `${name}: mindestens ${z(feld.min)}.`;
+  if (feld.max !== undefined && zahl > feld.max) return `${name}: höchstens ${z(feld.max)}.`;
+  if (feld.groesserAls !== undefined && !(zahl > feld.groesserAls)) return `${name}: größer als ${z(feld.groesserAls)}.`;
+  if (feld.kleinerAls !== undefined && !(zahl < feld.kleinerAls)) return `${name}: kleiner als ${z(feld.kleinerAls)}.`;
+  return null;
+}
+
 export function wertLesen(feld, roh) {
   if (leer(roh)) return { wert: null };
   const name = feld.bezeichnung || feld.name;
   const text = String(roh).trim();
+  if (feld.maxLaenge && text.length > feld.maxLaenge) return { fehler: `${name}: höchstens ${feld.maxLaenge} Zeichen, hier sind es ${text.length}.` };
   switch (feld.typ) {
     case "langtext":
       return { wert: text.slice(0, 4000) };
     case "zahl": {
       const zahl = zahlLesen(text);
-      return zahl === null ? { fehler: `${name}: „${text}“ ist keine Zahl.` } : { wert: zahl };
+      if (zahl === null) return { fehler: `${name}: „${text}“ ist keine Zahl.` };
+      const grenze = grenzeVerletzt(feld, zahl, name);
+      return grenze ? { fehler: grenze } : { wert: zahl };
     }
     case "betrag": {
       const zahl = zahlLesen(text);
-      return zahl === null ? { fehler: `${name}: „${text}“ ist kein Betrag in Euro.` } : { wert: Math.round(zahl * 100) };
+      if (zahl === null) return { fehler: `${name}: „${text}“ ist kein Betrag in Euro.` };
+      const grenze = grenzeVerletzt(feld, zahl, name);
+      return grenze ? { fehler: grenze } : { wert: Math.round(zahl * 100) };
     }
     case "datum":
       return DATUM.test(text) && !Number.isNaN(Date.parse(text)) ? { wert: text } : { fehler: `${name}: „${text}“ ist kein Datum.` };
@@ -109,8 +127,9 @@ export function formular(daten) {
      * gespeicherte Datensatz (mit `angaben`); `titel` und `text` prüft der Weg, der den Vorgang anlegt.
      */
     vollstaendig(datensatz = {}) {
+      const wert = (name) => (EIGENE_PLAETZE.includes(name) ? datensatz[name] : (datensatz.angaben ?? {})[name]);
       const fehlt = felder
-        .filter((f) => f.pflicht && !["titel", "text"].includes(f.name))
+        .filter((f) => (f.pflicht || (f.pflichtWenn && wert(f.pflichtWenn.feld) === f.pflichtWenn.wert)) && !["titel", "text"].includes(f.name))
         .filter((f) => leer(EIGENE_PLAETZE.includes(f.name) ? datensatz[f.name] : (datensatz.angaben ?? {})[f.name]))
         .map((f) => f.bezeichnung || f.name);
       return fehlt.length ? `Es fehlt noch: ${fehlt.join(", ")}. Erst dann geht der Vorgang in die Freigabe.` : true;
