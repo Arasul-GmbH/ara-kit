@@ -106,7 +106,8 @@ a person, a paper named in a step but absent from Papers, a decision after a ste
 exist, a placeholder left over, a field list the device cannot take. Close the gaps, in the
 conversation if they need an answer. `--derive` shows what the sheet gives an app: title,
 one-line description, approval stages, fields to read, which may be corrected, the kind of the
-flow, the trigger.
+flow, the trigger, each only as far as the sheet carries it (no paper to read, no fields; trigger
+"hand" is the default and does not show).
 
 **Read it back in plain words** before you call it done, through the interview tool: "This is how
 it runs: ... Is that right? What is missing?" A sheet nobody confirmed is a guess. For a partner, write

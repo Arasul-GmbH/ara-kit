@@ -112,7 +112,7 @@ ohne Person, ein Papier, das ein Schritt nennt und das bei den Papieren fehlt, e
 nach einem Schritt, den es nicht gibt, ein übrig gebliebener Platzhalter, eine Feldliste, die das
 Gerät nicht nehmen kann. Schließ die Lücken, im Gespräch, wenn sie eine Antwort brauchen. `--derive`
 zeigt, was das Blatt einer App gibt: Titel, Beschreibung in einer Zeile, Freigabestufen, zu lesende
-Felder, welche änderbar sind, die Art des Flows, den Auslöser.
+Felder, welche änderbar sind, die Art des Flows, den Auslöser, jeweils nur, was das Blatt davon trägt (ohne Papier zum Lesen keine Felder, Auslöser „hand“ ist die Vorgabe und erscheint nicht).
 
 **Lies es in einfachen Worten zurück**, bevor du es für fertig erklärst, über das
 Interview-Werkzeug: „So läuft es: ... Stimmt das? Was fehlt?“ Ein Blatt, das niemand bestätigt hat,

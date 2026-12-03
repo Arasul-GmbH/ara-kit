@@ -13,7 +13,7 @@
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, fromKit, now, readFrontmatter, today, writeFrontmatter } from "./kit.mjs";
+import { BUSINESS, ROOT, fromKit, now, readFrontmatter, today, writeFrontmatter } from "./kit.mjs";
 import { t } from "./i18n.mjs";
 
 export const APPS = join(ROOT, "apps");
@@ -194,12 +194,21 @@ export function nextSteps(app, { device, stand = null } = {}) {
   const ziel = deviceFlags(device, stand);
   const steps = [];
   if (!app.exists) {
+    // Liegt ein Prozessblatt des Hauses da, baut die App daraus (Fremdtest 3 nach Fremdtest 5: der Vorschlag
+    // nannte nur --new, obwohl process.mjs --list das Blatt kannte).
+    const blattOrdner = join(BUSINESS, "processes");
+    const blaetter = existsSync(blattOrdner) ? readdirSync(blattOrdner).filter((f) => /^[a-z0-9][a-z0-9-]*\.md$/.test(f)).map((f) => f.replace(/\.md$/, "")) : [];
     steps.push({
-      was: t(
-        "The app does not exist yet. First the interview, then the file from the scaffold.",
-        "Die App gibt es noch nicht. Zuerst das Interview, dann die Akte aus der Vorlage."
-      ),
-      wie: `node .ara/tools/app.mjs --app ${app.name} --new`,
+      was: blaetter.length
+        ? t(
+            `The app does not exist yet. The house has process sheets (${blaetter.join(", ")}): build it from the one that fits, it brings title, stages and a prefilled plan.`,
+            `Die App gibt es noch nicht. Das Haus hat Prozessblätter (${blaetter.join(", ")}): bau sie aus dem passenden, es bringt Titel, Stufen und einen vorbefüllten Plan mit.`
+          )
+        : t(
+            "The app does not exist yet. First the interview, then the file from the scaffold.",
+            "Die App gibt es noch nicht. Zuerst das Interview, dann die Akte aus der Vorlage."
+          ),
+      wie: blaetter.length ? `node .ara/tools/app.mjs --app ${app.name} --new --prozess ${blaetter.length === 1 ? blaetter[0] : "<kennung>"}` : `node .ara/tools/app.mjs --app ${app.name} --new`,
     });
     return steps;
   }

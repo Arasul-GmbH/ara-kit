@@ -17561,6 +17561,14 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     const { suggestSymbols: symbole3 } = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "symbole.mjs")).href);
     assert(!symbole3("x", "Angebote Einbaumöbel", "schlägt die Plattenpreise im Portal nach").includes("plane"), "„Plattenpreise“ ergibt ein Flugzeug");
 
+    // Fremdtest 3: eine Bedingung mit Klammer wird nicht in der Klammer abgeschnitten.
+    assert(lib.firstClause("nur wenn das Gemeinschaftseigentum betroffen ist (Dach, Treppenhaus), etwa jede vierte") === "nur wenn das Gemeinschaftseigentum betroffen ist (Dach, Treppenhaus)", "die Bedingung wird in der Klammer geschnitten");
+    assert(lib.firstClause("betroffen ist (Dach, Treppenhaus") === "betroffen ist", "eine offene Klammer bleibt stehen");
+    const klammer = join(work, "klammer.md");
+    writeFileSync(klammer, readFileSync(blatt, "utf8").replace("| nur wenn ein Rezept abgesetzt wurde, etwa zweimal im Quartal |", "| nur wenn ein Rezept abgesetzt wurde (Diagnose, Frist), etwa zweimal im Quartal |"));
+    const klammerText = lib.deriveApp(lib.parseSheet(klammer)).beschreibung;
+    assert(/abgesetzt wurde \(Diagnose, Frist\)\.$/.test(klammerText), `die Beschreibung bricht in der Klammer ab: ${klammerText}`);
+
     // Verbindungen: nur das Portal, keine Mail.
     run = tool("app.mjs", ["--app", name, "--connections", "--prozess", blatt], "", env);
     assert(run.status === 0 && /Abrechnungszentrum/.test(run.stdout) && !/Mail-Anbieter/.test(run.stdout), `--connections schlägt mehr vor als das Blatt nennt: ${run.stdout}`);

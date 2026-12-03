@@ -131,6 +131,30 @@ export const stated = (cell) => {
   return isNothing(text) ? "" : text;
 };
 
+/**
+ * Der erste Satzteil: bis zum ersten Komma oder Semikolon außerhalb einer Klammer, ohne eine Klammer, die
+ * darin aufgeht und nicht zugeht. „betroffen ist (Dach, Treppenhaus)“ blieb sonst „betroffen ist (Dach“
+ * (Fremdtest 3 nach Fremdtest 5).
+ */
+export function firstClause(text) {
+  const s = String(text ?? "").trim();
+  let tiefe = 0;
+  let ende = s.length;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "(" || c === "[") tiefe++;
+    else if ((c === ")" || c === "]") && tiefe > 0) tiefe--;
+    else if ((c === "," || c === ";") && tiefe === 0) {
+      ende = i;
+      break;
+    }
+  }
+  let teil = s.slice(0, ende).trim();
+  const offen = teil.lastIndexOf("(");
+  if (offen >= 0 && teil.indexOf(")", offen) < 0) teil = teil.slice(0, offen).trim();
+  return teil;
+}
+
 /** Hoechstens so viele Zeichen traegt der Titel: er ist der Name der App in der Seitenleiste. */
 export const TITLE_MAX = 30;
 
@@ -485,11 +509,11 @@ export function describeApp(sheet) {
   // Wer entscheidet, bis zum ersten Komma („der andere Meister, nicht der, der kalkuliert hat“ zu „der andere
   // Meister“), und gar nicht, wenn es die Stufe selbst ist („Inhaberin (Inhaberin)“, Fremdtest 2).
   const who = (r) => {
-    const kurz = isNothing(r.who) ? "" : String(r.who).trim().split(/[,;]/)[0].trim();
+    const kurz = isNothing(r.who) ? "" : firstClause(r.who);
     return kurz && lower(kurz) !== lower(r.stage) ? kurz : "";
   };
   // Die Bedingung bis zum ersten Komma: „nur wenn ein Rezept abgesetzt wurde, etwa zweimal im Quartal“ zu „nur, wenn ein Rezept abgesetzt wurde“.
-  const when = (r) => onlyWhen(String(r.cases).split(/[,;]/)[0]);
+  const when = (r) => onlyWhen(firstClause(r.cases));
   const part = (r, mitWer) => `${r.stage}${mitWer && who(r) ? ` (${who(r)})` : ""}${isSometimes(r.cases) ? ` ${when(r)}` : ""}`;
   const people = [...new Set(sheet.steps.rows.map((r) => (isNothing(r.who) ? "" : r.who.trim())).filter(Boolean))];
   const rest = (mitWer) =>
@@ -499,7 +523,7 @@ export function describeApp(sheet) {
   const mit = (anstoss, mitWer) => t(`Records each case as soon as it starts (${anstoss}) and ${rest(mitWer)}.`, `Hält jeden Fall fest, sobald er beginnt (${anstoss}), und ${rest(mitWer)}.`);
   const ohne = (mitWer) => t(`Records each case and ${rest(mitWer)}.`, `Hält jeden Fall fest und ${rest(mitWer)}.`);
   // Der längste Satz, der in 200 Zeichen passt: mit dem Anstoß, dann ohne, dann ohne die Entscheider. Nie mitten im Satz abgeschnitten, solange ein ganzer passt.
-  const kurzWas = what.split(/[,;]/)[0].trim();
+  const kurzWas = firstClause(what);
   const kandidaten = [...(what ? [mit(what, true), mit(kurzWas, true)] : []), ohne(true), ...(what ? [mit(kurzWas, false)] : []), ohne(false)];
   const satz = kandidaten.find((x) => x.length <= 200) ?? kandidaten.at(-1);
   // Passt keiner: am letzten Wortende vor 200 Zeichen kürzen, mit Auslassungspunkten, nicht mitten im Wort.
