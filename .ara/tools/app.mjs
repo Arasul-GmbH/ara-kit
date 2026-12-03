@@ -126,6 +126,7 @@ import { catchUpLines, checkManifest, promisedFolders, summarize } from "./lib/c
 import { ARRANGEMENT_FILE, appArrangement, arrangementFile, arrangementLines, redeployLines, releaseLines } from "./lib/appways.mjs";
 import {
   NOT_IN_PACKAGE,
+  PLAN_STATES,
   appPath,
   lastStand,
   listApps,
@@ -164,8 +165,12 @@ import {
   ORIGINAL_STANDARD,
   parseAenderbar,
   parseFelder,
+  applyDecisionText,
+  slug as stageSlug,
   conditionalFlow,
   conditionalFlowFindings,
+  startsFlow,
+  testsNameFlow,
   conditionalFlowName,
   contractKnowsChangeText,
   leftoverScaffoldFinding,
@@ -185,7 +190,7 @@ import { cleanLines, logsPath, logsWay } from "./lib/applogs.mjs";
 import { contractRows, fillPath, listOf, routeRows, shareWays } from "./lib/adminways.mjs";
 import { kontenMitZugang, kreisHinweis, nutztFreigaben } from "./lib/kreis.mjs";
 import { addPatterns, wirablePatterns, wiringLines } from "./lib/wiring.mjs";
-import { checkSheet, deriveApp, findSheet, parseSheet, planSections, putSection, sheetServices, symbolWords } from "./lib/process.mjs";
+import { checkSheet, deriveApp, findSheet, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -225,6 +230,7 @@ if (process.argv.length <= 2) {
         '  --plan "<title>"         new plan file under plans/offen/',
         "  --meldungen <a>,<b>      with --plan: the feedback items it implements, so /feedback can close it afterwards",
         "  --plan-aktiv <file>      plan from open to active, at most one",
+        "  --keine-fragen           with --plan-aktiv: the human wanted no questions, the plan carries assumptions; the proof says so",
         "  --plan-erledigt <file>   plan from active to done",
         '  --connections "<text>"   which outside services and research a description names, in plain words. With --prozess <sheet> instead of the text: only what the sheet names as a service',
         '  --patterns "<text>"      which ready-made pattern a description matches, with its sheet',
@@ -281,6 +287,7 @@ if (process.argv.length <= 2) {
         '  --plan "<titel>"         neue Plandatei unter plans/offen/',
         "  --meldungen <a>,<b>      mit --plan: die Rückmeldungen, die er umsetzt, damit /feedback ihn danach abschließt",
         "  --plan-aktiv <datei>     Plan von offen nach aktiv, höchstens einer",
+        "  --keine-fragen           mit --plan-aktiv: der Mensch wollte keine Fragen, der Plan trägt Annahmen; der Nachweis sagt es",
         "  --plan-erledigt <datei>  Plan von aktiv nach erledigt",
         '  --connections "<text>"   welche Dienste und Recherche von außen eine Beschreibung nennt, in einfachen Worten. Mit --prozess <blatt> statt des Textes: nur was das Blatt als Dienst nennt',
         '  --patterns "<text>"      zu welchem fertigen Muster eine Beschreibung passt, mit seinem Blatt',
@@ -343,7 +350,7 @@ for (const [name, value] of [
   }
 }
 
-if (arg.prozess !== undefined && !arg.new && arg.connections === undefined) {
+if (arg.prozess !== undefined && !arg.new && arg.connections === undefined && arg.symbole === undefined) {
   fail(t("--prozess belongs to --new: --app <name> --new --prozess <sheet>.", "--prozess gehört zu --new: --app <name> --new --prozess <blatt>."));
 }
 
@@ -371,12 +378,26 @@ if (arg.connections !== undefined) {
 
 // Drei Bilder zur Wahl: die Frage nach dem Symbol in `/app` legt sie vor, mit freier Antwort daneben.
 if (arg.symbole !== undefined) {
-  if (arg.symbole === true) fail(t('--symbole needs the title and description: --symbole "<text>".', '--symbole braucht Titel und Beschreibung: --symbole "<text>".'));
-  const vorschlaege = suggestSymbols(String(arg.symbole));
+  if (arg.symbole === true && arg.prozess === undefined) fail(t('--symbole needs the title and description: --symbole "<text>", or --prozess <sheet>.', '--symbole braucht Titel und Beschreibung: --symbole "<text>", oder --prozess <blatt>.'));
+  // Mit einem Prozessblatt dieselben Worte wie bei --new --prozess: beide Werkzeuge nennen dasselbe Bild zuerst.
+  if (arg.prozess === true) fail(t("--prozess needs a value: --prozess <sheet>.", "--prozess braucht eine Angabe: --prozess <blatt>."));
+  const gelesen = arg.prozess === undefined ? null : readSheet(arg.prozess);
+  const vorschlaege = gelesen
+    ? suggestSymbols(...sheetSymbolTexts(typeof arg.app === "string" ? arg.app : "", gelesen))
+    : suggestSymbols(String(arg.symbole));
+  const sicher = gelesen ? symbolFits(...sheetSymbolTexts(typeof arg.app === "string" ? arg.app : "", gelesen)) : symbolFits(String(arg.symbole));
   console.log(
     [
       t("Three pictures for the sidebar, the closest first:", "Drei Bilder für die Seitenleiste, das naheliegende zuerst:"),
       ...vorschlaege.map((name, i) => `  ${i + 1}. ${name}   https://lucide.dev/icons/${name}`),
+      ...(sicher
+        ? []
+        : [
+            t(
+              "None of them is sure: no word points to a picture, at most a general office word like order or case. Look for one that fits the thing itself.",
+              "Keines davon ist sicher: kein Wort zeigt auf ein Bild, höchstens ein allgemeines Bürowort wie Auftrag oder Vorgang. Such eines, das zur Sache selbst passt."
+            ),
+          ]),
       t(
         "Another one: any name from https://lucide.dev/icons, small letters with hyphens. It goes in with --symbol <name>.",
         "Ein anderes: jeder Name von https://lucide.dev/icons, klein und mit Bindestrichen. Hinein mit --symbol <name>."
@@ -456,6 +477,15 @@ function copyTemplate(from, to, values) {
       cpSync(source, target);
     }
   }
+}
+
+/**
+ * Die Worte, aus denen das Symbol einer App aus einem Prozessblatt kommt, für `--new --prozess` und
+ * `--symbole --prozess` gleich (Fremdtest 5: die beiden nannten verschiedene Bilder zuerst). Kennung,
+ * Titel und Beschreibung zählen dreifach, dann die Worte des Blattes.
+ */
+function sheetSymbolTexts(name, sheet, { titel = sheet.derived.titel, beschreibung = sheet.derived.beschreibung } = {}) {
+  return [name, titel, beschreibung, ...symbolWords(sheet.sheet)];
 }
 
 /** Das Blatt zu `--prozess`: gefunden, vollständig, und was sich daraus ableitet. */
@@ -557,7 +587,7 @@ function createApp(name) {
   // Jede App hat ein Symbol: ohne `--symbol` wählt das Kit eines aus den Worten der App und sagt es.
   if (arg.symbol === true) fail(t("--symbol needs a value.", "--symbol braucht eine Angabe."));
   // Kommt die App aus einem Prozessblatt, wählt das Kit nach dessen Worten (Titel, Ziel, Papiere, Schritte).
-  const symbolTexte = [name, titel, beschreibung, ...(sheet ? symbolWords(sheet.sheet) : [])];
+  const symbolTexte = sheet ? sheetSymbolTexts(name, sheet, { titel, beschreibung }) : [name, titel, beschreibung];
   const wunsch = arg.symbol === undefined ? null : parseSymbol(arg.symbol, ...symbolTexte);
   if (wunsch?.error) fail(wunsch.error);
   fields.symbol = wunsch?.symbol ?? suggestSymbol(...symbolTexte);
@@ -567,6 +597,8 @@ function createApp(name) {
   // `marken` nennt die Fassung des Designsystems, auf der die App steht
   // (Kontrakt 4, freiwillig). Hier steht die der Vorlage; liegt ein Spiegel
   // vor, wird sie gleich darauf berichtigt.
+  // Aus dem Prozessblatt: wer entscheidet, worauf es sich stützt, was bei Nein geschieht, und wer einen Fall anstößt.
+  const blatt = sheet ? { entscheidungen: sheetDecisions(sheet.sheet), anstoss: sheet.sheet.trigger.who ?? "" } : null;
   const scaffoldLibrary = readLibrary(join(TEMPLATE, "frontend", "src", "marken"));
   copyTemplate(TEMPLATE, dir, {
     id: name,
@@ -574,10 +606,17 @@ function createApp(name) {
     beschreibung,
     datum: today(),
     marken: scaffoldLibrary?.fassung || "",
-    rollen: readmeRollen(fields),
-    ausprobieren: readmeAusprobieren(name, fields),
+    rollen: readmeRollen(fields, blatt),
+    ausprobieren: readmeAusprobieren(name, fields, blatt),
   });
   for (const state of ["offen", "aktiv", "erledigt"]) ensureDir(join(dir, "plans", state));
+  // Was das Blatt ausdrücklich ausschließt, steht in der README unter „Was sie nicht kann“, nicht die Zeile der Vorlage.
+  const ausgeschlossen = sheet ? sheet.sheet.text("excluded").replace(/\s+/g, " ").trim() : "";
+  if (ausgeschlossen) {
+    const readmeFile = join(dir, "README.md");
+    const readme = readFileSync(readmeFile, "utf8");
+    writeFileSync(readmeFile, readme.replace(/^- Hier trägt man ein, was ausdrücklich nicht dazugehört\.$/m, () => `- Nach dem Prozessblatt gehört nicht dazu: ${ausgeschlossen}`));
+  }
 
   // Die Felder von Kontrakt 8: Symbol in app.json, Arten, Auslöser und Stufen im Kopf des Flows.
   if (fields.symbol) {
@@ -603,8 +642,22 @@ function createApp(name) {
     writeFileSync(flowFile, applyAbschluss(applyRecognition(applyFlowFields(geruest, fields), fields), { route: fields.abschluss }));
     // Eine Stufe, die nur manchmal kommt, ist ein Flow für sich: der Flow `freigabe` kennt keine Bedingung.
     for (const eintrag of fields.bedingt ?? []) {
-      const eigener = conditionalFlow(geruest, eintrag);
+      const zeitpunkt = blatt?.entscheidungen.find((e) => stageSlug(e.stufe) === eintrag.stufe.name)?.zeitpunkt ?? null;
+      const eigener = conditionalFlow(geruest, eintrag, { zeitpunkt });
       writeFileSync(join(dir, "flows", `${eigener.name}.md`), eigener.text);
+    }
+  }
+  // Der Text jeder Freigabe sagt, was das Blatt zur Entscheidung sagt: wer, worauf gestützt, was ein Nein heißt.
+  if (blatt?.entscheidungen.length) {
+    const stufen = [...(fields.stufen ?? []), ...(fields.bedingt ?? []).map((e) => e.stufe)];
+    for (const file of readdirSync(join(dir, "flows")).filter((f) => f.endsWith(".md"))) {
+      const flowFile = join(dir, "flows", file);
+      let text = readFileSync(flowFile, "utf8");
+      for (const stufe of stufen) {
+        const entscheidung = blatt.entscheidungen.find((e) => stageSlug(e.stufe) === stufe.name);
+        if (entscheidung) text = applyDecisionText(text, stufe, entscheidung, titel, { eigeneBeschreibung: file !== "freigabe.md" });
+      }
+      writeFileSync(flowFile, text);
     }
   }
 
@@ -652,10 +705,10 @@ function createApp(name) {
         : t(
             symbolFits(...symbolTexte)
               ? `- Symbol: ${fields.symbol} (chosen by the kit; the three that fit: ${suggestSymbols(...symbolTexte).join(", ")}. Another one with --app ${name} --symbol <name>)`
-              : `- Symbol: ${fields.symbol} (a general picture: no word of the app points to a better one. Ask what the house would pick, look at https://lucide.dev/icons, and set it with --app ${name} --symbol <name>)`,
+              : `- Symbol: ${fields.symbol} (only a start: no word of the app points surely to a picture, at most a general office word like order or case. Pick one that fits the thing at https://lucide.dev/icons, ask the house, and set it with --app ${name} --symbol <name>)`,
             symbolFits(...symbolTexte)
               ? `- Symbol: ${fields.symbol} (vom Kit gewählt; die drei, die passen: ${suggestSymbols(...symbolTexte).join(", ")}. Ein anderes mit --app ${name} --symbol <name>)`
-              : `- Symbol: ${fields.symbol} (ein allgemeines Bild: kein Wort der App weist auf ein besseres hin. Frag, was das Haus nehmen würde, sieh auf https://lucide.dev/icons nach und setz es mit --app ${name} --symbol <name>)`
+              : `- Symbol: ${fields.symbol} (nur ein Anfang: kein Wort der App zeigt sicher auf ein Bild, höchstens ein allgemeines Bürowort wie Auftrag oder Vorgang. Such auf https://lucide.dev/icons eines, das zur Sache passt, frag das Haus, und setz es mit --app ${name} --symbol <name>)`
           ),
       abteilungWunsch
         ? `- ${t("Department", "Abteilung")}: ${abteilungWunsch.abteilung}`
@@ -682,8 +735,8 @@ function createApp(name) {
       ...(fields.bedingt
         ? fields.bedingt.map((e) =>
             t(
-              `- Stage "${e.stufe.bezeichnung}" only if: ${e.bedingung}. It is its own flow, flows/${conditionalFlowName(e.stufe.bezeichnung)}.md, which the app has to start only then. That condition is code in the backend that is still to be written; --check says so until a file of the backend names the flow.`,
-              `- Stufe „${e.stufe.bezeichnung}“ nur wenn: ${e.bedingung}. Sie ist ein eigener Flow, flows/${conditionalFlowName(e.stufe.bezeichnung)}.md, den die App nur dann starten muss. Diese Bedingung ist Code im Backend, der noch zu schreiben ist; --check sagt es, bis eine Datei des Backends den Flow nennt.`
+              `- Stage "${e.stufe.bezeichnung}" comes ${onlyWhen(e.bedingung)}. It is its own flow, flows/${conditionalFlowName(e.stufe.bezeichnung)}.md, which the app has to start only then. That condition is code in the backend that is still to be written, with a test in backend/test/; --build stops until both are there.`,
+              `- Stufe „${e.stufe.bezeichnung}“ kommt ${onlyWhen(e.bedingung)}. Sie ist ein eigener Flow, flows/${conditionalFlowName(e.stufe.bezeichnung)}.md, den die App nur dann starten muss. Diese Bedingung ist Code im Backend, der noch zu schreiben ist, mit einem Test in backend/test/; --build hält an, bis beides da ist.`
             )
           )
         : []),
@@ -787,11 +840,26 @@ function createPlan(app, titel, sections = [], meldungen = null) {
 
 // Die README einer neuen App beschreibt die App, nicht die Vorlage (K17, Fremdtest 06.10.2026):
 // Rollen und Ausprobieren stehen von der ersten Minute darin, der Zweck folgt dem Plan.
-function readmeRollen(fields) {
+function readmeRollen(fields, blatt = null) {
+  const punkt = (x) => x.replace(/[.\s]+$/, "");
+  const entscheider = (e) =>
+    [
+      `  - ${e.stufe}: ${e.wer || "im Blatt nicht gesagt"}, ${e.bedingung ? onlyWhen(e.bedingung, { de: true }) : punkt(e.faelle) || "immer"}.`,
+      e.grundlage ? ` Worauf es sich stützt: ${punkt(e.grundlage)}.` : "",
+      e.beiNein ? ` Bei Nein: ${punkt(e.beiNein)}.` : "",
+    ].join("");
   const zeilen = [
     "- **Wer hineinkommt**, bestimmt der Administrator am Gerät: die App wird nur denen ausgeliefert, denen er sie freigibt.",
-    "- **Wer einreicht**: jede Person mit Zugang. Wer sie ist, kommt von der Anmeldung am Gerät und nicht aus dem Formular.",
-    "- **Wer entscheidet**: jede Person im Kreis der App, nur nicht die, die den Vorgang eingereicht hat. Bei wem eine Freigabe liegt, setzt der Administrator.",
+    blatt?.anstoss
+      ? `- **Wer einen Fall anstößt**: ${punkt(blatt.anstoss)}. In der App legt ihn eine Person mit Zugang an; wer sie ist, kommt von der Anmeldung am Gerät und nicht aus dem Formular.`
+      : "- **Wer einreicht**: jede Person mit Zugang. Wer sie ist, kommt von der Anmeldung am Gerät und nicht aus dem Formular.",
+    ...(blatt?.entscheidungen.length
+      ? [
+          "- **Wer entscheidet**, nach dem Prozessblatt:",
+          ...blatt.entscheidungen.map(entscheider),
+          "  Bei wem eine Freigabe am Gerät liegt, setzt der Administrator nach dieser Liste; wer einen Vorgang angelegt hat, entscheidet nicht selbst darüber.",
+        ]
+      : ["- **Wer entscheidet**: jede Person im Kreis der App, nur nicht die, die den Vorgang eingereicht hat. Bei wem eine Freigabe liegt, setzt der Administrator."]),
   ];
   if (fields.felder) {
     zeilen.push(
@@ -804,7 +872,8 @@ function readmeRollen(fields) {
   return zeilen.join("\n");
 }
 
-function readmeAusprobieren(name, fields) {
+function readmeAusprobieren(name, fields, blatt = null) {
+  const bedingt = (blatt?.entscheidungen ?? []).filter((e) => e.bedingung);
   return [
     "1. Als Administrator die App einem oder zwei Konten freigeben (Verwaltung des Geräts).",
     `2. Den Teststand öffnen: \`node .ara/tools/app.mjs --device <gerät> --app ${name} --deploy\` spielt ihn ein und nennt die Adresse.`,
@@ -813,6 +882,10 @@ function readmeAusprobieren(name, fields) {
       : "3. Als erstes Konto unter „Neu“ einen Vorgang einreichen.",
     "4. Als zweites Konto unter „Freigaben“ den Vorgang bestätigen oder mit Begründung ablehnen. Wer einreicht, sieht ihn dort nicht.",
     "5. Den Vorgang in der Liste öffnen: Stand, Entscheider und Begründung stehen daran.",
+    ...bedingt.map(
+      (e, i) =>
+        `${6 + i}. Die Stufe „${e.stufe}“ kommt ${onlyWhen(e.bedingung, { de: true })}. Einen solchen Fall anlegen und sehen, dass sie kommt, und einen anderen, bei dem sie nicht kommt.`
+    ),
   ].join("\n");
 }
 
@@ -822,7 +895,11 @@ function readmeZweck(app, file) {
   const planFile = join(app.dir, "plans", "aktiv", file);
   if (!existsSync(readmeFile) || !existsSync(planFile)) return false;
   const plan = readFileSync(planFile, "utf8");
-  const abschnitt = plan.match(/^## (?:Wozu|What for)\s*\n([\s\S]*?)(?=^## )/m)?.[1]?.trim();
+  // Die Herkunft aus dem Prozessblatt („Aus dem Prozessblatt business/…“) ist eine Notiz des Plans, kein Zweck für den Leser.
+  const abschnitt = plan
+    .match(/^## (?:Wozu|What for)\s*\n([\s\S]*?)(?=^## )/m)?.[1]
+    ?.replace(/^(?:Aus dem Prozessblatt|From the process sheet) \S+\.\s*$/m, "")
+    .trim();
   if (!abschnitt) return false;
   const vorlage = [PLAN_TEMPLATE, PLAN_TEMPLATE.replace(/\.de\.md$/, ".md"), PLAN_TEMPLATE.replace(/\.md$/, ".de.md")]
     .filter((x) => existsSync(x))
@@ -835,8 +912,51 @@ function readmeZweck(app, file) {
   return true;
 }
 
+/** Überschrift zu Text darunter, getrimmt, für jeden Abschnitt `## …` eines Plans. */
+function planBodies(text) {
+  const out = new Map();
+  for (const teil of String(text).split(/^## /m).slice(1)) {
+    const [kopf, ...rest] = teil.split("\n");
+    out.set(kopf.trim(), rest.join("\n").trim());
+  }
+  return out;
+}
+
+/**
+ * Die Abschnitte eines Plans, unter denen noch der Text der Vorlage steht, oder nichts. Ein aktiver
+ * Plan ist das Ergebnis des Interviews, und der Nachweis trägt dann den Schritt „interview“: ein
+ * Plan, den niemand beantwortet hat, darf das nicht (Fremdtest 5, 03.12.2026, der Plan wurde leer
+ * aktiviert). „entfällt, weil …“ und „Annahme: …“ sind Antworten, die Fragen der Vorlage nicht.
+ */
+function unansweredSections(planText) {
+  const vorlagen = [...new Set([PLAN_TEMPLATE, PLAN_TEMPLATE.replace(/\.de\.md$/, ".md"), PLAN_TEMPLATE.replace(/(?<!\.de)\.md$/, ".de.md")])]
+    .filter((x) => existsSync(x))
+    .map((x) => planBodies(readFileSync(x, "utf8")));
+  const offen = [];
+  for (const [kopf, text] of planBodies(planText)) {
+    const vorlage = vorlagen.find((v) => v.has(kopf))?.get(kopf);
+    if (vorlage === undefined) continue;
+    if (!text || text === vorlage) offen.push(kopf);
+  }
+  return offen;
+}
+
 function shiftPlan(app, file, to) {
   if (!app.exists) fail(t(`The app ${app.name} does not exist yet.`, `Die App ${app.name} gibt es noch nicht.`));
+  if (to === "aktiv") {
+    const liegt = PLAN_STATES.map((state) => join(app.dir, "plans", state, file)).find((x) => existsSync(x));
+    const offen = liegt ? unansweredSections(readFileSync(liegt, "utf8")) : [];
+    if (offen.length) {
+      fail(
+        t(
+          `${file} is not answered yet: under ${offen.map((x) => `"${x}"`).join(", ")} there is still the scaffold's text or nothing.\n` +
+            "An active plan is the result of the interview, and the proof of the flow then records the step \"interview\". Write the answer under each heading; what stayed open goes there as \"Assumption: ...\", and \"does not apply, because ...\" is an answer too. Then --plan-aktiv again.",
+          `${file} ist noch nicht beantwortet: unter ${offen.map((x) => `„${x}“`).join(", ")} steht noch der Text der Vorlage oder nichts.\n` +
+            "Ein aktiver Plan ist das Ergebnis des Interviews, und der Nachweis trägt dann den Schritt „interview“. Schreib unter jede Überschrift die Antwort; was offen blieb, steht dort als „Annahme: …“, und „entfällt, weil …“ ist auch eine Antwort. Dann noch einmal --plan-aktiv."
+        )
+      );
+    }
+  }
   let moved;
   try {
     moved = movePlan(app, file, to);
@@ -847,7 +967,15 @@ function shiftPlan(app, file, to) {
   // Ein aktiver Plan ist das Ergebnis des Interviews und beginnt einen neuen Durchlauf des Ablaufs.
   // Bau und Test aus einem früheren Durchlauf gelten für diese Änderung nicht mehr.
   if (to === "aktiv" && app.manifest) {
-    recordStep(app.dir, app.manifest, "interview", { plan: file, plan_pruefsumme: fileDigest(join(app.dir, "plans", "aktiv", file)) });
+    // Wollte der Mensch keine Fragen (AGENTS.md, „No questions wanted“), sagt der Schritt es: der Plan
+    // trägt dann Annahmen statt Antworten, und der Nachweis behauptet kein Gespräch, das nicht stattfand.
+    const ausBlatt = readFileSync(join(app.dir, "plans", "aktiv", file), "utf8").match(/^(?:Aus dem Prozessblatt|From the process sheet) (\S+)\.\s*$/m)?.[1];
+    recordStep(app.dir, app.manifest, "interview", {
+      plan: file,
+      ...(ausBlatt ? { prozessblatt: ausBlatt } : {}),
+      plan_pruefsumme: fileDigest(join(app.dir, "plans", "aktiv", file)),
+      ...(arg["keine-fragen"] ? { ohne_fragen: true } : {}),
+    });
   }
   const zweck = to === "aktiv" && readmeZweck(app, file);
   console.log(
@@ -985,6 +1113,17 @@ function buildApp(app) {
       ].join("\n")
     );
   }
+  // Eine Stufe, die nur manchmal kommt, ist ein eigener Flow, und kommt nur, wenn das Backend ihn startet.
+  // Ohne diese Zeile Code baute das Kit grün eine App, in der die Stufe nie erscheint.
+  const bedingungen = conditionFindings(app.dir, app.manifest);
+  if (bedingungen.length) {
+    fail(
+      [
+        t(`${app.name} has a stage that would never come. Nothing gets built like that:`, `${app.name} hat eine Stufe, die nie käme. So wird nichts gebaut:`),
+        ...bedingungen.map((line) => `- ${line}`),
+      ].join("\n")
+    );
+  }
   const designCheck = failOnStandard(app);
 
   const buildDir = join(app.dir, "build");
@@ -1085,10 +1224,21 @@ function buildApp(app) {
     return readdirSync(path).reduce((sum, name) => sum + messen(join(path, name)), 0);
   })(buildDir);
 
+  // Die Auswahlliste der Vorlage trägt Beispielfirmen. Sie gehen sonst still ins Paket (Fremdtest 2 nach Fremdtest 5).
+  const auswahlDatei = join(app.dir, "backend", "kern", "auswahl.mjs");
+  const beispiele = existsSync(auswahlDatei) && readFileSync(auswahlDatei, "utf8").includes("Beispiel Bau GmbH");
   console.log(
     [
       "",
       designCheck,
+      ...(beispiele
+        ? [
+            t(
+              "Note: the selection list still carries the scaffold's sample companies (backend/kern/auswahl.mjs, \"Beispiel Bau GmbH\" and others). Replace them with the house's entries, or drop the selection, before staff use the app.",
+              "Hinweis: die Auswahlliste trägt noch die Beispielfirmen der Vorlage (backend/kern/auswahl.mjs, „Beispiel Bau GmbH“ und weitere). Ersetz sie durch die Einträge des Hauses, oder lass die Auswahl weg, bevor Beschäftigte die App benutzen."
+            ),
+          ]
+        : []),
       ...proofReport(proof),
       ...addressSection(app.dir).slice(1),
       t(
@@ -1984,9 +2134,38 @@ function backendNamesRoute(dir, manifest, route) {
   );
 }
 
+/**
+ * Startet das Backend den Flow? Wie `backendNamesRoute`, aber strenger (`startsFlow`): ein Anschluss
+ * mit `flow: "<name>"` außerhalb von Tests und Kommentaren. Ein Bauordner, den das Kit nicht sicher
+ * lesen kann, gilt als „ja“.
+ */
+function backendSources(dir, manifest) {
+  const root = safeFolder(dir, manifest, "backend.bauen.verzeichnis");
+  if (!root || !existsSync(root)) return null;
+  return walkFiles(root, { match: /\.(m?js|cjs|ts|py|go|rb|php|java)$/, skip: ["node_modules"], maxBytes: 2_000_000 }).map((pfad) => ({
+    pfad: relative(root, pfad),
+    text: readFileSync(pfad, "utf8"),
+  }));
+}
+
+function backendStartsFlow(dir, manifest, flow) {
+  const dateien = backendSources(dir, manifest);
+  return dateien === null ? true : startsFlow(flow, dateien);
+}
+
+/** Nennt ein Test des Backends den Flow (`testsNameFlow`)? Ein Bauordner, den das Kit nicht lesen kann, gilt als „ja“. */
+function backendTestsFlow(dir, manifest, flow) {
+  const dateien = backendSources(dir, manifest);
+  return dateien === null ? true : testsNameFlow(flow, dateien);
+}
+
 /** Was kein Schema traegt, in den Flow-Dateien der App: `faehigkeiten` am Werkzeug, eine Stufe ohne Kopfeintrag. */
-function flowFindings(dir, manifest, contract) {
-  const deviceContract = contract?.kontrakt;
+/**
+ * Was an den bedingten Flows fehlt, ohne Gerät: ein Flow mit Bedingung, den kein Backend startet, und
+ * der Flow der Vorlage, der übrig blieb. `--build` hält daran an (Fremdtest 5: der Bau war grün, und
+ * ohne Gerät fiel es nirgends auf), `--check` nennt es mit den anderen Befunden.
+ */
+function conditionFindings(dir, manifest) {
   const path = safeFolder(dir, manifest, "flows.verzeichnis");
   if (!path || !existsSync(path) || !statSync(path).isDirectory()) return [];
   const dateien = readdirSync(path).filter((file) => file.endsWith(".md"));
@@ -1996,13 +2175,28 @@ function flowFindings(dir, manifest, contract) {
     Object.fromEntries(dateien.map((file) => [file.replace(/\.md$/, ""), readFileSync(join(path, file), "utf8")])),
     serverFile && existsSync(serverFile) ? readFileSync(serverFile, "utf8") : null
   );
-  return [...uebrig, ...dateien
+  return [
+    ...uebrig,
+    ...dateien.flatMap((file) =>
+      conditionalFlowFindings(file.replace(/\.md$/, ""), readFileSync(join(path, file), "utf8"), {
+        backend: Boolean(manifest?.backend),
+        imQuelltext: (flow) => backendStartsFlow(dir, manifest, flow),
+        imTest: (flow) => backendTestsFlow(dir, manifest, flow),
+      })
+    ),
+  ];
+}
+
+function flowFindings(dir, manifest, contract) {
+  const deviceContract = contract?.kontrakt;
+  const path = safeFolder(dir, manifest, "flows.verzeichnis");
+  if (!path || !existsSync(path) || !statSync(path).isDirectory()) return [];
+  const dateien = readdirSync(path).filter((file) => file.endsWith(".md"));
+  return [...conditionFindings(dir, manifest), ...dateien
     .flatMap((file) => {
       const name = file.replace(/\.md$/, "");
       const text = readFileSync(join(path, file), "utf8");
-      const bedingungsProblem = conditionalFlowFindings(name, text, { backend: Boolean(manifest?.backend), imQuelltext: (flow) => backendNamesRoute(dir, manifest, flow) });
       return [
-        ...bedingungsProblem,
         ...flowNameFindings(name, contract),
         ...flowFieldFindings(name, text),
         ...contractTenFindings(name, text, deviceContract),

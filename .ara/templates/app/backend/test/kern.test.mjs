@@ -69,8 +69,38 @@ test("die Suche nimmt die Quellen der Reihe nach, bis die Grenze voll ist", asyn
 
 // Die Fach-App: Stufen, Positionen, Fälligkeit. Ablage und Vorgänge sind gespielt, wie oben das Gerät.
 import { datensatz, positionenLesen, summeCent } from "../kern/datensatz.mjs";
-import { STUFEN } from "../kern/stufen.mjs";
+import { STUFEN as STUFEN_DER_APP } from "../kern/stufen.mjs";
 import { AUSWAHL } from "../kern/auswahl.mjs";
+
+// Der Kern wird an festen Stufen geprüft, nicht an denen der App: wer in kern/stufen.mjs die Stände
+// seines Ablaufs festlegt, soll dafür keinen Test des Kerns umschreiben müssen. Ob die Stufen der App
+// gültig sind, prüft der Test gleich darunter.
+const STUFEN = {
+  ablauf: [
+    { id: "entwurf", name: "Entwurf" },
+    { id: "freigabe", name: "Freigabe", freigabe: true },
+    { id: "freigegeben", name: "Freigegeben" },
+    { id: "erledigt", name: "Erledigt" },
+  ],
+  aus: [
+    { id: "zurueckgestellt", name: "Zurückgestellt" },
+    { id: "abgelehnt", name: "Abgelehnt", abgelehnt: true },
+  ],
+};
+
+test("die Stufen der App sind gültig: genau eine Freigabe im Ablauf, genau eine Ablehnung daneben, jede Kennung einmal", () => {
+  const ablauf = STUFEN_DER_APP.ablauf ?? [];
+  const aus = STUFEN_DER_APP.aus ?? [];
+  assert.equal(ablauf.filter((s) => s.freigabe).length, 1, "genau eine Stufe des Ablaufs trägt freigabe");
+  assert.ok(ablauf.findIndex((s) => s.freigabe) < ablauf.length - 1, "nach der Freigabe kommt noch eine Stufe, in die eine genehmigte Karte rückt");
+  assert.equal(aus.filter((s) => s.abgelehnt).length, 1, "genau eine Stufe daneben trägt abgelehnt");
+  const ids = [...ablauf, ...aus].map((s) => s.id);
+  assert.equal(new Set(ids).size, ids.length, "jede Kennung steht einmal");
+  for (const s of [...ablauf, ...aus]) {
+    assert.match(s.id, /^[a-z][a-z0-9_]*$/, `die Kennung ${s.id} ist ASCII`);
+    assert.ok(typeof s.name === "string" && s.name.trim(), `die Stufe ${s.id} hat einen Namen`);
+  }
+});
 
 function gespielt() {
   const zeilen = new Map();

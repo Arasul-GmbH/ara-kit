@@ -16,7 +16,7 @@ Nichts zusätzlich. Der Ablauf schreibt den Nachweis unterwegs:
 
 | Schritt | Was geschieht | Der Nachweis bekommt |
 |---|---|---|
-| `interview` | Der Plan wird aktiv gesetzt: `--plan-aktiv <datei>` | Den Schritt, mit Name und Prüfsumme des Plans. Ein neuer Plan beginnt einen neuen Durchlauf und verwirft die früheren Schritte |
+| `interview` | Der Plan wird aktiv gesetzt: `--plan-aktiv <datei>` | Den Schritt, mit Name und Prüfsumme des Plans, mit `--keine-fragen` dazu `ohne_fragen: true` (der Mensch wollte keine Fragen, der Plan trägt Annahmen). Ein neuer Plan beginnt einen neuen Durchlauf und verwirft die früheren Schritte |
 | `bau` | `--build` | Den Schritt, die Fassung der Bibliothek, die Prüfsummen von Quelle und Paket |
 | `test` | `--build` lässt die Tests der App laufen, `--test` allein | Den Schritt und die Zahlen: Dateien, Fälle, grün oder nicht |
 | `ausrollen-test` | `--deploy` in den Teststand | Den Schritt, nur in der Akte der App am Rechner. Ein Paket kann sein eigenes Ausrollen nicht enthalten |

@@ -1984,6 +1984,7 @@ const STICHWORTE_ROH = [
   [/personal|mitarbeit|team|schicht/, ["users", "id-card", "user-round-check"]],
   [/lager|bestand|inventar|material/, ["package", "warehouse", "boxes"]],
   [/fahrrad|e-?bike|pedelec|radwerkstatt/, ["bike", "wrench", "bolt"]],
+  [/übersetz|uebersetz|dolmetsch|lektorat|sprachpaar|translat/, ["languages", "book-a", "speech"]],
   [/fahr|auto|flotte|kfz|fuhrpark/, ["car", "truck", "fuel"]],
   [/mail|post|brief/, ["mail", "inbox", "send"]],
   [/bericht|auswertung|statistik|kennzahl/, ["chart-column", "chart-line", "file-chart-column"]],
@@ -2001,7 +2002,9 @@ const STICHWORTE_ROH = [
   [/musik|konzert|band\b|instrument|proberaum/, ["music", "guitar", "mic"]],
   [/kirche|gemeinde|pfarr|seelsorg/, ["church", "heart-handshake", "users-round"]],
   [/schule|kita|kindergarten|unterricht|\bklasse|schüler|schueler/, ["school", "backpack", "graduation-cap"]],
-  [/apotheke|medikament|rezept|pflege|senioren|klinik/, ["pill", "heart-pulse", "stethoscope"]],
+  // „Rezept“ allein ist kein Arzneimittel: eine Heilmittelverordnung prüft eine Praxis, keine Apotheke (Fremdtest 5).
+  [/heilmittel|verordnung|rezept|physio|krankengymnast|ergotherap|logopäd|logopaed/, ["clipboard-plus", "file-check", "stethoscope"]],
+  [/apotheke|medikament|arznei|tablette|pflege|senioren|klinik/, ["pill", "heart-pulse", "stethoscope"]],
   [/zahn|dental|labor\b/, ["microscope", "stethoscope", "syringe"]],
   [/schreiner|tischler|holz|möbel|moebel/, ["hammer", "ruler", "armchair"]],
   [/maler|lackier|farbe|streich/, ["paint-roller", "paintbrush", "palette"]],
@@ -2030,7 +2033,8 @@ const STICHWORTE_ROH = [
   [/patient|praxis|behandlung|\btier|arzt/, ["stethoscope", "heart-pulse", "paw-print"]],
   [/küche|kueche|speise|gastro|\bessen\b|catering/, ["chef-hat", "utensils", "soup"]],
   [/veranstaltung|event|messe|feier/, ["party-popper", "ticket", "calendar-heart"]],
-  [/reise|dienstreise|flug|hotel/, ["plane", "luggage", "map-pin"]],
+  // „Plattenpreise“ enthält „reise“ (Fremdtest 2 nach Fremdtest 5): die Reise nur am Wortanfang oder als Dienstreise.
+  [/\breise|dienstreise|\bflug|hotel/, ["plane", "luggage", "map-pin"]],
   [/schulung|seminar|\bkurs|weiterbildung|ausbildung/, ["graduation-cap", "book-open", "presentation"]],
   [/reklamation|mangel|schaden|beschwerde|meldung/, ["triangle-alert", "message-square-warning", "siren"]],
   [/versand|lieferung|liefer|spedition|paket/, ["truck", "package", "container"]],
@@ -2046,8 +2050,33 @@ const STICHWORTE_ROH = [
 const glatt = (text) => String(text).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
 const STICHWORTE = STICHWORTE_ROH.map(([muster, namen]) => [new RegExp(glatt(muster.source)), namen]);
 
+/**
+ * Wörter, die in fast jedem Ablauf eines Büros stehen: Antrag, Freigabe, Auftrag, Vorgang, Kunde,
+ * Mail. Ihr Bild ist ein Vorschlag, aber kein sicherer: trifft nur so ein Wort, sagt das Kit, dass
+ * kein Wort sicher auf ein Bild zeigt (Fremdtest 1 nach Fremdtest 5: ein Übersetzungsbüro bekam
+ * `list-checks`, weil „Auftrag“ das einzige Wort war, das traf).
+ */
+const SCHWACH = new Set(["file-pen-line", "clipboard-check", "list-checks", "folder-open", "contact", "mail"]);
+
 /** Bilder, die auf jede App passen: sie füllen auf, wenn die Worte weniger als drei hergeben. */
 const ALLGEMEIN = [SYMBOL_FALLBACK, "layout-grid", "folder-open", "clipboard-list"];
+
+/** Die Stichworte, die in den Texten treffen, das stärkste zuerst. */
+function rangliste(texte) {
+  const stuecke = texte.filter(Boolean).map(glatt);
+  // Was ein Wort wiegt: die ersten drei Texte (Kennung, Titel, Beschreibung) dreifach, jeder weitere Text,
+  // den ein Prozess liefert (Ziel, Papiere, Schritte), einfach. Ein Bild, auf das viele Worte des Prozesses
+  // zeigen, schlägt ein Wort, das nur einmal im Titel steht. Bei gleichem Gewicht gilt der frühere Text,
+  // im selben Text das Wort, das früher steht, dann die Reihe der Stichworte.
+  return STICHWORTE.map(([muster, namen], i) => {
+    const rang = stuecke.findIndex((x) => muster.test(x));
+    const gewicht = stuecke.reduce((summe, x, at) => summe + (muster.test(x) ? (at < 3 ? 3 : 1) : 0), 0);
+    return { rang, gewicht, stelle: rang < 0 ? 0 : stuecke[rang].search(muster), i, namen };
+  })
+    .filter((x) => x.rang >= 0)
+    // Ein allgemeines Bürowort kommt nach jedem Wort, das etwas über die Sache sagt, gleich wie oft es steht.
+    .sort((a, b) => SCHWACH.has(a.namen[0]) - SCHWACH.has(b.namen[0]) || b.gewicht - a.gewicht || a.rang - b.rang || a.stelle - b.stelle || a.i - b.i);
+}
 
 /**
  * Drei Bilder aus den Worten der App, das naheliegende zuerst, keines doppelt. Jedes steht im Satz,
@@ -2055,32 +2084,22 @@ const ALLGEMEIN = [SYMBOL_FALLBACK, "layout-grid", "folder-open", "clipboard-lis
  * mischt sich danach ein; was fehlt, füllen allgemeine Bilder auf.
  */
 export function suggestSymbols(...texte) {
-  const stuecke = texte.filter(Boolean).map(glatt);
   const out = [];
   const nimm = (name) => {
     if (out.length < 3 && LUCIDE_NAMEN.has(name) && !out.includes(name)) out.push(name);
   };
-  // Was ein Wort wiegt: die ersten drei Texte (Kennung, Titel, Beschreibung) dreifach, jeder weitere Text,
-  // den ein Prozess liefert (Ziel, Papiere, Schritte), einfach. Ein Bild, auf das viele Worte des Prozesses
-  // zeigen, schlägt ein Wort, das nur einmal im Titel steht. Bei gleichem Gewicht gilt der frühere Text,
-  // im selben Text das Wort, das früher steht, dann die Reihe der Stichworte.
-  const treffer = STICHWORTE.map(([muster, namen], i) => {
-    const rang = stuecke.findIndex((x) => muster.test(x));
-    const gewicht = stuecke.reduce((summe, x, at) => summe + (muster.test(x) ? (at < 3 ? 3 : 1) : 0), 0);
-    return { rang, gewicht, stelle: rang < 0 ? 0 : stuecke[rang].search(muster), i, namen };
-  })
-    .filter((x) => x.rang >= 0)
-    .sort((a, b) => b.gewicht - a.gewicht || a.rang - b.rang || a.stelle - b.stelle || a.i - b.i)
-    .map((x) => x.namen);
+  const treffer = rangliste(texte).map((x) => x.namen);
   for (let stelle = 0; stelle < 3; stelle++) for (const namen of treffer) nimm(namen[stelle]);
   for (const name of ALLGEMEIN) nimm(name);
   return out;
 }
 
-/** Trifft irgendein Wort der Texte ein Stichwort? Sonst sind die Vorschläge nur die allgemeinen Bilder. */
+/**
+ * Zeigt ein Wort sicher auf ein Bild? Nein, wenn kein Stichwort trifft, und nein, wenn nur allgemeine
+ * Bürowörter treffen (`SCHWACH`): dann sind die Vorschläge nur ein Anfang, und das Haus wählt.
+ */
 export function symbolFits(...texte) {
-  const stuecke = texte.filter(Boolean).map(glatt);
-  return STICHWORTE.some(([muster]) => stuecke.some((x) => muster.test(x)));
+  return rangliste(texte).some((x) => !SCHWACH.has(x.namen[0]));
 }
 
 /** Ein Vorschlag aus den Worten der App. Trifft kein Stichwort, ein Bild, das auf jede App passt. */

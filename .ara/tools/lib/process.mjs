@@ -14,7 +14,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { BUSINESS, customerPath, readFrontmatter } from "./kit.mjs";
 import { t } from "./i18n.mjs";
-import { describeSheetConnections, servicesFromSheet } from "./connections.mjs";
+import { describeSheetConnections, planSheetConnections, servicesFromSheet } from "./connections.mjs";
 import { conditionalFlowName, parseAenderbar, parseAusloeser, parseFelder, parseStufen } from "./felder.mjs";
 import { validName } from "./appfile.mjs";
 
@@ -71,8 +71,104 @@ export const isNothing = (cell) => /^\s*(?:-+|\u2013|\u2014|n\/a)?\s*$/i.test(St
 export const isNone = (cell) =>
   isNothing(cell) || /^\s*(?:none|no|keine?r?s?|nein)\s*$/i.test(String(cell)) || /^\s*(?:not said|nicht gesagt)\b.*(?:see open|siehe offen)\s*$/i.test(String(cell));
 
+/**
+ * Kommt eine Entscheidung immer, nur in manchen Faellen, oder sagt die Zelle es nicht klar?
+ *
+ * Die Vorlage fragt „<immer, oder nur wenn ...>“, und Menschen schreiben frei: „immer, bei jedem
+ * neuen Rezept“ ist immer, „immer wenn ein Auftrag storniert wird“ ist nur manchmal (Fremdtest 5,
+ * 03.12.2026). Was weder so noch so zu lesen ist, ist `unclear`: `--check` fragt nach, statt zu raten.
+ * Gibt `always`, `some`, `unclear` oder `null` (leere Zelle).
+ */
+const COND_WORD = /^(?:nur|wenn|falls|sofern|sobald|soweit|außer|ausser|ausgenommen|ausnahmsweise|manchmal|selten|gelegentlich|bei bedarf|im ausnahmefall|ab|über|ueber|unter|mehr als|weniger als|only|if|when|whenever|unless|except|sometimes|rarely|occasionally|on demand|in case|above|below|over|under|more than|less than|from)\b/;
+const ALWAYS_HEAD = /^(?:immer|stets|grundsätzlich|grundsaetzlich|ausnahmslos|jedes ?mal|in allen fällen|in allen faellen|(?:(?:bei|für|fuer|nach|zu|vor|in|an|auf|mit)\s+)?(?:jede[mnrs]?|alle[mn]?)\b(?:\s+fall)?|pro\b|always|every ?time|(?:(?:for|in|on|at|after|with|before)\s+)?(?:every|each|all)\b)/;
+const EXCEPT_WORD = /\b(?:nur|außer|ausser|ausgenommen|wenn|falls|sofern|only|except|unless|if|when|whenever)\b/;
+const THRESHOLD = /(?:^|\s)(?:ab|über|ueber|unter|mehr als|weniger als|bis|above|over|below|under|more than|less than|up to|from)\s+[\d.,]+/;
+export function caseKind(cell) {
+  if (isNothing(cell)) return null;
+  const text = String(cell).trim().toLowerCase().replace(/^[„"'(]+/, "");
+  const head = text.match(ALWAYS_HEAD);
+  if (head) {
+    // Was nach dem Wort fuer „immer“ steht: eine Erlaeuterung, oder eine Bedingung („immer, wenn ...“, „jedes Mal außer ...“).
+    const rest = text.slice(head[0].length).replace(/^[\s,;:.()\u2013\u2014-]+/, "");
+    // „jede Rechnung ab 5.000 Euro“: eine Schwelle mit Zahl macht aus jedem Fall nur manche.
+    return EXCEPT_WORD.test(rest) || THRESHOLD.test(rest) ? "some" : "always";
+  }
+  if (COND_WORD.test(text)) return "some";
+  // „bei Verträgen“, „bei Neukunden“: eine Gruppe von Faellen, nicht jeder Fall.
+  if (/^(?:bei|für|fuer|for|with|on)\s+\S/.test(text)) return "some";
+  return "unclear";
+}
+
 /** Eine Entscheidung, die in jedem Fall kommt, und nicht nur in manchen. */
-export const isAlways = (cell) => /^\s*(?:always|every(?: case| time| run)?|each (?:case|time)|immer|jedes mal|in jedem fall|stets)\s*$/i.test(String(cell ?? ""));
+export const isAlways = (cell) => caseKind(cell) === "always";
+
+/** Eine Entscheidung, die nur in manchen Faellen kommt. */
+export const isSometimes = (cell) => caseKind(cell) === "some";
+
+/**
+ * Die Bedingung als Satzteil nach „Die Stufe kommt …“: „nur wenn ein Rezept abgesetzt wurde“ wird
+ * „nur, wenn ein Rezept abgesetzt wurde“, „ab 5.000 Euro“ wird „nur in diesen Fällen: ab 5.000 Euro“.
+ * `de` erzwingt Deutsch (Flow und README einer App sind deutsch), sonst die Sprache des Hauses.
+ */
+export function onlyWhen(cell, { de = false } = {}) {
+  const raw = String(cell ?? "").trim().replace(/[.\s]+$/, "");
+  const lang = (en, deText) => (de ? deText : t(en, deText));
+  const wenn = raw.match(/^(?:nur,?\s+)?(?:wenn|falls|sofern)\s+(.+)$/i);
+  if (wenn) return lang(`only if ${wenn[1]}`, `nur, wenn ${wenn[1]}`);
+  const ifs = raw.match(/^(?:only\s+)?(?:if|when|whenever)\s+(.+)$/i);
+  if (ifs) return lang(`only if ${ifs[1]}`, `nur, wenn ${ifs[1]}`);
+  // „nur ab 500 Euro“ steht schon richtig, „ab 10.000 Euro“ und „bei Verträgen“ bekommen ihr „nur“, alles andere einen Doppelpunkt.
+  if (/^(?:nur|only)\b/i.test(raw)) return raw.charAt(0).toLowerCase() + raw.slice(1);
+  if (/^(?:ab|über|ueber|unter|bis|bei|für|fuer|mehr als|weniger als)\s/i.test(raw)) return lang(`only ${raw}`, `nur ${raw.charAt(0).toLowerCase()}${raw.slice(1)}`);
+  if (/^(?:above|over|under|below|from|for|with|more than|less than|up to)\s/i.test(raw)) return lang(`only ${raw}`, `nur ${raw}`);
+  return lang(`only in these cases: ${raw}`, `nur in diesen Fällen: ${raw}`);
+}
+
+/** Was „nicht gesagt, siehe Offen“ am Ende einer Zelle anhaengt, ohne den Teil davor. */
+export const stated = (cell) => {
+  if (isNothing(cell)) return "";
+  const text = String(cell).trim().replace(/[,;.]?\s*(?:sonst |otherwise |else )?(?:nicht gesagt|not said)\b[^|]*$/i, "").trim();
+  return isNothing(text) ? "" : text;
+};
+
+/**
+ * Der erste Satzteil: bis zum ersten Komma oder Semikolon außerhalb einer Klammer, ohne eine Klammer, die
+ * darin aufgeht und nicht zugeht. „betroffen ist (Dach, Treppenhaus)“ blieb sonst „betroffen ist (Dach“
+ * (Fremdtest 3 nach Fremdtest 5).
+ */
+export function firstClause(text) {
+  const s = String(text ?? "").trim();
+  let tiefe = 0;
+  let ende = s.length;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "(" || c === "[") tiefe++;
+    else if ((c === ")" || c === "]") && tiefe > 0) tiefe--;
+    else if ((c === "," || c === ";") && tiefe === 0) {
+      ende = i;
+      break;
+    }
+  }
+  let teil = s.slice(0, ende).trim();
+  const offen = teil.lastIndexOf("(");
+  if (offen >= 0 && teil.indexOf(")", offen) < 0) teil = teil.slice(0, offen).trim();
+  return teil;
+}
+
+/** Hoechstens so viele Zeichen traegt der Titel: er ist der Name der App in der Seitenleiste. */
+export const TITLE_MAX = 30;
+
+/** Ein Kurzname aus einem langen deutschen Titel: die Hauptwoerter vor dem ersten Verb („Heilmittelverordnungen prüfen“ zu „Heilmittelverordnungen“). */
+function shortTitle(title) {
+  const words = String(title).trim().split(/\s+/);
+  const lead = [];
+  for (const w of words) {
+    if (!/^[A-ZÄÖÜ]/.test(w) && lead.length) break;
+    lead.push(w);
+  }
+  const kurz = lead.join(" ").replace(/[,;:]+$/, "");
+  return kurz && kurz.length <= TITLE_MAX && kurz !== title ? kurz : null;
+}
 
 /** Ein Platzhalter der Vorlage, der stehen geblieben ist. */
 const PLACEHOLDER = /<[^<>\n]{2,}>/;
@@ -198,6 +294,13 @@ export function checkSheet(sheet) {
     );
   }
   if (!sheet.title || PLACEHOLDER.test(sheet.title)) err("The sheet has no title.", "Das Blatt hat keinen Titel.");
+  else if (sheet.title.length > TITLE_MAX) {
+    const kurz = shortTitle(sheet.title);
+    err(
+      `The title "${sheet.title}" has ${sheet.title.length} characters. It becomes the name of the app in the sidebar, at most ${TITLE_MAX}: a short name for the thing, like "Holiday requests". Change it in the head (title:) and in the first heading.`,
+      `Der Titel „${sheet.title}“ hat ${sheet.title.length} Zeichen. Er wird der Name der App in der Seitenleiste, höchstens ${TITLE_MAX}: ein Kurzname für die Sache, etwa ${kurz ? `„${kurz}“` : "„Urlaubsanträge“"}. Ändere ihn im Kopf (title:) und in der ersten Überschrift.`
+    );
+  }
 
   for (const key of Object.keys(SECTIONS)) {
     if (key === "open" || key === "services") continue;
@@ -304,10 +407,23 @@ export function checkSheet(sheet) {
         if (isNothing(row[k])) err(`Decision ${i + 1} has no "${COLUMNS.decisions[k][0]}".`, `Entscheidung ${i + 1} hat kein „${COLUMNS.decisions[k][1]}“.`);
       }
       stages.push(row.stage);
-      if (!isNothing(row.cases) && !isAlways(row.cases)) {
+      if (caseKind(row.cases) === "unclear") {
+        err(
+          `Decision ${i + 1} (${row.stage}): "${row.cases}" does not say whether it comes always or only in some cases. Write "always" (an explanation may follow, "always, for every new order") or "only if ...".`,
+          `Entscheidung ${i + 1} (${row.stage}): „${row.cases}“ sagt nicht, ob sie immer kommt oder nur in manchen Fällen. Schreib „immer“ (gern mit Erläuterung, „immer, bei jedem neuen Auftrag“) oder „nur wenn …“.`
+        );
+      }
+      // Eine Schwelle mit Betrag: gilt sie netto oder brutto? Das Blatt soll es sagen, nicht /app raten (Fremdtest 2).
+      if (/\d/.test(row.cases) && /(?:euro|eur\b|€)/i.test(row.cases) && !/(?:netto|brutto|mwst|ust|mehrwertsteuer|net\b|gross|vat)/i.test(row.cases)) {
         hint(
-          `Decision ${i + 1} (${row.stage}) comes only in some cases (${row.cases}). It is built as a flow of its own that the app starts only then; the condition is a line of code that /app writes and the check looks for.`,
-          `Entscheidung ${i + 1} (${row.stage}) kommt nur in manchen Fällen (${row.cases}). Sie wird als eigener Flow gebaut, den die App nur dann startet; die Bedingung ist eine Zeile Code, die /app schreibt und die Prüfung sucht.`
+          `Decision ${i + 1} (${row.stage}) depends on an amount (${row.cases}). Say whether it is net or gross, in the cell or under Open.`,
+          `Entscheidung ${i + 1} (${row.stage}) hängt an einem Betrag (${row.cases}). Sag, ob er netto oder brutto gilt, in der Zelle oder unter Offen.`
+        );
+      }
+      if (isSometimes(row.cases)) {
+        hint(
+          `Decision ${i + 1} (${row.stage}) comes only in some cases (${row.cases}). It is built as a flow of its own that the app starts only then; the condition is code in the backend that /app writes, and --build stops until it starts the flow.`,
+          `Entscheidung ${i + 1} (${row.stage}) kommt nur in manchen Fällen (${row.cases}). Sie wird als eigener Flow gebaut, den die App nur dann startet; die Bedingung ist Code im Backend, den /app schreibt, und --build hält an, bis er den Flow startet.`
         );
       }
     }
@@ -346,11 +462,7 @@ export function checkSheet(sheet) {
  */
 export function deriveApp(sheet) {
   const out = { titel: sheet.title };
-  const aim = sheet.text("aim").replace(/\s+/g, " ").trim();
-  const first = aim.match(/^(.+?[.!?])(\s|$)/);
-  const satz = first ? first[1] : aim;
-  // Länger als 200 Zeichen: am letzten Wortende davor kürzen, mit Auslassungspunkten, nicht mitten im Wort.
-  out.beschreibung = satz.length <= 200 ? satz : `${satz.slice(0, 199).replace(/[\s,;:]+\S*$/, "")}…`;
+  out.beschreibung = describeApp(sheet);
 
   if (sheet.trigger.kit) {
     const parsed = parseAusloeser(sheet.trigger.kit);
@@ -361,7 +473,7 @@ export function deriveApp(sheet) {
   // Eine Stufe, die nur manchmal kommt, steht nicht im Flow `freigabe` (der fragt jede Stufe in jedem
   // Lauf), sondern in einem eigenen Flow, den die App nur bei erfuellter Bedingung startet.
   const always = decided.filter((r) => isAlways(r.cases));
-  const some = decided.filter((r) => !isAlways(r.cases));
+  const some = decided.filter((r) => isSometimes(r.cases));
   if (always.length) out.stufen = always.map((r) => r.stage).join(",");
   if (some.length) out.bedingt = some.map((r) => `${r.stage}=${String(r.cases).replace(/[|]/g, "/")}`).join("|");
 
@@ -383,6 +495,70 @@ export function deriveApp(sheet) {
     out.arten = "ergebnis_bestaetigen";
   }
   return out;
+}
+
+/**
+ * Was die App tut, in einem Satz fuer den Store: nicht der Endzustand aus dem Ziel („ist erledigt,
+ * wenn …“), sondern was sie mit einem Fall macht (Fremdtest 5, 03.12.2026). Gebaut aus dem, was das
+ * Blatt sagt: was den Fall anstoesst, und welche Entscheidungen die App einholt, die bedingten mit
+ * ihrer Bedingung. Hoechstens 200 Zeichen, gekuerzt wird zuerst der Ausloeser, dann am Wortende.
+ */
+export function describeApp(sheet) {
+  const what = String(sheet.trigger.what ?? "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
+  const rows = [...sheet.decisions.rows].filter((r) => !isNothing(r.stage)).sort((a, b) => Number(a.after) - Number(b.after));
+  // Wer entscheidet, bis zum ersten Komma („der andere Meister, nicht der, der kalkuliert hat“ zu „der andere
+  // Meister“), und gar nicht, wenn es die Stufe selbst ist („Inhaberin (Inhaberin)“, Fremdtest 2).
+  const who = (r) => {
+    const kurz = isNothing(r.who) ? "" : firstClause(r.who);
+    return kurz && lower(kurz) !== lower(r.stage) ? kurz : "";
+  };
+  // Die Bedingung bis zum ersten Komma: „nur wenn ein Rezept abgesetzt wurde, etwa zweimal im Quartal“ zu „nur, wenn ein Rezept abgesetzt wurde“.
+  const when = (r) => onlyWhen(firstClause(r.cases));
+  const part = (r, mitWer) => `${r.stage}${mitWer && who(r) ? ` (${who(r)})` : ""}${isSometimes(r.cases) ? ` ${when(r)}` : ""}`;
+  const people = [...new Set(sheet.steps.rows.map((r) => (isNothing(r.who) ? "" : r.who.trim())).filter(Boolean))];
+  const rest = (mitWer) =>
+    rows.length
+      ? t(`collects the decisions: ${rows.map((r) => part(r, mitWer)).join("; ")}`, `holt die Entscheidungen ein: ${rows.map((r) => part(r, mitWer)).join("; ")}`)
+      : t(`takes it through the steps: ${people.join("; ")}`, `führt ihn durch die Schritte: ${people.join("; ")}`);
+  const mit = (anstoss, mitWer) => t(`Records each case as soon as it starts (${anstoss}) and ${rest(mitWer)}.`, `Hält jeden Fall fest, sobald er beginnt (${anstoss}), und ${rest(mitWer)}.`);
+  const ohne = (mitWer) => t(`Records each case and ${rest(mitWer)}.`, `Hält jeden Fall fest und ${rest(mitWer)}.`);
+  // Der längste Satz, der in 200 Zeichen passt: mit dem Anstoß, dann ohne, dann ohne die Entscheider. Nie mitten im Satz abgeschnitten, solange ein ganzer passt.
+  const kurzWas = firstClause(what);
+  const kandidaten = [...(what ? [mit(what, true), mit(kurzWas, true)] : []), ohne(true), ...(what ? [mit(kurzWas, false)] : []), ohne(false)];
+  const satz = kandidaten.find((x) => x.length <= 200) ?? kandidaten.at(-1);
+  // Passt keiner: am letzten Wortende vor 200 Zeichen kürzen, mit Auslassungspunkten, nicht mitten im Wort.
+  return satz.length <= 200 ? satz : `${satz.slice(0, 199).replace(/[\s,;:]+\S*$/, "")}…`;
+}
+
+/**
+ * Die Entscheidungen des Blattes fuer Flow und README: Stufe, wer entscheidet, worauf es sich stuetzt,
+ * was bei Nein geschieht, und ob sie nur manchmal kommt. „nicht gesagt, siehe Offen“ faellt weg.
+ */
+export function sheetDecisions(sheet) {
+  const schritt = (nr) => sheet.steps.rows.find((x) => Number(x.no) === Number(nr));
+  const geordnet = [...sheet.decisions.rows].filter((r) => !isNothing(r.stage)).sort((a, b) => Number(a.after) - Number(b.after));
+  // Wann eine Stufe kommt: nach dem Schritt des Blattes, ganz zitiert, und nach dem Ja jeder Stufe, die immer
+  // kommt und nicht später steht. Zwei Entscheidungen „nach Schritt 3“ verloren sonst ihre Reihenfolge, und
+  // „nach Schritt 3“ hieß in der App dasselbe wie beim Einreichen (Fremdtest 2 nach Fremdtest 5).
+  const zeitpunkt = (r) => {
+    const x = schritt(r.after);
+    if (!x) return null;
+    const tut = String(x.does).replace(/\s+/g, " ").trim();
+    const davor = geordnet.filter((d) => d !== r && isAlways(d.cases) && Number(d.after) <= Number(r.after)).map((d) => `„${d.stage.trim()}“`);
+    const ja = davor.length ? t(`, after the yes at ${davor.join(" and ")}`, `, nach dem Ja bei ${davor.join(" und ")}`) : "";
+    return t(`after step ${r.after} (${x.who}: ${tut})${ja}`, `nach Schritt ${r.after} (${x.who}: ${tut})${ja}`);
+  };
+  return geordnet
+    .map((r) => ({
+      zeitpunkt: zeitpunkt(r),
+      stufe: r.stage.trim(),
+      wer: stated(r.who),
+      grundlage: stated(r.basis),
+      beiNein: stated(r.no),
+      bedingung: isSometimes(r.cases) ? String(r.cases).trim() : null,
+      nurWenn: isSometimes(r.cases) ? onlyWhen(r.cases, { de: true }) : null,
+      faelle: String(r.cases ?? "").trim(),
+    }));
 }
 
 /**
@@ -415,13 +591,13 @@ export function findSheet(ref, customer = null) {
 export function planSections(sheet, sheetRef) {
   const steps = sheet.steps.rows.map((r) => `${r.no}. ${r.who}: ${r.does}${isNothing(r.paper) ? "" : ` (${r.paper})`}, ${r.when}`);
   const personal = sheet.papers.rows.filter((r) => !isNothing(r.paper));
-  const people = [...new Set([...sheet.steps.rows, ...sheet.decisions.rows].map((r) => r.who).filter((w) => !isNothing(w)))];
-  const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`, only if: ${r.cases}`, `, nur wenn: ${r.cases}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}`);
+  const people = [...new Set([...sheet.steps.rows, ...sheet.decisions.rows].map((r) => String(r.who ?? "").trim()).filter((w) => !isNothing(w)))];
+  const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`; comes ${onlyWhen(r.cases)}`, `; kommt ${onlyWhen(r.cases)}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}`);
   const lines = (list) => list.join("\n");
   const from = t(`From the process sheet ${sheetRef}.`, `Aus dem Prozessblatt ${sheetRef}.`);
   return [
-    { en: "What for", de: "Wozu", body: `${from}\n\n${sheet.text("aim")}\n\n${t("Trigger", "Auslöser")}: ${sheet.trigger.what}; ${sheet.trigger.often}; ${sheet.trigger.who}.` },
-    { en: "Who uses it", de: "Wer es benutzt", body: `${t("Roles in the process", "Rollen im Ablauf")}: ${people.join(", ")}.\n\n${sheet.text("visibility")}` },
+    { en: "What for", de: "Wozu", body: `${from}\n\n${sheet.text("aim")}\n\n${t("Trigger", "Auslöser")}: ${[sheet.trigger.what, sheet.trigger.often, sheet.trigger.who].filter((x) => x && !isNothing(x)).map((x) => String(x).trim().replace(/[.;,\s]+$/, "")).join("; ")}.` },
+    { en: "Who uses it", de: "Wer es benutzt", body: `${t("Roles in the process", "Rollen im Ablauf")}: ${people.join("; ")}.\n\n${sheet.text("visibility")}` },
     {
       en: "Which data",
       de: "Welche Daten",
@@ -429,7 +605,8 @@ export function planSections(sheet, sheetRef) {
     },
     { en: "The steps", de: "Die Schritte", body: lines(steps) },
     { en: "Where a flow is needed", de: "Wo ein Flow gebraucht wird", body: flowDraft(sheet) },
-    { en: "Connections", de: "Verbindungen", body: sheetServices(sheet).answered ? sheetServices(sheet).text : "" },
+    { en: "Models per flow", de: "Modelle je Flow", body: modelDraft(sheet) },
+    { en: "Connections", de: "Verbindungen", body: sheetServices(sheet).answered ? planSheetConnections(sheetServices(sheet).entries) : "" },
     { en: "Where a human decides", de: "Wo ein Mensch entscheidet", body: decisions.length ? lines(decisions) : t("Nobody decides in the process sheet. The scaffold's one approval stays.", "Im Prozessblatt entscheidet niemand. Die eine Freigabe der Vorlage bleibt.") },
     { en: "What expressly does not belong to it", de: "Was ausdrücklich nicht dazugehört", body: sheet.text("excluded") },
     {
@@ -438,9 +615,56 @@ export function planSections(sheet, sheetRef) {
       body: lines([
         ...sheet.open.map((o) => `- ${o}`),
         ...sheet.exceptions.map((e) => `- ${t("Exception, to be handled in the app or by hand", "Ausnahme, in der App oder von Hand zu behandeln")}: ${e}`),
+        // Was das Kit aus der Vorlage mitbringt und das Blatt nicht sagt, steht hier, nicht still im Code.
+        ...(sheet.decisions.rows.length
+          ? [`- ${t("Every approval has the scaffold's deadline of 24 hours (`frist_minuten: 1440` in the flow); the sheet names none.", "Jede Freigabe hat die Frist der Vorlage, 24 Stunden (`frist_minuten: 1440` im Flow); das Blatt nennt keine.")}`]
+          : []),
+        ...(sheet.decisions.rows.length
+          ? [
+              `- ${t(
+                `The scaffold keeps from every approval whoever created the case in the app. By the sheet the case is set off by: ${stated(sheet.trigger.who) || "not said"}. If somebody else must not decide (say whoever did the work), that is code in the backend (backend/kern/, \`einreicher\`).`,
+                `Die Vorlage schließt von jeder Freigabe aus, wer den Vorgang in der App angelegt hat. Laut Blatt stößt ihn an: ${stated(sheet.trigger.who) || "nicht gesagt"}. Soll jemand anderes nicht entscheiden dürfen (etwa wer die Arbeit gemacht hat), ist das Code im Backend (backend/kern/, \`einreicher\`).`
+              )}`,
+            ]
+          : []),
+        `- ${t("The selection list of the scaffold (backend/kern/auswahl.mjs) carries sample companies; it is replaced with the house's entries or dropped.", "Die Auswahlliste der Vorlage (backend/kern/auswahl.mjs) trägt Beispielfirmen; sie wird durch die Einträge des Hauses ersetzt oder entfällt.")}`,
+        `- ${t("The states on the board are the scaffold's (backend/kern/stufen.mjs); which ones this process needs is set there, the steps of the sheet are the draft.", "Die Stände am Board sind die der Vorlage (backend/kern/stufen.mjs); welche dieser Ablauf braucht, wird dort festgelegt, die Schritte des Blattes sind der Entwurf.")}`,
       ]),
     },
   ];
+}
+
+/**
+ * Wo im Entwurf ein Sprachmodell arbeitet: nach jeder Entscheidung schreibt der Flow der Vorlage einen
+ * Satz darüber (Fremdtest 2 nach Fremdtest 5: unklar, ob dort ein Modell arbeitet). Eine Zeile je Flow,
+ * die Art als Vorschlag, kein Modellname; welche Modelle das Gerät hat, sagt es selbst.
+ */
+function modelDraft(sheet) {
+  const d = deriveApp(sheet);
+  const flows = [...(d.stufen || !d.bedingt ? ["freigabe"] : []), ...sheet.decisions.rows.filter((x) => isSometimes(x.cases)).map((x) => conditionalFlowName(x.stage))];
+  return [
+    t(
+      "Draft out of the scaffold, to be confirmed in the interview: after every decision the flow writes one sentence about who decided and how. That is a small task for a language model.",
+      "Entwurf aus der Vorlage, im Interview zu bestätigen: nach jeder Entscheidung schreibt der Flow einen Satz darüber, wer entschieden hat und wie. Das ist eine kleine Aufgabe für ein Sprachmodell."
+    ),
+    "",
+    t("| Flow | Task | Suggestion (kind) | Why | Who may switch |", "| Flow | Aufgabe | Vorschlag (Art) | Grund | Wer umstellen darf |"),
+    "| --- | --- | --- | --- | --- |",
+    ...flows.map((f) =>
+      t(
+        `| ${f} | one sentence on the decision | a small language model of the device | one sentence needs no large model | the administrator on the device |`,
+        `| ${f} | ein Satz über die Entscheidung | ein kleines Sprachmodell des Geräts | ein Satz braucht kein großes Modell | der Administrator am Gerät |`
+      )
+    ),
+    ...(d.felder
+      ? [
+          t(
+            "Reading the paper is a task for a model with vision; which one the device has, its contract says.",
+            "Das Lesen des Papiers ist eine Aufgabe für ein Modell, das Bilder liest; welches das Gerät hat, sagt sein Kontrakt."
+          ),
+        ]
+      : []),
+  ].join("\n");
 }
 
 /**
@@ -463,9 +687,9 @@ function flowDraft(sheet) {
       )}`
     );
   }
-  for (const r of sheet.decisions.rows.filter((x) => !isNothing(x.cases) && !isAlways(x.cases))) {
+  for (const r of sheet.decisions.rows.filter((x) => isSometimes(x.cases))) {
     lines.push(
-      `- ${t(`The stage ${r.stage} comes only if: ${r.cases}. It is a flow of its own, \`${conditionalFlowName(r.stage)}\`, which the app starts only then. The condition is code in the backend that is written in the interview; the check says while it is missing.`, `Die Stufe ${r.stage} kommt nur, wenn: ${r.cases}. Sie ist ein eigener Flow, \`${conditionalFlowName(r.stage)}\`, den die App nur dann startet. Die Bedingung ist Code im Backend, der im Interview geschrieben wird; die Prüfung meldet es, solange er fehlt.`)}`
+      `- ${t(`The stage ${r.stage} comes ${onlyWhen(r.cases)}. It is a flow of its own, \`${conditionalFlowName(r.stage)}\`, which the app starts only then. The condition is code in the backend that is written in the interview; the check says while it is missing.`, `Die Stufe ${r.stage} kommt ${onlyWhen(r.cases)}. Sie ist ein eigener Flow, \`${conditionalFlowName(r.stage)}\`, den die App nur dann startet. Die Bedingung ist Code im Backend, der im Interview geschrieben wird; die Prüfung meldet es, solange er fehlt.`)}`
     );
   }
   if (d.felder) {

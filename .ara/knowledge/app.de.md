@@ -33,8 +33,8 @@ heute läuft (`.ara/knowledge/process.de.md`): `node .ara/tools/process.mjs --li
   kann: Bildschirme, Formulare, Buttons, die drei Fragen unten, das Bild, was bleiben muss, wann es
   fertig ist. Eine Antwort, die dem Blatt widerspricht, gilt, und das Blatt bekommt die Berichtigung.
   **Eine Stufe, die nur in manchen Fällen kommt**, wird als eigener Flow gebaut
-  (`--bedingt`, `flows/freigabe_<stufe>.md`), und die Bedingung ist eine Zeile im Backend, die ihn
-  startet: schreib sie, `--check` meldet es, solange keine Datei des Backends den Flow nennt.
+  (`--bedingt`, `flows/freigabe_<stufe>.md`), und die Bedingung ist Code im Backend, der ihn
+  startet: schreib sie, bis dahin meldet es `--check` und **`--build` hält an**.
 - **Mit Lücken** (`process.mjs --check <kennung>`): zurück zu `/process`, nie darauf bauen.
 - **Keines, und niemand hat gesagt, wie die Arbeit läuft:** biete zuerst `/process` an, in einem Satz.
 
@@ -156,8 +156,9 @@ In **jedem** Interview von `/app` gestellt, mit Entwürfen als Auswahl. Das Kit 
 `--contract` sagt, was jedes an diesem Gerät tut.
 
 1. **Das Bild der App.** Jede App hat eines, für die Leiste des Geräts. `node .ara/tools/app.mjs
-   --symbole "<Titel und Beschreibung>"` nennt drei von lucide.dev: biete sie als Optionen mit freier
-   Antwort an („receipt, receipt-euro oder file-text?"). Die Wahl geht an `--new --symbol <name>`,
+   --symbole "<Titel und Beschreibung>"` (mit Blatt `--app <name> --symbole --prozess <kennung>`)
+   nennt drei von lucide.dev: biete sie als Optionen mit freier Antwort an („receipt, receipt-euro
+   oder file-text?"). Die Wahl geht an `--new --symbol <name>`,
    später an `--app <app> --symbol <name>`. Ohne Antwort nimmt `--new` den ersten. **Ohne gültiges
    Symbol hält `--build` an**, und der Nachweis trägt es.
    1a. **Die Abteilung** im Store des Geräts: Einkauf, Produktion, Vertrieb, Verwaltung oder freie
@@ -238,8 +239,9 @@ node .ara/tools/app.mjs --app <name> --plan-erledigt <datei>  aktiv wird erledig
 ```
 
 Pläne liegen unter `apps/<name>/plans/`, und der Ordner ist der Stand. **Aktiv ist höchstens
-einer**, das Werkzeug lässt keinen zweiten zu. Erledigt ist ein Plan, wenn seine Fassung **live**
-steht, nicht wenn der Code fertig ist.
+einer**, das Werkzeug lässt keinen zweiten zu. **`--plan-aktiv` nimmt nur einen beantworteten
+Plan**: eine Überschrift mit dem Text der Vorlage oder nichts hält es an; was offen blieb, steht dort
+als „Annahme: …“. Keine Fragen gewollt: `--keine-fragen`. Erledigt ist ein Plan, wenn seine Fassung **live** steht, nicht wenn der Code fertig ist.
 
 ## Bauen und auf ein Gerät
 

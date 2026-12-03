@@ -50,7 +50,7 @@ seinem Abschnitt des Blattes.
 | **Welches Papier oder welche Datei jeder Schritt nutzt** | Schritte, Papiere | „Was lag auf dem Tisch, oder war am Bildschirm offen?“ Jedes genannte Papier bekommt eine Zeile bei den Papieren |
 | **Was auf dem Papier steht, ob personenbezogene Daten darauf stehen, wo es heute liegt** | Papiere | Personenbezogenes ausdrücklich nennen. „Ordner im Büro, Postfach, Excel-Datei?“ |
 | **Was das Gerät selbst vom Papier lesen soll, und was ein Mensch noch ändern darf** | Papiere | Nur bei einem Papier, das heute abgetippt oder von Hand abgelegt wird. Die oft falsch gelesenen Angaben als änderbar vorschlagen, **nie alle aus Gewohnheit** |
-| **Wo jemand Ja oder Nein sagt, wer, in welchen Fällen, worauf gestützt, und was bei Nein geschieht** | Entscheidungen | „Wer sieht es an, bevor es weitergeht? Jedes Mal, oder nur in manchen Fällen (ab einem Betrag, bei einer Art von Fall)? Was sieht er an? Und wenn die Antwort Nein ist?“ Ein Kurzname je Stufe, höchstens fünf. Niemand entscheidet ist eine Antwort |
+| **Wo jemand Ja oder Nein sagt, wer, in welchen Fällen, worauf gestützt, und was bei Nein geschieht** | Entscheidungen | „Wer sieht es an, bevor es weitergeht? Jedes Mal, oder nur in manchen Fällen (ab einem Betrag, bei einer Art von Fall)? Was sieht er an? Und wenn die Antwort Nein ist?“ Ein Kurzname je Stufe, höchstens fünf. Unter „In welchen Fällen“ steht „immer“ (gern mit Erläuterung: „immer, bei jedem neuen Auftrag“) oder „nur wenn …“; was sich so nicht lesen lässt, fragt `--check` nach. Niemand entscheidet ist eine Antwort |
 | **Ob der Ablauf etwas außerhalb des Geräts in Anspruch nimmt** | Dienste von außen | „Schaut jemand dafür etwas im Internet nach, nutzt einen Mail-Anbieter, ein Steuerportal oder eine Bank?“ Ein Papier, das nur per Mail ankommt, ist kein Dienst. „Keine“ ist eine Antwort. `/app` schlägt Verbindungen nur aus diesem Abschnitt vor |
 | **Was schiefgeht oder abweicht** | Ausnahmen | „Das letzte Mal, als etwas nicht in den üblichen Weg passte: was geschah?“ „Keine bekannt“ ist eine Antwort |
 | **Wer was sehen darf** | Wer sieht was | Alle alles, oder nur die eigenen Fälle, Mandanten, Abteilungen, und wer sie zuteilt |
@@ -97,7 +97,9 @@ Beginn.
 node .ara/tools/process.mjs --new <kennung> [--customer <kunde>] [--title "<titel>"]
 ```
 
-legt das Gerüst an. Ersetze jedes `<...>` durch das, was der Mensch gesagt hat, in seinen Worten
+legt das Gerüst an. **Der Titel ist ein Kurzname der Sache, höchstens 30 Zeichen** („Urlaubsanträge“,
+nicht „Urlaubsanträge prüfen und genehmigen“): er wird der Name der App in der Seitenleiste, was mit
+der Sache geschieht, steht unter Ziel. Ersetze jedes `<...>` durch das, was der Mensch gesagt hat, in seinen Worten
 und in der Sprache des Hauses, mit echten Umlauten. Dann:
 
 ```
@@ -110,7 +112,7 @@ ohne Person, ein Papier, das ein Schritt nennt und das bei den Papieren fehlt, e
 nach einem Schritt, den es nicht gibt, ein übrig gebliebener Platzhalter, eine Feldliste, die das
 Gerät nicht nehmen kann. Schließ die Lücken, im Gespräch, wenn sie eine Antwort brauchen. `--derive`
 zeigt, was das Blatt einer App gibt: Titel, Beschreibung in einer Zeile, Freigabestufen, zu lesende
-Felder, welche änderbar sind, die Art des Flows, den Auslöser.
+Felder, welche änderbar sind, die Art des Flows, den Auslöser, jeweils nur, was das Blatt davon trägt (ohne Papier zum Lesen keine Felder, Auslöser „hand“ ist die Vorgabe und erscheint nicht).
 
 **Lies es in einfachen Worten zurück**, bevor du es für fertig erklärst, über das
 Interview-Werkzeug: „So läuft es: ... Stimmt das? Was fehlt?“ Ein Blatt, das niemand bestätigt hat,

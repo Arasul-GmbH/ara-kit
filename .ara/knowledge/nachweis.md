@@ -16,7 +16,7 @@ Nothing extra. The flow writes the proof along the way:
 
 | Step | What happens | The proof gets |
 |---|---|---|
-| `interview` | The plan is made active: `--plan-aktiv <file>` | The step, with the plan's name and checksum. A new plan starts a new run and drops the earlier steps |
+| `interview` | The plan is made active: `--plan-aktiv <file>` | The step, with the plan's name and checksum, with `--keine-fragen` also `ohne_fragen: true` (the human wanted no questions, the plan carries assumptions). A new plan starts a new run and drops the earlier steps |
 | `bau` | `--build` | The step, the library version, the checksums of source and package |
 | `test` | `--build` runs the tests of the app, `--test` alone | The step and the count: files, cases, green or not |
 | `ausrollen-test` | `--deploy` into staging | The step, in the app's file at the computer only. A package cannot hold its own roll-out |
