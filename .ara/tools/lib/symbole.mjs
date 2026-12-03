@@ -2033,7 +2033,8 @@ const STICHWORTE_ROH = [
   [/patient|praxis|behandlung|\btier|arzt/, ["stethoscope", "heart-pulse", "paw-print"]],
   [/küche|kueche|speise|gastro|\bessen\b|catering/, ["chef-hat", "utensils", "soup"]],
   [/veranstaltung|event|messe|feier/, ["party-popper", "ticket", "calendar-heart"]],
-  [/reise|dienstreise|flug|hotel/, ["plane", "luggage", "map-pin"]],
+  // „Plattenpreise“ enthält „reise“ (Fremdtest 2 nach Fremdtest 5): die Reise nur am Wortanfang oder als Dienstreise.
+  [/\breise|dienstreise|\bflug|hotel/, ["plane", "luggage", "map-pin"]],
   [/schulung|seminar|\bkurs|weiterbildung|ausbildung/, ["graduation-cap", "book-open", "presentation"]],
   [/reklamation|mangel|schaden|beschwerde|meldung/, ["triangle-alert", "message-square-warning", "siren"]],
   [/versand|lieferung|liefer|spedition|paket/, ["truck", "package", "container"]],

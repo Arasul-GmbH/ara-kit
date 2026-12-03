@@ -117,6 +117,10 @@ export function onlyWhen(cell, { de = false } = {}) {
   if (wenn) return lang(`only if ${wenn[1]}`, `nur, wenn ${wenn[1]}`);
   const ifs = raw.match(/^(?:only\s+)?(?:if|when|whenever)\s+(.+)$/i);
   if (ifs) return lang(`only if ${ifs[1]}`, `nur, wenn ${ifs[1]}`);
+  // „nur ab 500 Euro“ steht schon richtig, „ab 10.000 Euro“ und „bei Verträgen“ bekommen ihr „nur“, alles andere einen Doppelpunkt.
+  if (/^(?:nur|only)\b/i.test(raw)) return raw.charAt(0).toLowerCase() + raw.slice(1);
+  if (/^(?:ab|über|ueber|unter|bis|bei|für|fuer|mehr als|weniger als)\s/i.test(raw)) return lang(`only ${raw}`, `nur ${raw.charAt(0).toLowerCase()}${raw.slice(1)}`);
+  if (/^(?:above|over|under|below|from|for|with|more than|less than|up to)\s/i.test(raw)) return lang(`only ${raw}`, `nur ${raw}`);
   return lang(`only in these cases: ${raw}`, `nur in diesen Fällen: ${raw}`);
 }
 
@@ -385,6 +389,13 @@ export function checkSheet(sheet) {
           `Entscheidung ${i + 1} (${row.stage}): „${row.cases}“ sagt nicht, ob sie immer kommt oder nur in manchen Fällen. Schreib „immer“ (gern mit Erläuterung, „immer, bei jedem neuen Auftrag“) oder „nur wenn …“.`
         );
       }
+      // Eine Schwelle mit Betrag: gilt sie netto oder brutto? Das Blatt soll es sagen, nicht /app raten (Fremdtest 2).
+      if (/\d/.test(row.cases) && /(?:euro|eur\b|€)/i.test(row.cases) && !/(?:netto|brutto|mwst|ust|mehrwertsteuer|net\b|gross|vat)/i.test(row.cases)) {
+        hint(
+          `Decision ${i + 1} (${row.stage}) depends on an amount (${row.cases}). Say whether it is net or gross, in the cell or under Open.`,
+          `Entscheidung ${i + 1} (${row.stage}) hängt an einem Betrag (${row.cases}). Sag, ob er netto oder brutto gilt, in der Zelle oder unter Offen.`
+        );
+      }
       if (isSometimes(row.cases)) {
         hint(
           `Decision ${i + 1} (${row.stage}) comes only in some cases (${row.cases}). It is built as a flow of its own that the app starts only then; the condition is code in the backend that /app writes, and --build stops until it starts the flow.`,
@@ -471,22 +482,27 @@ export function deriveApp(sheet) {
 export function describeApp(sheet) {
   const what = String(sheet.trigger.what ?? "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
   const rows = [...sheet.decisions.rows].filter((r) => !isNothing(r.stage)).sort((a, b) => Number(a.after) - Number(b.after));
-  const who = (r) => (isNothing(r.who) ? "" : r.who.trim());
-  // Die Bedingung bis zum ersten Komma: „nur wenn ein Rezept abgesetzt wurde, etwa zweimal im Quartal“ zu „nur wenn ein Rezept abgesetzt wurde“.
+  // Wer entscheidet, bis zum ersten Komma („der andere Meister, nicht der, der kalkuliert hat“ zu „der andere
+  // Meister“), und gar nicht, wenn es die Stufe selbst ist („Inhaberin (Inhaberin)“, Fremdtest 2).
+  const who = (r) => {
+    const kurz = isNothing(r.who) ? "" : String(r.who).trim().split(/[,;]/)[0].trim();
+    return kurz && lower(kurz) !== lower(r.stage) ? kurz : "";
+  };
+  // Die Bedingung bis zum ersten Komma: „nur wenn ein Rezept abgesetzt wurde, etwa zweimal im Quartal“ zu „nur, wenn ein Rezept abgesetzt wurde“.
   const when = (r) => onlyWhen(String(r.cases).split(/[,;]/)[0]);
-  const part = (r) => `${r.stage}${who(r) ? ` (${who(r)})` : ""}${isSometimes(r.cases) ? ` ${when(r)}` : ""}`;
-  const people = [...new Set(sheet.steps.rows.map(who).filter(Boolean))];
-  const rest = rows.length
-    ? t(`collects the decisions: ${rows.map(part).join("; ")}`, `holt die Entscheidungen ein: ${rows.map(part).join("; ")}`)
-    : t(`takes it through the steps: ${people.join(", ")}`, `führt ihn durch die Schritte: ${people.join(", ")}`);
-  // Wovon die App handelt, sagt der Titel: „Übersetzungsaufträge: hält jeden Fall fest …“, nicht nur „jeden Fall“.
-  const titel = String(sheet.title ?? "").trim();
-  const vorn = titel ? `${titel}: ` : "";
-  const klein = (x) => (titel ? x.charAt(0).toLowerCase() + x.slice(1) : x);
-  const mit = what ? vorn + klein(t(`Records each case as soon as it starts (${what}) and ${rest}.`, `Hält jeden Fall fest, sobald er beginnt (${what}), und ${rest}.`)) : "";
-  const ohne = vorn + klein(t(`Records each case and ${rest}.`, `Hält jeden Fall fest und ${rest}.`));
-  const satz = mit && mit.length <= 200 ? mit : ohne;
-  // Länger als 200 Zeichen: am letzten Wortende davor kürzen, mit Auslassungspunkten, nicht mitten im Wort.
+  const part = (r, mitWer) => `${r.stage}${mitWer && who(r) ? ` (${who(r)})` : ""}${isSometimes(r.cases) ? ` ${when(r)}` : ""}`;
+  const people = [...new Set(sheet.steps.rows.map((r) => (isNothing(r.who) ? "" : r.who.trim())).filter(Boolean))];
+  const rest = (mitWer) =>
+    rows.length
+      ? t(`collects the decisions: ${rows.map((r) => part(r, mitWer)).join("; ")}`, `holt die Entscheidungen ein: ${rows.map((r) => part(r, mitWer)).join("; ")}`)
+      : t(`takes it through the steps: ${people.join("; ")}`, `führt ihn durch die Schritte: ${people.join("; ")}`);
+  const mit = (anstoss, mitWer) => t(`Records each case as soon as it starts (${anstoss}) and ${rest(mitWer)}.`, `Hält jeden Fall fest, sobald er beginnt (${anstoss}), und ${rest(mitWer)}.`);
+  const ohne = (mitWer) => t(`Records each case and ${rest(mitWer)}.`, `Hält jeden Fall fest und ${rest(mitWer)}.`);
+  // Der längste Satz, der in 200 Zeichen passt: mit dem Anstoß, dann ohne, dann ohne die Entscheider. Nie mitten im Satz abgeschnitten, solange ein ganzer passt.
+  const kurzWas = what.split(/[,;]/)[0].trim();
+  const kandidaten = [...(what ? [mit(what, true), mit(kurzWas, true)] : []), ohne(true), ...(what ? [mit(kurzWas, false)] : []), ohne(false)];
+  const satz = kandidaten.find((x) => x.length <= 200) ?? kandidaten.at(-1);
+  // Passt keiner: am letzten Wortende vor 200 Zeichen kürzen, mit Auslassungspunkten, nicht mitten im Wort.
   return satz.length <= 200 ? satz : `${satz.slice(0, 199).replace(/[\s,;:]+\S*$/, "")}…`;
 }
 
@@ -496,17 +512,21 @@ export function describeApp(sheet) {
  */
 export function sheetDecisions(sheet) {
   const schritt = (nr) => sheet.steps.rows.find((x) => Number(x.no) === Number(nr));
-  const zeitpunkt = (nr) => {
-    const x = schritt(nr);
+  const geordnet = [...sheet.decisions.rows].filter((r) => !isNothing(r.stage)).sort((a, b) => Number(a.after) - Number(b.after));
+  // Wann eine Stufe kommt: nach dem Schritt des Blattes, ganz zitiert, und nach dem Ja jeder Stufe, die immer
+  // kommt und nicht später steht. Zwei Entscheidungen „nach Schritt 3“ verloren sonst ihre Reihenfolge, und
+  // „nach Schritt 3“ hieß in der App dasselbe wie beim Einreichen (Fremdtest 2 nach Fremdtest 5).
+  const zeitpunkt = (r) => {
+    const x = schritt(r.after);
     if (!x) return null;
     const tut = String(x.does).replace(/\s+/g, " ").trim();
-    return t(`after step ${nr}, ${x.who}: ${tut.length > 100 ? `${tut.slice(0, 99).replace(/[\s,;:]+\S*$/, "")}…` : tut}`, `nach Schritt ${nr}, ${x.who}: ${tut.length > 100 ? `${tut.slice(0, 99).replace(/[\s,;:]+\S*$/, "")}…` : tut}`);
+    const davor = geordnet.filter((d) => d !== r && isAlways(d.cases) && Number(d.after) <= Number(r.after)).map((d) => `„${d.stage.trim()}“`);
+    const ja = davor.length ? t(`, after the yes at ${davor.join(" and ")}`, `, nach dem Ja bei ${davor.join(" und ")}`) : "";
+    return t(`after step ${r.after} (${x.who}: ${tut})${ja}`, `nach Schritt ${r.after} (${x.who}: ${tut})${ja}`);
   };
-  return [...sheet.decisions.rows]
-    .filter((r) => !isNothing(r.stage))
-    .sort((a, b) => Number(a.after) - Number(b.after))
+  return geordnet
     .map((r) => ({
-      zeitpunkt: zeitpunkt(r.after),
+      zeitpunkt: zeitpunkt(r),
       stufe: r.stage.trim(),
       wer: stated(r.who),
       grundlage: stated(r.basis),
@@ -547,13 +567,13 @@ export function findSheet(ref, customer = null) {
 export function planSections(sheet, sheetRef) {
   const steps = sheet.steps.rows.map((r) => `${r.no}. ${r.who}: ${r.does}${isNothing(r.paper) ? "" : ` (${r.paper})`}, ${r.when}`);
   const personal = sheet.papers.rows.filter((r) => !isNothing(r.paper));
-  const people = [...new Set([...sheet.steps.rows, ...sheet.decisions.rows].map((r) => r.who).filter((w) => !isNothing(w)))];
+  const people = [...new Set([...sheet.steps.rows, ...sheet.decisions.rows].map((r) => String(r.who ?? "").trim()).filter((w) => !isNothing(w)))];
   const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`; comes ${onlyWhen(r.cases)}`, `; kommt ${onlyWhen(r.cases)}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}`);
   const lines = (list) => list.join("\n");
   const from = t(`From the process sheet ${sheetRef}.`, `Aus dem Prozessblatt ${sheetRef}.`);
   return [
     { en: "What for", de: "Wozu", body: `${from}\n\n${sheet.text("aim")}\n\n${t("Trigger", "Auslöser")}: ${[sheet.trigger.what, sheet.trigger.often, sheet.trigger.who].filter((x) => x && !isNothing(x)).map((x) => String(x).trim().replace(/[.;,\s]+$/, "")).join("; ")}.` },
-    { en: "Who uses it", de: "Wer es benutzt", body: `${t("Roles in the process", "Rollen im Ablauf")}: ${people.join(", ")}.\n\n${sheet.text("visibility")}` },
+    { en: "Who uses it", de: "Wer es benutzt", body: `${t("Roles in the process", "Rollen im Ablauf")}: ${people.join("; ")}.\n\n${sheet.text("visibility")}` },
     {
       en: "Which data",
       de: "Welche Daten",
@@ -561,6 +581,7 @@ export function planSections(sheet, sheetRef) {
     },
     { en: "The steps", de: "Die Schritte", body: lines(steps) },
     { en: "Where a flow is needed", de: "Wo ein Flow gebraucht wird", body: flowDraft(sheet) },
+    { en: "Models per flow", de: "Modelle je Flow", body: modelDraft(sheet) },
     { en: "Connections", de: "Verbindungen", body: sheetServices(sheet).answered ? planSheetConnections(sheetServices(sheet).entries) : "" },
     { en: "Where a human decides", de: "Wo ein Mensch entscheidet", body: decisions.length ? lines(decisions) : t("Nobody decides in the process sheet. The scaffold's one approval stays.", "Im Prozessblatt entscheidet niemand. Die eine Freigabe der Vorlage bleibt.") },
     { en: "What expressly does not belong to it", de: "Was ausdrücklich nicht dazugehört", body: sheet.text("excluded") },
@@ -574,10 +595,52 @@ export function planSections(sheet, sheetRef) {
         ...(sheet.decisions.rows.length
           ? [`- ${t("Every approval has the scaffold's deadline of 24 hours (`frist_minuten: 1440` in the flow); the sheet names none.", "Jede Freigabe hat die Frist der Vorlage, 24 Stunden (`frist_minuten: 1440` im Flow); das Blatt nennt keine.")}`]
           : []),
+        ...(sheet.decisions.rows.length
+          ? [
+              `- ${t(
+                `The scaffold keeps from every approval whoever created the case in the app. By the sheet the case is set off by: ${stated(sheet.trigger.who) || "not said"}. If somebody else must not decide (say whoever did the work), that is code in the backend (backend/kern/, \`einreicher\`).`,
+                `Die Vorlage schließt von jeder Freigabe aus, wer den Vorgang in der App angelegt hat. Laut Blatt stößt ihn an: ${stated(sheet.trigger.who) || "nicht gesagt"}. Soll jemand anderes nicht entscheiden dürfen (etwa wer die Arbeit gemacht hat), ist das Code im Backend (backend/kern/, \`einreicher\`).`
+              )}`,
+            ]
+          : []),
+        `- ${t("The selection list of the scaffold (backend/kern/auswahl.mjs) carries sample companies; it is replaced with the house's entries or dropped.", "Die Auswahlliste der Vorlage (backend/kern/auswahl.mjs) trägt Beispielfirmen; sie wird durch die Einträge des Hauses ersetzt oder entfällt.")}`,
         `- ${t("The states on the board are the scaffold's (backend/kern/stufen.mjs); which ones this process needs is set there, the steps of the sheet are the draft.", "Die Stände am Board sind die der Vorlage (backend/kern/stufen.mjs); welche dieser Ablauf braucht, wird dort festgelegt, die Schritte des Blattes sind der Entwurf.")}`,
       ]),
     },
   ];
+}
+
+/**
+ * Wo im Entwurf ein Sprachmodell arbeitet: nach jeder Entscheidung schreibt der Flow der Vorlage einen
+ * Satz darüber (Fremdtest 2 nach Fremdtest 5: unklar, ob dort ein Modell arbeitet). Eine Zeile je Flow,
+ * die Art als Vorschlag, kein Modellname; welche Modelle das Gerät hat, sagt es selbst.
+ */
+function modelDraft(sheet) {
+  const d = deriveApp(sheet);
+  const flows = [...(d.stufen || !d.bedingt ? ["freigabe"] : []), ...sheet.decisions.rows.filter((x) => isSometimes(x.cases)).map((x) => conditionalFlowName(x.stage))];
+  return [
+    t(
+      "Draft out of the scaffold, to be confirmed in the interview: after every decision the flow writes one sentence about who decided and how. That is a small task for a language model.",
+      "Entwurf aus der Vorlage, im Interview zu bestätigen: nach jeder Entscheidung schreibt der Flow einen Satz darüber, wer entschieden hat und wie. Das ist eine kleine Aufgabe für ein Sprachmodell."
+    ),
+    "",
+    t("| Flow | Task | Suggestion (kind) | Why | Who may switch |", "| Flow | Aufgabe | Vorschlag (Art) | Grund | Wer umstellen darf |"),
+    "| --- | --- | --- | --- | --- |",
+    ...flows.map((f) =>
+      t(
+        `| ${f} | one sentence on the decision | a small language model of the device | one sentence needs no large model | the administrator on the device |`,
+        `| ${f} | ein Satz über die Entscheidung | ein kleines Sprachmodell des Geräts | ein Satz braucht kein großes Modell | der Administrator am Gerät |`
+      )
+    ),
+    ...(d.felder
+      ? [
+          t(
+            "Reading the paper is a task for a model with vision; which one the device has, its contract says.",
+            "Das Lesen des Papiers ist eine Aufgabe für ein Modell, das Bilder liest; welches das Gerät hat, sagt sein Kontrakt."
+          ),
+        ]
+      : []),
+  ].join("\n");
 }
 
 /**

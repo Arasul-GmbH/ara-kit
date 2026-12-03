@@ -170,6 +170,7 @@ import {
   conditionalFlow,
   conditionalFlowFindings,
   startsFlow,
+  testsNameFlow,
   conditionalFlowName,
   contractKnowsChangeText,
   leftoverScaffoldFinding,
@@ -734,8 +735,8 @@ function createApp(name) {
       ...(fields.bedingt
         ? fields.bedingt.map((e) =>
             t(
-              `- Stage "${e.stufe.bezeichnung}" only if: ${e.bedingung}. It is its own flow, flows/${conditionalFlowName(e.stufe.bezeichnung)}.md, which the app has to start only then. That condition is code in the backend that is still to be written; --check says so until a file of the backend names the flow.`,
-              `- Stufe „${e.stufe.bezeichnung}“ nur wenn: ${e.bedingung}. Sie ist ein eigener Flow, flows/${conditionalFlowName(e.stufe.bezeichnung)}.md, den die App nur dann starten muss. Diese Bedingung ist Code im Backend, der noch zu schreiben ist; --check sagt es, bis eine Datei des Backends den Flow nennt.`
+              `- Stage "${e.stufe.bezeichnung}" comes ${onlyWhen(e.bedingung)}. It is its own flow, flows/${conditionalFlowName(e.stufe.bezeichnung)}.md, which the app has to start only then. That condition is code in the backend that is still to be written, with a test in backend/test/; --build stops until both are there.`,
+              `- Stufe „${e.stufe.bezeichnung}“ kommt ${onlyWhen(e.bedingung)}. Sie ist ein eigener Flow, flows/${conditionalFlowName(e.stufe.bezeichnung)}.md, den die App nur dann starten muss. Diese Bedingung ist Code im Backend, der noch zu schreiben ist, mit einem Test in backend/test/; --build hält an, bis beides da ist.`
             )
           )
         : []),
@@ -968,8 +969,10 @@ function shiftPlan(app, file, to) {
   if (to === "aktiv" && app.manifest) {
     // Wollte der Mensch keine Fragen (AGENTS.md, „No questions wanted“), sagt der Schritt es: der Plan
     // trägt dann Annahmen statt Antworten, und der Nachweis behauptet kein Gespräch, das nicht stattfand.
+    const ausBlatt = readFileSync(join(app.dir, "plans", "aktiv", file), "utf8").match(/^(?:Aus dem Prozessblatt|From the process sheet) (\S+)\.\s*$/m)?.[1];
     recordStep(app.dir, app.manifest, "interview", {
       plan: file,
+      ...(ausBlatt ? { prozessblatt: ausBlatt } : {}),
       plan_pruefsumme: fileDigest(join(app.dir, "plans", "aktiv", file)),
       ...(arg["keine-fragen"] ? { ohne_fragen: true } : {}),
     });
@@ -1221,10 +1224,21 @@ function buildApp(app) {
     return readdirSync(path).reduce((sum, name) => sum + messen(join(path, name)), 0);
   })(buildDir);
 
+  // Die Auswahlliste der Vorlage trägt Beispielfirmen. Sie gehen sonst still ins Paket (Fremdtest 2 nach Fremdtest 5).
+  const auswahlDatei = join(app.dir, "backend", "kern", "auswahl.mjs");
+  const beispiele = existsSync(auswahlDatei) && readFileSync(auswahlDatei, "utf8").includes("Beispiel Bau GmbH");
   console.log(
     [
       "",
       designCheck,
+      ...(beispiele
+        ? [
+            t(
+              "Note: the selection list still carries the scaffold's sample companies (backend/kern/auswahl.mjs, \"Beispiel Bau GmbH\" and others). Replace them with the house's entries, or drop the selection, before staff use the app.",
+              "Hinweis: die Auswahlliste trägt noch die Beispielfirmen der Vorlage (backend/kern/auswahl.mjs, „Beispiel Bau GmbH“ und weitere). Ersetz sie durch die Einträge des Hauses, oder lass die Auswahl weg, bevor Beschäftigte die App benutzen."
+            ),
+          ]
+        : []),
       ...proofReport(proof),
       ...addressSection(app.dir).slice(1),
       t(
@@ -2125,14 +2139,24 @@ function backendNamesRoute(dir, manifest, route) {
  * mit `flow: "<name>"` außerhalb von Tests und Kommentaren. Ein Bauordner, den das Kit nicht sicher
  * lesen kann, gilt als „ja“.
  */
-function backendStartsFlow(dir, manifest, flow) {
+function backendSources(dir, manifest) {
   const root = safeFolder(dir, manifest, "backend.bauen.verzeichnis");
-  if (!root || !existsSync(root)) return true;
-  const dateien = walkFiles(root, { match: /\.(m?js|cjs|ts|py|go|rb|php|java)$/, skip: ["node_modules"], maxBytes: 2_000_000 }).map((pfad) => ({
+  if (!root || !existsSync(root)) return null;
+  return walkFiles(root, { match: /\.(m?js|cjs|ts|py|go|rb|php|java)$/, skip: ["node_modules"], maxBytes: 2_000_000 }).map((pfad) => ({
     pfad: relative(root, pfad),
     text: readFileSync(pfad, "utf8"),
   }));
-  return startsFlow(flow, dateien);
+}
+
+function backendStartsFlow(dir, manifest, flow) {
+  const dateien = backendSources(dir, manifest);
+  return dateien === null ? true : startsFlow(flow, dateien);
+}
+
+/** Nennt ein Test des Backends den Flow (`testsNameFlow`)? Ein Bauordner, den das Kit nicht lesen kann, gilt als „ja“. */
+function backendTestsFlow(dir, manifest, flow) {
+  const dateien = backendSources(dir, manifest);
+  return dateien === null ? true : testsNameFlow(flow, dateien);
 }
 
 /** Was kein Schema traegt, in den Flow-Dateien der App: `faehigkeiten` am Werkzeug, eine Stufe ohne Kopfeintrag. */
@@ -2157,6 +2181,7 @@ function conditionFindings(dir, manifest) {
       conditionalFlowFindings(file.replace(/\.md$/, ""), readFileSync(join(path, file), "utf8"), {
         backend: Boolean(manifest?.backend),
         imQuelltext: (flow) => backendStartsFlow(dir, manifest, flow),
+        imTest: (flow) => backendTestsFlow(dir, manifest, flow),
       })
     ),
   ];

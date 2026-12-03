@@ -530,6 +530,11 @@ export function leftoverScaffoldFinding(flows, serverText) {
  * ist. Ein Kommentar oder ein Test mit dem Namen liess bis 0.103.0 den Bau durch (Fremdtest 1 nach
  * Fremdtest 5). `dateien` ist eine Liste von `{ pfad, text }`.
  */
+/** Nennt ein Test des Backends den Flow? Gezählt werden Dateien unter test/ und `*.test.*`. */
+export function testsNameFlow(name, dateien) {
+  return dateien.some(({ pfad, text }) => /(^|[\\/])(test|tests|__tests__)[\\/]|\.test\.|\.spec\./.test(pfad) && String(text).includes(name));
+}
+
 export function startsFlow(name, dateien) {
   const anschluss = new RegExp(`\\bflow\\s*:\\s*(["'\`])${name}\\1`);
   return dateien.some(({ pfad, text }) => {
@@ -546,10 +551,21 @@ export function startsFlow(name, dateien) {
  * das Backend ihn startet (siehe `startsFlow`). Die Meldung sagt, was zu schreiben ist: der Anschluss,
  * der Start zum Zeitpunkt des Blattes, die Angabe, an der die Bedingung haengt, und was ein Nein heisst.
  */
-export function conditionalFlowFindings(name, text, { backend, imQuelltext }) {
+export function conditionalFlowFindings(name, text, { backend, imQuelltext, imTest = null }) {
   const bedingung = text.match(/^# Bedingung: (.+?)\. Diesen Flow startet die App nur dann, im Backend\.$/m)?.[1];
-  if (!bedingung || !backend || imQuelltext(name)) return [];
+  if (!bedingung || !backend) return [];
   const zeitpunkt = text.match(/^# Zeitpunkt: (.+)$/m)?.[1]?.trim() ?? null;
+  if (imQuelltext(name)) {
+    // Gestartet ist er. Ob nur unter der Bedingung und zum richtigen Zeitpunkt, sieht das Kit am Code nicht
+    // (Fremdtest 2 nach Fremdtest 5: ein Start gleich beim Einreichen ging durch): das zeigt ein Test.
+    if (!imTest || imTest(name)) return [];
+    return [
+      t(
+        `Flow ${name} is started, but no test in backend/test/ names it. Whether it comes only in these cases (${bedingung})${zeitpunkt ? ` and only ${zeitpunkt}` : ""}, the kit cannot see in the code: write a test that checks both, a case with the condition (the flow starts) and one without (it does not), and names the flow.`,
+        `Der Flow ${name} wird gestartet, aber kein Test in backend/test/ nennt ihn. Ob er nur in diesen Fällen kommt (${bedingung})${zeitpunkt ? ` und erst ${zeitpunkt}` : ""}, sieht das Kit am Code nicht: schreib einen Test, der beides prüft, einen Fall mit der Bedingung (der Flow startet) und einen ohne (er startet nicht), und den Flow beim Namen nennt.`
+      ),
+    ];
+  }
   return [
     t(
       `Flow ${name} comes only in these cases: ${bedingung}. No file of the backend starts it, so the stage never comes. That is code in the backend, not one line: (1) in backend/server.mjs a second connection, \`const ${name} = anschluss(vereinbarung, process.env, { name: NAME, flow: "${name}" })\`; (2) start it ${zeitpunkt ? `at the moment the sheet names (${zeitpunkt}), not on submitting,` : "at the moment the stage comes in the process,"} and only where the condition holds: \`await ${name}.flowStarten({ vorgang, von }, { einreicher })\`; (3) the condition needs the detail it depends on: if the form does not ask it, it belongs there; (4) what a yes or no there means, the app reads from that connection's approvals (\`${name}.freigaben()\`) and sets on the case (backend/kern/stufen.mjs).`,
