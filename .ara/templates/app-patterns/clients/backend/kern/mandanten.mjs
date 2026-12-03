@@ -43,6 +43,8 @@
  * mit 400 abweisen; die App sagt es vorher und in ihren Worten.
  */
 
+import { WORT, akten, gross, mit } from "./akte.mjs";
+
 /** Wie lange ein gesehener Name nicht noch einmal geschrieben wird. */
 const GESEHEN_ALLE_MS = 10 * 60_000;
 
@@ -72,10 +74,10 @@ export function mandanten({ ablage, verwaltung, alleSehen = false }) {
   /** Der Satz, warum jemand nicht verwaltet. Er nennt die Rolle, nicht die Person. */
   const nichtVerwaltung = () =>
     verwaltung
-      ? { status: 403, fehler: `Mandanten und Zuordnungen pflegt nur, wer die Rolle ${verwaltung} hat.` }
+      ? { status: 403, fehler: `${WORT.mehrzahl} und Zuordnungen pflegt nur, wer die Rolle ${verwaltung} hat.` }
       : {
           status: 403,
-          fehler: "Der Kontrakt dieses Geräts nennt keine Rolle, die verwalten darf. Deshalb pflegt hier niemand Mandanten.",
+          fehler: `Der Kontrakt dieses Geräts nennt keine Rolle, die verwalten darf. Deshalb pflegt hier niemand ${akten()}.`,
         };
 
   return {
@@ -120,9 +122,9 @@ export function mandanten({ ablage, verwaltung, alleSehen = false }) {
     async anlegen(wer, { name }) {
       if (!darfVerwalten(wer)) return nichtVerwaltung();
       const sauber = String(name || "").trim().slice(0, 120);
-      if (!sauber) return { status: 400, fehler: "Ohne Namen gibt es keinen Mandanten." };
+      if (!sauber) return { status: 400, fehler: `Ohne Namen gibt es ${mit("kein", "akk")}.` };
       const mandant = await ablage.anlegen({ name: sauber, von: wer.benutzer });
-      if (!mandant) return { status: 409, fehler: `Einen Mandanten ${sauber} gibt es schon.` };
+      if (!mandant) return { status: 409, fehler: `${gross(mit("ein", "akk"))} ${sauber} gibt es schon.` };
       return { status: 201, mandant };
     },
 
@@ -136,12 +138,12 @@ export function mandanten({ ablage, verwaltung, alleSehen = false }) {
       if (!darfVerwalten(wer)) return nichtVerwaltung();
       const name = String(benutzer || "").trim();
       const nummer = Number(mandant);
-      if (!name || !Number.isInteger(nummer)) return { status: 400, fehler: "Zum Zuordnen gehören ein Konto und ein Mandant." };
+      if (!name || !Number.isInteger(nummer)) return { status: 400, fehler: `Zum Zuordnen gehören ein Konto und ${mit("ein")}.` };
       // So lang, wie das Gerät einen Namen nimmt, und ohne Steuerzeichen und Leerraum: so heißt kein Konto.
       if (name.length > 100 || /[\s\u0000-\u001f\u007f]/.test(name)) {
         return { status: 400, fehler: `„${name.slice(0, 40)}" ist kein Name eines Kontos: ohne Leerzeichen, höchstens 100 Zeichen.` };
       }
-      if (!(await ablage.mandant(nummer))) return { status: 404, fehler: "Diesen Mandanten gibt es nicht." };
+      if (!(await ablage.mandant(nummer))) return { status: 404, fehler: `${gross(mit("dies", "akk"))} gibt es nicht.` };
       const vorgemerkt = !(await ablage.konto(name));
       const neu = await ablage.zuordnen({ benutzer: name, mandant: nummer, von: wer.benutzer, entscheidet: entscheidet === true });
       return {
@@ -172,7 +174,7 @@ export function mandanten({ ablage, verwaltung, alleSehen = false }) {
       const konten = (await ablage.entscheider(vorgang.mandant)).filter((name) => name !== vorgang.von);
       if (!konten.length) {
         return (
-          `Für diesen Mandanten entscheidet außer ${vorgang.von} niemand, und wer einreicht, entscheidet nicht. ` +
+          `Für ${mit("dies", "akk")} entscheidet außer ${vorgang.von} niemand, und wer einreicht, entscheidet nicht. ` +
           "Die Verwaltung markiert bei der Zuordnung, wer entscheidet; dann noch einmal einreichen."
         );
       }

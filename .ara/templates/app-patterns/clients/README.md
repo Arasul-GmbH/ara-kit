@@ -37,6 +37,8 @@ routes before those of the items, the page with a sidebar entry only the managem
 `MandantWahl` in `seiten/neu.tsx`, `VorgangEinreichen` in the details, `backend/probe/`. In
 `server.mjs` stay the switch `alleSehen` and `bereit`, which says when an item is complete.
 
+**The word of the house** (not "Mandant") stands in `akte.ts` and `akte.mjs`; `--akte "das Haus, die Häuser"` or the plan's line writes it.
+
 **The test that ships with it**: `backend/probe/fremde-akte.mjs` creates two sample files, hands one
 to each of two employees, and tries from one side everything that could reach the other's file:
 view, change, send in, create inside it, find it in the list. Every answer must be 404. **It needs

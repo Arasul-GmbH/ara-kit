@@ -69,6 +69,7 @@
  */
 
 import { blatt } from "../kern/blatt.mjs";
+import { gross, mit } from "../kern/akte.mjs";
 
 function json(antwort, status, daten) {
   antwort.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -106,7 +107,7 @@ export function mandantenWege({ mandanten, vorgaenge, angemeldet }) {
       }
       if (verb === "POST") {
         const rumpf = await rumpfLesen(anfrage);
-        if (!rumpf) json(antwort, 400, { fehler: "Der Mandant war nicht lesbar." });
+        if (!rumpf) json(antwort, 400, { fehler: `${gross(mit("der"))} war nicht lesbar.` });
         else antworten(antwort, await mandanten.anlegen(wer, rumpf));
         return true;
       }
@@ -155,7 +156,7 @@ export function mandantenWege({ mandanten, vorgaenge, angemeldet }) {
         von: wer.benutzer,
         mandant: Number(rumpf.mandant),
       });
-      if (!vorgang) json(antwort, 404, { fehler: "Diesen Mandanten gibt es nicht." });
+      if (!vorgang) json(antwort, 404, { fehler: `${gross(mit("dies", "akk"))} gibt es nicht.` });
       else json(antwort, 201, { vorgang });
       return true;
     }

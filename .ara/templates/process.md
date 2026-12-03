@@ -67,6 +67,8 @@ What goes wrong or deviates, and what people do then.
 
 <Does everybody see everything, or only their own cases, clients, departments? Who hands them out?>
 
+- What a file is called here: <in German with article and plural, e.g. "das Objekt, die Objekte"; "-" if everybody sees everything>
+
 ## Not part of it
 
 <What this process expressly does not cover>

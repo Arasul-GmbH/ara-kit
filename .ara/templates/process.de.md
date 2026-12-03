@@ -68,6 +68,8 @@ Was schiefgeht oder abweicht, und was die Leute dann tun.
 
 <Sieht jeder alles, oder nur die eigenen Fälle, Mandanten, Abteilungen? Wer teilt sie zu?>
 
+- Die Akte heißt im Haus: <mit Artikel und Mehrzahl, etwa „das Objekt, die Objekte“; „-“, wenn jeder alles sieht>
+
 ## Gehört nicht dazu
 
 <Was dieser Ablauf ausdrücklich nicht abdeckt>

@@ -511,15 +511,17 @@ export function conditionalFlow(scaffold, { stufe, bedingung }, { zeitpunkt = nu
  * (alle sind bedingt), stimmt das nicht mehr, solange `FLOW` im Backend noch auf ihn zeigt.
  * `flows` ist Name zu Text, `serverText` die Datei `backend/server.mjs` (oder null).
  */
-export function leftoverScaffoldFinding(flows, serverText) {
+export function leftoverScaffoldFinding(flows, serverText, weiterText = null) {
   const scaffold = flows.freigabe;
   const bedingt = Object.entries(flows).filter(([n, text]) => n !== "freigabe" && /^# Bedingung: /m.test(text)).map(([n]) => n);
   if (scaffold === undefined || !bedingt.length || /^stufen:/m.test(scaffold)) return [];
   if (!serverText || !/const FLOW = "freigabe";/.test(serverText)) return [];
+  // Seit 0.104.0 wählt `weiter` (backend/kern/weiter.mjs) den ersten Flow; zeigt er woandershin, ist die Vorlage nicht mehr im Spiel.
+  if (weiterText !== null && !/ERSTER_FLOW\s*=\s*["']freigabe["']/.test(weiterText)) return [];
   return [
     t(
-      `The flow freigabe is still the scaffold's: it asks one approval in every run, and no stage of the process comes in every case (${bedingt.join(", ")} come only on a condition). Point FLOW in backend/server.mjs at the flow the condition picks, or, if no approval is due in the other cases, let the app go on without one, and delete flows/freigabe.md.`,
-      `Der Flow freigabe ist noch der der Vorlage: er holt in jedem Lauf eine Freigabe ein, und keine Stufe des Ablaufs kommt in jedem Fall (${bedingt.join(", ")} kommen nur unter einer Bedingung). Lass FLOW in backend/server.mjs auf den Flow zeigen, den die Bedingung wählt, oder, wenn in den anderen Fällen keine Freigabe fällig ist, lass die App ohne weitergehen, und lösche flows/freigabe.md.`
+      `The flow freigabe is still the scaffold's: it asks one approval in every run, and no stage of the process comes in every case (${bedingt.join(", ")} come only on a condition). In backend/kern/weiter.mjs let the submit (nach === null) return the flow the condition picks, or null where no approval is due, and delete flows/freigabe.md.`,
+      `Der Flow freigabe ist noch der der Vorlage: er holt in jedem Lauf eine Freigabe ein, und keine Stufe des Ablaufs kommt in jedem Fall (${bedingt.join(", ")} kommen nur unter einer Bedingung). Lass in backend/kern/weiter.mjs beim Einreichen (nach === null) den Flow zurückgeben, den die Bedingung wählt, oder null, wo keine Freigabe fällig ist, und lösche flows/freigabe.md.`
     ),
   ];
 }
@@ -530,15 +532,44 @@ export function leftoverScaffoldFinding(flows, serverText) {
  * ist. Ein Kommentar oder ein Test mit dem Namen liess bis 0.103.0 den Bau durch (Fremdtest 1 nach
  * Fremdtest 5). `dateien` ist eine Liste von `{ pfad, text }`.
  */
+const IST_TEST = /(^|[\\/])(test|tests|__tests__)[\\/]|\.test\.|\.spec\./;
+
 /** Nennt ein Test des Backends den Flow? Gezählt werden Dateien unter test/ und `*.test.*`. */
 export function testsNameFlow(name, dateien) {
-  return dateien.some(({ pfad, text }) => /(^|[\\/])(test|tests|__tests__)[\\/]|\.test\.|\.spec\./.test(pfad) && String(text).includes(name));
+  return dateien.some(({ pfad, text }) => IST_TEST.test(pfad) && String(text).includes(name));
+}
+
+/**
+ * Prüft ein Test die Bedingung, und nicht nur den Namen (Fremdtest 3 nach Fremdtest 5: ein leerer Test
+ * mit dem Namen des Flows liess den Bau durch)? Gezählt wird ein Testfall (`test(` oder `it(`), der
+ *
+ *   - `weiter(` mindestens zweimal ruft, die Stelle der Vorlage für „nach dem Ja“ (`kern/weiter.mjs`),
+ *   - den Flow als Zeichenkette in einer Erwartung nennt (`assert…(…"<name>"…)`), und
+ *   - in einer zweiten Erwartung etwas anderes erwartet: `null`, einen anderen Flow, `notEqual`.
+ *
+ * Ob die Bedingung stimmt, sagt erst der Lauf der Tests, den `--build` ohnehin macht; hier steht nur,
+ * dass ein Fall mit und einer ohne Bedingung da ist. Kommentare zählen nicht.
+ */
+export function testsCondition(name, dateien) {
+  const ohneKommentar = (text) => String(text).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const nennt = new RegExp(`(["'\`])${name}\\1`);
+  return dateien.some(({ pfad, text }) => {
+    if (!IST_TEST.test(pfad)) return false;
+    const faelle = ohneKommentar(text).split(/\b(?:test|it)\s*\(/).slice(1);
+    return faelle.some((fall) => {
+      const aufrufe = (fall.match(/\bweiter\s*\(/g) ?? []).length;
+      const erwartungen = fall.split(/\bassert\b/).slice(1).map((e) => e.split(/;\s*$/m)[0]);
+      const mit = erwartungen.some((e) => nennt.test(e) && !/\bnot(?:Strict)?Equal\b|doesNotMatch/.test(e));
+      const ohne = erwartungen.some((e) => (/\bnull\b/.test(e) && !nennt.test(e)) || /\bnot(?:Strict)?Equal\b/.test(e) || /(["'`])freigabe\w*\1/.test(e.replace(nennt, "")));
+      return aufrufe >= 2 && mit && ohne;
+    });
+  });
 }
 
 export function startsFlow(name, dateien) {
   const anschluss = new RegExp(`\\bflow\\s*:\\s*(["'\`])${name}\\1`);
   return dateien.some(({ pfad, text }) => {
-    if (/(^|[\\/])(test|tests|__tests__)[\\/]|\.test\.|\.spec\./.test(pfad)) return false;
+    if (IST_TEST.test(pfad)) return false;
     return String(text)
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .split("\n")
@@ -555,21 +586,25 @@ export function conditionalFlowFindings(name, text, { backend, imQuelltext, imTe
   const bedingung = text.match(/^# Bedingung: (.+?)\. Diesen Flow startet die App nur dann, im Backend\.$/m)?.[1];
   if (!bedingung || !backend) return [];
   const zeitpunkt = text.match(/^# Zeitpunkt: (.+)$/m)?.[1]?.trim() ?? null;
+  // Nach welchem Flow die Stufe kommt: nach dem Ja bei einer Stufe, die immer kommt, ist das der Flow `freigabe`.
+  const nach = zeitpunkt && /nach dem Ja|after the yes/.test(zeitpunkt) ? "freigabe" : null;
+  const beispiel = `test("${name} kommt nur, wenn …", async () => {\n    assert.equal(await weiter({ vorgang, nach: "freigabe", angaben: { /* Bedingung erfüllt */ } }), "${name}");\n    assert.equal(await weiter({ vorgang, nach: "freigabe", angaben: { /* nicht erfüllt */ } }), null);\n  })`;
   if (imQuelltext(name)) {
     // Gestartet ist er. Ob nur unter der Bedingung und zum richtigen Zeitpunkt, sieht das Kit am Code nicht
-    // (Fremdtest 2 nach Fremdtest 5: ein Start gleich beim Einreichen ging durch): das zeigt ein Test.
+    // (Fremdtest 2 nach Fremdtest 5: ein Start gleich beim Einreichen ging durch): das zeigt ein Test, der
+    // die Bedingung prüft, nicht nur den Namen nennt (Fremdtest 3 nach Fremdtest 5).
     if (!imTest || imTest(name)) return [];
     return [
       t(
-        `Flow ${name} is started, but no test in backend/test/ names it. Whether it comes only in these cases (${bedingung})${zeitpunkt ? ` and only ${zeitpunkt}` : ""}, the kit cannot see in the code: write a test that checks both, a case with the condition (the flow starts) and one without (it does not), and names the flow.`,
-        `Der Flow ${name} wird gestartet, aber kein Test in backend/test/ nennt ihn. Ob er nur in diesen Fällen kommt (${bedingung})${zeitpunkt ? ` und erst ${zeitpunkt}` : ""}, sieht das Kit am Code nicht: schreib einen Test, der beides prüft, einen Fall mit der Bedingung (der Flow startet) und einen ohne (er startet nicht), und den Flow beim Namen nennt.`
+        `Flow ${name} is started, but no test in backend/test/ checks its condition (${bedingung})${zeitpunkt ? `, ${zeitpunkt}` : ""}. Naming the flow is not enough: one test case calls weiter (backend/kern/weiter.mjs) twice, once with the condition met (it returns "${name}") and once without (it returns null or another flow), for example:\n  ${beispiel}`,
+        `Der Flow ${name} wird gestartet, aber kein Test in backend/test/ prüft seine Bedingung (${bedingung})${zeitpunkt ? `, ${zeitpunkt}` : ""}. Den Flow zu nennen genügt nicht: ein Testfall ruft weiter (backend/kern/weiter.mjs) zweimal, einmal mit erfüllter Bedingung (es kommt "${name}") und einmal ohne (es kommt null oder ein anderer Flow), etwa so:\n  ${beispiel}`
       ),
     ];
   }
   return [
     t(
-      `Flow ${name} comes only in these cases: ${bedingung}. No file of the backend starts it, so the stage never comes. That is code in the backend, not one line: (1) in backend/server.mjs a second connection, \`const ${name} = anschluss(vereinbarung, process.env, { name: NAME, flow: "${name}" })\`; (2) start it ${zeitpunkt ? `at the moment the sheet names (${zeitpunkt}), not on submitting,` : "at the moment the stage comes in the process,"} and only where the condition holds: \`await ${name}.flowStarten({ vorgang, von }, { einreicher })\`; (3) the condition needs the detail it depends on: if the form does not ask it, it belongs there; (4) what a yes or no there means, the app reads from that connection's approvals (\`${name}.freigaben()\`) and sets on the case (backend/kern/stufen.mjs).`,
-      `Der Flow ${name} kommt nur in diesen Fällen: ${bedingung}. Keine Datei des Backends startet ihn, also kommt die Stufe nie. Das ist Code im Backend, nicht eine Zeile: (1) in backend/server.mjs ein zweiter Anschluss, \`const ${name} = anschluss(vereinbarung, process.env, { name: NAME, flow: "${name}" })\`; (2) gestartet ${zeitpunkt ? `zu dem Zeitpunkt, den das Blatt nennt (${zeitpunkt}), nicht beim Einreichen,` : "zu dem Zeitpunkt, an dem die Stufe im Ablauf kommt,"} und nur, wo die Bedingung gilt: \`await ${name}.flowStarten({ vorgang, von }, { einreicher })\`; (3) die Bedingung braucht die Angabe, an der sie hängt: fragt das Formular sie nicht, gehört sie dazu; (4) was ein Ja oder Nein dort heißt, liest die App an den Freigaben dieses Anschlusses (\`${name}.freigaben()\`) und setzt es am Vorgang um (backend/kern/stufen.mjs).`
+      `Flow ${name} comes only in these cases: ${bedingung}. No file of the backend starts it, so the stage never comes. Two places in the scaffold: (1) in backend/server.mjs under \`geraete\` its connection, \`${name}: anschluss(vereinbarung, process.env, { name: NAME, flow: "${name}" }),\`; (2) in backend/kern/weiter.mjs the condition: \`if (nach === ${nach ? `"${nach}"` : "<the flow before it>"} && <condition on angaben>) return "${name}";\`${zeitpunkt ? ` (it comes ${zeitpunkt}, not on submitting)` : ""}. The condition needs the detail it depends on: if the form does not ask it, it belongs into the plan under "Fields per form". A no there ends the case as rejected, a yes goes on to what weiter says next; who may decide there, \`regel(vorgang, { flow })\` says in server.mjs. Then a test in backend/test/ with a case with and one without the condition.`,
+      `Der Flow ${name} kommt nur in diesen Fällen: ${bedingung}. Keine Datei des Backends startet ihn, also kommt die Stufe nie. Zwei Stellen der Vorlage: (1) in backend/server.mjs unter \`geraete\` sein Anschluss, \`${name}: anschluss(vereinbarung, process.env, { name: NAME, flow: "${name}" }),\`; (2) in backend/kern/weiter.mjs die Bedingung: \`if (nach === ${nach ? `"${nach}"` : "<der Flow davor>"} && <Bedingung an angaben>) return "${name}";\`${zeitpunkt ? ` (sie kommt ${zeitpunkt}, nicht beim Einreichen)` : ""}. Die Bedingung braucht die Angabe, an der sie hängt: fragt das Formular sie nicht, gehört sie in den Plan unter „Felder je Formular“. Ein Nein dort beendet den Vorgang als abgelehnt, ein Ja geht weiter zu dem, was weiter danach sagt; wer dort entscheiden darf, sagt \`regel(vorgang, { flow })\` in server.mjs. Dann ein Test in backend/test/ mit einem Fall mit und einem ohne die Bedingung.`
     ),
   ];
 }

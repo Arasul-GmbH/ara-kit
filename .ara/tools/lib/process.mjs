@@ -17,6 +17,7 @@ import { t } from "./i18n.mjs";
 import { describeSheetConnections, planSheetConnections, servicesFromSheet } from "./connections.mjs";
 import { conditionalFlowName, parseAenderbar, parseAusloeser, parseFelder, parseStufen } from "./felder.mjs";
 import { validName } from "./appfile.mjs";
+import { akteAusText, parseAkte } from "./akte.mjs";
 
 /** Abschnitt zu Kennung, mit den Ueberschriften beider Sprachen. */
 const SECTIONS = Object.freeze({
@@ -272,6 +273,8 @@ export function parseSheet(path) {
     exceptions: bullets("exceptions"),
     services: bullets("services"),
     open: bullets("open"),
+    // Wie die Akte im Haus heißt („das Haus, die Häuser“), für Muster 7; `null`, wenn das Blatt es nicht sagt.
+    akte: ((w) => (w && !isNothing(w) ? w : null))(akteAusText(text("visibility"))),
   };
 }
 
@@ -292,6 +295,10 @@ export function checkSheet(sheet) {
       'The head needs "process:" with an id of lower case letters, digits and hyphens.',
       'Im Kopf fehlt „process:“ mit einer Kennung aus Kleinbuchstaben, Ziffern und Bindestrichen.'
     );
+  }
+  // Das Wort des Hauses für eine Akte (Muster 7) nur mit Artikel und Mehrzahl: ohne sie gibt es keine Sätze.
+  if (sheet.akte && parseAkte(sheet.akte).error) {
+    err(`"${t(SECTIONS.visibility[0], SECTIONS.visibility[1])}": ${parseAkte(sheet.akte).error}`, `„${t(SECTIONS.visibility[0], SECTIONS.visibility[1])}“: ${parseAkte(sheet.akte).error}`);
   }
   if (!sheet.title || PLACEHOLDER.test(sheet.title)) err("The sheet has no title.", "Das Blatt hat keinen Titel.");
   else if (sheet.title.length > TITLE_MAX) {
@@ -585,6 +592,15 @@ export function findSheet(ref, customer = null) {
 }
 
 /**
+ * Entscheidet hier jemand von außerhalb des Hauses? Ein Beirat, ein Kunde, eine Eigentümerin, eine
+ * Behörde: sie haben meist kein Konto am Gerät, und eine Freigabe am Gerät erreicht sie dann nicht
+ * (Fremdtest 3 nach Fremdtest 5, Verwaltungsbeirat). An den Worten der Spalte „Wer entscheidet“
+ * erkannt; was nicht erkannt wird, fragt `/app` trotzdem nach der Liste in `app.md`.
+ */
+const AUSSEN = /\b(?:extern\w*|au(?:ß|ss)erhalb|beirat\w*|verwaltungsbeirat\w*|eigentümer\w*|eigentuemer\w*|eigentümergemeinschaft|kund(?:e|in|en|innen)\b|auftraggeber\w*|bauherr\w*|behörde\w*|behoerde\w*|amt\b|gutachter\w*|versicherung\w*|bank\b|vermieter\w*|mieter\w*|lieferant\w*|gericht\w*|patient\w*|eltern\b|mandant\w*|gremium|gremien|aufsichtsrat\w*|notar\w*|external|outside|customer\w*|client\w*|owner\w*|landlord\w*|tenant\w*|insurer\w*|authority|authorities|supplier\w*|board\b|committee\w*|parents?\b)/i;
+export const isOutside = (who) => !isNothing(who) && AUSSEN.test(String(who));
+
+/**
  * Die Abschnitte des Plans, die das Blatt schon beantwortet: Ueberschrift des Plans (englisch,
  * deutsch) und der Text darunter. Der Rest des Plans bleibt dem Gespraech von `/app`.
  */
@@ -592,7 +608,15 @@ export function planSections(sheet, sheetRef) {
   const steps = sheet.steps.rows.map((r) => `${r.no}. ${r.who}: ${r.does}${isNothing(r.paper) ? "" : ` (${r.paper})`}, ${r.when}`);
   const personal = sheet.papers.rows.filter((r) => !isNothing(r.paper));
   const people = [...new Set([...sheet.steps.rows, ...sheet.decisions.rows].map((r) => String(r.who ?? "").trim()).filter((w) => !isNothing(w)))];
-  const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`; comes ${onlyWhen(r.cases)}`, `; kommt ${onlyWhen(r.cases)}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}`);
+  // Wer von außen entscheidet, bekommt die Frage nach dem Konto: `--plan-aktiv` nimmt den Plan erst, wenn sie beantwortet ist.
+  const konto = (r) =>
+    isOutside(r.who)
+      ? t(
+          `. Account on the device: open (asks /app: does ${firstClause(r.who)} get an account on the device and decide there, or does somebody in the house enter the decision?)`,
+          `. Konto am Gerät: offen (fragt /app: bekommt ${firstClause(r.who)} ein Konto am Gerät und entscheidet dort, oder trägt jemand im Haus die Entscheidung ein?)`
+        )
+      : "";
+  const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`; comes ${onlyWhen(r.cases)}`, `; kommt ${onlyWhen(r.cases)}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}${konto(r)}`);
   const lines = (list) => list.join("\n");
   const from = t(`From the process sheet ${sheetRef}.`, `Aus dem Prozessblatt ${sheetRef}.`);
   return [
@@ -627,6 +651,25 @@ export function planSections(sheet, sheetRef) {
               )}`,
             ]
           : []),
+        // Wer in einer bedingten Stufe entscheidet, sagt die Vorlage nicht von selbst (Fremdtest 3 nach Fremdtest 5).
+        ...sheet.decisions.rows
+          .filter((r) => isSometimes(r.cases))
+          .map(
+            (r) =>
+              `- ${t(
+                `Who may decide in the stage ${r.stage} (flow \`${conditionalFlowName(r.stage)}\`): by the sheet ${stated(r.who) || "not said"}. The scaffold lets everybody the app is released to decide; narrowing it to them is \`regel(vorgang, { flow })\` in backend/server.mjs.`,
+                `Wer in der Stufe ${r.stage} (Flow \`${conditionalFlowName(r.stage)}\`) entscheiden darf: laut Blatt ${stated(r.who) || "nicht gesagt"}. Die Vorlage lässt jeden entscheiden, dem die App freigegeben ist; enger auf sie ziehen ist \`regel(vorgang, { flow })\` in backend/server.mjs.`
+              )}`
+          ),
+        ...sheet.decisions.rows
+          .filter((r) => isOutside(r.who))
+          .map(
+            (r) =>
+              `- ${t(
+                `${firstClause(r.who)} decides from outside the house: the scaffold's deadline of 24 hours is likely too short for them; how long they get is asked in the interview.`,
+                `${firstClause(r.who)} entscheidet von außerhalb des Hauses: die Frist der Vorlage von 24 Stunden ist dafür vermutlich zu kurz; wie lange, fragt das Interview.`
+              )}`
+          ),
         `- ${t("The selection list of the scaffold (backend/kern/auswahl.mjs) carries sample companies; it is replaced with the house's entries or dropped.", "Die Auswahlliste der Vorlage (backend/kern/auswahl.mjs) trägt Beispielfirmen; sie wird durch die Einträge des Hauses ersetzt oder entfällt.")}`,
         `- ${t("The states on the board are the scaffold's (backend/kern/stufen.mjs); which ones this process needs is set there, the steps of the sheet are the draft.", "Die Stände am Board sind die der Vorlage (backend/kern/stufen.mjs); welche dieser Ablauf braucht, wird dort festgelegt, die Schritte des Blattes sind der Entwurf.")}`,
       ]),

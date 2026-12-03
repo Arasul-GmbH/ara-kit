@@ -83,6 +83,7 @@ import {
   type Zuordnung,
 } from "../mandanten";
 import { zeitpunkt, type Vorgang } from "../vorgaenge";
+import { WORT, akten, er, gross, mit, neu } from "../akte";
 
 /** Der Satz zu einem Fehler der Schnittstelle, oder ein allgemeiner. */
 function satz(fehler: unknown): string {
@@ -115,23 +116,23 @@ export function MandantWahl({ wert, aufWert }: { wert: string; aufWert: (wert: s
     if (einziger && !wert) aufWert(einziger);
   }, [einziger, wert, aufWert]);
   return (
-    <Feldgruppe titel="Mandant" beschreibung="Zu wem der Vorgang gehört. Sehen und entscheiden können ihn nur die Zugeordneten.">
-      <AsyncBoundary abfrage={abfrage} laedt="Mandanten werden geholt">
+    <Feldgruppe titel={WORT.einzahl} beschreibung="Zu wem der Vorgang gehört. Sehen und entscheiden können ihn nur die Zugeordneten.">
+      <AsyncBoundary abfrage={abfrage} laedt={`${WORT.mehrzahl} werden geholt`}>
         {({ mandanten }) =>
           mandanten.length ? (
             <div className="flex flex-col gap-2">
-              <Label htmlFor="mandant">Mandant</Label>
+              <Label htmlFor="mandant">{WORT.einzahl}</Label>
               <Suchauswahl
                 id="mandant"
                 moeglichkeiten={mandanten.map((m) => ({ wert: String(m.id), name: m.name }))}
                 wert={wert}
                 aufWert={aufWert}
-                platzhalter="Mandant wählen"
+                platzhalter={`${WORT.einzahl} wählen`}
               />
             </div>
           ) : (
-            <Meldung art="hinweis" titel="Noch kein Mandant zugeordnet">
-              Das macht die Verwaltung dieser App. Danach steht er hier.
+            <Meldung art="hinweis" titel={`Noch ${mit("kein")} zugeordnet`}>
+              Das macht die Verwaltung dieser App. Danach steht {er()} hier.
             </Meldung>
           )
         }
@@ -196,7 +197,7 @@ function Verwalten({
       zelle: (z) => (z.vorgemerkt ? `${z.benutzer} (noch nie geöffnet)` : z.benutzer),
       wert: (z) => z.benutzer,
     },
-    { schluessel: "mandant", titel: "Mandant", zelle: (z) => nameVon.get(z.mandant) ?? z.mandant, wert: (z) => nameVon.get(z.mandant) ?? "" },
+    { schluessel: "mandant", titel: WORT.einzahl, zelle: (z) => nameVon.get(z.mandant) ?? z.mandant, wert: (z) => nameVon.get(z.mandant) ?? "" },
     {
       schluessel: "entscheidet",
       titel: "Darf",
@@ -249,13 +250,13 @@ function Verwalten({
       )}
 
       {alleSehen && (
-        <Meldung art="hinweis" titel="Die Verwaltung sieht alle Mandanten">
-          Wer die Rolle der Verwaltung hat, sieht jeden Mandanten, ohne zugeordnet zu sein. Entscheiden darf trotzdem nur,
-          wer bei einem Mandanten als Entscheider markiert ist.
+        <Meldung art="hinweis" titel={`Die Verwaltung sieht alle ${akten()}`}>
+          Wer die Rolle der Verwaltung hat, sieht alle {akten()}, ohne zugeordnet zu sein. Entscheiden darf trotzdem nur,
+          wer bei {mit("ein", "dat")} als Entscheider markiert ist.
         </Meldung>
       )}
 
-      <Karte titel="Neuer Mandant" kennzeichen="mandant-neu">
+      <Karte titel={neu()} kennzeichen="mandant-neu">
         <form
           className="flex flex-col gap-2"
           onSubmit={(ereignis) => {
@@ -285,7 +286,7 @@ function Verwalten({
             aria-invalid={nameFehlt || undefined}
             aria-describedby={nameFehlt ? "mandant-name-fehlt" : undefined}
           />
-          {nameFehlt && <Fehlt id="mandant-name-fehlt">Ohne Namen gibt es keinen Mandanten.</Fehlt>}
+          {nameFehlt && <Fehlt id="mandant-name-fehlt">{`Ohne Namen gibt es ${mit("kein", "akk")}.`}</Fehlt>}
           <div className="flex justify-end">
             <Button type="submit" variant="solid" disabled={anlegen.isPending} data-kennzeichen="mandant-anlegen">
               Anlegen
@@ -298,7 +299,7 @@ function Verwalten({
         <div className="flex flex-col gap-2">
           <p className="text-ui-sm text-muted-foreground">
             Zur Wahl steht, wer die App schon einmal geöffnet hat. Wer noch nie da war, wird mit dem Namen seines Kontos
-            vorgemerkt und sieht seine Mandanten beim ersten Öffnen. Sehen heißt nicht entscheiden: freigeben darf nur,
+            vorgemerkt und sieht seine {akten()} beim ersten Öffnen. Sehen heißt nicht entscheiden: freigeben darf nur,
             wer als Entscheider markiert ist.
           </p>
           <Label htmlFor="zuordnen-konto">Konto</Label>
@@ -319,18 +320,18 @@ function Verwalten({
             placeholder="Name des Kontos, genau wie am Gerät"
           />
           {kontoFehlt && <Fehlt id="zuordnen-konto-fehlt">Welches Konto? Eines wählen oder den Namen eintragen.</Fehlt>}
-          <Label htmlFor="zuordnen-mandant">Mandant</Label>
+          <Label htmlFor="zuordnen-mandant">{WORT.einzahl}</Label>
           <Suchauswahl
             id="zuordnen-mandant"
             moeglichkeiten={mandanten.map((m) => ({ wert: String(m.id), name: m.name }))}
             wert={mandant}
             aufWert={setMandant}
-            platzhalter="Mandant wählen"
+            platzhalter={`${WORT.einzahl} wählen`}
           />
-          {mandantFehlt && <Fehlt id="zuordnen-mandant-fehlt">Welcher Mandant? Einen wählen.</Fehlt>}
+          {mandantFehlt && <Fehlt id="zuordnen-mandant-fehlt">{`${gross(mit("welch"))}? Bitte wählen.`}</Fehlt>}
           <div className="flex items-center gap-2">
             <Checkbox id="zuordnen-entscheidet" checked={entscheidet} onCheckedChange={(wert) => setEntscheidet(wert === true)} />
-            <Label htmlFor="zuordnen-entscheidet">Entscheidet über die Vorgänge dieses Mandanten</Label>
+            <Label htmlFor="zuordnen-entscheidet">{`Entscheidet über die Vorgänge ${mit("dies", "gen")}`}</Label>
           </div>
           <div className="flex justify-end">
             <Button
@@ -388,19 +389,19 @@ export function Mandanten() {
   return (
     <>
       <Kopf
-        titel="Mandanten"
-        beschreibung="Wer welchen Mandanten sieht und über seine Vorgänge entscheidet."
+        titel={WORT.mehrzahl}
+        beschreibung={`Wer ${mit("welch", "akk")} sieht und über die Vorgänge entscheidet.`}
         werkzeuge={<NeuLaden schluessel={["mandanten"]} />}
       />
-      <AsyncBoundary abfrage={uebersicht} laedt="Mandanten werden geholt">
+      <AsyncBoundary abfrage={uebersicht} laedt={`${WORT.mehrzahl} werden geholt`}>
         {({ verwaltung: darf }) =>
           darf ? (
             <AsyncBoundary abfrage={verwaltung} laedt="Zuordnungen werden geholt">
               {(daten) => <Verwalten {...daten} />}
             </AsyncBoundary>
           ) : (
-            <Meldung art="hinweis" titel="Mandanten pflegt die Verwaltung">
-              Welche Mandanten Sie sehen, legt die Verwaltung dieser App fest.
+            <Meldung art="hinweis" titel={`${WORT.mehrzahl} pflegt die Verwaltung`}>
+              Welche {akten()} Sie sehen, legt die Verwaltung dieser App fest.
             </Meldung>
           )
         }
