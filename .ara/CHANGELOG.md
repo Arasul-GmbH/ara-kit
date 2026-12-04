@@ -13,6 +13,12 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.105.0 (2026-12-04)
+
+Contract: up to 15
+
+- **The stage from the process sheet in the real flow (K17, outside tests 6 and 7 after PR 141).** Seven findings about the stage are closed. (1) **No stage in every case, no flow `freigabe`:** when the sheet names only conditional stages, `--new --prozess` deletes the scaffold's flow, `ERSTER_FLOW` in `kern/weiter.mjs` is `null`, `FLOW` in `server.mjs` names the first conditional flow, and a case whose condition does not hold is approved without approval; a value filled in later asks `weiter` as on submitting. (2) **"If no" knows "back for clarification":** `BEI_NEIN` takes `"klaeren"` besides rejected and approved, in every stage including the first: the case goes back into work without a run, can be changed and submitted again ("bei Nein klären sie eine günstigere Lösung"); both storages have `zurueckInArbeit`. (3) **The decision stays a decision next to the reading:** with fields and `ergebnis_bestaetigen` the step `entscheiden` stays when the sheet names a decision there, with its text and deadline. (4) **Deadlines from meetings:** "Monatssitzung", "Quartalssitzung", "Jour fixe" are read, also from "Who decides" without a step of their own; every approval step carries `frist_minuten`, and the plan claims only deadlines that stand in a flow. (5) **The kit writes the condition:** from field and threshold ("über 1.000 Euro", "mehr als 2.000 Euro netto", "ab 5.000 €") `--plan-aktiv` and `--formular` write the line in `weiter.mjs` and the test `backend/test/bedingung_<flow>.test.mjs`, once the form has exactly one fitting field of type amount (or number, by its name); otherwise `--build` names the exact line with the value in cents. `--new --prozess` connects every conditional flow in `server.mjs` itself, and `--build` stops while `weiter` never returns it. (6) **Board and club are not outside:** "Vorstand", "Verein", "ehrenamtlich" and "nicht im Büro" no longer ask for an account; a supporting association, supervisory board or advisory board still do. (7) **Field names are cut at a word end** (`unterschrift_der_schulleitung`, not `…_l`). The selftest carries both sheets as a case.
+
 ## 0.104.0 (2026-12-03)
 
 Contract: up to 15

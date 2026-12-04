@@ -34,7 +34,8 @@ heute läuft (`.ara/knowledge/process.de.md`): `node .ara/tools/process.mjs --li
   fertig ist. Eine Antwort, die dem Blatt widerspricht, gilt, und das Blatt bekommt die Berichtigung.
   **Eine Stufe, die nur in manchen Fällen kommt**, wird als eigener Flow gebaut
   (`--bedingt`, `flows/freigabe_<stufe>.md`); seine Bedingung steht in `backend/kern/weiter.mjs`,
-  nach dem Ja davor, mit einem Test mit und ohne sie: bis dahin **hält `--build` an**.
+  nach dem Ja davor, mit einem Test mit und ohne sie: bis dahin **hält `--build` an**. Feld und
+  Schwelle („über 1.000 Euro“) schreibt das Kit bei `--plan-aktiv` selbst, mit Test.
 - **Mit Lücken** (`process.mjs --check <kennung>`): zurück zu `/process`, nie darauf bauen.
 - **Keines, und niemand hat gesagt, wie die Arbeit läuft:** biete zuerst `/process` an, in einem Satz.
 

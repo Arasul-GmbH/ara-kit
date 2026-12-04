@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.105.0 (2026-12-04)
+
+Contract: up to 15
+
+- **Die Stufe aus dem Prozessblatt im echten Ablauf (K17, Fremdtests 6 und 7 nach PR 141).** Sieben Funde zur Stufe sind behoben. (1) **Keine Stufe in jedem Fall, kein Flow `freigabe`:** nennt das Blatt nur bedingte Stufen, löscht `--new --prozess` den Flow der Vorlage, `ERSTER_FLOW` in `kern/weiter.mjs` ist `null`, `FLOW` in `server.mjs` nennt den ersten bedingten Flow, und ein Vorgang, dessen Bedingung nicht gilt, ist ohne Freigabe genehmigt; ein später nachgetragener Wert fragt `weiter` wie beim Einreichen. (2) **„Bei Nein“ kennt „zurück zur Klärung“:** `BEI_NEIN` nimmt neben abgelehnt und genehmigt `"klaeren"`, in jeder Stufe, auch der ersten: der Vorgang geht ohne Lauf zurück in Arbeit, lässt sich ändern und neu einreichen („bei Nein klären sie eine günstigere Lösung“); beide Ablagen haben `zurueckInArbeit`. (3) **Die Entscheidung bleibt neben der Erkennung eine Entscheidung:** mit Feldern und `ergebnis_bestaetigen` bleibt der Schritt `entscheiden`, wenn das Blatt dort eine Entscheidung nennt, mit Text und Frist. (4) **Fristen aus Sitzungen:** „Monatssitzung“, „Quartalssitzung“, „Jour fixe“ werden gelesen, auch aus „Wer entscheidet“ ohne eigenen Schritt; jeder Freigabe-Schritt trägt `frist_minuten`, und der Plan behauptet nur Fristen, die in einem Flow stehen. (5) **Das Kit schreibt die Bedingung:** aus Feld und Schwelle („über 1.000 Euro“, „mehr als 2.000 Euro netto“, „ab 5.000 €“) schreiben `--plan-aktiv` und `--formular` die Zeile in `weiter.mjs` und den Test `backend/test/bedingung_<flow>.test.mjs`, sobald das Formular genau ein passendes Feld vom Typ Betrag (oder Zahl, nach seinem Namen) hat; sonst nennt `--build` die genaue Zeile mit dem Wert in Cent. `--new --prozess` schließt jeden bedingten Flow selbst in `server.mjs` an, und `--build` hält an, solange `weiter` ihn nie zurückgibt. (6) **Vorstand und Verein sind nicht außen:** „Vorstand“, „Verein“, „ehrenamtlich“ und „nicht im Büro“ fragen nicht mehr nach einem Konto; Trägerverein, Aufsichtsrat oder Beirat weiterhin. (7) **Feldnamen werden am Wortende gekürzt** (`unterschrift_der_schulleitung`, nicht `…_l`). Der Selbsttest trägt beide Blätter als Fall.
+
 ## 0.104.0 (2026-12-03)
 
 Contract: up to 15
