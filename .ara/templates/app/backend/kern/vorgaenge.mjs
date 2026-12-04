@@ -181,6 +181,18 @@ export function vorgaenge({
     return await ablage.weiterLaufen(vorgang.id, { lauf, flow: danach });
   }
 
+  /**
+   * Der Flow, nach dessen Ja `welcher` kam, oder `null`, wenn `welcher` beim Einreichen kam. Gefragt wird
+   * `weiter` selbst, mit jedem Flow, den die App kennt: so steht die Reihenfolge an einer Stelle.
+   */
+  async function stufeDavor(vorgang, welcher) {
+    if ((await weiter({ vorgang, nach: null })) === welcher) return null;
+    for (const kandidat of [flow, ...Object.keys(geraete)]) {
+      if (kandidat !== welcher && (await weiter({ vorgang, nach: kandidat })) === welcher) return kandidat;
+    }
+    return null;
+  }
+
   /** Ein Ereignis an den, der mitschreibt. Was dabei scheitert, hält den Vorgang nicht an. */
   async function melde(vorgang, was, wer, angaben = null) {
     try {
@@ -243,8 +255,12 @@ export function vorgaenge({
     const jetzt = vorgang.flow || flow;
     if (stand === "abgelehnt" && vorgang.status === "wartet" && beiNein[jetzt] === "klaeren" && typeof ablage.zurueckInArbeit === "function") {
       await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, es_gilt: "klaeren", ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
+      // Was vor dieser Stufe genehmigt war, bleibt: neu eingereicht, fragt der Kern ab dem Flow davor weiter
+      // („die Reklamation geht dann neu an den Geschäftsführer“, nicht noch einmal an alle).
+      const davor = await stufeDavor(vorgang, jetzt);
       return await ablage.zurueckInArbeit(vorgang.id, {
-        hinweis: `Die Stufe ${jetzt} hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Der Vorgang ist zurück in Arbeit: klären, ändern und neu einreichen.`,
+        flow: davor,
+        hinweis: `Die Stufe ${jetzt} hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Der Vorgang ist zurück in Arbeit: klären, ändern und neu einreichen${davor ? `; was vor ${jetzt} genehmigt war, bleibt genehmigt` : ""}.`,
       });
     }
 
@@ -341,8 +357,9 @@ export function vorgaenge({
       if (!vorgang || vorgang.status !== "genehmigt" || unterwegs.has(vorgang.id)) return vorgang;
       unterwegs.add(vorgang.id);
       try {
-        // Lief noch keine Stufe (beim Einreichen war keine fällig), fragt der Nachtrag wie beim Einreichen: nach = null.
-        const jetzt = vorgang.lauf ? vorgang.flow || flow : null;
+        // Lief noch keine Stufe (beim Einreichen war keine fällig), fragt der Nachtrag wie beim Einreichen: nach = null;
+        // nach einer Klärung ohne neue Stufe ab dem Flow, dessen Ja davor stand.
+        const jetzt = vorgang.lauf ? vorgang.flow || flow : vorgang.flow || null;
         const danach = await weiter({ vorgang, nach: jetzt });
         if (!danach || danach === jetzt || typeof ablage.weiterLaufen !== "function") return vorgang;
         const { lauf, fehler } = await starten({ ...vorgang, flow: danach }, danach);
@@ -435,12 +452,19 @@ export function vorgaenge({
       }
 
       // Welche Stufe zuerst entscheidet, sagt `weiter`; keine heißt: für diesen Vorgang ist keine Freigabe fällig.
-      const erster = await weiter({ vorgang, nach: null });
+      // Kommt der Vorgang aus einer Klärung (`flow` in Arbeit: der Flow, dessen Ja davor stand), fragt sie ab dort.
+      const nachKlaerung = vorgang.flow || null;
+      const erster = await weiter({ vorgang, nach: nachKlaerung });
       if (!erster) {
         await melde(vorgang, "genehmigt", null, { grund: "keine Stufe fällig" });
         return {
           status: 200,
-          vorgang: await ablage.fortschreiben(id, { ...vorgang, status: "genehmigt", bemerkung: "Für diesen Vorgang war nach der Regel der App keine Freigabe fällig.", hinweis: null }),
+          vorgang: await ablage.fortschreiben(id, {
+            ...vorgang,
+            status: "genehmigt",
+            bemerkung: nachKlaerung ? `Nach der Klärung war keine weitere Freigabe fällig; ${nachKlaerung} hatte genehmigt.` : "Für diesen Vorgang war nach der Regel der App keine Freigabe fällig.",
+            hinweis: null,
+          }),
           fehler: null,
         };
       }
@@ -450,6 +474,8 @@ export function vorgaenge({
       }
       if (lauf !== null) {
         await melde(vorgang, "eingereicht", wer || vorgang.von, { lauf, ...(erster !== flow ? { flow: erster } : {}) });
+        // Nach einer Klärung steht schon ein Flow am Vorgang; `weiterLaufen` setzt Lauf und Flow neu.
+        if (nachKlaerung && typeof ablage.weiterLaufen === "function") return { status: 200, vorgang: await ablage.weiterLaufen(id, { lauf, flow: erster }), fehler: null };
         return { status: 200, vorgang: await ablage.fortschreiben(id, { ...vorgang, status: "wartet", lauf, flow: erster, hinweis: null }), fehler: null };
       }
 

@@ -17920,11 +17920,12 @@ await checkAsync("Fremdtest 6 und 7 nach PR 141: ohne Stufe immer kein freigabe,
       ["der Antrag gilt als abgelehnt", "abgelehnt"],
       ["es bleibt bei der Absage", "abgelehnt"],
       ["nur das Vereinbarte wird gemacht", "genehmigt"],
+      ["der Kundenservice spricht noch einmal mit dem Kunden über eine kleinere Gutschrift, dann geht es neu an den Geschäftsführer", "klaeren"],
     ]) {
       assert(proc.beiNeinArt(zelle) === art, `„${zelle}“ gilt als ${proc.beiNeinArt(zelle)}, erwartet ${art}`);
     }
     // (d) Die Frist einer Sitzung, (f) wer außen ist, (g) Kennungen am Wortende.
-    assert(proc.fristAusWann("in der nächsten Monatssitzung") === 43200 && proc.fristAusWann("Vorstand in seiner Monatssitzung") === 43200 && proc.fristAusWann("in der Quartalssitzung") === 129600, "die Frist einer Sitzung wird nicht gelesen");
+    assert(proc.fristAusWann("in der nächsten Monatssitzung") === 43200 && proc.fristAusWann("Vorstand in seiner Monatssitzung") === 43200 && proc.fristAusWann("in der Quartalssitzung") === 129600 && proc.fristAusWann("innerhalb von zwei Arbeitstagen") === 2880, "die Frist einer Sitzung oder in Arbeitstagen wird nicht gelesen");
     assert(!proc.isOutside("Schatzmeisterin, Vorstand, ehrenamtlich, nicht im Büro") && !proc.isOutside("Vorstand in seiner Monatssitzung") && !proc.isOutside("Mitgliederversammlung des Vereins"), "Vorstand oder Verein gelten als außen");
     assert(proc.isOutside("Vorstand des Trägervereins") && proc.isOutside("Verwaltungsbeirat") && proc.isOutside("die Kundin"), "wer wirklich außen ist, wird nicht mehr erkannt");
     assert(felder.slug("Unterschrift der Schulleitung liegt vor") === "unterschrift_der_schulleitung" && felder.slug("Donaudampfschifffahrtsgesellschaftskapitän").length === 31, "eine Kennung wird mitten im Wort gekürzt");

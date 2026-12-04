@@ -554,13 +554,13 @@ const ZAHLWORT = { ein: 1, eine: 1, einer: 1, einem: 1, eines: 1, zwei: 2, drei:
 const EINHEIT = [
   [/^(?:minute|minuten|minutes?)$/, 1],
   [/^(?:stunde|stunden|hours?)$/, 60],
-  [/^(?:tag|tage|tagen|tages|werktag|werktage|werktagen|days?|working days?)$/, 1440],
+  [/^(?:tag|tage|tagen|tages|werktag|werktage|werktagen|arbeitstag|arbeitstage|arbeitstagen|geschäftstag|geschäftstage|geschäftstagen|days?|working days?|business days?)$/, 1440],
   [/^(?:woche|wochen|weeks?)$/, 10080],
   [/^(?:monat|monate|monaten|monats|months?)$/, 43200],
 ];
 export function fristAusWann(text) {
   const s = String(text ?? "").toLowerCase();
-  const m = s.match(/(?<![\p{L}\d])(\d+|ein|eine|einer|einem|eines|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|vierzehn|a|an|one|two|three|four|five|seven|ten)\s+(minuten?|minutes?|stunden?|hours?|tage[ns]?|tag|werktage?n?|working days?|days?|wochen?|weeks?|monate?[ns]?|months?)(?![\p{L}])/u);
+  const m = s.match(/(?<![\p{L}\d])(\d+|ein|eine|einer|einem|eines|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|vierzehn|a|an|one|two|three|four|five|seven|ten)\s+(minuten?|minutes?|stunden?|hours?|tage[ns]?|tag|werktage?n?|arbeitstage?n?|geschäftstage?n?|working days?|business days?|days?|wochen?|weeks?|monate?[ns]?|months?)(?![\p{L}])/u);
   const pro = s.match(/\b(?:einmal (?:im|pro|in der) (monat|woche)|monatlich|wöchentlich|täglich|once a (month|week))\b/);
   if (m) {
     const zahl = /^\d+$/.test(m[1]) ? Number(m[1]) : ZAHLWORT[m[1]];
@@ -592,7 +592,7 @@ export function beiNeinArt(text) {
   if (isNothing(s)) return "abgelehnt";
   if (/\bnur (?:das|die|der) (?:vereinbarte|bereits genehmigte|vorher genehmigte|bisher vereinbarte)\b|\bdas (?:vereinbarte|genehmigte) (?:wird|bleibt) (?:gemacht|bestehen)/.test(s)) return "genehmigt";
   if (/\b(?:absage|abgelehnt|ablehnung|endgültig|endgueltig|entfällt|entfaellt|wird nicht (?:gemacht|bezahlt|gefördert|gefoerdert|bestellt)|rejected|declined|cancel\w*)\b/.test(s)) return "abgelehnt";
-  if (/(?:klär|klaer|rücksprache|ruecksprache|rückfrage|rueckfrage|nachbesser|überarbeit|ueberarbeit|nachfrag|fragt nach|neu (?:einreich|vorleg|angebot)|zurück an|zurueck an|zurück zu[mr]?\b|zurueck zu[mr]?\b|günstiger|guenstiger|andere lösung|andere loesung|alternative|ändert|aendert|korrigier|clarif|rework|revise|resubmit|back to)/.test(s)) return "klaeren";
+  if (/(?:klär|klaer|rücksprache|ruecksprache|rückfrage|rueckfrage|nachbesser|überarbeit|ueberarbeit|nachfrag|fragt nach|neu (?:einreich|vorleg|angebot)|zurück an|zurueck an|zurück zu[mr]?\b|zurueck zu[mr]?\b|günstiger|guenstiger|andere lösung|andere loesung|alternative|ändert|aendert|korrigier|noch einmal|nochmal|erneut|neu an\b|spricht\b[^.;]*\bmit\b|bespricht|besprechen|verhandel|kleinere[nrs]?\b|reduzier|clarif|rework|revise|resubmit|back to|discuss)/.test(s)) return "klaeren";
   return "abgelehnt";
 }
 
