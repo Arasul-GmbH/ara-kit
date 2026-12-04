@@ -18,6 +18,7 @@ import { describeSheetConnections, planSheetConnections, servicesFromSheet } fro
 import { conditionalFlowName, parseAenderbar, parseAusloeser, parseFelder, parseStufen } from "./felder.mjs";
 import { validName } from "./appfile.mjs";
 import { akteAusText, parseAkte } from "./akte.mjs";
+import { schwelleLesen } from "./bedingung.mjs";
 
 /** Abschnitt zu Kennung, mit den Ueberschriften beider Sprachen. */
 const SECTIONS = Object.freeze({
@@ -567,6 +568,10 @@ export function fristAusWann(text) {
     if (zahl && faktor) return zahl * faktor;
   }
   if (/\b(?:am (?:selben|gleichen) tag|noch am selben tag|same day|binnen eines tages)\b/.test(s)) return 1440;
+  // Ein Gremium, das zu festen Zeiten tagt: die Frist reicht bis zur nächsten Sitzung (Fremdtest 7 nach PR 141, „Monatssitzung“).
+  if (/(?:monatssitzung|monatlichen? (?:sitzung|besprechung|versammlung)|tagt (?:einmal )?(?:im|pro|jeden) monat|tagt monatlich|monthly (?:meeting|board meeting)|meets (?:once )?a month|meets monthly)/.test(s)) return 43200;
+  if (/(?:quartalssitzung|vierteljährlich|vierteljaehrlich|tagt (?:einmal )?(?:im|pro|jedes) quartal|quarterly (?:meeting|board meeting)|meets (?:once )?a quarter)/.test(s)) return 129600;
+  if (/(?:wochensitzung|wöchentlichen? (?:sitzung|besprechung|teamsitzung)|wochenbesprechung|jour fixe|weekly (?:meeting|call))/.test(s)) return 10080;
   if (pro) {
     const wort = pro[1] || pro[2] || (/(monatlich)/.test(pro[0]) ? "monat" : /wöchentlich/.test(pro[0]) ? "woche" : "tag");
     return { monat: 43200, month: 43200, woche: 10080, week: 10080, tag: 1440 }[wort] ?? null;
@@ -574,19 +579,41 @@ export function fristAusWann(text) {
   return null;
 }
 
+/**
+ * Was ein Nein heißt, aus der Spalte „Bei Nein“: `"genehmigt"` (das Ja davor gilt weiter), `"klaeren"`
+ * (der Vorgang bleibt offen und wird nach einer Klärung neu eingereicht) oder `"abgelehnt"`.
+ *
+ * „Bei Nein klären sie eine günstigere Lösung“ passte bis 0.104.0 in keins von beiden und wurde
+ * abgelehnt (Fremdtest 6 nach PR 141). Eine Absage oder „gilt als abgelehnt“ bleibt abgelehnt, auch
+ * wenn sie begründet wird; im Zweifel abgelehnt, und der Kommentar in `weiter.mjs` zitiert das Blatt.
+ */
+export function beiNeinArt(text) {
+  const s = String(text ?? "").toLowerCase().replace(/\s+/g, " ");
+  if (isNothing(s)) return "abgelehnt";
+  if (/\bnur (?:das|die|der) (?:vereinbarte|bereits genehmigte|vorher genehmigte|bisher vereinbarte)\b|\bdas (?:vereinbarte|genehmigte) (?:wird|bleibt) (?:gemacht|bestehen)/.test(s)) return "genehmigt";
+  if (/\b(?:absage|abgelehnt|ablehnung|endgültig|endgueltig|entfällt|entfaellt|wird nicht (?:gemacht|bezahlt|gefördert|gefoerdert|bestellt)|rejected|declined|cancel\w*)\b/.test(s)) return "abgelehnt";
+  if (/(?:klär|klaer|rücksprache|ruecksprache|rückfrage|rueckfrage|nachbesser|überarbeit|ueberarbeit|nachfrag|fragt nach|neu (?:einreich|vorleg|angebot)|zurück an|zurueck an|zurück zu[mr]?\b|zurueck zu[mr]?\b|günstiger|guenstiger|andere lösung|andere loesung|alternative|ändert|aendert|korrigier|clarif|rework|revise|resubmit|back to)/.test(s)) return "klaeren";
+  return "abgelehnt";
+}
+
 export function sheetDecisions(sheet) {
   const schritt = (nr) => sheet.steps.rows.find((x) => Number(x.no) === Number(nr));
-  // Die Frist einer Stufe aus „Wann“ des Schrittes, den der Entscheider selbst tut.
+  // Die Frist einer Stufe: aus „Wann“ des Schrittes, den der Entscheider selbst tut, sonst aus der Zeile der
+  // Entscheidung selbst („Vorstand in seiner Monatssitzung“, ohne eigenen Schritt: Fremdtest 7 nach PR 141),
+  // zuletzt aus dem, was sein Schritt tut („stimmt in der Monatssitzung zu“).
   const fristVon = (r) => {
     const wer = firstClause(stated(r.who) || "").toLowerCase();
-    if (!wer) return null;
-    const eigen = sheet.steps.rows.filter((x) => {
-      const w = firstClause(String(x.who ?? "")).toLowerCase();
-      return w && (w.includes(wer) || wer.includes(w));
-    });
-    for (const x of eigen) {
-      const minuten = fristAusWann(x.when);
-      if (minuten) return { minuten, text: String(x.when).replace(/\s+/g, " ").trim() };
+    const eigen = wer
+      ? sheet.steps.rows.filter((x) => {
+          const w = firstClause(String(x.who ?? "")).toLowerCase();
+          return w && (w.includes(wer) || wer.includes(w));
+        })
+      : [];
+    // Nicht aus „In welchen Fällen“ oder „Worauf es sich stützt“: „länger als zwei Wochen“ dort ist eine Bedingung, keine Frist.
+    const quellen = [...eigen.map((x) => x.when), stated(r.who), ...eigen.map((x) => x.does)];
+    for (const quelle of quellen) {
+      const minuten = quelle ? fristAusWann(quelle) : null;
+      if (minuten) return { minuten, text: String(quelle).replace(/\s+/g, " ").trim() };
     }
     return null;
   };
@@ -644,8 +671,12 @@ export function findSheet(ref, customer = null) {
  * Behörde: sie haben meist kein Konto am Gerät, und eine Freigabe am Gerät erreicht sie dann nicht
  * (Fremdtest 3 nach Fremdtest 5, Verwaltungsbeirat). An den Worten der Spalte „Wer entscheidet“
  * erkannt; was nicht erkannt wird, fragt `/app` trotzdem nach der Liste in `app.md`.
+ *
+ * **Vorstand, Verein, ehrenamtlich und „nicht im Büro“ sind nicht außen** (Fremdtest 7 nach PR 141):
+ * in einem Verein ist der Vorstand das Haus, und wer nicht im Büro sitzt, gehört trotzdem dazu. Ein
+ * Trägerverein, ein Aufsichtsrat oder ein Beirat sind ein Gremium neben dem Haus und bleiben außen.
  */
-const AUSSEN = /\b(?:nicht (?:im|in der|in unserem|bei uns im) (?:haus|büro|buero|betrieb|firma|praxis|kanzlei|team)\b|nicht angestellt|ehrenamt\w*|vorstand\w*|trägerverein\w*|traegerverein\w*|verein\w*|extern\w*|au(?:ß|ss)erhalb|beirat\w*|verwaltungsbeirat\w*|eigentümer\w*|eigentuemer\w*|eigentümergemeinschaft|kund(?:e|in|en|innen)\b|auftraggeber\w*|bauherr\w*|behörde\w*|behoerde\w*|amt\b|gutachter\w*|versicherung\w*|bank\b|vermieter\w*|mieter\w*|lieferant\w*|gericht\w*|patient\w*|eltern\b|mandant\w*|gremium|gremien|aufsichtsrat\w*|notar\w*|external|outside|customer\w*|client\w*|owner\w*|landlord\w*|tenant\w*|insurer\w*|authority|authorities|supplier\w*|board\b|committee\w*|parents?\b)/i;
+const AUSSEN = /\b(?:nicht (?:im|in der|in unserem|bei uns im) (?:haus|betrieb|firma|praxis|kanzlei|team)\b|nicht angestellt|trägerverein\w*|traegerverein\w*|extern\w*|au(?:ß|ss)erhalb|beirat\w*|verwaltungsbeirat\w*|eigentümer\w*|eigentuemer\w*|eigentümergemeinschaft|kund(?:e|in|en|innen)\b|auftraggeber\w*|bauherr\w*|behörde\w*|behoerde\w*|amt\b|gutachter\w*|versicherung\w*|bank\b|vermieter\w*|mieter\w*|lieferant\w*|gericht\w*|patient\w*|eltern\b|mandant\w*|aufsichtsrat\w*|notar\w*|external|outside|customer\w*|client\w*|owner\w*|landlord\w*|tenant\w*|insurer\w*|authority|authorities|supplier\w*|supervisory board|parents?\b)/i;
 export const isOutside = (who) => !isNothing(who) && AUSSEN.test(String(who));
 
 /**
@@ -696,7 +727,7 @@ export function planSections(sheet, sheetRef) {
         // Was das Kit aus der Vorlage mitbringt und das Blatt nicht sagt, steht hier, nicht still im Code.
         ...sheetDecisions(sheet).map((e) =>
           e.frist
-            ? `- ${t(`Deadline of the stage ${e.stufe}: ${Math.round(e.frist.minuten / 1440)} days from "When" in the sheet ("${e.frist.text}"), \`frist_minuten: ${e.frist.minuten}\` in its flow; whether the device takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${Math.round(e.frist.minuten / 1440)} Tage aus „Wann“ im Blatt („${e.frist.text}“), \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow; ob das Gerät so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
+            ? `- ${t(`Deadline of the stage ${e.stufe}: ${Math.round(e.frist.minuten / 1440)} days from the sheet ("${e.frist.text}"), \`frist_minuten: ${e.frist.minuten}\` in its flow; whether the device takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${Math.round(e.frist.minuten / 1440)} Tage aus dem Blatt („${e.frist.text}“), \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow; ob das Gerät so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
             : `- ${t(`The stage ${e.stufe} has the scaffold's deadline of 24 hours (\`frist_minuten: 1440\` in the flow); the sheet names none under "When".`, `Die Stufe ${e.stufe} hat die Frist der Vorlage, 24 Stunden (\`frist_minuten: 1440\` im Flow); das Blatt nennt unter „Wann“ keine.`)}`
         ),
         ...(sheet.decisions.rows.length
@@ -740,7 +771,8 @@ export function planSections(sheet, sheetRef) {
  */
 function modelDraft(sheet) {
   const d = deriveApp(sheet);
-  const flows = [...(d.stufen || !d.bedingt ? ["freigabe"] : []), ...sheet.decisions.rows.filter((x) => isSometimes(x.cases)).map((x) => conditionalFlowName(x.stage))];
+  // Ohne Stufe, die immer kommt, gibt es den Flow `freigabe` nur, wenn er ein Papier liest (wie `--new --prozess` ihn anlegt).
+  const flows = [...(d.stufen || !d.bedingt || d.felder ? ["freigabe"] : []), ...sheet.decisions.rows.filter((x) => isSometimes(x.cases)).map((x) => conditionalFlowName(x.stage))];
   return [
     t(
       "Draft out of the scaffold, to be confirmed in the interview: after every decision the flow writes one sentence about who decided and how. That is a small task for a language model.",
@@ -772,23 +804,37 @@ function modelDraft(sheet) {
  */
 function flowDraft(sheet) {
   const d = deriveApp(sheet);
-  const lines = [t("Draft of the flow `freigabe` out of the process sheet, to be confirmed in the interview:", "Entwurf des Flows `freigabe` aus dem Prozessblatt, im Interview zu bestätigen:")];
+  const ohneImmer = !d.stufen && d.bedingt && !d.felder;
+  const lines = [
+    ohneImmer
+      ? t("Draft of the flows out of the process sheet, to be confirmed in the interview:", "Entwurf der Flows aus dem Prozessblatt, im Interview zu bestätigen:")
+      : t("Draft of the flow `freigabe` out of the process sheet, to be confirmed in the interview:", "Entwurf des Flows `freigabe` aus dem Prozessblatt, im Interview zu bestätigen:"),
+  ];
   lines.push(`- ${t("Starts by", "Startet durch")}: ${d.ausloeser ?? "hand"}`);
-  lines.push(`- ${t("Stages, in this order", "Stufen, in dieser Reihenfolge")}: ${d.stufen ?? t("one, from the scaffold", "eine, aus der Vorlage")}`);
+  if (ohneImmer) {
+    lines.push(
+      `- ${t(
+        "No stage comes in every case, so there is no flow `freigabe`: on submitting, only the stage whose condition holds comes; otherwise the case is approved without an approval.",
+        "Keine Stufe kommt in jedem Fall, also gibt es keinen Flow `freigabe`: beim Einreichen kommt nur die Stufe, deren Bedingung gilt; sonst ist der Vorgang ohne Freigabe genehmigt."
+      )}`
+    );
+  } else {
+    lines.push(`- ${t("Stages, in this order", "Stufen, in dieser Reihenfolge")}: ${d.stufen ?? (d.bedingt ? t("none; the flow only has the paper read and confirmed", "keine; der Flow lässt nur das Papier lesen und bestätigen") : t("one, from the scaffold", "eine, aus der Vorlage"))}`);
+  }
   if (d.stufen?.includes(",")) {
     lines.push(`- ${t("Every stage here is asked in every run.", "Jede Stufe hier wird in jedem Lauf gefragt.")}`);
   }
-  if (!d.stufen && d.bedingt) {
-    lines.push(
-      `- ${t(
-        "No stage comes in every case: the scaffold's flow `freigabe` still asks one approval in every run until the condition code replaces it. The check says so.",
-        "Keine Stufe kommt in jedem Fall: der Flow `freigabe` der Vorlage holt noch in jedem Lauf eine Freigabe ein, bis der Code der Bedingung ihn ersetzt. Die Prüfung meldet es."
-      )}`
-    );
-  }
   for (const r of sheet.decisions.rows.filter((x) => isSometimes(x.cases))) {
+    const selbst = schwelleLesen(r.cases);
+    const code = selbst
+      ? t(
+          `The condition (${selbst.text}) is written by the kit itself into backend/kern/weiter.mjs, with a test, as soon as the form below has a field of type ${selbst.euro ? "amount" : "number"} for it.`,
+          `Die Bedingung (${selbst.text}) schreibt das Kit selbst nach backend/kern/weiter.mjs, mit Test, sobald das Formular unten ein Feld vom Typ ${selbst.euro ? "Betrag" : "Zahl"} dafür hat.`
+        )
+      : t("The condition is code in the backend that is written in the interview; the check says while it is missing.", "Die Bedingung ist Code im Backend, der im Interview geschrieben wird; die Prüfung meldet es, solange er fehlt.");
+    const nein = { klaeren: t("A no sends the case back for clarification; it stays open and is submitted again.", "Ein Nein gibt den Vorgang zur Klärung zurück; er bleibt offen und wird neu eingereicht."), genehmigt: t("A no leaves the yes before standing.", "Ein Nein lässt das Ja davor stehen."), abgelehnt: t("A no rejects the case.", "Ein Nein lehnt den Vorgang ab.") }[beiNeinArt(r.no)];
     lines.push(
-      `- ${t(`The stage ${r.stage} comes ${onlyWhen(r.cases)}. It is a flow of its own, \`${conditionalFlowName(r.stage)}\`, which the app starts only then. The condition is code in the backend that is written in the interview; the check says while it is missing.`, `Die Stufe ${r.stage} kommt ${onlyWhen(r.cases)}. Sie ist ein eigener Flow, \`${conditionalFlowName(r.stage)}\`, den die App nur dann startet. Die Bedingung ist Code im Backend, der im Interview geschrieben wird; die Prüfung meldet es, solange er fehlt.`)}`
+      `- ${t(`The stage ${r.stage} comes ${onlyWhen(r.cases)}. It is a flow of its own, \`${conditionalFlowName(r.stage)}\`, which the app starts only then.`, `Die Stufe ${r.stage} kommt ${onlyWhen(r.cases)}. Sie ist ein eigener Flow, \`${conditionalFlowName(r.stage)}\`, den die App nur dann startet.`)} ${code} ${nein}`
     );
   }
   if (d.felder) {

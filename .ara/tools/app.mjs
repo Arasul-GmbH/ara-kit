@@ -200,7 +200,8 @@ import { kontenMitZugang, kreisHinweis, nutztFreigaben } from "./lib/kreis.mjs";
 import { addPatterns, wirablePatterns, wiringLines } from "./lib/wiring.mjs";
 import { AKTE_DATEIEN, akteAusText, akteSchreiben, nenne, parseAkte } from "./lib/akte.mjs";
 import { appFormular, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI } from "./lib/formular.mjs";
-import { checkSheet, deriveApp, findSheet, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
+import { beiNeinArt, checkSheet, deriveApp, findSheet, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
+import { bedingungenSchreiben, bedingungImCode, bedingungPlanen, schwelleLesen } from "./lib/bedingung.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -648,31 +649,62 @@ function createApp(name) {
     const flowFile = join(dir, "flows", "freigabe.md");
     // Liefert der Flow ein Ergebnis, übergibt das Gerät es nach der letzten Stufe an die Route des Backends.
     fields.abschluss = liefertErgebnis(fields) ? ABSCHLUSS_STANDARD : null;
+    // Nennt das Blatt die Entscheidungen, behält jede Stufe ihren Schritt, auch neben der Erkennung (Fremdtest 7 nach PR 141).
+    fields.ausBlatt = Boolean(blatt?.entscheidungen.length);
     const geruest = readFileSync(flowFile, "utf8");
     writeFileSync(flowFile, applyAbschluss(applyRecognition(applyFlowFields(geruest, fields), fields), { route: fields.abschluss }));
     // Eine Stufe, die nur manchmal kommt, ist ein Flow für sich: der Flow `freigabe` kennt keine Bedingung.
     const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
+    const serverDatei = join(dir, "backend", "server.mjs");
+    const entscheidungZu = (name) => blatt?.entscheidungen.find((e) => stageSlug(e.stufe) === name) ?? null;
+    const neinZeile = (flow, beiNein) => {
+      const art = beiNeinArt(beiNein);
+      const satz = String(beiNein ?? "").replace(/\s+/g, " ").trim() || "nicht gesagt";
+      return `  ${flow}: "${art}", // Bei Nein laut Blatt: ${satz}. "abgelehnt": der Vorgang ist abgelehnt; "klaeren": er geht zurück in Arbeit und wird neu eingereicht; "genehmigt": das Ja davor gilt weiter.`;
+    };
+    const bedingte = [];
     for (const eintrag of fields.bedingt ?? []) {
-      const zeitpunkt = blatt?.entscheidungen.find((e) => stageSlug(e.stufe) === eintrag.stufe.name)?.zeitpunkt ?? null;
+      const zeitpunkt = entscheidungZu(eintrag.stufe.name)?.zeitpunkt ?? null;
       const eigener = conditionalFlow(geruest, eintrag, { zeitpunkt });
       writeFileSync(join(dir, "flows", `${eigener.name}.md`), eigener.text);
-      // Wo die Bedingung hingehört, steht in der Datei selbst: ein Kommentar startet nichts, der Bau hält an, bis sie da ist.
+      bedingte.push(eigener.name);
+      // Wo die Bedingung hingehört, steht in der Datei selbst. Liest das Kit sie aus Feld und Schwelle, schreibt es
+      // sie mit --plan-aktiv selbst, sobald das Formular steht; sonst hält der Bau an, bis sie da ist.
       if (existsSync(weiterDatei)) {
         const text = readFileSync(weiterDatei, "utf8");
-        const zeile = `  // ${eigener.name}: kommt ${onlyWhen(eintrag.bedingung, { de: true })}${zeitpunkt ? `, ${zeitpunkt}` : ""}. Noch zu schreiben, mit Test in test/. Entsteht der Wert erst nach dem Einreichen, bleibt sein Feld frei und wird am genehmigten Vorgang nachgetragen.${/euro|€|\beur\b|betrag|kosten|preis/i.test(eintrag.bedingung) ? " Beträge stehen in angaben in Cent: 5.000 Euro sind 500000." : ""}`;
-        // Was ein Nein dort heißt, ausdrücklich und mit dem Satz des Blattes: lehnt es alles ab, oder bleibt das Ja davor?
-        const beiNein = blatt?.entscheidungen.find((e) => stageSlug(e.stufe) === eintrag.stufe.name)?.beiNein ?? "";
-        // Nur ausdrücklich „das Ja davor gilt weiter“ ist genehmigt; „es bleibt bei der Absage“ oder „bei der bisherigen
-        // Leistung“ heißt: der Antrag ist abgelehnt (Fremdtests C und D nach PR 140). Im Zweifel abgelehnt, sichtbar im Kommentar.
-        const bleibt = /\bnur (?:das|die|der) (?:vereinbarte|bereits genehmigte|vorher genehmigte|bisher vereinbarte)\b|\bdas (?:vereinbarte|genehmigte) (?:wird|bleibt) (?:gemacht|bestehen)/i.test(beiNein);
-        const neinZeile = `  ${eigener.name}: "${bleibt ? "genehmigt" : "abgelehnt"}", // Bei Nein laut Blatt: ${beiNein.replace(/\s+/g, " ").trim() || "nicht gesagt"}. "genehmigt" hieße: das Ja davor gilt weiter.`;
+        const schwelle = schwelleLesen(eintrag.bedingung);
+        const zeile = `  // ${eigener.name}: kommt ${onlyWhen(eintrag.bedingung, { de: true })}${zeitpunkt ? `, ${zeitpunkt}` : ""}. Noch zu schreiben, mit Test in test/.${schwelle ? ` Das Kit schreibt sie mit --plan-aktiv selbst, sobald das Formular ein Feld vom Typ ${schwelle.euro ? "Betrag" : "Zahl"} dafür hat.` : ""} Entsteht der Wert erst nach dem Einreichen, bleibt sein Feld frei und wird am genehmigten Vorgang nachgetragen.${/euro|€|\beur\b|betrag|kosten|preis/i.test(eintrag.bedingung) ? " Beträge stehen in angaben in Cent: 5.000 Euro sind 500000." : ""}`;
         writeFileSync(
           weiterDatei,
           text
             .replace("  // Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier.\n", (m) => `${m}${zeile}\n`)
-            .replace("export const BEI_NEIN = {\n", (m) => `${m}${neinZeile}\n`)
+            .replace("export const BEI_NEIN = {\n", (m) => `${m}${neinZeile(eigener.name, entscheidungZu(eintrag.stufe.name)?.beiNein)}\n`)
         );
       }
+    }
+    // Was ein Nein in der Stufe heißt, die immer kommt: nur „klaeren“ ändert dort etwas (ein Ja davor gibt es nicht).
+    const immer = (fields.stufen ?? []).map((x) => entscheidungZu(x.name)).filter(Boolean);
+    if (immer.length && immer.every((e) => beiNeinArt(e.beiNein) === "klaeren") && existsSync(weiterDatei)) {
+      const text = readFileSync(weiterDatei, "utf8");
+      writeFileSync(weiterDatei, text.replace("export const BEI_NEIN = {\n", (m) => `${m}${neinZeile("freigabe", immer.map((e) => e.beiNein).join("; "))}\n`));
+    }
+    // Kommt keine Stufe in jedem Fall, gibt es keinen Flow, der bei jedem Vorgang fragt (Fremdtest 6 nach PR 141):
+    // `freigabe` fällt weg, beim Einreichen kommt nur die Stufe, deren Bedingung gilt. Liest der Flow ein Papier, bleibt
+    // er, denn gelesen wird jedes Mal; dann fragt er nur die Erkennung, keine Entscheidung.
+    const ohneImmer = bedingte.length && !fields.stufen?.length && !fields.felder?.length;
+    if (ohneImmer) {
+      rmSync(flowFile, { force: true });
+      if (existsSync(weiterDatei)) {
+        writeFileSync(weiterDatei, readFileSync(weiterDatei, "utf8").replace(/^export const ERSTER_FLOW = "freigabe";$/m, "export const ERSTER_FLOW = null; // Keine Stufe kommt in jedem Fall: ohne erfüllte Bedingung ist keine Freigabe fällig."));
+      }
+    }
+    // Der Anschluss jedes bedingten Flows im Backend: eine Zeile, die aus dem Blatt feststeht, schreibt das Kit selbst.
+    if (bedingte.length && existsSync(serverDatei)) {
+      let text = readFileSync(serverDatei, "utf8");
+      const [erster, ...weitere] = ohneImmer ? bedingte : [null, ...bedingte];
+      if (erster) text = text.replace(/^const FLOW = "freigabe";$/m, `const FLOW = ${JSON.stringify(erster)}; // der erste Flow, den die App anschließt; welcher beim Einreichen kommt, sagt kern/weiter.mjs`);
+      text = text.replace(/^const geraete = \{\n/m, (m) => `${m}${weitere.map((n) => `  ${n}: anschluss(vereinbarung, process.env, { name: NAME, flow: ${JSON.stringify(n)} }),\n`).join("")}`);
+      writeFileSync(serverDatei, text);
     }
   }
   // Der Text jeder Freigabe sagt, was das Blatt zur Entscheidung sagt: wer, worauf gestützt, was ein Nein heißt.
@@ -756,19 +788,26 @@ function createApp(name) {
         : []),
       ...(fields.bedingt && !fields.stufen
         ? [
-            t(
-              "- No stage comes in every case: the flow freigabe is still the scaffold's and asks one approval in every run. It goes when the condition code is written (--check says so): FLOW in backend/server.mjs then points at the flow the condition picks.",
-              "- Keine Stufe kommt in jedem Fall: der Flow freigabe ist noch der der Vorlage und holt in jedem Lauf eine Freigabe ein. Er entfällt, wenn der Code der Bedingung geschrieben ist (--check sagt es): FLOW in backend/server.mjs zeigt dann auf den Flow, den die Bedingung wählt."
-            ),
+            fields.felder
+              ? t(
+                  "- No decision comes in every case: the flow freigabe only has the paper read and the reading confirmed in every run; the decisions are the conditional flows below.",
+                  "- Keine Entscheidung kommt in jedem Fall: der Flow freigabe lässt in jedem Lauf nur das Papier lesen und die Erkennung bestätigen; die Entscheidungen sind die bedingten Flows unten."
+                )
+              : t(
+                  "- No stage comes in every case: there is no flow freigabe. On submitting, only the stage whose condition holds comes; otherwise no approval is due (ERSTER_FLOW = null in backend/kern/weiter.mjs).",
+                  "- Keine Stufe kommt in jedem Fall: es gibt keinen Flow freigabe. Beim Einreichen kommt nur die Stufe, deren Bedingung gilt; sonst ist keine Freigabe fällig (ERSTER_FLOW = null in backend/kern/weiter.mjs)."
+                ),
           ]
         : []),
       ...(fields.bedingt
-        ? fields.bedingt.map((e) =>
-            t(
-              `- Stage "${e.stufe.bezeichnung}" comes ${onlyWhen(e.bedingung)}. It is its own flow, flows/${conditionalFlowName(e.stufe.bezeichnung)}.md, which the app has to start only then. That condition is code in the backend that is still to be written, with a test in backend/test/; --build stops until both are there.`,
-              `- Stufe „${e.stufe.bezeichnung}“ kommt ${onlyWhen(e.bedingung)}. Sie ist ein eigener Flow, flows/${conditionalFlowName(e.stufe.bezeichnung)}.md, den die App nur dann starten muss. Diese Bedingung ist Code im Backend, der noch zu schreiben ist, mit einem Test in backend/test/; --build hält an, bis beides da ist.`
-            )
-          )
+        ? fields.bedingt.map((e) => {
+            const flowName = conditionalFlowName(e.stufe.bezeichnung);
+            const selbst = schwelleLesen(e.bedingung);
+            return t(
+              `- Stage "${e.stufe.bezeichnung}" comes ${onlyWhen(e.bedingung)}. It is its own flow, flows/${flowName}.md, connected in backend/server.mjs. ${selbst ? `The condition (${selbst.text}) is written by the kit itself, with its test, as soon as --plan-aktiv puts a field of type ${selbst.euro ? "amount" : "number"} into the form.` : "The condition is code still to be written in backend/kern/weiter.mjs, with a test in backend/test/; --build stops until both are there."}`,
+              `- Stufe „${e.stufe.bezeichnung}“ kommt ${onlyWhen(e.bedingung)}. Sie ist ein eigener Flow, flows/${flowName}.md, angeschlossen in backend/server.mjs. ${selbst ? `Die Bedingung (${selbst.text}) schreibt das Kit selbst, mit Test, sobald --plan-aktiv ein Feld vom Typ ${selbst.euro ? "Betrag" : "Zahl"} ins Formular bringt.` : "Die Bedingung ist Code, der in backend/kern/weiter.mjs noch zu schreiben ist, mit einem Test in backend/test/; --build hält an, bis beides da ist."}`
+            );
+          })
         : []),
       ...(fields.felder
         ? [
@@ -1040,6 +1079,12 @@ function formularAusDemPlan(app, file, formular) {
     return [t(`The plan names ${formular.felder.length} fields, and this app has no ${FORMULAR_DATEI} (it is older than kit 0.104.0): its form follows the plan only by hand.`, `Der Plan nennt ${formular.felder.length} Felder, und diese App hat keine ${FORMULAR_DATEI} (sie ist älter als Kit 0.104.0): ihr Formular folgt dem Plan nur von Hand.`)];
   }
   formularSchreiben(app.dir, formular, `plan ${file}`);
+  // Erst das Formular, dann was daraus für die Bedingungen der Stufen folgt.
+  return [...formularZeilen(formular), ...bedingungenAusFormular(app, formular.felder)];
+}
+
+/** Was `--plan-aktiv` und `--formular` über das geschriebene Formular sagen. */
+function formularZeilen(formular) {
   return [
     t(
       `The form "${formular.titel}" now follows the plan: ${formular.felder.map((f) => `${f.bezeichnung}${f.pflicht ? "*" : ""}`).join(", ")} (* required), in ${FORMULAR_DATEI}.`,
@@ -1055,6 +1100,34 @@ function formularAusDemPlan(app, file, formular) {
         ]
       : []),
   ];
+}
+
+/**
+ * Die Bedingungen der bedingten Stufen, die das Kit aus Feld und Schwelle selbst schreibt
+ * (`lib/bedingung.mjs`), sobald das Formular steht: die Zeile in `backend/kern/weiter.mjs` und ihr
+ * Test. Bis 0.104.0 hielt `--build` an, bis jemand sie schrieb (Fremdtests 6 und 7 nach PR 141).
+ */
+function bedingungenAusFormular(app, felder) {
+  const flowsDir = join(app.dir, "flows");
+  if (!existsSync(flowsDir)) return [];
+  const flows = Object.fromEntries(
+    readdirSync(flowsDir)
+      .filter((f) => f.endsWith(".md"))
+      .map((f) => [f.replace(/\.md$/, ""), readFileSync(join(flowsDir, f), "utf8")])
+  );
+  const ergebnis = bedingungenSchreiben({ backendDir: join(app.dir, "backend"), flows, felder });
+  return ergebnis.flatMap((e) => {
+    if (e.geschrieben) {
+      return [
+        t(
+          `Condition of ${e.flow} written by the kit: ${e.zeile} (backend/kern/weiter.mjs, field "${e.feld.bezeichnung}"), with its test backend/test/bedingung_${e.flow}.test.mjs.`,
+          `Bedingung von ${e.flow} vom Kit geschrieben: ${e.zeile} (backend/kern/weiter.mjs, Feld „${e.feld.bezeichnung}“), mit Test backend/test/bedingung_${e.flow}.test.mjs.`
+        ),
+      ];
+    }
+    if (e.fehlt) return [t(`Condition of ${e.flow} not written by the kit: ${e.fehlt}`, `Bedingung von ${e.flow} nicht vom Kit geschrieben: ${e.fehlt}`)];
+    return [];
+  });
 }
 
 function shiftPlan(app, file, to) {
@@ -2441,15 +2514,23 @@ function conditionFindings(dir, manifest) {
     serverFile && existsSync(serverFile) ? readFileSync(serverFile, "utf8") : null,
     buildRoot && existsSync(join(buildRoot, "kern", "weiter.mjs")) ? readFileSync(join(buildRoot, "kern", "weiter.mjs"), "utf8") : null
   );
+  // Gibt `weiter` den Flow je zurück? Nur, wo die App die Stelle der Vorlage hat (kern/weiter.mjs, seit 0.104.0).
+  const weiterFile = buildRoot ? join(buildRoot, "kern", "weiter.mjs") : null;
+  const weiterText = weiterFile && existsSync(weiterFile) ? readFileSync(weiterFile, "utf8") : null;
+  const felder = appFormular(dir)?.felder ?? [];
   return [
     ...uebrig,
-    ...dateien.flatMap((file) =>
-      conditionalFlowFindings(file.replace(/\.md$/, ""), readFileSync(join(path, file), "utf8"), {
+    ...dateien.flatMap((file) => {
+      const name = file.replace(/\.md$/, "");
+      const text = readFileSync(join(path, file), "utf8");
+      return conditionalFlowFindings(name, text, {
         backend: Boolean(manifest?.backend),
         imQuelltext: (flow) => backendStartsFlow(dir, manifest, flow),
         imTest: (flow) => backendTestsFlow(dir, manifest, flow),
-      })
-    ),
+        imWeiter: weiterText === null ? null : (flow) => bedingungImCode(weiterText, flow),
+        vorschlag: bedingungPlanen({ flow: name, flowText: text, felder }),
+      });
+    }),
   ];
 }
 

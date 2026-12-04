@@ -40,7 +40,7 @@
     {
       "method": "POST",
       "path": "vorgaenge",
-      "purpose": "Einen Vorgang einreichen und damit den Flow freigabe starten.",
+      "purpose": "Einen Vorgang einreichen; die App startet die Freigabe, die für ihn fällig ist.",
       "params": [
         { "name": "titel", "type": "string", "required": true },
         { "name": "text", "type": "string", "required": false }

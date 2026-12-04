@@ -81,8 +81,10 @@
  * Einreichen noch nicht gibt (ein neuer Kostenvoranschlag während der Arbeit), bleibt sein Feld im
  * Formular frei und wird am genehmigten Vorgang nachgetragen; `nachgetragen(id)` fragt `weiter`
  * dann noch einmal, und kommt eine Stufe, wartet der Vorgang wieder. **Ein Nein muss nicht alles
- * beenden:** `beiNein` (aus `kern/weiter.mjs`) nennt je Flow außer dem ersten, ob sein Nein den
- * Vorgang ablehnt (`"abgelehnt"`, die Vorgabe) oder das Ja davor stehen lässt (`"genehmigt"`).
+ * beenden:** `beiNein` (aus `kern/weiter.mjs`) nennt je Flow, ob sein Nein den Vorgang ablehnt
+ * (`"abgelehnt"`, die Vorgabe), das Ja davor stehen lässt (`"genehmigt"`, nur nach einer früheren
+ * Stufe) oder ihn zur Klärung zurück in Arbeit gibt (`"klaeren"`, in jeder Stufe; die Ablage braucht
+ * dafür `zurueckInArbeit`).
  *
  * `argumente` gibt dem Lauf außer Nummer und Einreicher weitere Argumente mit, aus dem
  * Vorgang, auch asynchron: das Muster Belege nennt dort die Endung des Belegs, damit das
@@ -235,8 +237,18 @@ export function vorgaenge({
       }
     }
 
-    // Nein in einer späteren Stufe, nach der das Ja davor stehen bleibt (`BEI_NEIN` in kern/weiter.mjs).
+    // Nein, und das Blatt sagt: dann wird geklärt, nicht abgelehnt (`BEI_NEIN` in kern/weiter.mjs, „klaeren“). Der
+    // Vorgang geht zurück in Arbeit, ohne Lauf: er lässt sich ändern und nach der Klärung neu einreichen. In jeder
+    // Stufe, auch der ersten (Fremdtest 6 nach PR 141: „bei Nein klären sie eine günstigere Lösung“).
     const jetzt = vorgang.flow || flow;
+    if (stand === "abgelehnt" && vorgang.status === "wartet" && beiNein[jetzt] === "klaeren" && typeof ablage.zurueckInArbeit === "function") {
+      await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, es_gilt: "klaeren", ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
+      return await ablage.zurueckInArbeit(vorgang.id, {
+        hinweis: `Die Stufe ${jetzt} hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Der Vorgang ist zurück in Arbeit: klären, ändern und neu einreichen.`,
+      });
+    }
+
+    // Nein in einer späteren Stufe, nach der das Ja davor stehen bleibt (`BEI_NEIN` in kern/weiter.mjs).
     if (stand === "abgelehnt" && vorgang.status === "wartet" && jetzt !== flow && beiNein[jetzt] === "genehmigt") {
       await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, es_gilt: "genehmigt" });
       return await ablage.fortschreiben(vorgang.id, {
@@ -329,7 +341,8 @@ export function vorgaenge({
       if (!vorgang || vorgang.status !== "genehmigt" || unterwegs.has(vorgang.id)) return vorgang;
       unterwegs.add(vorgang.id);
       try {
-        const jetzt = vorgang.flow || flow;
+        // Lief noch keine Stufe (beim Einreichen war keine fällig), fragt der Nachtrag wie beim Einreichen: nach = null.
+        const jetzt = vorgang.lauf ? vorgang.flow || flow : null;
         const danach = await weiter({ vorgang, nach: jetzt });
         if (!danach || danach === jetzt || typeof ablage.weiterLaufen !== "function") return vorgang;
         const { lauf, fehler } = await starten({ ...vorgang, flow: danach }, danach);

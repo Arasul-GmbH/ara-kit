@@ -55,15 +55,27 @@ const ARTEN_WORTE = {
 
 const UMLAUTE = { "ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "Ä": "ae", "Ö": "oe", "Ü": "ue" };
 
-/** Ein Anzeigename als Kennung: klein, ohne Umlaut, `_` statt allem Anderen. */
+/**
+ * Ein Anzeigename als Kennung: klein, ohne Umlaut, `_` statt allem Anderen, höchstens 31 Zeichen.
+ * Gekürzt wird am Wortende, nicht mitten im Wort: aus „Unterschrift der Schulleitung liegt vor“
+ * wurde bis 0.104.0 `unterschrift_der_schulleitung_l` (Fremdtest 7 nach PR 141). Nur ein einzelnes
+ * Wort, das allein länger ist, wird hart geschnitten.
+ */
 export function slug(text) {
-  return String(text)
+  const ganz = String(text)
     .replace(/[äöüßÄÖÜ]/g, (c) => UMLAUTE[c])
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
-    .replace(/^[^a-z]+/, "")
-    .slice(0, 31);
+    .replace(/^[^a-z]+/, "");
+  return kuerzen(ganz, 31);
+}
+
+/** Eine Kennung aus Wörtern mit `_` auf höchstens `max` Zeichen, am Wortende gekürzt. */
+export function kuerzen(kennung, max) {
+  if (kennung.length <= max) return kennung;
+  const bisWort = kennung.slice(0, max + 1).replace(/_[^_]*$/, "");
+  return (bisWort && bisWort.length <= max ? bisWort : kennung.slice(0, max)).replace(/_+$/, "");
 }
 
 function split(value) {
@@ -360,7 +372,7 @@ const KEIN_SCHRITT_TEXT = [
  * `entscheiden`: mit mehr als einer Stufe wird daraus ein Schritt je Stufe, der die Stufe in
  * `parameter.stufe` nennt, wie der Kontrakt es verlangt.
  */
-export function applyFlowFields(text, { arten, ausloeser, stufen, felder } = {}) {
+export function applyFlowFields(text, { arten, ausloeser, stufen, felder, ausBlatt = false } = {}) {
   let out = text;
   const head = [];
   if (arten?.length) head.push(`arten: [${arten.join(", ")}]`);
@@ -389,7 +401,10 @@ export function applyFlowFields(text, { arten, ausloeser, stufen, felder } = {})
   if (block && (stufen?.length || erkennungIstPruefung({ felder, arten }))) {
     const liste = stufen?.length ? stufen : [null];
     const many = liste.length > 1;
-    const eigene = erkennungIstPruefung({ felder, arten }) || (felder?.length && many) ? liste.slice(1) : liste;
+    // Nennt das Prozessblatt die Entscheidung einer Stufe (`ausBlatt`), ist sie mehr als das Bestätigen der
+    // erkannten Angaben: die Budgetentscheidung der Schatzmeisterin ist nicht „Felder richtig gelesen“
+    // (Fremdtest 7 nach PR 141). Dann behält jede Stufe ihren Schritt, mit Frist und dem Text des Blattes.
+    const eigene = !ausBlatt && (erkennungIstPruefung({ felder, arten }) || (felder?.length && many)) ? liste.slice(1) : liste;
     const steps = eigene.map((s) => {
       let step = s ? block[0].replace(/ {6}titel:/, `      stufe: ${s.name}\n      titel:`) : block[0];
       if (many) step = step.replace("- name: entscheiden", `- name: entscheiden_${s.name}`);
@@ -457,7 +472,7 @@ export function applyDecisionText(text, stufe, entscheidung, app, { eigeneBeschr
 export function conditionalFlowName(label) {
   const stage = slug(label);
   // `freigabe_freigabe` sagt nichts und `freigabe` waere der Flow der Vorlage selbst.
-  return `freigabe_${stage === "freigabe" ? "bedingt" : stage}`.slice(0, 31).replace(/_+$/, "");
+  return kuerzen(`freigabe_${stage === "freigabe" ? "bedingt" : stage}`, 31);
 }
 
 /**
@@ -568,7 +583,8 @@ export function testsCondition(name, dateien) {
 }
 
 export function startsFlow(name, dateien) {
-  const anschluss = new RegExp(`\\bflow\\s*:\\s*(["'\`])${name}\\1`);
+  // Der erste Flow steht in server.mjs als `const FLOW = "<name>"` und wird über `geraet` angeschlossen (ohne Stufe, die immer kommt).
+  const anschluss = new RegExp(`\\bflow\\s*:\\s*(["'\`])${name}\\1|\\bconst FLOW\\s*=\\s*(["'\`])${name}\\2`);
   return dateien.some(({ pfad, text }) => {
     if (IST_TEST.test(pfad)) return false;
     return String(text)
@@ -583,13 +599,25 @@ export function startsFlow(name, dateien) {
  * das Backend ihn startet (siehe `startsFlow`). Die Meldung sagt, was zu schreiben ist: der Anschluss,
  * der Start zum Zeitpunkt des Blattes, die Angabe, an der die Bedingung haengt, und was ein Nein heisst.
  */
-export function conditionalFlowFindings(name, text, { backend, imQuelltext, imTest = null }) {
+export function conditionalFlowFindings(name, text, { backend, imQuelltext, imTest = null, imWeiter = null, vorschlag = null }) {
   const bedingung = text.match(/^# Bedingung: (.+?)\. Diesen Flow startet die App nur dann, im Backend\.$/m)?.[1];
   if (!bedingung || !backend) return [];
   const zeitpunkt = text.match(/^# Zeitpunkt: (.+)$/m)?.[1]?.trim() ?? null;
-  // Nach welchem Flow die Stufe kommt: nach dem Ja bei einer Stufe, die immer kommt, ist das der Flow `freigabe`.
+  // Nach welchem Flow die Stufe kommt: nach dem Ja bei einer Stufe, die immer kommt, ist das der Flow `freigabe`; sonst beim Einreichen.
   const nach = zeitpunkt && /nach dem Ja|after the yes/.test(zeitpunkt) ? "freigabe" : null;
-  const beispiel = `test("${name} kommt nur, wenn …", async () => {\n    assert.equal(await weiter({ vorgang, nach: "freigabe", angaben: { /* Bedingung erfüllt */ } }), "${name}");\n    assert.equal(await weiter({ vorgang, nach: "freigabe", angaben: { /* nicht erfüllt */ } }), null);\n  })`;
+  const nachText = nach ? `"${nach}"` : "null";
+  const beispiel = `test("${name} kommt nur, wenn …", async () => {\n    assert.equal(await weiter({ vorgang, nach: ${nachText}, angaben: { /* Bedingung erfüllt */ } }), "${name}");\n    assert.notEqual(await weiter({ vorgang, nach: ${nachText}, angaben: { /* nicht erfüllt */ } }), "${name}");\n  })`;
+  // Angeschlossen ist der Flow (das Kit schreibt den Anschluss seit 0.105.0 selbst), aber gibt `weiter` ihn je zurück?
+  // Sonst käme die Stufe nie, und das Kit sagt genau, welche Zeile fehlt (Fremdtests 6 und 7 nach PR 141).
+  if (imQuelltext(name) && imWeiter && !imWeiter(name)) {
+    const zeile = vorschlag?.zeile?.trim() ?? null;
+    return [
+      t(
+        `Flow ${name} comes only in these cases: ${bedingung}. It is connected, but backend/kern/weiter.mjs never returns it, so the stage never comes. ${zeile ? `Write there, before the line with ERSTER_FLOW: ${zeile} (field "${vorschlag.feld.bezeichnung}"; --formular writes it together with its test).` : `Write there, before the line with ERSTER_FLOW: if (nach === ${nachText} && <condition on angaben>) return "${name}";${vorschlag?.fehlt ? ` The kit does not write it itself: ${vorschlag.fehlt}` : ""}`} Then a test in backend/test/ with one case with and one without the condition, for example:\n  ${beispiel}`,
+        `Der Flow ${name} kommt nur in diesen Fällen: ${bedingung}. Er ist angeschlossen, aber backend/kern/weiter.mjs gibt ihn nie zurück, also kommt die Stufe nie. ${zeile ? `Schreib dort, vor die Zeile mit ERSTER_FLOW: ${zeile} (Feld „${vorschlag.feld.bezeichnung}“; --formular schreibt sie samt Test).` : `Schreib dort, vor die Zeile mit ERSTER_FLOW: if (nach === ${nachText} && <Bedingung an angaben>) return "${name}";${vorschlag?.fehlt ? ` Das Kit schreibt sie nicht selbst: ${vorschlag.fehlt}` : ""}`} Dann ein Test in backend/test/ mit einem Fall mit und einem ohne die Bedingung, etwa so:\n  ${beispiel}`
+      ),
+    ];
+  }
   if (imQuelltext(name)) {
     // Gestartet ist er. Ob nur unter der Bedingung und zum richtigen Zeitpunkt, sieht das Kit am Code nicht
     // (Fremdtest 2 nach Fremdtest 5: ein Start gleich beim Einreichen ging durch): das zeigt ein Test, der

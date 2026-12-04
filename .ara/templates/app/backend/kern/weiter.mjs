@@ -27,20 +27,26 @@
  * Ansicht des Vorgangs, „Nachtragen“), und der Kern fragt `weiter` mit demselben `nach` noch
  * einmal: gilt die Bedingung jetzt, startet die Stufe, und der Vorgang wartet wieder.
  *
- * **Was ein Nein heißt**, steht in `BEI_NEIN`, je Flow außer dem ersten: `"abgelehnt"` (die
- * Vorgabe) lehnt den ganzen Vorgang ab, `"genehmigt"` lässt das Ja davor stehen (das Blatt sagt
- * etwa: „bei Nein wird nur das Vereinbarte gemacht“).
+ * **Kommt keine Stufe in jedem Fall**, ist `ERSTER_FLOW` `null`: beim Einreichen (`nach === null`)
+ * kommt nur die Stufe, deren Bedingung gilt, sonst ist keine Freigabe fällig und der Vorgang gleich
+ * genehmigt. Deshalb stehen die Bedingungen vor der letzten Zeile mit `ERSTER_FLOW`.
+ *
+ * **Was ein Nein heißt**, steht in `BEI_NEIN`, je Flow: `"abgelehnt"` (die Vorgabe) lehnt den
+ * ganzen Vorgang ab; `"genehmigt"` lässt das Ja davor stehen (das Blatt sagt etwa: „bei Nein wird
+ * nur das Vereinbarte gemacht“, nur nach einer früheren Stufe); `"klaeren"` gibt den Vorgang zurück
+ * in Arbeit, er bleibt offen und wird nach der Klärung neu eingereicht (das Blatt sagt etwa: „bei
+ * Nein klären sie eine günstigere Lösung“).
  */
 
-/** Der Flow, der zuerst entscheidet. */
+/** Der Flow, der beim Einreichen entscheidet, wenn keine Bedingung einen anderen wählt; `null`: keiner. */
 export const ERSTER_FLOW = "freigabe";
 
-/** Was ein Nein in einer späteren Stufe heißt; ohne Eintrag lehnt es den Vorgang ab. */
+/** Was ein Nein in einem Flow heißt: "abgelehnt" (ohne Eintrag), "genehmigt" oder "klaeren". */
 export const BEI_NEIN = {
 };
 
 export async function weiter({ vorgang, nach, angaben = {} }) {
-  if (nach === null) return ERSTER_FLOW;
   // Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier.
+  if (nach === null) return ERSTER_FLOW;
   return null;
 }
