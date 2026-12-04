@@ -221,6 +221,8 @@ export function bedingungenSchreiben({ backendDir, flows, felder }) {
       out.push({ flow, geschrieben: false, fehlt: `Die Stelle für die Bedingung in backend/kern/weiter.mjs ist nicht mehr die der Vorlage. Schreib dort: ${plan.zeile.trim()}` });
       continue;
     }
+    // Wird der Wert erst nachgetragen, wartet der Vorgang an dieser Stelle auf ihn, statt als genehmigt durchzurutschen.
+    if (plan.feld.nachher || !plan.feld.pflicht) text = wartetAufEintragen(text, plan.nach ?? "einreichen", plan.feld.name);
     const testDir = join(backendDir, "test");
     mkdirSync(testDir, { recursive: true });
     const testDatei = join(testDir, `bedingung_${flow}.test.mjs`);
@@ -229,4 +231,21 @@ export function bedingungenSchreiben({ backendDir, flows, felder }) {
   }
   writeFileSync(weiterDatei, text);
   return out;
+}
+
+/** Trägt in `WARTET_AUF` (kern/weiter.mjs) unter `stelle` ein Feld ein; eine Datei ohne den Block bleibt, wie sie ist. */
+export function wartetAufEintragen(text, stelle, feld) {
+  const block = text.match(/^export const WARTET_AUF = \{\n([\s\S]*?)^\};$/m);
+  if (!block) return text;
+  const zeilen = block[1].split("\n").filter(Boolean);
+  const schluessel = /^[a-z_][a-z0-9_]*$/.test(stelle) ? stelle : JSON.stringify(stelle);
+  const da = zeilen.findIndex((z) => z.trim().startsWith(`${schluessel}:`));
+  if (da >= 0) {
+    const liste = JSON.parse(zeilen[da].replace(/^\s*[^:]+:\s*/, "").replace(/,\s*$/, ""));
+    if (liste.includes(feld)) return text;
+    zeilen[da] = `  ${schluessel}: ${JSON.stringify([...liste, feld])},`;
+  } else {
+    zeilen.push(`  ${schluessel}: ${JSON.stringify([feld])},`);
+  }
+  return text.replace(block[0], `export const WARTET_AUF = {\n${zeilen.join("\n")}\n};`);
 }

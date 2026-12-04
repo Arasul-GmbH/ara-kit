@@ -534,8 +534,12 @@ export function describeApp(sheet) {
   const mit = (anstoss, mitWer) => t(`Records each case as soon as it starts (${anstoss}) and ${rest(mitWer)}.`, `Hält jeden Fall fest, sobald er beginnt (${anstoss}), und ${rest(mitWer)}.`);
   const ohne = (mitWer) => t(`Records each case and ${rest(mitWer)}.`, `Hält jeden Fall fest und ${rest(mitWer)}.`);
   // Der längste Satz, der in 200 Zeichen passt: mit dem Anstoß, dann ohne, dann ohne die Entscheider. Nie mitten im Satz abgeschnitten, solange ein ganzer passt.
-  const kurzWas = firstClause(what);
-  const kandidaten = [...(what ? [mit(what, true), mit(kurzWas, true)] : []), ohne(true), ...(what ? [mit(kurzWas, false)] : []), ohne(false)];
+  // Der Anstoß bis zum ersten Komma, aber nicht, wenn danach erst kommt, worum es geht („Der Monteur sieht auf der Baustelle, dass
+  // mehr zu tun ist“: ohne den Nebensatz sagt er nichts, Fremdtest 8 nach PR 141). Ein Artikel am Anfang wird klein, er steht mitten im Satz.
+  const nebensatz = /^[,;]\s*(?:dass|daß|ob|wie|was|wo|wann|weil|damit|that|whether|what|how)\b/i.test(what.slice(firstClause(what).length));
+  const klein = (x) => x.replace(/^(Der|Die|Das|Ein|Eine|Einer|Jemand|Ein|The|A|An)\b/, (w) => w.toLowerCase());
+  const kurzWas = nebensatz ? "" : klein(firstClause(what));
+  const kandidaten = [...(what ? [mit(klein(what), true)] : []), ...(kurzWas ? [mit(kurzWas, true)] : []), ohne(true), ...(what ? [mit(klein(what), false)] : []), ...(kurzWas ? [mit(kurzWas, false)] : []), ohne(false)];
   const satz = kandidaten.find((x) => x.length <= 200) ?? kandidaten.at(-1);
   // Passt keiner: am letzten Wortende vor 200 Zeichen kürzen, mit Auslassungspunkten, nicht mitten im Wort.
   return satz.length <= 200 ? satz : `${satz.slice(0, 199).replace(/[\s,;:]+\S*$/, "")}…`;
@@ -565,7 +569,10 @@ export function fristAusWann(text) {
   if (m) {
     const zahl = /^\d+$/.test(m[1]) ? Number(m[1]) : ZAHLWORT[m[1]];
     const faktor = EINHEIT.find(([re]) => re.test(m[2]))?.[1];
-    if (zahl && faktor) return zahl * faktor;
+    // Arbeitstage zählen das Wochenende nicht: je angefangene fünf zwei Tage dazu, sonst verfiele eine Freigabe vom Freitag am Sonntag
+    // (Fremdtest 9 nach PR 141, „innerhalb von zwei Arbeitstagen“). Die Frist am Gerät läuft in Minuten, nicht in Arbeitstagen.
+    const arbeitstage = /^(?:werktag|werktage|werktagen|arbeitstag|arbeitstage|arbeitstagen|geschäftstag|geschäftstage|geschäftstagen|working days?|business days?)$/.test(m[2]);
+    if (zahl && faktor) return (arbeitstage ? zahl + 2 * Math.ceil(zahl / 5) : zahl) * faktor;
   }
   if (/\b(?:am (?:selben|gleichen) tag|noch am selben tag|same day|binnen eines tages)\b/.test(s)) return 1440;
   // Ein Gremium, das zu festen Zeiten tagt: die Frist reicht bis zur nächsten Sitzung (Fremdtest 7 nach PR 141, „Monatssitzung“).
@@ -727,7 +734,7 @@ export function planSections(sheet, sheetRef) {
         // Was das Kit aus der Vorlage mitbringt und das Blatt nicht sagt, steht hier, nicht still im Code.
         ...sheetDecisions(sheet).map((e) =>
           e.frist
-            ? `- ${t(`Deadline of the stage ${e.stufe}: ${Math.round(e.frist.minuten / 1440)} days from the sheet ("${e.frist.text}"), \`frist_minuten: ${e.frist.minuten}\` in its flow; whether the device takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${Math.round(e.frist.minuten / 1440)} Tage aus dem Blatt („${e.frist.text}“), \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow; ob das Gerät so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
+            ? `- ${t(`Deadline of the stage ${e.stufe}: ${Math.round(e.frist.minuten / 1440)} days from the sheet ("${e.frist.text}"${/arbeitstag|werktag|working day|business day/i.test(e.frist.text) ? ", a weekend counted in" : ""}), \`frist_minuten: ${e.frist.minuten}\` in its flow; whether the device takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${Math.round(e.frist.minuten / 1440)} Tage aus dem Blatt („${e.frist.text}“${/arbeitstag|werktag|working day|business day/i.test(e.frist.text) ? ", ein Wochenende eingerechnet" : ""}), \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow; ob das Gerät so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
             : `- ${t(`The stage ${e.stufe} has the scaffold's deadline of 24 hours (\`frist_minuten: 1440\` in the flow); the sheet names none under "When".`, `Die Stufe ${e.stufe} hat die Frist der Vorlage, 24 Stunden (\`frist_minuten: 1440\` im Flow); das Blatt nennt unter „Wann“ keine.`)}`
         ),
         ...(sheet.decisions.rows.length
@@ -757,6 +764,14 @@ export function planSections(sheet, sheetRef) {
                 `${firstClause(r.who)} entscheidet von außerhalb des Hauses: die Frist der Vorlage von 24 Stunden ist dafür vermutlich zu kurz; wie lange, fragt das Interview.`
               )}`
           ),
+        ...(sheet.decisions.rows.length
+          ? [
+              `- ${t(
+                "If nobody decides within the deadline, the scaffold sets the case to expired, next to rejected on the board. Whether it should rather go back into work or to somebody else is asked in the interview.",
+                "Entscheidet niemand innerhalb der Frist, setzt die Vorlage den Vorgang auf abgelaufen, am Board neben abgelehnt. Ob er stattdessen zurück in Arbeit oder an jemand anderen gehen soll, fragt das Interview."
+              )}`,
+            ]
+          : []),
         `- ${t("The selection list of the scaffold (backend/kern/auswahl.mjs) carries sample companies; it is replaced with the house's entries or dropped.", "Die Auswahlliste der Vorlage (backend/kern/auswahl.mjs) trägt Beispielfirmen; sie wird durch die Einträge des Hauses ersetzt oder entfällt.")}`,
         `- ${t("The states on the board are the scaffold's (backend/kern/stufen.mjs); which ones this process needs is set there, the steps of the sheet are the draft.", "Die Stände am Board sind die der Vorlage (backend/kern/stufen.mjs); welche dieser Ablauf braucht, wird dort festgelegt, die Schritte des Blattes sind der Entwurf.")}`,
       ]),

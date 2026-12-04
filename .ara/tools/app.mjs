@@ -698,6 +698,16 @@ function createApp(name) {
         writeFileSync(weiterDatei, readFileSync(weiterDatei, "utf8").replace(/^export const ERSTER_FLOW = "freigabe";$/m, "export const ERSTER_FLOW = null; // Keine Stufe kommt in jedem Fall: ohne erfüllte Bedingung ist keine Freigabe fällig."));
       }
     }
+    // Wie die Stufen heißen, die ein Mensch in Meldungen liest: die Bezeichnung aus dem Blatt statt des Flow-Namens.
+    if (existsSync(weiterDatei)) {
+      const namen = [
+        ...(!ohneImmer && fields.stufen?.length ? [["freigabe", fields.stufen.map((x) => x.bezeichnung || x.name).join(", ")]] : []),
+        ...(fields.bedingt ?? []).map((e) => [conditionalFlowName(e.stufe.bezeichnung), e.stufe.bezeichnung || e.stufe.name]),
+      ];
+      if (namen.length) {
+        writeFileSync(weiterDatei, readFileSync(weiterDatei, "utf8").replace(/^export const NAMEN = \{\n/m, (m) => `${m}${namen.map(([f, n]) => `  ${f}: ${JSON.stringify(n)},\n`).join("")}`));
+      }
+    }
     // Der Anschluss jedes bedingten Flows im Backend: eine Zeile, die aus dem Blatt feststeht, schreibt das Kit selbst.
     if (bedingte.length && existsSync(serverDatei)) {
       let text = readFileSync(serverDatei, "utf8");

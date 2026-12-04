@@ -202,7 +202,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       const inhalt = "auswahl" in rumpf || "positionen" in rumpf || "angaben" in rumpf;
       // Nachtragen: am genehmigten Vorgang nur Angaben, und nur in Felder, die noch leer sind. Was
       // genehmigt wurde, bleibt; was erst später entsteht (ein neuer Voranschlag), kommt dazu.
-      const nachtrag = inhalt && !darfAendern(vorgang) && vorgang.status === "genehmigt" && !("auswahl" in rumpf) && !("positionen" in rumpf) && rumpf.angaben && typeof rumpf.angaben === "object";
+      // Auch auf „angabe fehlt“: dort wartet der Vorgang genau auf diesen Nachtrag (kern/weiter.mjs, WARTET_AUF).
+      const nachtrag = inhalt && !darfAendern(vorgang) && (vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && !("auswahl" in rumpf) && !("positionen" in rumpf) && rumpf.angaben && typeof rumpf.angaben === "object";
       if (nachtrag) {
         const belegt = Object.keys(rumpf.angaben).filter((name) => da.angaben?.[name] !== undefined && da.angaben?.[name] !== null && da.angaben?.[name] !== "");
         if (belegt.length) {
@@ -210,7 +211,10 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         }
       }
       // Ein Feld, das erst nach der Freigabe entsteht (`nachher`), setzt nicht, wer einreicht: sonst setzte er die Bedingung einer Stufe selbst.
-      if (!nachtrag && rumpf.angaben && typeof rumpf.angaben === "object") {
+      // Nach einer Klärung (in Arbeit, mit dem Flow, dessen Ja davor stand) ist es der Wert, um den es ging: er darf sich ändern
+      // („eine kleinere Gutschrift“, Fremdtest 9 nach PR 141).
+      const ausKlaerung = vorgang.status === "in arbeit" && Boolean(vorgang.flow);
+      if (!nachtrag && !ausKlaerung && rumpf.angaben && typeof rumpf.angaben === "object") {
         const spaeter = (formular.felder ?? []).filter((f) => f.nachher && rumpf.angaben[f.name] !== undefined && rumpf.angaben[f.name] !== null && rumpf.angaben[f.name] !== "");
         if (spaeter.length) {
           return { status: 409, datensatz: null, fehler: `${spaeter.map((f) => f.bezeichnung || f.name).join(", ")} wird erst am genehmigten Vorgang nachgetragen, nicht beim Anlegen.` };

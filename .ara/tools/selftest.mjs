@@ -17925,7 +17925,7 @@ await checkAsync("Fremdtest 6 und 7 nach PR 141: ohne Stufe immer kein freigabe,
       assert(proc.beiNeinArt(zelle) === art, `„${zelle}“ gilt als ${proc.beiNeinArt(zelle)}, erwartet ${art}`);
     }
     // (d) Die Frist einer Sitzung, (f) wer außen ist, (g) Kennungen am Wortende.
-    assert(proc.fristAusWann("in der nächsten Monatssitzung") === 43200 && proc.fristAusWann("Vorstand in seiner Monatssitzung") === 43200 && proc.fristAusWann("in der Quartalssitzung") === 129600 && proc.fristAusWann("innerhalb von zwei Arbeitstagen") === 2880, "die Frist einer Sitzung oder in Arbeitstagen wird nicht gelesen");
+    assert(proc.fristAusWann("in der nächsten Monatssitzung") === 43200 && proc.fristAusWann("Vorstand in seiner Monatssitzung") === 43200 && proc.fristAusWann("in der Quartalssitzung") === 129600 && proc.fristAusWann("innerhalb von zwei Arbeitstagen") === 5760, "die Frist einer Sitzung oder in Arbeitstagen wird nicht gelesen");
     assert(!proc.isOutside("Schatzmeisterin, Vorstand, ehrenamtlich, nicht im Büro") && !proc.isOutside("Vorstand in seiner Monatssitzung") && !proc.isOutside("Mitgliederversammlung des Vereins"), "Vorstand oder Verein gelten als außen");
     assert(proc.isOutside("Vorstand des Trägervereins") && proc.isOutside("Verwaltungsbeirat") && proc.isOutside("die Kundin"), "wer wirklich außen ist, wird nicht mehr erkannt");
     assert(felder.slug("Unterschrift der Schulleitung liegt vor") === "unterschrift_der_schulleitung" && felder.slug("Donaudampfschifffahrtsgesellschaftskapitän").length === 31, "eine Kennung wird mitten im Wort gekürzt");
@@ -17949,6 +17949,8 @@ await checkAsync("Fremdtest 6 und 7 nach PR 141: ohne Stufe immer kein freigabe,
     weiterText = readFileSync(join(gDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/if \(nach === null && typeof angaben\.preis_netto === "number" && angaben\.preis_netto > 200000\) return "freigabe_kalkulation";/.test(weiterText), `(e) die Bedingung lautet anders: ${weiterText}`);
     assert(existsSync(join(gDir, "backend", "test", "bedingung_freigabe_kalkulation.test.mjs")), "(e) der Test der Bedingung fehlt");
+    // Der Preis wird erst nachgetragen: bis dahin wartet der Vorgang auf ihn, statt ohne Kalkulation als genehmigt durchzurutschen.
+    assert(/^export const WARTET_AUF = \{\n {2}einreichen: \["preis_netto"\],\n\};/m.test(weiterText) && /freigabe_kalkulation: "Kalkulation"/.test(weiterText), `der nachzutragende Preis oder der Name der Stufe fehlt in weiter.mjs: ${weiterText}`);
     const gWeiter = await import(`${pathToFileURL(join(gDir, "backend", "kern", "weiter.mjs")).href}?t=${Date.now()}`);
     assert((await gWeiter.weiter({ vorgang: {}, nach: null, angaben: { preis_netto: 240000 } })) === "freigabe_kalkulation" && (await gWeiter.weiter({ vorgang: {}, nach: null, angaben: { preis_netto: 150000 } })) === null && (await gWeiter.weiter({ vorgang: {}, nach: null, angaben: {} })) === null, "(a, e) beim Einreichen kommt die Stufe nicht nur über 2.000 Euro");
     ohneBau(gDir);
