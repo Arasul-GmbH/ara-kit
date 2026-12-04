@@ -235,6 +235,7 @@ test("weiter: beim Einreichen entscheidet der erste Flow, nach seinem Ja kommt i
 function zweiStufen() {
   const zeilen = new Map();
   const ablage = {
+    zeilen,
     anlegen: async (v) => (zeilen.set(1, { ...v, id: 1, flow: null }), zeilen.get(1)),
     alle: async () => [...zeilen.values()],
     wartende: async () => [...zeilen.values()].filter((v) => v.lauf && (v.status === "wartet" || (v.status === "genehmigt" && v.bemerkung == null))),
@@ -308,7 +309,119 @@ test("ein Nein in einer späteren Stufe lässt das Ja davor stehen, wenn BEI_NEI
   stand.set("2", "abgelehnt");
   const [v] = await kern.auflisten();
   assert.equal(v.status, "genehmigt", "das Ja des Meisters bleibt");
-  assert.match(v.bemerkung, /freigabe_kunde hat abgelehnt.*Es gilt, was vorher genehmigt war/);
+  assert.match(v.bemerkung, /„freigabe_kunde“ hat abgelehnt.*Es gilt, was vorher genehmigt war/);
+});
+
+test("ein Nein mit BEI_NEIN „klaeren“ gibt den Vorgang zurück in Arbeit, auch in der ersten Stufe, und er lässt sich neu einreichen", async () => {
+  const { ablage, stand, gestartet, anschluss } = zweiStufen();
+  ablage.zurueckInArbeit = async (id, { hinweis, flow = null }) => {
+    ablage.zeilen.set(id, { ...ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow, hinweis });
+    return ablage.zeilen.get(id);
+  };
+  const kern = vorgaenge({ ablage, geraet: anschluss("freigabe_kalkulation"), flow: "freigabe_kalkulation", name: "Probe", weiter: ({ nach }) => (nach === null ? "freigabe_kalkulation" : null), beiNein: { freigabe_kalkulation: "klaeren" } });
+  await kern.anlegen({ titel: "Pflaster", text: "", von: "anna" });
+  await kern.einreichen(1);
+  stand.set("1", "abgelehnt");
+  let [v] = await kern.auflisten();
+  assert.equal(v.status, "in arbeit", "das Nein schickt den Vorgang zur Klärung zurück");
+  assert.equal(v.lauf, null);
+  assert.match(v.hinweis, /zurück in Arbeit/);
+  assert.equal((await kern.einreichen(1)).vorgang.status, "wartet", "nach der Klärung wird neu eingereicht");
+  assert.deepEqual(gestartet, ["freigabe_kalkulation", "freigabe_kalkulation"]);
+});
+
+test("ein Nein mit „klaeren“ in der zweiten Stufe: neu eingereicht, geht er wieder an diese Stufe, auch unter der Schwelle, und das erste Ja bleibt", async () => {
+  const { ablage, stand, gestartet, anschluss } = zweiStufen();
+  ablage.zurueckInArbeit = async (id, { hinweis, flow = null }) => {
+    ablage.zeilen.set(id, { ...ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow, hinweis });
+    return ablage.zeilen.get(id);
+  };
+  let gutschrift = 38000;
+  const kern = vorgaenge({
+    ablage,
+    geraet: anschluss("freigabe"),
+    geraete: { freigabe_geschaeftsfuehrung: anschluss("freigabe_geschaeftsfuehrung") },
+    name: "Probe",
+    weiter: ({ nach }) => (nach === null ? "freigabe" : nach === "freigabe" && gutschrift > 25000 ? "freigabe_geschaeftsfuehrung" : null),
+    beiNein: { freigabe_geschaeftsfuehrung: "klaeren" },
+  });
+  await kern.anlegen({ titel: "Briefbögen", text: "", von: "anna" });
+  await kern.einreichen(1);
+  stand.set("1", "genehmigt");
+  await kern.auflisten();
+  stand.set("2", "abgelehnt");
+  let [v] = await kern.auflisten();
+  assert.equal(v.status, "in arbeit");
+  assert.equal(v.flow, "freigabe_geschaeftsfuehrung", "der Vorgang merkt sich, welche Stufe ihn zur Klärung schickte");
+  assert.match(v.hinweis, /dann geht er wieder an „freigabe_geschaeftsfuehrung“; was davor genehmigt war, bleibt genehmigt/);
+  v = (await kern.einreichen(1)).vorgang;
+  assert.equal(v.status, "wartet");
+  assert.equal(v.flow, "freigabe_geschaeftsfuehrung", "neu eingereicht geht er wieder an die Stufe, die Nein sagte");
+  assert.deepEqual(gestartet, ["freigabe", "freigabe_geschaeftsfuehrung", "freigabe_geschaeftsfuehrung"]);
+  // Zweites Nein, danach eine kleinere Gutschrift unter der Schwelle: wer Nein sagte, sieht sie trotzdem
+  // (Fremdtest 10 nach PR 141: 7.900 statt 14.800 Euro ging sonst ohne die Inhaberin durch).
+  stand.set("3", "abgelehnt");
+  [v] = await kern.auflisten();
+  assert.equal(v.flow, "freigabe_geschaeftsfuehrung", "auch nach dem zweiten Nein bleibt die Stufe am Vorgang");
+  gutschrift = 20000;
+  v = (await kern.einreichen(1)).vorgang;
+  assert.equal(v.status, "wartet");
+  assert.equal(v.flow, "freigabe_geschaeftsfuehrung");
+  assert.deepEqual(gestartet, ["freigabe", "freigabe_geschaeftsfuehrung", "freigabe_geschaeftsfuehrung", "freigabe_geschaeftsfuehrung"], "die erste Stufe entscheidet nicht noch einmal");
+});
+
+test("ein Nachtrag an einem Vorgang, für den beim Einreichen keine Stufe fällig war, fragt weiter wie beim Einreichen", async () => {
+  const { ablage, gestartet, anschluss } = zweiStufen();
+  let preis = null;
+  const kern = vorgaenge({
+    ablage,
+    geraet: anschluss("freigabe_kalkulation"),
+    flow: "freigabe_kalkulation",
+    name: "Probe",
+    weiter: ({ nach }) => (nach === null && preis > 200000 ? "freigabe_kalkulation" : null),
+  });
+  await kern.anlegen({ titel: "Pflaster", text: "", von: "anna" });
+  assert.equal((await kern.einreichen(1)).vorgang.status, "genehmigt", "ohne Preis ist keine Freigabe fällig");
+  preis = 240000;
+  const v = await kern.nachgetragen(1);
+  assert.equal(v.status, "wartet", "der nachgetragene Preis über der Schwelle startet die Stufe");
+  assert.deepEqual(gestartet, ["freigabe_kalkulation"]);
+});
+
+test("fehlt nach dem Ja noch der Wert, an dem die nächste Stufe hängt, ist der Vorgang nicht freigegeben, bis er nachgetragen ist", async () => {
+  const { ablage, stand, gestartet, anschluss } = zweiStufen();
+  let preis = null;
+  const kern = vorgaenge({
+    ablage,
+    geraet: anschluss("freigabe"),
+    geraete: { freigabe_kunde: anschluss("freigabe_kunde") },
+    name: "Probe",
+    weiter: ({ nach }) => (nach === null ? "freigabe" : nach === "freigabe" && preis > 50000 ? "freigabe_kunde" : null),
+    wartetAuf: async (vorgang, nach) => (nach === "freigabe" && preis === null ? ["Preis netto"] : []),
+    namen: { freigabe: "Bauleiter", freigabe_kunde: "Kunde" },
+  });
+  await kern.anlegen({ titel: "Steckdosen", text: "", von: "lindner" });
+  await kern.einreichen(1);
+  stand.set("1", "genehmigt");
+  let [v] = await kern.auflisten();
+  assert.equal(v.status, "angabe fehlt", "nach dem Ja des Bauleiters ist der Nachtrag ohne Preis noch nicht freigegeben");
+  assert.match(v.hinweis, /Bauleiter hat zugestimmt\. Ob noch eine Freigabe nötig ist, steht erst mit Preis netto fest/);
+  preis = 64000;
+  v = await kern.nachgetragen(1);
+  assert.equal(v.status, "wartet", "der Preis über der Schwelle startet die Stufe Kunde");
+  assert.deepEqual(gestartet, ["freigabe", "freigabe_kunde"]);
+  // Ein zweiter Nachtrag unter der Schwelle: dann ist er freigegeben.
+  const zwei = zweiStufen();
+  preis = null;
+  const klein = vorgaenge({ ablage: zwei.ablage, geraet: zwei.anschluss("freigabe"), name: "Probe", weiter: ({ nach }) => (nach === null ? "freigabe" : nach === "freigabe" && preis > 50000 ? "freigabe_kunde" : null), wartetAuf: async (vorgang, nach) => (nach === "freigabe" && preis === null ? ["Preis netto"] : []) });
+  await klein.anlegen({ titel: "Dose", text: "", von: "lindner" });
+  await klein.einreichen(1);
+  zwei.stand.set("1", "genehmigt");
+  await klein.auflisten();
+  preis = 12000;
+  v = await klein.nachgetragen(1);
+  assert.equal(v.status, "genehmigt");
+  assert.match(v.bemerkung, /keine weitere Freigabe ist fällig/);
 });
 
 test("ein Nachtrag am genehmigten Vorgang fragt weiter noch einmal, und kommt eine Stufe, wartet er wieder", async () => {

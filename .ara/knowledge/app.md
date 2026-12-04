@@ -33,7 +33,8 @@ Look whether the work has a process sheet, the page `/process` writes about how 
   questions below, the picture, what has to stay, when it is finished. An answer that contradicts the
   sheet holds, and the sheet gets the correction. **A stage that comes only in some cases** is built
   as a flow of its own (`--bedingt`, `flows/freigabe_<stage>.md`); its condition goes into
-  `backend/kern/weiter.mjs`, tested with and without it: until then **`--build` stops**.
+  `backend/kern/weiter.mjs`, tested with and without it: until then **`--build` stops**. Field and
+  threshold ("over 1,000 euros") the kit writes itself at `--plan-aktiv`, with test.
 - **With gaps** (`process.mjs --check <id>`): back to `/process`, never build on it.
 - **None, and nobody said how the work runs:** offer `/process` first, in one sentence.
 

@@ -123,7 +123,7 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
       )}
       {vorgang.bemerkung && <Angabe name="Bemerkung">{vorgang.bemerkung}</Angabe>}
       {vorgang.hinweis && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
-      {vorgang.status === "genehmigt" && datensatz && <Nachtragen vorgang={vorgang.id} leer={eigene.filter((f) => !wertText(f, datensatz.angaben?.[f.name]))} />}
+      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && datensatz && <Nachtragen vorgang={vorgang.id} leer={eigene.filter((f) => !wertText(f, datensatz.angaben?.[f.name]))} />}
     </dl>
   );
 }

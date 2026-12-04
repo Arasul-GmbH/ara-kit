@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import { hole } from "./rahmen/schnittstelle";
 
 /** Wie ein Vorgang steht. Die Namen kommen aus dem Backend dieser App. */
-export type Stand = "in arbeit" | "wartet" | "genehmigt" | "abgelehnt" | "abgelaufen" | "ohne entscheidung" | "ohne lauf";
+export type Stand = "in arbeit" | "wartet" | "angabe fehlt" | "genehmigt" | "abgelehnt" | "abgelaufen" | "ohne entscheidung" | "ohne lauf";
 
 export interface Vorgang {
   id: number;
@@ -78,6 +78,8 @@ export function useEinreichen() {
 export const STAND: Record<Stand, { wort: string; art: "wartet" | "hinweis" | "erfolg" | "fehler" }> = {
   "in arbeit": { wort: "in Arbeit", art: "hinweis" },
   wartet: { wort: "wartet", art: "wartet" },
+  // Nach einem Ja fehlt noch ein Wert, an dem die nächste Stufe hängt: jemand muss ihn nachtragen.
+  "angabe fehlt": { wort: "Angabe fehlt", art: "wartet" },
   genehmigt: { wort: "genehmigt", art: "erfolg" },
   abgelehnt: { wort: "abgelehnt", art: "fehler" },
   abgelaufen: { wort: "abgelaufen", art: "fehler" },

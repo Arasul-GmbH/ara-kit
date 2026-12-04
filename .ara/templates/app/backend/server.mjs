@@ -71,7 +71,7 @@ import { FELDLISTEN } from "./kern/feldlisten.mjs";
 import { STUFEN } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
-import { BEI_NEIN, weiter } from "./kern/weiter.mjs";
+import { BEI_NEIN, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
 import { datensatzWege } from "./wege/datensaetze.mjs";
 import { geraet as anschluss, vereinbarungLesen } from "./arasul.mjs";
@@ -123,6 +123,12 @@ const suchquellen = [vorgangsQuelle(() => vorgangsAblage(db))];
 const angabenVon = async (vorgang) => (await datensatzAblage(db).eines(vorgang.id))?.angaben ?? {};
 const weiterNachJa = async ({ vorgang, nach }) => weiter({ vorgang, nach, angaben: await angabenVon(vorgang) });
 const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensatzAblage(db).eines(vorgang.id)) ?? {});
+// Welche Werte noch fehlen, bevor `weiter` an dieser Stelle entscheiden kann (WARTET_AUF in kern/weiter.mjs), mit ihrer Bezeichnung.
+const wartetAufAngaben = async (vorgang, nach) => {
+  const angaben = await angabenVon(vorgang);
+  const leer = (wert) => wert === undefined || wert === null || wert === "";
+  return (WARTET_AUF[nach ?? "einreichen"] ?? []).filter((name) => leer(angaben[name])).map((name) => FORMULAR.felder.find((f) => f.name === name)?.bezeichnung ?? name);
+};
 const vorgangsKern = kern({
   ablage: vorgangsAblage(db),
   geraet,
@@ -132,6 +138,8 @@ const vorgangsKern = kern({
   weiter: weiterNachJa,
   beiNein: BEI_NEIN,
   vollstaendig: pflichtfelderDa,
+  wartetAuf: wartetAufAngaben,
+  namen: NAMEN,
   // Wer einreicht, entscheidet nie selbst: das setzt das Gerät durch, ohne Regel der App (der
   // Kontrakt sagt es unter `freigaben`). `regel` zieht den Kreis nur enger, mit `entscheider`;
   // eine Fach-App nennt dort die Zuständigen eines Vorgangs (Muster 7).

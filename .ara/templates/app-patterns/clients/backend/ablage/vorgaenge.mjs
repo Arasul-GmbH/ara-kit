@@ -149,6 +149,21 @@ export function vorgangsAblage(db, benutzer = null) {
       );
       return ablage.eines(id);
     },
+
+    /**
+     * Nach einem Nein, das geklärt wird (`BEI_NEIN` „klaeren“ in kern/weiter.mjs): der Vorgang ist wieder in
+     * Arbeit, ohne Lauf, und lässt sich ändern und neu einreichen. Der Satz, warum, steht als Hinweis. `flow`
+     * ist dann die Stufe, die Nein sagte; neu eingereicht, geht der Vorgang wieder an sie.
+     */
+    async zurueckInArbeit(id, felder) {
+      await db.ausfuehren(
+        `UPDATE vorgaenge
+            SET status = 'in arbeit', lauf = NULL, flow = $4, entschieden_von = NULL, begruendung = NULL, bemerkung = NULL, hinweis = $1
+          WHERE id = $2 AND ${filter("mandant", "$3")}`,
+        [felder.hinweis ?? null, id, wer, felder.flow ?? null]
+      );
+      return ablage.eines(id);
+    },
   };
   return ablage;
 }

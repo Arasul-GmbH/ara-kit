@@ -3177,6 +3177,7 @@ await checkAsync("Kontrakt 8: Symbol, Arten, Auslöser, Stufen und der Änderung
   }
   assert(sy.suggestSymbols("Belege")[0] === "receipt" && sy.suggestSymbols("Urlaub").includes("tree-palm"), "die Vorschläge passen nicht zu den Worten");
   assert(Object.keys(f.setSymbol({ id: "a", beschreibung: "b", version: "1" }, "BE")).join() === "id,beschreibung,symbol,version", "das Symbol steht nicht hinter der Beschreibung");
+  assert(f.setSymbol({ id: "a", beschreibung: "b", symbol: "euro" }, "chef-hat").symbol === "chef-hat", "ein vorhandenes Symbol überschreibt das neue (Fremdtest 10 nach PR 141)");
 
   const vorlage = readFileSync(join(ROOT, ".ara", "templates", "app", "flows", "freigabe.md"), "utf8");
   const mit = f.applyFlowFields(vorlage, { arten: ["autonom"], ausloeser: aus, stufen });
@@ -16335,8 +16336,10 @@ const FACH_APP_LADESATZ = {
  * Seit 0.102.0 19.700: die Sätze zur bedingten Stufe (eigener Flow, Bedingung im Backend) und zu den
  * Verbindungen aus dem Blatt kosten rund 130 Tokens, und ohne sie rät /app, wie eine Stufe nur
  * manchmal kommt und welche Dienste das Haus nutzt.
+ * Seit 0.105.0 19.800: der Satz, dass das Kit eine Bedingung aus Feld und Schwelle selbst schreibt,
+ * kostet rund 30 Tokens, und ohne ihn schreibt der Agent sie ein zweites Mal von Hand daneben.
  */
-const FACH_APP_GRENZE = 19700;
+const FACH_APP_GRENZE = 19800;
 
 check("Der Ladesatz von /app fuer eine Fach-App bleibt unter 19.000 Tokens, in beiden Sprachen", () => {
   // Bis 0.36.0 las /app fuer eine Fach-App rund 31.000 Tokens, davon ein
@@ -17592,33 +17595,32 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     assert(/rezeptpruefung\.md$/.test(interview.prozessblatt ?? ""), `der Nachweis nennt das Prozessblatt nicht: ${interview.prozessblatt}`);
     assert(!/Aus dem Prozessblatt/.test(readFileSync(join(dir, "README.md"), "utf8")), "die README trägt den Pfad des Blattes als Zweck");
 
-    // Ohne die Zeile im Backend, die den bedingten Flow startet, baut das Kit nicht.
+    // Den Anschluss schreibt das Kit selbst (0.105.0); ohne die Bedingung in kern/weiter.mjs baut es nicht.
+    assert(/freigabe_widerspruch: anschluss\(vereinbarung, process\.env, \{ name: NAME, flow: "freigabe_widerspruch" \}\)/.test(readFileSync(join(dir, "backend", "server.mjs"), "utf8")), "--new --prozess schreibt den Anschluss des bedingten Flows nicht");
     const paketDatei = join(dir, "frontend", "package.json");
     const paket = JSON.parse(readFileSync(paketDatei, "utf8"));
     delete paket.scripts.build;
     writeFileSync(paketDatei, JSON.stringify(paket, null, 2));
     run = tool("app.mjs", ["--app", name, "--build"], "", env);
-    assert(run.status !== 0 && /nie käme/.test(run.stderr) && /freigabe_widerspruch/.test(run.stderr) && /geraete/.test(run.stderr) && /kern\/weiter\.mjs/.test(run.stderr) && /nach Schritt 7/.test(run.stderr) && !/eine Zeile/.test(run.stderr.replace("nicht eine Zeile", "")), `der Bau ist grün, obwohl nichts den bedingten Flow startet, oder die Meldung sagt nicht, wann: ${run.stdout}${run.stderr}`);
+    assert(run.status !== 0 && /nie käme/.test(run.stderr) && /freigabe_widerspruch/.test(run.stderr) && /kern\/weiter\.mjs gibt ihn nie zurück/.test(run.stderr) && /nach Schritt 7/.test(run.stderr) && /nach === "freigabe"/.test(run.stderr), `der Bau ist grün, obwohl weiter den bedingten Flow nie nennt, oder die Meldung sagt nicht, wann: ${run.stdout}${run.stderr}`);
     assert(!existsSync(join(dir, "build")), "es entstand trotzdem ein Bau");
     // Ein Name im Kommentar oder in einem Test startet nichts.
-    writeFileSync(join(dir, "backend", "kern", "widerspruch.mjs"), '// flow: "freigabe_widerspruch"\nexport const FLOW_WIDERSPRUCH = "freigabe_widerspruch";\n');
+    const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
+    const weiterText = readFileSync(weiterDatei, "utf8");
+    assert(/freigabe_widerspruch/.test(weiterText), "--new --prozess schreibt die bedingte Stufe nicht nach kern/weiter.mjs");
+    writeFileSync(weiterDatei, weiterText.replace(/\n  if \(nach === null\) return ERSTER_FLOW;/, '\n  // return "freigabe_widerspruch";\n  if (nach === null) return ERSTER_FLOW;'));
     writeFileSync(join(dir, "backend", "test", "widerspruch.test.mjs"), 'const x = { flow: "freigabe_widerspruch" };\n');
     run = tool("app.mjs", ["--app", name, "--build"], "", env);
     assert(run.status !== 0 && /nie käme/.test(run.stderr), "ein Name im Kommentar oder im Test lässt den Bau durch");
-    rmSync(join(dir, "backend", "test", "widerspruch.test.mjs"));
-    writeFileSync(join(dir, "backend", "kern", "widerspruch.mjs"), 'export const widerspruchStarten = (anschluss, vereinbarung) => anschluss(vereinbarung, process.env, { name: "x", flow: "freigabe_widerspruch" });\n');
-    // Gestartet ist er jetzt, aber ob nur unter der Bedingung, zeigt erst ein Test (Fremdtest 2 nach Fremdtest 5).
+    // Die Bedingung steht in weiter, aber ob nur unter ihr, zeigt erst ein Test (Fremdtest 2 nach Fremdtest 5).
+    writeFileSync(weiterDatei, weiterText.replace(/\n  if \(nach === null\) return ERSTER_FLOW;/, '\n  if (nach === "freigabe" && angaben.abgesetzt === "ja") return "freigabe_widerspruch";\n  if (nach === null) return ERSTER_FLOW;'));
     run = tool("app.mjs", ["--app", name, "--build"], "", env);
-    assert(run.status !== 0 && /kein Test in backend\/test\/ prüft seine Bedingung/.test(run.stderr), `ein Start ohne Test der Bedingung lässt den Bau durch: ${run.stdout}${run.stderr}`);
+    assert(run.status !== 0 && /kein Test in backend\/test\/ prüft seine Bedingung/.test(run.stderr), `eine Bedingung ohne Test lässt den Bau durch: ${run.stdout}${run.stderr}`);
     // Ein Test, der nur den Namen nennt, prüft keine Bedingung (K17, 0.104.0).
     writeFileSync(join(dir, "backend", "test", "widerspruch.test.mjs"), 'import { test } from "node:test";\ntest("freigabe_widerspruch startet nur nach einer Absetzung", () => {});\n');
     run = tool("app.mjs", ["--app", name, "--build"], "", env);
     assert(run.status !== 0 && /prüft seine Bedingung/.test(run.stderr), `ein Test, der den Flow nur nennt, lässt den Bau durch: ${run.stdout}${run.stderr}`);
-    // Die Bedingung steht in kern/weiter.mjs, der Test ruft weiter mit und ohne sie.
-    const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
-    const weiterText = readFileSync(weiterDatei, "utf8");
-    assert(/freigabe_widerspruch/.test(weiterText), "--new --prozess schreibt die bedingte Stufe nicht nach kern/weiter.mjs");
-    writeFileSync(weiterDatei, weiterText.replace(/\n  return null;\n\}\s*$/, '\n  if (nach === "freigabe" && angaben.abgesetzt === "ja") return "freigabe_widerspruch";\n  return null;\n}\n'));
+    // Der Test ruft weiter mit und ohne die Bedingung.
     writeFileSync(join(dir, "backend", "test", "widerspruch.test.mjs"), 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { weiter } from "../kern/weiter.mjs";\ntest("freigabe_widerspruch nur nach einer Absetzung", async () => {\n  assert.equal(await weiter({ vorgang: {}, nach: "freigabe", angaben: { abgesetzt: "ja" } }), "freigabe_widerspruch");\n  assert.equal(await weiter({ vorgang: {}, nach: "freigabe", angaben: { abgesetzt: "nein" } }), null);\n});\n');
     run = tool("app.mjs", ["--app", name, "--build"], "", env);
     assert(!/nie käme|prüft seine Bedingung/.test(run.stdout + run.stderr), `der Bau hält an, obwohl ein Test die Bedingung prüft: ${run.stdout}${run.stderr}`);
@@ -17735,6 +17737,272 @@ await checkAsync("Vorlage folgt dem Plan: Formular aus den Feldern, Wort des Hau
   const weiter = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "kern", "weiter.mjs")).href);
   assert((await weiter.weiter({ vorgang: {}, nach: null })) === weiter.ERSTER_FLOW && (await weiter.weiter({ vorgang: {}, nach: "freigabe" })) === null, "die Vorlage von weiter.mjs führt nicht genau eine Stufe");
   return "Formular, Abweichungen, Wort des Hauses mit Fällen, Entscheider von außen, Test der Bedingung, weiter";
+});
+
+// K17, 0.105.0: die Stufe-Funde aus den Fremdtests 6 (Gartenbau) und 7 (Förderverein) nach PR 141, mit den Blättern aus ihren Steckbriefen.
+const BLATT_FREMDTEST_6 = `---
+process: materialanforderung
+title: Materialanforderungen
+created: 2026-12-04
+---
+
+# Materialanforderungen
+
+## Ziel
+
+Eine Materialanforderung ist erledigt, wenn das Material auf der Baustelle ist und der Vorarbeiter den Lieferschein abgezeichnet hat. Heute kommt Material zu spät oder wird doppelt bestellt; im Oktober lag ein Bagger zwei Tage still.
+
+## Auslöser
+
+- Was es anstößt: ein Vorarbeiter ruft im Büro an oder schickt ein Foto vom Zettel
+- Wie oft: etwa 70 im Monat
+- Wer es anstößt: Vorarbeiter
+- Startet durch: hand
+
+## Schritte
+
+| Nr | Wer | Tut was | Mit welchem Papier | Wann |
+| --- | --- | --- | --- | --- |
+| 1 | Vorarbeiter | meldet Baustelle, Material, Menge und bis wann es da sein muss | Zettel oder Foto | wenn auf der Baustelle Material fehlt |
+| 2 | Bürokraft | trägt die Anforderung in die Excel-Liste „Material“ ein und prüft, ob das Material im Lager auf dem Hof ist | Excel-Liste „Material“ | am selben Tag |
+| 3 | Bürokraft | ist es im Lager, geht es mit dem nächsten Transport mit; sonst bestellt er im Webshop des Großhändlers | Bestellung | am selben Tag |
+| 4 | Vorarbeiter | zeichnet den Lieferschein ab, wenn das Material auf der Baustelle ist | Lieferschein | bei Lieferung |
+
+## Papiere
+
+| Papier | Was darauf steht | Zu lesende Felder | Änderbar | Personenbezogen | Liegt heute |
+| --- | --- | --- | --- | --- | --- |
+| Zettel oder Foto | Baustelle, Material, Menge, bis wann | - | keine | nein | Mail oder Telefon |
+| Excel-Liste „Material“ | Baustelle, Material, Menge, bis wann, erledigt | - | keine | nein | Excel-Datei im Büro |
+| Bestellung | Material, Menge, Preis netto | - | keine | nein | Webshop des Großhändlers |
+| Lieferschein | Material, Menge, Unterschrift | - | keine | nein | Ordner im Büro |
+
+## Entscheidungen
+
+| Nach Schritt | Stufe | Wer entscheidet | In welchen Fällen | Worauf es sich stützt | Bei Nein |
+| --- | --- | --- | --- | --- | --- |
+| 2 | Kalkulation | Kalkulatorin | nur wenn die Bestellung mehr als 2.000 Euro netto kostet | ob das Material im Angebot an den Kunden kalkuliert war | die Bürokraft ruft den Vorarbeiter an und sie klären eine günstigere Lösung |
+
+## Dienste von außen
+
+- Webshop des Großhändlers: die Bestellung, von der Bürokraft von Hand
+
+## Ausnahmen
+
+- Keine
+
+## Wer sieht was
+
+Vorarbeiter sehen die Anforderungen ihrer Baustellen. Büro, Kalkulation und Chefin sehen alles. Preise sehen nur Büro, Kalkulation und Chefin.
+
+## Gehört nicht dazu
+
+- Mails schreiben nur Menschen.
+
+## Offen
+
+- Keine
+`;
+const FELDER_FREMDTEST_6 = `| Formular | Feld | Typ | Pflicht | Beispiel | Regel |
+| --- | --- | --- | --- | --- | --- |
+| Materialanforderung | Baustelle | Text | ja | Wohnanlage Sonnenberg | - |
+| Materialanforderung | Material | Text | ja | Pflaster grau | - |
+| Materialanforderung | Menge | Text | ja | 12 Paletten | - |
+| Materialanforderung | Bis wann | Datum | ja | 14.12.2026 | - |
+| Materialanforderung | Preis netto | Betrag | nachtragen | 2.400 € | nicht negativ |
+`;
+const BLATT_FREMDTEST_7 = `---
+process: foerderantraege
+title: Förderanträge
+created: 2026-12-04
+---
+
+# Förderanträge
+
+## Ziel
+
+Ein Förderantrag ist erledigt, wenn bezahlt ist und die Schule einen kurzen Bericht mit Foto geschickt hat. Heute bleiben Anträge liegen, und einmal wurde einer doppelt bezahlt.
+
+## Auslöser
+
+- Was es anstößt: eine Schule oder Kita schickt ein Antragsformular per Mail
+- Wie oft: etwa 15 im Quartal
+- Wer es anstößt: Schule oder Kita, angenommen von Herrn Brenner
+- Startet durch: hand
+
+## Schritte
+
+| Nr | Wer | Tut was | Mit welchem Papier | Wann |
+| --- | --- | --- | --- | --- |
+| 1 | Angestellter (Herr Brenner) | trägt Schule, Zweck, Betrag und Wunschtermin in die Liste „Anträge“ ein und prüft, ob das Formular vollständig ist | Antragsformular | wenn das Formular kommt |
+| 2 | Schatzmeisterin | prüft, ob im Jahresbudget noch Geld ist, und antwortet per Mail | Antragsformular | innerhalb einer Woche |
+| 3 | Vorstand | stimmt in der Monatssitzung zu | Antragsformular | in der nächsten Monatssitzung |
+| 4 | Angestellte (Frau Tamm) | überweist den Betrag im Onlinebanking, nachdem die Rechnung der Schule da ist | Rechnung | wenn die Rechnung kommt |
+
+## Papiere
+
+| Papier | Was darauf steht | Zu lesende Felder | Änderbar | Personenbezogen | Liegt heute |
+| --- | --- | --- | --- | --- | --- |
+| Antragsformular | Schule, Zweck, Betrag, Wunschtermin, Unterschrift der Schulleitung, Kostenplan | Schule, Zweck, Betrag, Wunschtermin, Unterschrift der Schulleitung liegt vor | Betrag, Wunschtermin | ja | gemeinsames Mailpostfach |
+| Rechnung | Betrag, Empfänger | - | keine | nein | Papierordner |
+
+## Entscheidungen
+
+| Nach Schritt | Stufe | Wer entscheidet | In welchen Fällen | Worauf es sich stützt | Bei Nein |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Budget | Schatzmeisterin, Vorstand, ehrenamtlich, nicht im Büro | immer, bei jedem Antrag | ob im Jahresbudget noch Geld ist | Herr Brenner schreibt der Schule eine Absage mit Begründung |
+| 2 | Vorstand | Vorstand in seiner Monatssitzung | nur wenn der Betrag über 1.000 Euro liegt | Beschluss in der Monatssitzung | der Antrag gilt als abgelehnt |
+
+## Dienste von außen
+
+- Onlinebanking der Sparkasse: die Überweisung, von Frau Tamm von Hand
+
+## Ausnahmen
+
+- Keine
+
+## Wer sieht was
+
+Die Angestellten und der Vorstand sehen alles. Schulen sehen nichts in der App.
+
+## Gehört nicht dazu
+
+- Schulen schreiben weiter Mails.
+
+## Offen
+
+- Keine
+`;
+const FELDER_FREMDTEST_7 = `| Formular | Feld | Typ | Pflicht | Beispiel | Regel |
+| --- | --- | --- | --- | --- | --- |
+| Förderantrag | Schule | Text | ja | Grundschule Am Wiesengrund | - |
+| Förderantrag | Zweck | Text | ja | Autorenlesung | - |
+| Förderantrag | Betrag | Betrag | ja | 450 € | größer als 0 |
+| Förderantrag | Wunschtermin | Datum | nein | 20.09.2026 | - |
+| Förderantrag | Unterschrift der Schulleitung liegt vor | Ja/Nein | ja | ja | - |
+`;
+
+/** Setzt die Tabelle „Felder je Formular“ in einen beantworteten Plan. */
+function felderEinsetzen(datei, tabelle) {
+  const text = readFileSync(datei, "utf8");
+  writeFileSync(datei, text.replace(/(## (?:Felder je Formular|Fields per form)\n)[\s\S]*?(?=\n## )/, (_, kopf) => `${kopf}\n${tabelle.trim()}\n`));
+}
+
+await checkAsync("Fremdtest 6 und 7 nach PR 141: ohne Stufe immer kein freigabe, Bei Nein klären, entscheiden bleibt, Frist aus der Sitzung, Bedingung vom Kit, Vorstand nicht außen, Feldnamen am Wortende", async () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-fremdtest67-"));
+  const env = { ARA_LANGUAGE: "de" };
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const merker = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  const garten = "selftest-material";
+  const verein = "selftest-foerder";
+  const gDir = join(ROOT, "apps", garten);
+  const vDir = join(ROOT, "apps", verein);
+  const ohneBau = (dir) => {
+    const pfad = join(dir, "frontend", "package.json");
+    const paket = JSON.parse(readFileSync(pfad, "utf8"));
+    delete paket.scripts.build;
+    writeFileSync(pfad, JSON.stringify(paket, null, 2));
+  };
+  const planAktiv = (name, dir, tabelle) => {
+    const plan = readdirSync(join(dir, "plans", "offen"))[0];
+    beantworten(join(dir, "plans", "offen", plan));
+    felderEinsetzen(join(dir, "plans", "offen", plan), tabelle);
+    return { plan, run: tool("app.mjs", ["--app", name, "--plan-aktiv", plan, "--keine-fragen"], "", env) };
+  };
+  try {
+    const proc = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "process.mjs")).href);
+    const felder = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "felder.mjs")).href);
+    const bed = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "bedingung.mjs")).href);
+    // (b) Was ein Nein heißt.
+    for (const [zelle, art] of [
+      ["die Bürokraft ruft den Vorarbeiter an und sie klären eine günstigere Lösung", "klaeren"],
+      ["Rückfrage beim Arzt, der Arzt ändert das Rezept", "klaeren"],
+      ["Herr Brenner schreibt der Schule eine Absage mit Begründung", "abgelehnt"],
+      ["der Antrag gilt als abgelehnt", "abgelehnt"],
+      ["es bleibt bei der Absage", "abgelehnt"],
+      ["nur das Vereinbarte wird gemacht", "genehmigt"],
+      ["der Kundenservice spricht noch einmal mit dem Kunden über eine kleinere Gutschrift, dann geht es neu an den Geschäftsführer", "klaeren"],
+    ]) {
+      assert(proc.beiNeinArt(zelle) === art, `„${zelle}“ gilt als ${proc.beiNeinArt(zelle)}, erwartet ${art}`);
+    }
+    // (d) Die Frist einer Sitzung, (f) wer außen ist, (g) Kennungen am Wortende.
+    assert(proc.fristAusWann("in der nächsten Monatssitzung") === 43200 && proc.fristAusWann("Vorstand in seiner Monatssitzung") === 43200 && proc.fristAusWann("in der Quartalssitzung") === 129600 && proc.fristAusWann("innerhalb von zwei Arbeitstagen") === 5760, "die Frist einer Sitzung oder in Arbeitstagen wird nicht gelesen");
+    // Fremdtest 10 nach PR 141: der Genitiv und die Wochenrunde gingen still auf 24 Stunden.
+    assert(proc.fristAusWann("prüft jedes Angebot innerhalb eines Arbeitstags") === 4320 && proc.fristAusWann("innerhalb eines Werktages") === 4320 && proc.fristAusWann("in der Wochenrunde am Montag") === 10080 && proc.fristAusWann("in der Montagsrunde") === 10080, "„innerhalb eines Arbeitstags“ oder „Wochenrunde“ wird nicht als Frist gelesen");
+    assert(!proc.isOutside("Schatzmeisterin, Vorstand, ehrenamtlich, nicht im Büro") && !proc.isOutside("Vorstand in seiner Monatssitzung") && !proc.isOutside("Mitgliederversammlung des Vereins"), "Vorstand oder Verein gelten als außen");
+    assert(proc.isOutside("Vorstand des Trägervereins") && proc.isOutside("Verwaltungsbeirat") && proc.isOutside("die Kundin"), "wer wirklich außen ist, wird nicht mehr erkannt");
+    assert(felder.slug("Unterschrift der Schulleitung liegt vor") === "unterschrift_der_schulleitung" && felder.slug("Donaudampfschifffahrtsgesellschaftskapitän").length === 31, "eine Kennung wird mitten im Wort gekürzt");
+    // (e) Feld und Schwelle.
+    assert(JSON.stringify(bed.schwelleLesen("nur wenn die Bestellung mehr als 2.000 Euro netto kostet")) === JSON.stringify({ vergleich: ">", wert: 200000, euro: true, text: "mehr als 2.000 Euro" }) && bed.schwelleLesen("ab 5.000 €").vergleich === ">=" && bed.schwelleLesen("nur über 15 % Mehrkosten") === null && bed.schwelleLesen("wenn das Dach betroffen ist") === null, "die Schwelle wird falsch gelesen");
+
+    // Fremdtest 6: keine Stufe kommt immer.
+    const g = join(work, "materialanforderung.md");
+    writeFileSync(g, BLATT_FREMDTEST_6);
+    let run = tool("app.mjs", ["--app", garten, "--new", "--prozess", g], "", env);
+    assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
+    assert(!existsSync(join(gDir, "flows", "freigabe.md")) && existsSync(join(gDir, "flows", "freigabe_kalkulation.md")), "(a) der Flow freigabe der Vorlage bleibt, obwohl keine Stufe immer kommt");
+    let weiterText = readFileSync(join(gDir, "backend", "kern", "weiter.mjs"), "utf8");
+    assert(/^export const ERSTER_FLOW = null;/m.test(weiterText), "(a) beim Einreichen startet noch ein Flow, der immer fragt");
+    assert(/freigabe_kalkulation: "klaeren"/.test(weiterText), "(b) „klären eine günstigere Lösung“ wird nicht als Klärung gelesen");
+    assert(/^const FLOW = "freigabe_kalkulation";/m.test(readFileSync(join(gDir, "backend", "server.mjs"), "utf8")), "(a) das Backend schließt den bedingten Flow nicht an");
+    const gPlan = readFileSync(join(gDir, "plans", "offen", readdirSync(join(gDir, "plans", "offen"))[0]), "utf8");
+    assert(!/\| freigabe \|/.test(gPlan) && /keinen Flow `freigabe`/.test(gPlan) && /zur Klärung zurück/.test(gPlan), "(a, b) der Plan nennt noch einen Flow freigabe oder nicht, was ein Nein heißt");
+    let { run: aktiv } = planAktiv(garten, gDir, FELDER_FREMDTEST_6);
+    assert(aktiv.status === 0 && /Bedingung von freigabe_kalkulation vom Kit geschrieben/.test(aktiv.stdout), `(e) das Kit schreibt die Bedingung nicht: ${aktiv.stdout}${aktiv.stderr}`);
+    weiterText = readFileSync(join(gDir, "backend", "kern", "weiter.mjs"), "utf8");
+    assert(/if \(nach === null && typeof angaben\.preis_netto === "number" && angaben\.preis_netto > 200000\) return "freigabe_kalkulation";/.test(weiterText), `(e) die Bedingung lautet anders: ${weiterText}`);
+    assert(existsSync(join(gDir, "backend", "test", "bedingung_freigabe_kalkulation.test.mjs")), "(e) der Test der Bedingung fehlt");
+    // Der Preis wird erst nachgetragen: bis dahin wartet der Vorgang auf ihn, statt ohne Kalkulation als genehmigt durchzurutschen.
+    assert(/^export const WARTET_AUF = \{\n {2}einreichen: \["preis_netto"\],\n\};/m.test(weiterText) && /freigabe_kalkulation: "Kalkulation"/.test(weiterText), `der nachzutragende Preis oder der Name der Stufe fehlt in weiter.mjs: ${weiterText}`);
+    const gWeiter = await import(`${pathToFileURL(join(gDir, "backend", "kern", "weiter.mjs")).href}?t=${Date.now()}`);
+    assert((await gWeiter.weiter({ vorgang: {}, nach: null, angaben: { preis_netto: 240000 } })) === "freigabe_kalkulation" && (await gWeiter.weiter({ vorgang: {}, nach: null, angaben: { preis_netto: 150000 } })) === null && (await gWeiter.weiter({ vorgang: {}, nach: null, angaben: {} })) === null, "(a, e) beim Einreichen kommt die Stufe nicht nur über 2.000 Euro");
+    ohneBau(gDir);
+    run = tool("app.mjs", ["--app", garten, "--build"], "", env);
+    assert(run.status === 0 && /alle grün/.test(run.stdout), `(e) der Bau mit der Bedingung des Kits ist nicht grün: ${run.stdout}${run.stderr}`);
+
+    // Mehrdeutig: zwei Beträge, keiner passt zur Bedingung. Dann schreibt das Kit nichts und --build sagt die Zeile.
+    rmSync(gDir, { recursive: true, force: true });
+    assert(tool("app.mjs", ["--app", garten, "--new", "--prozess", g], "", env).status === 0, "--new scheitert beim zweiten Mal");
+    ({ run: aktiv } = planAktiv(garten, gDir, FELDER_FREMDTEST_6.replace("| Preis netto | Betrag |", "| Kosten | Betrag |").replace(/\n$/, "") + "\n| Materialanforderung | Rabatt | Betrag | nein | - | - |\n"));
+    assert(aktiv.status === 0 && /nicht vom Kit geschrieben: welches Feld vom Typ Betrag gemeint ist, ist nicht eindeutig \(kosten \(Kosten\), rabatt \(Rabatt\)\)/.test(aktiv.stdout), `(e) bei zwei Beträgen rät das Kit oder schweigt: ${aktiv.stdout}`);
+    ohneBau(gDir);
+    run = tool("app.mjs", ["--app", garten, "--build"], "", env);
+    assert(run.status !== 0 && /gibt ihn nie zurück/.test(run.stderr) && /angaben\.<feld> > 200000\) return "freigabe_kalkulation"/.test(run.stderr) && /nach === null/.test(run.stderr), `(e) --build sagt nicht genau, was zu schreiben ist: ${run.stdout}${run.stderr}`);
+
+    // Fremdtest 7: Budget immer mit Erkennung, Vorstand über 1.000 Euro in der Monatssitzung.
+    const v = join(work, "foerderantraege.md");
+    writeFileSync(v, BLATT_FREMDTEST_7);
+    run = tool("app.mjs", ["--app", verein, "--new", "--prozess", v], "", env);
+    assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
+    const flowFrei = readFileSync(join(vDir, "flows", "freigabe.md"), "utf8");
+    const flowVorstand = readFileSync(join(vDir, "flows", "freigabe_vorstand.md"), "utf8");
+    assert(/^arten: \[ergebnis_bestaetigen\]/m.test(flowFrei) && /- name: lesen/.test(flowFrei) && /- name: entscheiden\n {4}typ: werkzeug/.test(flowFrei) && /stufe: budget/.test(flowFrei) && /Jahresbudget/.test(flowFrei), "(c) die Budgetentscheidung ist nur noch das Bestätigen der Erkennung");
+    assert(/unterschrift_der_schulleitung\b/.test(flowFrei) && !/unterschrift_der_schulleitung_l/.test(flowFrei), "(g) der Feldname ist mitten im Wort gekürzt");
+    // (d) Jeder Flow trägt seine Frist, und der Plan behauptet keine, die nicht im Flow steht.
+    assert(/frist_minuten: 10080/.test(flowFrei) && /frist_minuten: 43200/.test(flowVorstand), "(d) die Fristen aus dem Blatt stehen nicht in den Flows");
+    for (const [datei, text] of [["freigabe.md", flowFrei], ["freigabe_vorstand.md", flowVorstand]]) {
+      const schritte = text.split(/^ {2}- name: /m).filter((x) => /werkzeug: freigabe_anfordern/.test(x));
+      assert(schritte.length && schritte.every((x) => /frist_minuten: \d+/.test(x)), `(d) ${datei}: ein Freigabe-Schritt ohne frist_minuten`);
+    }
+    const vPlan = readFileSync(join(vDir, "plans", "offen", readdirSync(join(vDir, "plans", "offen"))[0]), "utf8");
+    const behauptet = [...vPlan.matchAll(/`frist_minuten: (\d+)` in ihrem Flow/g)].map((x) => x[1]);
+    assert(behauptet.length === 2 && behauptet.every((n) => flowFrei.includes(`frist_minuten: ${n}`) || flowVorstand.includes(`frist_minuten: ${n}`)), `(d) der Plan behauptet eine Frist, die nicht im Flow steht: ${behauptet}`);
+    assert(!/Konto am Gerät: offen/.test(vPlan) && !/entscheidet von außerhalb des Hauses/.test(vPlan), "(f) der Vorstand des Vereins gilt als Entscheider von außen");
+    ({ run: aktiv } = planAktiv(verein, vDir, FELDER_FREMDTEST_7));
+    assert(aktiv.status === 0 && /Bedingung von freigabe_vorstand vom Kit geschrieben: if \(nach === "freigabe" && typeof angaben\.betrag === "number" && angaben\.betrag > 100000\)/.test(aktiv.stdout), `(e) die Bedingung des Vorstands wird nicht geschrieben: ${aktiv.stdout}${aktiv.stderr}`);
+    const formular = JSON.parse(readFileSync(join(vDir, "backend", "kern", "formular.json"), "utf8"));
+    assert(formular.felder.some((f) => f.name === "unterschrift_der_schulleitung"), "(g) das Feld im Formular ist mitten im Wort gekürzt");
+    ohneBau(vDir);
+    run = tool("app.mjs", ["--app", verein, "--build"], "", env);
+    assert(run.status === 0 && /alle grün/.test(run.stdout), `der Bau des Fördervereins ist nicht grün: ${run.stdout}${run.stderr}`);
+    return "kein freigabe ohne Stufe immer, klären, entscheiden neben der Erkennung, Fristen 7 und 30 Tage in Flow und Plan, Bedingung und Test vom Kit, bei zwei Beträgen die genaue Zeile, Vorstand innen, Feldnamen ganz";
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+    rmSync(gDir, { recursive: true, force: true });
+    rmSync(vDir, { recursive: true, force: true });
+    if (merker === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, merker);
+  }
 });
 
 // Der Nachweis des Ablaufs: eine Vorlagen-App trägt ihn, und was von Hand geschieht, nimmt ihn ihr.
