@@ -162,7 +162,7 @@ ihre Bedingung in `weiter`, an den Angaben aus dem Formular. Solange eine weiter
 entscheidet, wartet der Vorgang weiter und die Karte bleibt in der Freigabe. Ein Nein lehnt den
 Vorgang ab, außer `BEI_NEIN` in derselben Datei sagt für diesen Flow `"genehmigt"`: dann bleibt das
 Ja davor stehen („bei Nein wird nur das Vereinbarte gemacht“), oder `"klaeren"`: dann geht der
-Vorgang zurück in Arbeit, bleibt offen und wird nach der Klärung neu eingereicht („bei Nein klären
+Vorgang zurück in Arbeit, bleibt offen und geht nach der Klärung neu eingereicht wieder an diese Stufe, das Ja davor bleibt („bei Nein klären
 sie eine günstigere Lösung“). Wer in einer Stufe entscheiden darf, sagt `regel(vorgang, { flow })`.
 Ein Test in `backend/test/` ruft `weiter` mit einem Fall mit und einem ohne die Bedingung; ohne ihn
 baut das Kit nicht.

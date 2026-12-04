@@ -558,27 +558,28 @@ const ZAHLWORT = { ein: 1, eine: 1, einer: 1, einem: 1, eines: 1, zwei: 2, drei:
 const EINHEIT = [
   [/^(?:minute|minuten|minutes?)$/, 1],
   [/^(?:stunde|stunden|hours?)$/, 60],
-  [/^(?:tag|tage|tagen|tages|werktag|werktage|werktagen|arbeitstag|arbeitstage|arbeitstagen|geschäftstag|geschäftstage|geschäftstagen|days?|working days?|business days?)$/, 1440],
+  [/^(?:(?:werk|arbeits|geschäfts)?tag(?:e|en|e?s)?|days?|working days?|business days?)$/, 1440],
   [/^(?:woche|wochen|weeks?)$/, 10080],
   [/^(?:monat|monate|monaten|monats|months?)$/, 43200],
 ];
 export function fristAusWann(text) {
   const s = String(text ?? "").toLowerCase();
-  const m = s.match(/(?<![\p{L}\d])(\d+|ein|eine|einer|einem|eines|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|vierzehn|a|an|one|two|three|four|five|seven|ten)\s+(minuten?|minutes?|stunden?|hours?|tage[ns]?|tag|werktage?n?|arbeitstage?n?|geschäftstage?n?|working days?|business days?|days?|wochen?|weeks?|monate?[ns]?|months?)(?![\p{L}])/u);
+  const m = s.match(/(?<![\p{L}\d])(\d+|ein|eine|einer|einem|eines|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|vierzehn|a|an|one|two|three|four|five|seven|ten)\s+(minuten?|minutes?|stunden?|hours?|tage[ns]?|tag(?:e?s)?|werktag(?:e|en|e?s)?|arbeitstag(?:e|en|e?s)?|geschäftstag(?:e|en|e?s)?|working days?|business days?|days?|wochen?|weeks?|monate?[ns]?|months?)(?![\p{L}])/u);
   const pro = s.match(/\b(?:einmal (?:im|pro|in der) (monat|woche)|monatlich|wöchentlich|täglich|once a (month|week))\b/);
   if (m) {
     const zahl = /^\d+$/.test(m[1]) ? Number(m[1]) : ZAHLWORT[m[1]];
     const faktor = EINHEIT.find(([re]) => re.test(m[2]))?.[1];
     // Arbeitstage zählen das Wochenende nicht: je angefangene fünf zwei Tage dazu, sonst verfiele eine Freigabe vom Freitag am Sonntag
     // (Fremdtest 9 nach PR 141, „innerhalb von zwei Arbeitstagen“). Die Frist am Gerät läuft in Minuten, nicht in Arbeitstagen.
-    const arbeitstage = /^(?:werktag|werktage|werktagen|arbeitstag|arbeitstage|arbeitstagen|geschäftstag|geschäftstage|geschäftstagen|working days?|business days?)$/.test(m[2]);
+    const arbeitstage = /^(?:(?:werk|arbeits|geschäfts)tag(?:e|en|e?s)?|working days?|business days?)$/.test(m[2]);
     if (zahl && faktor) return (arbeitstage ? zahl + 2 * Math.ceil(zahl / 5) : zahl) * faktor;
   }
   if (/\b(?:am (?:selben|gleichen) tag|noch am selben tag|same day|binnen eines tages)\b/.test(s)) return 1440;
   // Ein Gremium, das zu festen Zeiten tagt: die Frist reicht bis zur nächsten Sitzung (Fremdtest 7 nach PR 141, „Monatssitzung“).
   if (/(?:monatssitzung|monatlichen? (?:sitzung|besprechung|versammlung)|tagt (?:einmal )?(?:im|pro|jeden) monat|tagt monatlich|monthly (?:meeting|board meeting)|meets (?:once )?a month|meets monthly)/.test(s)) return 43200;
   if (/(?:quartalssitzung|vierteljährlich|vierteljaehrlich|tagt (?:einmal )?(?:im|pro|jedes) quartal|quarterly (?:meeting|board meeting)|meets (?:once )?a quarter)/.test(s)) return 129600;
-  if (/(?:wochensitzung|wöchentlichen? (?:sitzung|besprechung|teamsitzung)|wochenbesprechung|jour fixe|weekly (?:meeting|call))/.test(s)) return 10080;
+  // „in der Wochenrunde am Montag“, „Montagsrunde“ (Fremdtest 10 nach PR 141): auch eine Runde, die jede Woche tagt.
+  if (/(?:wochensitzung|wochenrunde|wochenbesprechung|(?:montags|dienstags|mittwochs|donnerstags|freitags)(?:runde|besprechung|sitzung)|wöchentlichen? (?:sitzung|besprechung|teamsitzung|runde)|jour fixe|weekly (?:meeting|call))/.test(s)) return 10080;
   if (pro) {
     const wort = pro[1] || pro[2] || (/(monatlich)/.test(pro[0]) ? "monat" : /wöchentlich/.test(pro[0]) ? "woche" : "tag");
     return { monat: 43200, month: 43200, woche: 10080, week: 10080, tag: 1440 }[wort] ?? null;

@@ -40,7 +40,7 @@
  * **Was ein Nein heißt**, steht in `BEI_NEIN`, je Flow: `"abgelehnt"` (die Vorgabe) lehnt den
  * ganzen Vorgang ab; `"genehmigt"` lässt das Ja davor stehen (das Blatt sagt etwa: „bei Nein wird
  * nur das Vereinbarte gemacht“, nur nach einer früheren Stufe); `"klaeren"` gibt den Vorgang zurück
- * in Arbeit, er bleibt offen und wird nach der Klärung neu eingereicht (das Blatt sagt etwa: „bei
+ * in Arbeit, er bleibt offen und geht nach der Klärung neu eingereicht wieder an diese Stufe, das Ja davor bleibt (das Blatt sagt etwa: „bei
  * Nein klären sie eine günstigere Lösung“).
  */
 

@@ -3177,6 +3177,7 @@ await checkAsync("Kontrakt 8: Symbol, Arten, Auslöser, Stufen und der Änderung
   }
   assert(sy.suggestSymbols("Belege")[0] === "receipt" && sy.suggestSymbols("Urlaub").includes("tree-palm"), "die Vorschläge passen nicht zu den Worten");
   assert(Object.keys(f.setSymbol({ id: "a", beschreibung: "b", version: "1" }, "BE")).join() === "id,beschreibung,symbol,version", "das Symbol steht nicht hinter der Beschreibung");
+  assert(f.setSymbol({ id: "a", beschreibung: "b", symbol: "euro" }, "chef-hat").symbol === "chef-hat", "ein vorhandenes Symbol überschreibt das neue (Fremdtest 10 nach PR 141)");
 
   const vorlage = readFileSync(join(ROOT, ".ara", "templates", "app", "flows", "freigabe.md"), "utf8");
   const mit = f.applyFlowFields(vorlage, { arten: ["autonom"], ausloeser: aus, stufen });
@@ -17926,6 +17927,8 @@ await checkAsync("Fremdtest 6 und 7 nach PR 141: ohne Stufe immer kein freigabe,
     }
     // (d) Die Frist einer Sitzung, (f) wer außen ist, (g) Kennungen am Wortende.
     assert(proc.fristAusWann("in der nächsten Monatssitzung") === 43200 && proc.fristAusWann("Vorstand in seiner Monatssitzung") === 43200 && proc.fristAusWann("in der Quartalssitzung") === 129600 && proc.fristAusWann("innerhalb von zwei Arbeitstagen") === 5760, "die Frist einer Sitzung oder in Arbeitstagen wird nicht gelesen");
+    // Fremdtest 10 nach PR 141: der Genitiv und die Wochenrunde gingen still auf 24 Stunden.
+    assert(proc.fristAusWann("prüft jedes Angebot innerhalb eines Arbeitstags") === 4320 && proc.fristAusWann("innerhalb eines Werktages") === 4320 && proc.fristAusWann("in der Wochenrunde am Montag") === 10080 && proc.fristAusWann("in der Montagsrunde") === 10080, "„innerhalb eines Arbeitstags“ oder „Wochenrunde“ wird nicht als Frist gelesen");
     assert(!proc.isOutside("Schatzmeisterin, Vorstand, ehrenamtlich, nicht im Büro") && !proc.isOutside("Vorstand in seiner Monatssitzung") && !proc.isOutside("Mitgliederversammlung des Vereins"), "Vorstand oder Verein gelten als außen");
     assert(proc.isOutside("Vorstand des Trägervereins") && proc.isOutside("Verwaltungsbeirat") && proc.isOutside("die Kundin"), "wer wirklich außen ist, wird nicht mehr erkannt");
     assert(felder.slug("Unterschrift der Schulleitung liegt vor") === "unterschrift_der_schulleitung" && felder.slug("Donaudampfschifffahrtsgesellschaftskapitän").length === 31, "eine Kennung wird mitten im Wort gekürzt");

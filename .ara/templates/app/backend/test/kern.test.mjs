@@ -330,7 +330,7 @@ test("ein Nein mit BEI_NEIN „klaeren“ gibt den Vorgang zurück in Arbeit, au
   assert.deepEqual(gestartet, ["freigabe_kalkulation", "freigabe_kalkulation"]);
 });
 
-test("ein Nein mit „klaeren“ in der zweiten Stufe: neu eingereicht, fragt der Kern ab dort, und das erste Ja bleibt", async () => {
+test("ein Nein mit „klaeren“ in der zweiten Stufe: neu eingereicht, geht er wieder an diese Stufe, auch unter der Schwelle, und das erste Ja bleibt", async () => {
   const { ablage, stand, gestartet, anschluss } = zweiStufen();
   ablage.zurueckInArbeit = async (id, { hinweis, flow = null }) => {
     ablage.zeilen.set(id, { ...ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow, hinweis });
@@ -352,19 +352,22 @@ test("ein Nein mit „klaeren“ in der zweiten Stufe: neu eingereicht, fragt de
   stand.set("2", "abgelehnt");
   let [v] = await kern.auflisten();
   assert.equal(v.status, "in arbeit");
-  assert.equal(v.flow, "freigabe", "der Vorgang merkt sich, nach welchem Ja er zur Klärung ging");
-  assert.match(v.hinweis, /was vor „freigabe_geschaeftsfuehrung“ genehmigt war, bleibt genehmigt/);
+  assert.equal(v.flow, "freigabe_geschaeftsfuehrung", "der Vorgang merkt sich, welche Stufe ihn zur Klärung schickte");
+  assert.match(v.hinweis, /dann geht er wieder an „freigabe_geschaeftsfuehrung“; was davor genehmigt war, bleibt genehmigt/);
   v = (await kern.einreichen(1)).vorgang;
   assert.equal(v.status, "wartet");
   assert.equal(v.flow, "freigabe_geschaeftsfuehrung", "neu eingereicht geht er wieder an die Stufe, die Nein sagte");
   assert.deepEqual(gestartet, ["freigabe", "freigabe_geschaeftsfuehrung", "freigabe_geschaeftsfuehrung"]);
-  // Nach der Klärung mit kleinerer Gutschrift ist die Stufe nicht mehr fällig.
+  // Zweites Nein, danach eine kleinere Gutschrift unter der Schwelle: wer Nein sagte, sieht sie trotzdem
+  // (Fremdtest 10 nach PR 141: 7.900 statt 14.800 Euro ging sonst ohne die Inhaberin durch).
   stand.set("3", "abgelehnt");
-  await kern.auflisten();
+  [v] = await kern.auflisten();
+  assert.equal(v.flow, "freigabe_geschaeftsfuehrung", "auch nach dem zweiten Nein bleibt die Stufe am Vorgang");
   gutschrift = 20000;
   v = (await kern.einreichen(1)).vorgang;
-  assert.equal(v.status, "genehmigt");
-  assert.match(v.bemerkung, /Nach der Klärung war keine weitere Freigabe fällig/);
+  assert.equal(v.status, "wartet");
+  assert.equal(v.flow, "freigabe_geschaeftsfuehrung");
+  assert.deepEqual(gestartet, ["freigabe", "freigabe_geschaeftsfuehrung", "freigabe_geschaeftsfuehrung", "freigabe_geschaeftsfuehrung"], "die erste Stufe entscheidet nicht noch einmal");
 });
 
 test("ein Nachtrag an einem Vorgang, für den beim Einreichen keine Stufe fällig war, fragt weiter wie beim Einreichen", async () => {

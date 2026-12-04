@@ -342,6 +342,8 @@ export function applyRecognition(text, { felder, aenderbar = [], original = ORIG
 export function setSymbol(manifest, symbol) {
   const out = {};
   for (const [key, value] of Object.entries(manifest)) {
+    // Das alte Symbol nicht zurückschreiben: es stand hinter `beschreibung` und überschrieb das neue (Fremdtest 10 nach PR 141).
+    if (key === "symbol") continue;
     out[key] = value;
     if (key === "beschreibung") out.symbol = symbol;
   }

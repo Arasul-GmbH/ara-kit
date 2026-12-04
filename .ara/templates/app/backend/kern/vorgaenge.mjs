@@ -274,12 +274,13 @@ export function vorgaenge({
     const jetzt = vorgang.flow || flow;
     if (stand === "abgelehnt" && vorgang.status === "wartet" && beiNein[jetzt] === "klaeren" && typeof ablage.zurueckInArbeit === "function") {
       await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, es_gilt: "klaeren", ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
-      // Was vor dieser Stufe genehmigt war, bleibt: neu eingereicht, fragt der Kern ab dem Flow davor weiter
-      // („die Reklamation geht dann neu an den Geschäftsführer“, nicht noch einmal an alle).
+      // Was vor dieser Stufe genehmigt war, bleibt, und neu eingereicht geht der Vorgang wieder an genau diese Stufe
+      // („die Reklamation geht dann neu an den Geschäftsführer“), auch wenn ihre Bedingung nach der Änderung nicht
+      // mehr gilt: wer Nein gesagt hat, sieht die Änderung (Fremdtest 10 nach PR 141, 7.900 statt 14.800 Euro).
       const davor = await stufeDavor(vorgang, jetzt);
       return await ablage.zurueckInArbeit(vorgang.id, {
-        flow: davor,
-        hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Der Vorgang ist zurück in Arbeit: klären, ändern und neu einreichen${davor ? `; was vor „${nameVon(jetzt)}“ genehmigt war, bleibt genehmigt` : ""}.`,
+        flow: jetzt,
+        hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Der Vorgang ist zurück in Arbeit: klären, ändern und neu einreichen, dann geht er wieder an „${nameVon(jetzt)}“${davor ? `; was davor genehmigt war, bleibt genehmigt` : ""}.`,
       });
     }
 
@@ -377,7 +378,7 @@ export function vorgaenge({
       unterwegs.add(vorgang.id);
       try {
         // Lief noch keine Stufe (beim Einreichen war keine fällig), fragt der Nachtrag wie beim Einreichen: nach = null;
-        // nach einer Klärung ohne neue Stufe ab dem Flow, dessen Ja davor stand.
+        // sonst ab der Stufe, deren Ja zuletzt stand.
         const jetzt = vorgang.lauf ? vorgang.flow || flow : vorgang.flow || null;
         const danach = await weiter({ vorgang, nach: jetzt });
         if (!danach && vorgang.status === ANGABE_FEHLT) {
@@ -478,14 +479,14 @@ export function vorgaenge({
       }
 
       // Welche Stufe zuerst entscheidet, sagt `weiter`; keine heißt: für diesen Vorgang ist keine Freigabe fällig.
-      // Kommt der Vorgang aus einer Klärung (`flow` in Arbeit: der Flow, dessen Ja davor stand), fragt sie ab dort.
+      // Kommt der Vorgang aus einer Klärung (`flow` in Arbeit: die Stufe, die Nein gesagt hat), geht er wieder dorthin.
       const nachKlaerung = vorgang.flow || null;
-      const erster = await weiter({ vorgang, nach: nachKlaerung });
+      const erster = nachKlaerung || (await weiter({ vorgang, nach: null }));
       if (!erster) {
-        const fehlt = await wartetAuf(vorgang, nachKlaerung);
+        const fehlt = await wartetAuf(vorgang, null);
         if (fehlt.length) {
           await melde(vorgang, "eingereicht", wer || vorgang.von, { wartet_auf: fehlt });
-          return { status: 200, vorgang: await ablage.fortschreiben(id, { ...vorgang, status: ANGABE_FEHLT, hinweis: fehltSatz(fehlt, nachKlaerung) }), fehler: null };
+          return { status: 200, vorgang: await ablage.fortschreiben(id, { ...vorgang, status: ANGABE_FEHLT, hinweis: fehltSatz(fehlt, null) }), fehler: null };
         }
         await melde(vorgang, "genehmigt", null, { grund: "keine Stufe fällig" });
         return {
@@ -493,7 +494,7 @@ export function vorgaenge({
           vorgang: await ablage.fortschreiben(id, {
             ...vorgang,
             status: "genehmigt",
-            bemerkung: nachKlaerung ? `Nach der Klärung war keine weitere Freigabe fällig; „${nameVon(nachKlaerung)}“ hatte zugestimmt.` : "Für diesen Vorgang war nach der Regel der App keine Freigabe fällig.",
+            bemerkung: "Für diesen Vorgang war nach der Regel der App keine Freigabe fällig.",
             hinweis: null,
           }),
           fehler: null,
