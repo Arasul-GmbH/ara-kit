@@ -23,7 +23,7 @@
 
 import { likeMuster } from "./db.mjs";
 
-const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, flow, ausgaenge";
+const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, flow, ausgaenge, frist_bis";
 
 /** Die Ausgänge der Weichen (je Flow die Kennung) stehen als JSON in einer Spalte TEXT. */
 function alsAusgaenge(wert) {
@@ -162,12 +162,20 @@ export function vorgangsAblage(db) {
       return ablage.eines(id);
     },
 
+    /** Bis wann die Stufe entscheiden soll, an der der Vorgang jetzt wartet (ISO-Zeitpunkt), oder `null`. */
+    async fristSetzen(id, bis) {
+      await db.ausfuehren("UPDATE vorgaenge SET frist_bis = $1 WHERE id = $2", [bis ?? null, id]);
+      return ablage.eines(id);
+    },
+
     /**
      * Nach einem Nein, das geklärt wird (`BEI_NEIN` „klaeren“ in kern/weiter.mjs): der Vorgang ist wieder in
      * Arbeit, ohne Lauf, und lässt sich ändern und neu einreichen. Der Satz, warum, steht als Hinweis. `flow`
      * ist dann die Stufe, die Nein sagte; neu eingereicht, geht der Vorgang wieder an sie.
      */
     async zurueckInArbeit(id, felder) {
+      // Nach einer abgelaufenen Frist bleibt ihr Zeitpunkt (die Karte bleibt überfällig), nach einer Klärung fällt er weg.
+      if (!felder.fristBleibt) await db.ausfuehren("UPDATE vorgaenge SET frist_bis = NULL WHERE id = $1", [id]);
       await db.ausfuehren(
         `UPDATE vorgaenge
             SET status = 'in arbeit', lauf = NULL, flow = $3, entschieden_von = NULL, begruendung = NULL, bemerkung = NULL, hinweis = $1

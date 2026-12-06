@@ -7239,7 +7239,7 @@ await checkAsync("Eine Beleg-App aus Vorlage und den Mustern Mandanten, Belege u
     bericht = addPatterns(wurzel, ["documents", "clients", "receipts", "history"], { id: "belege", name: "Belegeingang" });
     assert(!bericht.missing.length && !bericht.hand.length && !bericht.kept.length, `das Einhängen braucht Handarbeit: ${JSON.stringify(bericht)}`);
     const migrationen = readdirSync(join(paket, "ablage", "migrationen")).sort();
-    assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "003-datensaetze.sql", "004-stufenfolge.sql", "005-angaben.sql", "006-ausgaenge.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
+    assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "003-datensaetze.sql", "004-stufenfolge.sql", "005-angaben.sql", "006-ausgaenge.sql", "007-frist.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
     const flow = readFileSync(join(wurzel, "flows", "freigabe.md"), "utf8");
     assert(/original: "api\/vorgaenge\/\{\{vorgang\}\}\/beleg\.\{\{endung\}\}"/.test(flow) && /- name: endung/.test(flow), `das Original folgt nicht der Endung des Belegs:\n${flow}`);
     const befundeFlow = flowFieldFindings("freigabe", flow);
@@ -18216,7 +18216,7 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     const mitFrist = join(work, "frist.md");
     writeFileSync(mitFrist, BLATT_K34_SCHADEN.replace("| innerhalb eines Arbeitstags, bei Notfall sofort |", "| nach der Meldung |").replace("| Worauf es sich stützt | Bei Nein | Ausgänge |\n| --- | --- | --- | --- | --- | --- | --- |", "| Worauf es sich stützt | Frist | Bei Nein | Ausgänge |\n| --- | --- | --- | --- | --- | --- | --- | --- |").replace("| Schaden und Dringlichkeit | - |", "| Schaden und Dringlichkeit | innerhalb eines Arbeitstags, bei Notfall sofort | - |").replace("| Kostenvoranschlag | Herr Vogt", "| Kostenvoranschlag | wenn sie Zeit hat | Herr Vogt"));
     const fristen = proc.sheetDecisions(proc.parseSheet(mitFrist));
-    assert(fristen[0].frist?.minuten === 1440 && fristen[0].eilig?.minuten === 60, `die Spalte Frist wird nicht gelesen: ${JSON.stringify(fristen[0])}`);
+    assert(fristen[0].frist?.minuten === 4320 && fristen[0].frist?.arbeitstage === 1 && fristen[0].eilig?.minuten === 60, `die Spalte Frist wird nicht gelesen: ${JSON.stringify(fristen[0])}`);
     assert(proc.checkSheet(proc.parseSheet(mitFrist)).some((x) => x.level === "error" && /wenn sie Zeit hat/.test(x.message)), "eine unlesbare Frist geht still durch");
     // Runde 1 der Fremdtests nach K34: Zwillinge zweier Stufen, ein eigenes Wort des Hauses, die Klärung.
     assert(felder.eilFlowName("freigabe_geschaeftsfuehrer") !== felder.eilFlowName("freigabe") && felder.eilFlowName("freigabe_geschaeftsfuehrer").length <= 31, "zwei Zwillinge heißen gleich");
@@ -18229,6 +18229,8 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     writeFileSync(l, BLATT_K34_LABOR);
     const lCheck = tool("process.mjs", ["--check", l], "", env);
     assert(lCheck.status === 0 && !/netto oder brutto/.test(lCheck.stdout), `netto/brutto unter Offen wird nicht beachtet: ${lCheck.stdout}${lCheck.stderr}`);
+    // Runde 2 nach K34: das Nein des Inhabers geht an die Weiche zurück, die „Nacharbeit“ nicht kennt.
+    assert(/Nach einem Nein von „Inhaber“ geht der Fall an die Weiche „Prüfung“ zurück/.test(lCheck.stdout) && /nur zwischen Labor, Praxis/.test(lCheck.stdout), `--check sagt nicht, dass die Klärung an eine Weiche ohne passenden Ausgang geht: ${lCheck.stdout}`);
     let run = tool("app.mjs", ["--app", labor, "--new", "--prozess", l], "", env);
     assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
     const lFrei = readFileSync(join(lDir, "flows", "freigabe.md"), "utf8");
@@ -18237,7 +18239,21 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     assert(/^# Zweig: freigabe=labor; andere: praxis\./m.test(lInhaber) && /^# Ausgang: Labor$/m.test(lInhaber), "der Flow des Inhabers nennt seinen Zweig nicht");
     let weiterText = readFileSync(join(lDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/freigabe: \{ labor: \{ wort: "Labor"/.test(weiterText) && /freigabe_inhaber: "klaeren"/.test(weiterText) && /^ {2}freigabe: null, \/\/ Prüfung: Person/m.test(weiterText), `AUSGAENGE, BEI_NEIN oder ENTSCHEIDER fehlen: ${weiterText}`);
+    // Runde 2 nach K34: Arbeitstage zählt die App, das Gerät bekommt eine Frist, die jedem Wochenende Platz lässt.
+    assert(/frist_minuten: 4320/.test(lFrei) && /^export const FRIST = \{\n {2}freigabe: \{ arbeitstage: 1 \}, \/\/ laut Blatt: am selben oder nächsten Arbeitstag\n {2}freigabe_inhaber: \{ minuten: 1440 \},/m.test(weiterText), `die Frist in Arbeitstagen fehlt in FRIST oder im Flow: ${weiterText}`);
     let plan = readFileSync(join(lDir, "plans", "offen", readdirSync(join(lDir, "plans", "offen"))[0]), "utf8");
+    assert(/Frist der Stufe Prüfung: 1 Arbeitstag aus dem Blatt/.test(plan) && /`frist_minuten: 4320` in ihrem Flow \(3 Tage\) lässt jedem Wochenende Platz/.test(plan), "der Plan erklärt die Frist in Arbeitstagen nicht");
+    // Das Blatt wird im Gespräch berichtigt: --erneuern baut die App neu daraus und behält den Plan mit den Antworten.
+    {
+      const offen = join(lDir, "plans", "offen", readdirSync(join(lDir, "plans", "offen"))[0]);
+      writeFileSync(offen, `${readFileSync(offen, "utf8")}\nAntwort aus dem Gespräch: bleibt.\n`);
+      writeFileSync(l, BLATT_K34_LABOR.replace("| Arbeit, Abformung, Laufzettel |", "| Arbeit, Abformung, Laufzettel und Begründung des Büros |"));
+      const neu = tool("app.mjs", ["--app", labor, "--new", "--prozess", l, "--erneuern"], "", env);
+      assert(neu.status === 0 && /Aus dem berichtigten Blatt neu gebaut/.test(neu.stdout) && /Begründung des Büros/.test(readFileSync(join(lDir, "flows", "freigabe.md"), "utf8")) && /Antwort aus dem Gespräch: bleibt\./.test(readFileSync(offen, "utf8")), `--erneuern baut nicht aus dem berichtigten Blatt oder verliert den Plan: ${neu.stdout}${neu.stderr}`);
+      writeFileSync(l, BLATT_K34_LABOR);
+      assert(tool("app.mjs", ["--app", labor, "--new", "--prozess", l, "--erneuern"], "", env).status === 0, "--erneuern ein zweites Mal scheitert");
+    }
+    plan = readFileSync(join(lDir, "plans", "offen", readdirSync(join(lDir, "plans", "offen"))[0]), "utf8");
     assert(/Ausgänge: Labor \(Schritt 4,/.test(plan) && (plan.match(/Konten am Gerät: offen\. Frage für \/app/g) ?? []).length === 2, "der Plan nennt die Ausgänge oder die Kontofrage nicht");
     run = planAktiv(labor, lDir, FELDER_K34_LABOR, ["brueckner", "albrecht"]);
     assert(run.status === 0 && /if \(nach === "freigabe" && ausgang === "labor" && typeof angaben\.materialkosten === "number" && angaben\.materialkosten > 40000\) return "freigabe_inhaber";/.test(run.stdout), `die Bedingung am Zweig wird nicht geschrieben: ${run.stdout}${run.stderr}`);
@@ -18248,6 +18264,8 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     assert(/^ {2}freigabe_inhaber: "freigabe", \/\/ Bei Nein laut Blatt: Frau Brückner/m.test(weiterText) && /^ {2}freigabe: "klaeren", \/\/ Bei Nein laut Blatt: nicht gesagt; an einer Weiche/m.test(weiterText), `nach dem Nein des Inhabers geht der Fall nicht an Frau Brückner, oder Ablehnen an der Weiche lehnt ab: ${weiterText}`);
     const lWeiter = await import(`${pathToFileURL(join(lDir, "backend", "kern", "weiter.mjs")).href}?t=${Date.now()}`);
     assert((await lWeiter.weiter({ vorgang: {}, nach: "freigabe", angaben: { materialkosten: 45000 }, ausgang: "labor" })) === "freigabe_inhaber" && (await lWeiter.weiter({ vorgang: {}, nach: "freigabe", angaben: { materialkosten: 45000 }, ausgang: "praxis" })) === null && (await lWeiter.weiter({ vorgang: {}, nach: "freigabe", angaben: { materialkosten: 30000 }, ausgang: "labor" })) === null, "der Inhaber kommt nicht nur am Ausgang Labor über 400 Euro");
+    const nachAktiv = tool("app.mjs", ["--app", labor, "--new", "--prozess", l, "--erneuern"], "", env);
+    assert(nachAktiv.status !== 0 && /hat schon einen aktiven Plan/.test(`${nachAktiv.stdout}${nachAktiv.stderr}`) && existsSync(join(lDir, "backend", "kern", "weiter.mjs")), `--erneuern nach --plan-aktiv baut trotzdem neu: ${nachAktiv.stdout}${nachAktiv.stderr}`);
     ohneBau(lDir);
     run = tool("app.mjs", ["--app", labor, "--build"], "", env);
     assert(run.status === 0 && /alle grün/.test(run.stdout), `der Bau des Labors ist nicht grün: ${run.stdout}${run.stderr}`);
@@ -18260,9 +18278,10 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     assert(existsSync(join(sDir, "flows", "freigabe_leitung.md")) && !existsSync(join(sDir, "flows", "freigabe_freigabe_leitung.md")), "der Flow der Leitung trägt das Präfix doppelt");
     const sFrei = readFileSync(join(sDir, "flows", "freigabe.md"), "utf8");
     const sEilig = readFileSync(join(sDir, "flows", "freigabe_eilig.md"), "utf8");
-    assert(/frist_minuten: 1440/.test(sFrei) && /frist_minuten: 60\b/.test(sEilig) && /^# Eilig: Notfall\./m.test(sEilig) && /ausgaenge: \["Hausmeister", "Handwerker"\]/.test(sEilig), "der Notfall läuft nicht im Zwilling mit einer Stunde Frist");
+    assert(/frist_minuten: 4320/.test(sFrei) && /frist_minuten: 60\b/.test(sEilig) && /^# Eilig: Notfall\./m.test(sEilig) && /ausgaenge: \["Hausmeister", "Handwerker"\]/.test(sEilig), "der Notfall läuft nicht im Zwilling mit einer Stunde Frist");
     weiterText = readFileSync(join(sDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/freigabe: \{ flow: "freigabe_eilig", wort: "Notfall" \}/.test(weiterText) && /freigabe_leitung: "klaeren"/.test(weiterText), "EILIG oder die Klärung beim zweiten Kostenvoranschlag fehlt");
+    assert(/^ {2}freigabe_eilig: \{ minuten: 60 \}, \/\/ Notfall/m.test(weiterText) && /^ {2}freigabe: \{ arbeitstage: 1 \}/m.test(weiterText), `FRIST nennt den Zwilling oder den Arbeitstag nicht: ${weiterText}`);
     assert(/freigabe_eilig/.test(readFileSync(join(sDir, "backend", "server.mjs"), "utf8")), "der Zwilling ist im Backend nicht angeschlossen");
     run = planAktiv(schaden, sDir, FELDER_K34_SCHADEN, ["graf, ilic", "hoffmann"]);
     assert(run.status === 0 && /ausgang === "handwerker" && typeof angaben\.kostenvoranschlag === "number" && angaben\.kostenvoranschlag > 150000\) return "freigabe_leitung"/.test(run.stdout), `die Bedingung der Leitung wird nicht geschrieben: ${run.stdout}${run.stderr}`);

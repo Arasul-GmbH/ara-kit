@@ -38,7 +38,8 @@ import {
   datumText,
   euro,
   frist,
-  fristEtikett,
+  kartenEtikett,
+  kartenFrist,
   useAuswahl,
   useDatensaetze,
   useSpeichern,
@@ -105,6 +106,7 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
           {datensatz?.faellig ? `${datumText(datensatz.faellig)}${frist(datensatz.faellig) === "ueberfaellig" ? ", überfällig" : ""}` : "ohne Frist"}
         </Angabe>
       )}
+      {datensatz?.frist_bis && <Angabe name="Frist der Stufe">{kartenEtikett({ faellig: null, frist_bis: datensatz.frist_bis }).replace(/^Frist /, "bis ")}</Angabe>}
       {datensatz && datensatz.positionen.length > 0 && <Angabe name="Summe">{euro(datensatz.summe_cent)}</Angabe>}
       {datensatz?.grund && <Angabe name="Grund">{datensatz.grund}</Angabe>}
       <Angabe name="Freigabe">
@@ -178,14 +180,14 @@ function Kennzahlen({ datensaetze, stufen }: { datensaetze: Datensatz[]; stufen:
   const ende = new Set([stufen.ablauf.at(-1)?.id, ...stufen.aus.filter((s) => s.abgelehnt).map((s) => s.id)]);
   const freigabe = stufen.ablauf.find((s) => s.freigabe)?.id;
   const offen = datensaetze.filter((d) => !ende.has(d.stufe));
-  const ueberfaellig = offen.filter((d) => frist(d.faellig) === "ueberfaellig").length;
+  const ueberfaellig = offen.filter((d) => kartenFrist(d) === "ueberfaellig").length;
   return (
     <Kennzahlzeile
       kennzeichen="kennzahlen"
       eintraege={[
         { zahl: offen.length, text: "offen" },
         { zahl: datensaetze.filter((d) => d.stufe === freigabe).length, text: "in der Freigabe" },
-        { zahl: offen.filter((d) => ["heute", "woche"].includes(frist(d.faellig) ?? "")).length, text: "diese Woche fällig" },
+        { zahl: offen.filter((d) => ["heute", "woche"].includes(kartenFrist(d) ?? "")).length, text: "diese Woche fällig" },
         { zahl: ueberfaellig, text: "überfällig", warnung: ueberfaellig > 0 },
       ]}
     />
@@ -272,7 +274,7 @@ export function Vorgaenge() {
                 .filter((vorgang) => jeVorgang.has(vorgang.id))
                 .map((vorgang) => {
                   const d = jeVorgang.get(vorgang.id)!;
-                  return { id: String(vorgang.id), stufe: d.stufe, titel: vorgang.titel, nummer: `Nr. ${vorgang.id}`, etikett: fristEtikett(d.faellig) || undefined };
+                  return { id: String(vorgang.id), stufe: d.stufe, titel: vorgang.titel, nummer: `Nr. ${vorgang.id}`, etikett: kartenEtikett(d) || undefined };
                 });
               return (
                 <>

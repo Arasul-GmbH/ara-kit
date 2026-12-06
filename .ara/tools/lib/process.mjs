@@ -483,6 +483,18 @@ export function checkSheet(sheet) {
           );
         }
       }
+      // Geht ein Nein zur Klärung an eine Weiche zurück, entscheidet sie neu eingereicht wieder nur zwischen ihren
+      // Ausgängen. Sagt „Bei Nein“ ein anderes Ergebnis („ob eine Nacharbeit reicht“), fehlt es dort als Ausgang
+      // (Fremdtest 11 nach K34, Runde 2: das Nein des Inhabers ließ sich nur mit „Labor“ oder „Praxis“ beantworten).
+      const klaert = klaerenAn(sheet, row);
+      const klaertWeiche = klaert && klaert !== "weiter" ? decisions.rows.find((w) => !isNothing(w.stage) && w.stage.trim() === klaert && Array.isArray(parseAusgaenge(w.outcomes))) : null;
+      if (klaertWeiche) {
+        const worte = parseAusgaenge(klaertWeiche.outcomes).map((a) => a.wort);
+        hint(
+          `After a no from "${row.stage}", the case goes back to the branch "${klaertWeiche.stage}" (${String(row.no).replace(/\s+/g, " ")}). Submitted again, it decides only between ${worte.join(", ")}. If the clarification can end differently (a repair instead of a new piece, say), add that as an outcome in the row of "${klaertWeiche.stage}" with its next step.`,
+          `Nach einem Nein von „${row.stage}“ geht der Fall an die Weiche „${klaertWeiche.stage}“ zurück (${String(row.no).replace(/\s+/g, " ")}). Neu eingereicht entscheidet sie nur zwischen ${worte.join(", ")}. Kann die Klärung anders enden (etwa „Nacharbeit“ statt einer neuen Arbeit), nimm das als Ausgang in die Zeile von „${klaertWeiche.stage}“, mit seinem nächsten Schritt.`
+        );
+      }
       // Eine Schwelle mit Betrag: gilt sie netto oder brutto? Das Blatt soll es sagen, nicht /app raten (Fremdtest 2).
       // Steht die Frage schon unter Offen, ist sie gestellt, und der Hinweis wiederholt sie nicht (Fremdtest 12).
       const offenNetto = sheet.open.some((o) => /(?:netto|brutto|mwst|ust\b|mehrwertsteuer|\bnet\b|gross|vat)/i.test(o));
@@ -667,6 +679,26 @@ export function fristAusWann(text) {
 }
 
 /**
+ * Wie viele Arbeitstage (Montag bis Freitag) eine Frist meint: „innerhalb von zwei Arbeitstagen“ 2, „am selben oder
+ * nächsten Arbeitstag“ 1, sonst `null` (Stunden, Kalendertage, eine Sitzung).
+ */
+export function arbeitstageAusWann(text) {
+  const s = String(text ?? "").toLowerCase();
+  const m = s.match(/(?<![\p{L}\d])(\d+|ein|eine|einer|einem|eines|zwei|drei|vier|fünf|sechs|sieben|acht|zehn|vierzehn|a|an|one|two|three|four|five|seven|ten)\s+(werktag(?:e|en|e?s)?|arbeitstag(?:e|en|e?s)?|geschäftstag(?:e|en|e?s)?|working days?|business days?)(?![\p{L}])/u);
+  if (m) {
+    const zahl = /^\d+$/.test(m[1]) ? Number(m[1]) : ZAHLWORT[m[1]];
+    return zahl || null;
+  }
+  if (/\b(?:(?:nächsten|naechsten|folgenden|darauffolgenden)\s+(?:arbeits|werk|geschäfts|geschaefts)tag\w*|next (?:working|business) day)\b/.test(s)) return 1;
+  return null;
+}
+
+/** Die Frist am Gerät für `n` Arbeitstage: so viele Kalendertage, dass jedes Wochenende dazwischen Platz hat. */
+export function geraeteMinutenFuerArbeitstage(n) {
+  return (n + 2 * Math.ceil(n / 5)) * 1440;
+}
+
+/**
  * „Bei Notfall sofort“: eine kürzere Frist für eine Art von Fällen, aus den Worten der Stufe. Zurück kommt
  * `{ wort, minuten, text }` oder `null`. „sofort“, „umgehend“, „unverzüglich“ sind eine Stunde: eine Freigabe
  * am Gerät braucht eine Frist in Minuten, und schneller als eine Stunde liest niemand sicher mit. Bis
@@ -832,8 +864,15 @@ export function sheetDecisions(sheet) {
     for (const quelle of quellen) {
       // „bei Notfall sofort“ ist die kürzere Frist einer Art von Fällen (`eilFrist`), nicht die Frist der Stufe.
       const eil = quelle ? eilFristAusText(quelle) : null;
-      const minuten = quelle ? fristAusWann(eil ? String(quelle).replace(/\s+/g, " ").replace(eil.text, " ") : quelle) : null;
-      if (minuten) return { minuten, text: String(quelle).replace(/\s+/g, " ").trim() };
+      const rein = quelle ? (eil ? String(quelle).replace(/\s+/g, " ").replace(eil.text, " ") : quelle) : null;
+      const minuten = rein ? fristAusWann(rein) : null;
+      if (minuten) {
+        // Arbeitstage zählt die App selbst (Montag bis Freitag, `FRIST` in kern/weiter.mjs) und zeigt die Karte danach
+        // rot; das Gerät rechnet nur Minuten, seine Frist deckt die Wochenenden ab, sonst lief eine Meldung vom Freitag
+        // am Samstag ab (Fremdtests 11 bis 13 nach K34, Runde 2).
+        const arbeitstage = arbeitstageAusWann(rein);
+        return { minuten: arbeitstage ? geraeteMinutenFuerArbeitstage(arbeitstage) : minuten, ...(arbeitstage ? { arbeitstage } : {}), text: String(quelle).replace(/\s+/g, " ").trim() };
+      }
     }
     return null;
   };
@@ -1010,7 +1049,9 @@ export function planSections(sheet, sheetRef) {
         // Was das Kit aus der Vorlage mitbringt und das Blatt nicht sagt, steht hier, nicht still im Code.
         ...sheetDecisions(sheet).map((e) =>
           e.frist
-            ? `- ${t(`Deadline of the stage ${e.stufe}: ${dauer(e.frist.minuten, "en")} from the sheet ("${e.frist.text}"), \`frist_minuten: ${e.frist.minuten}\` in its flow; a working day counts as a day, the device counts minutes; whether it takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${dauer(e.frist.minuten, "de")} aus dem Blatt („${e.frist.text}“), \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow; ein Arbeitstag zählt als Tag, das Gerät rechnet in Minuten; ob es so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
+            ? e.frist.arbeitstage
+              ? `- ${t(`Deadline of the stage ${e.stufe}: ${e.frist.arbeitstage} working day${e.frist.arbeitstage === 1 ? "" : "s"} from the sheet ("${e.frist.text}"). The app counts Monday to Friday (public holidays not) and marks the card overdue afterwards (the count "overdue" above the board turns red) (\`FRIST\` in backend/kern/weiter.mjs); the device counts only minutes, \`frist_minuten: ${e.frist.minuten}\` in its flow (${dauer(e.frist.minuten, "en")}) leaves room for every weekend; only when that runs out does the case go back into work. Whether the device takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${e.frist.arbeitstage} ${e.frist.arbeitstage === 1 ? "Arbeitstag" : "Arbeitstage"} aus dem Blatt („${e.frist.text}“). Die App zählt Montag bis Freitag (Feiertage nicht) und markiert die Karte danach als überfällig (die Zahl „überfällig“ über dem Board steht rot) (\`FRIST\` in backend/kern/weiter.mjs); das Gerät rechnet nur Minuten, \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow (${dauer(e.frist.minuten, "de")}) lässt jedem Wochenende Platz; erst wenn sie abläuft, geht der Vorgang zurück in Arbeit. Ob das Gerät so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
+              : `- ${t(`Deadline of the stage ${e.stufe}: ${dauer(e.frist.minuten, "en")} from the sheet ("${e.frist.text}"), \`frist_minuten: ${e.frist.minuten}\` in its flow; afterwards the app marks the card overdue. Whether the device takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${dauer(e.frist.minuten, "de")} aus dem Blatt („${e.frist.text}“), \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow; danach markiert die App die Karte als überfällig. Ob das Gerät so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
             : `- ${t(`The stage ${e.stufe} has the scaffold's deadline of 24 hours (\`frist_minuten: 1440\` in the flow); the sheet names none under "When".`, `Die Stufe ${e.stufe} hat die Frist der Vorlage, 24 Stunden (\`frist_minuten: 1440\` im Flow); das Blatt nennt unter „Wann“ keine.`)}`
         ),
         ...(sheet.decisions.rows.length
@@ -1057,8 +1098,8 @@ export function planSections(sheet, sheetRef) {
         ...(sheet.decisions.rows.length
           ? [
               `- ${t(
-                "If nobody decides within the deadline, the case goes back into work with a note and, submitted again, to the same stage; nothing is rejected. Whether somebody should be told is asked in the interview.",
-                "Entscheidet niemand innerhalb der Frist, geht der Vorgang mit einem Hinweis zurück in Arbeit und neu eingereicht wieder an dieselbe Stufe; abgelehnt wird nichts. Ob dann jemand Bescheid bekommen soll, fragt das Interview."
+                "If nobody decides within the deadline, the case goes back into work with a note, its card stays marked overdue, and submitted again it goes to the same stage; nothing is rejected. Whether somebody should be told is asked in the interview.",
+                "Entscheidet niemand innerhalb der Frist, geht der Vorgang mit einem Hinweis zurück in Arbeit, seine Karte bleibt als überfällig markiert, und neu eingereicht geht er wieder an dieselbe Stufe; abgelehnt wird nichts. Ob dann jemand Bescheid bekommen soll, fragt das Interview."
               )}`,
             ]
           : []),

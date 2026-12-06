@@ -147,6 +147,9 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       auswahl_name: auswahlName(gespeichert?.auswahl),
       zustaendig: gespeichert?.zustaendig ?? null,
       faellig: gespeichert?.faellig ?? null,
+      // Bis wann die Stufe entscheiden soll (`FRIST` in kern/weiter.mjs): solange der Vorgang wartet, und nach einer
+      // abgelaufenen Frist, solange er zurück in Arbeit ist. Danach trägt die Karte „überfällig“.
+      frist_bis: ["wartet", "in arbeit"].includes(vorgang.status) ? vorgang.frist_bis ?? null : null,
       positionen,
       summe_cent: summeCent(positionen),
       // Was im Formular „Neu“ eingetragen wurde, je Feld aus `kern/formular.json`.

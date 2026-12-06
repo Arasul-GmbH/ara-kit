@@ -31,12 +31,14 @@ Look whether the work has a process sheet, the page `/process` writes about how 
   where a human decides, who may see what (as the draft for the roles), what does not belong to it,
   the exceptions (assumptions in the plan). Ask what it cannot say: screens, forms, buttons, the three
   questions below, the picture, what has to stay, when it is finished. An answer that contradicts the
-  sheet holds, and the sheet gets the correction. **A stage that comes only in some cases** is built
+  sheet holds, and the sheet gets the correction; before `--plan-aktiv`, `--new --prozess <id> --erneuern`
+  rebuilds the app, keeping the plan. **A stage that comes only in some cases** is built
   as a flow of its own (`--bedingt`, `flows/freigabe_<stage>.md`); its condition goes into
   `backend/kern/weiter.mjs`, tested with and without it: until then **`--build` stops**. Field and
   threshold ("over 1,000 euros") the kit writes itself at `--plan-aktiv`, with test.
   **A branch** (outcomes, contract 16): the kit writes `ausgaenge`, `ausgang === "…"` with test,
   `ENTSCHEIDER` from "accounts on the device" (ask per stage) and the urgent twin `<flow>_eilig.md`.
+  `FRIST`: working days, counted by the app.
 - **With gaps** (`process.mjs --check <id>`): back to `/process`, never build on it.
 - **None, and nobody said how the work runs:** offer `/process` first, in one sentence.
 
@@ -85,8 +87,7 @@ was guessed.
    where the sidebar leads.
 2. **Fields per form.** Per form, per field: the label as the human knows it, the type (text,
    long text, number, amount, date, yes/no, choice, e-mail, phone; a file is an attachment), required or optional, an example value, the check rule
-   (range, format, "end not before start"; the values of a choice with commas, a value with "or" in it
-   in quotation marks: "too short or too long"). Which fields the approver sees, and which the
+   (range, format, "end not before start"; quote a choice value containing "or"). Which fields the approver sees, and which the
    submitter may no longer change after sending. The first form becomes the app's form "Neu" at
    `--plan-aktiv`; `--build` holds both together.
 3. **Buttons per role.** A grid of role by page: which button is there, what it does, what state

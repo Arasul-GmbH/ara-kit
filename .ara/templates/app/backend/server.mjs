@@ -71,7 +71,7 @@ import { FELDLISTEN } from "./kern/feldlisten.mjs";
 import { STUFEN } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
-import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, KLAEREN_AN, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
+import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, FRIST, KLAEREN_AN, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
 import { datensatzWege } from "./wege/datensaetze.mjs";
 import { geraet as anschluss, vereinbarungLesen } from "./arasul.mjs";
@@ -159,6 +159,7 @@ const vorgangsKern = kern({
   ausgaenge: AUSGAENGE,
   entscheider: ENTSCHEIDER,
   eilig: EILIG,
+  frist: FRIST,
   klaerenAn: KLAEREN_AN,
   eilFall,
   // Wer einreicht, entscheidet nie selbst: das setzt das Gerät durch, ohne Regel der App (der

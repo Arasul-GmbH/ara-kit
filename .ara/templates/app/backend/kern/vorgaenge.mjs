@@ -141,6 +141,8 @@ export function vorgaenge({
   eilig = {},
   eilFall = async () => false,
   klaerenAn = {},
+  frist = {},
+  jetzt = () => new Date(),
 }) {
   /**
    * Der Flow, für den ein Zwilling läuft: ein eiliger Fall („bei Notfall sofort“) läuft in einem Flow mit
@@ -160,6 +162,29 @@ export function vorgaenge({
     `${nach ? (ausgangVon(vorgang, nach) ? `${nameVon(nach)}: „${ausgaenge[stammVon(nach)]?.[ausgangVon(vorgang, nach)]?.wort ?? ausgangVon(vorgang, nach)}“ gewählt. ` : `${nameVon(nach)} hat zugestimmt. `) : ""}Ob noch eine Freigabe nötig ist, steht erst mit ${fehlt.join(", ")} fest: bitte nachtragen (0, wenn keiner anfällt). Bis dahin ist der Vorgang nicht freigegeben.`;
   /** Der Anschluss, über den ein Flow startet: der erste über `geraet`, jeder weitere aus `geraete`. */
   const anschlussFuer = (name) => (!name || name === flow ? geraet : geraete[name] ?? null);
+  /**
+   * Bis wann der Flow `welcher` entscheiden soll, ab jetzt (`FRIST` in kern/weiter.mjs), als ISO-Zeitpunkt, oder
+   * `null`. Arbeitstage zählen Montag bis Freitag; ein Start am Wochenende zählt ab Montag.
+   */
+  function fristBis(welcher) {
+    const f = frist[welcher] ?? frist[stammVon(welcher)];
+    if (!f) return null;
+    const ab = new Date(jetzt());
+    if (f.minuten) return new Date(ab.getTime() + f.minuten * 60000).toISOString();
+    if (!f.arbeitstage) return null;
+    const bis = new Date(ab);
+    for (let n = 0; n < f.arbeitstage; ) {
+      bis.setDate(bis.getDate() + 1);
+      if (bis.getDay() !== 0 && bis.getDay() !== 6) n++;
+    }
+    return bis.toISOString();
+  }
+  /** Der Vorgang, der eben an `welcher` zu warten begann, mit der Frist dieser Stufe. */
+  async function mitFrist(vorgang, welcher) {
+    if (!vorgang || typeof ablage.fristSetzen !== "function") return vorgang;
+    return (await ablage.fristSetzen(vorgang.id, fristBis(welcher))) ?? vorgang;
+  }
+
   /** Vorgänge, für die gerade die nächste Stufe angefordert wird: zwei Abfragen starten sie nicht doppelt. */
   const unterwegs = new Set();
 
@@ -236,7 +261,7 @@ export function vorgaenge({
       });
     }
     await melde(vorgang, "eingereicht", vorgang.von, { lauf, flow: gestartet ?? danach });
-    return await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? danach });
+    return await mitFrist(await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? danach }), gestartet ?? danach);
   }
 
   /**
@@ -328,6 +353,7 @@ export function vorgaenge({
       await melde(vorgang, "abgelaufen", null, { flow: stammVon(stufe) });
       return await ablage.zurueckInArbeit(vorgang.id, {
         flow: stammVon(stufe),
+        fristBleibt: true,
         hinweis: `Die Frist von „${nameVon(stufe)}“ ist abgelaufen, ohne dass jemand entschieden hat. Der Vorgang ist zurück in Arbeit; neu eingereicht geht er wieder an „${nameVon(stufe)}“.`,
       });
     }
@@ -474,7 +500,7 @@ export function vorgaenge({
         const { lauf, fehler, flow: gestartet } = await starten({ ...vorgang, flow: danach }, danach);
         if (lauf === null) return await ablage.fortschreiben(vorgang.id, { ...vorgang, hinweis: `Nach dem Nachtrag kommt „${nameVon(danach)}“, und die Stufe kam nicht zustande: ${fehler}` });
         await melde(vorgang, "eingereicht", vorgang.von, { lauf, flow: gestartet ?? danach, nach: "nachtrag" });
-        return await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? danach });
+        return await mitFrist(await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? danach }), gestartet ?? danach);
       } finally {
         unterwegs.delete(vorgang.id);
       }
@@ -595,8 +621,8 @@ export function vorgaenge({
       if (lauf !== null) {
         await melde(vorgang, "eingereicht", wer || vorgang.von, { lauf, ...(gestartet !== flow ? { flow: gestartet } : {}) });
         // Nach einer Klärung steht schon ein Flow am Vorgang; `weiterLaufen` setzt Lauf und Flow neu.
-        if ((nachKlaerung || neuAb !== undefined || gestartet !== erster) && typeof ablage.weiterLaufen === "function") return { status: 200, vorgang: await ablage.weiterLaufen(id, { lauf, flow: gestartet }), fehler: null };
-        return { status: 200, vorgang: await ablage.fortschreiben(id, { ...vorgang, status: "wartet", lauf, flow: gestartet, hinweis: null }), fehler: null };
+        if ((nachKlaerung || neuAb !== undefined || gestartet !== erster) && typeof ablage.weiterLaufen === "function") return { status: 200, vorgang: await mitFrist(await ablage.weiterLaufen(id, { lauf, flow: gestartet }), gestartet), fehler: null };
+        return { status: 200, vorgang: await mitFrist(await ablage.fortschreiben(id, { ...vorgang, status: "wartet", lauf, flow: gestartet, hinweis: null }), gestartet), fehler: null };
       }
 
       // Der Rahmen steht, der Lauf kam trotzdem nicht zustande. Das ist etwas

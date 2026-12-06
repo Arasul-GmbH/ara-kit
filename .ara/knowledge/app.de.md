@@ -31,13 +31,15 @@ heute läuft (`.ara/knowledge/process.de.md`): `node .ara/tools/process.mjs --li
   benutzt, die Daten, die Schritte, wo ein Mensch entscheidet, wer was sehen darf (als Entwurf für
   die Rollen), was nicht dazugehört, die Ausnahmen (Annahmen im Plan). Frag, was es nicht sagen
   kann: Bildschirme, Formulare, Buttons, die drei Fragen unten, das Bild, was bleiben muss, wann es
-  fertig ist. Eine Antwort, die dem Blatt widerspricht, gilt, und das Blatt bekommt die Berichtigung.
+  fertig ist. Eine Antwort, die dem Blatt widerspricht, gilt, und das Blatt bekommt die Berichtigung;
+  vor `--plan-aktiv` baut `--new --prozess <kennung> --erneuern` die App dann neu daraus und behält den Plan.
   **Eine Stufe, die nur in manchen Fällen kommt**, wird als eigener Flow gebaut
   (`--bedingt`, `flows/freigabe_<stufe>.md`); seine Bedingung steht in `backend/kern/weiter.mjs`,
   nach dem Ja davor, mit einem Test mit und ohne sie: bis dahin **hält `--build` an**. Feld und
   Schwelle („über 1.000 Euro“) schreibt das Kit bei `--plan-aktiv` selbst, mit Test.
   **Eine Weiche** (Ausgänge, Kontrakt 16): das Kit schreibt `ausgaenge`, `ausgang === "…"` mit Test,
   `ENTSCHEIDER` aus „Konten am Gerät“ (je Stufe fragen) und den eiligen Zwilling `<flow>_eilig.md`.
+  `FRIST`: Arbeitstage zählt die App selbst und markiert die Karte als überfällig.
 - **Mit Lücken** (`process.mjs --check <kennung>`): zurück zu `/process`, nie darauf bauen.
 - **Keines, und niemand hat gesagt, wie die Arbeit läuft:** biete zuerst `/process` an, in einem Satz.
 
@@ -86,8 +88,7 @@ nichts darin wurde geraten.
    Seitenleiste führt.
 2. **Felder je Formular.** Je Formular, je Feld: die Beschriftung, wie der Mensch sie kennt, der
    Typ (Text, Langtext, Zahl, Betrag, Datum, Ja/Nein, Auswahl mit Werten, E-Mail, Telefon; eine Datei ist ein Anhang), Pflicht oder freiwillig, ein Beispielwert,
-   die Prüfregel (Bereich, Format, „Ende nicht vor Beginn"; die Werte einer Auswahl mit Komma, ein Wert
-   mit „oder“ darin in Anführungszeichen: „zu kurz oder zu lang“). Welche Felder der Freigebende sieht
+   die Prüfregel (Bereich, Format, „Ende nicht vor Beginn"; ein Auswahlwert mit „oder“ in Anführungszeichen). Welche Felder der Freigebende sieht
    und welche der Einreichende nach dem Absenden nicht mehr ändern darf. Das erste Formular wird
    bei `--plan-aktiv` das Formular „Neu“ der App; `--build` hält beide zusammen.
 3. **Buttons je Rolle.** Ein Raster aus Rolle und Seite: welcher Button da ist, was er tut, in

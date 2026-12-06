@@ -8,6 +8,7 @@
  *   node .ara/tools/app.mjs --app beispiel                    situation and next step
  *   node .ara/tools/app.mjs --app beispiel --new              file from the scaffold
  *   node .ara/tools/app.mjs --app beispiel --new --prozess <sheet>   the same, out of a process sheet (see process.mjs), with the plan prefilled
+ *   node .ara/tools/app.mjs --app beispiel --new --prozess <sheet> --erneuern   build it again from the corrected sheet, keeping the plan (only before --plan-aktiv)
  *   node .ara/tools/app.mjs --app beispiel --plan "<title>"   new plan, open
  *   node .ara/tools/app.mjs --app beispiel --plan "<title>" --meldungen 9,12   the same, for these feedback items
  *   node .ara/tools/app.mjs --app beispiel --plan-aktiv <file>
@@ -540,6 +541,35 @@ function readSheet(ref) {
   return { sheet, path, derived: deriveApp(sheet) };
 }
 
+/**
+ * Vor `--new --prozess --erneuern`: die bestehende App darf neu entstehen, wenn sie noch keinen aktiven Plan hat
+ * (dann steht nur, was das Kit aus dem Blatt schrieb, und der Plan). Sie wandert in einen Ordner unter tmp, aus dem
+ * danach `plans/` zurückkommt. Zurück kommt dieser Ordner.
+ */
+function appZumErneuern(name) {
+  const dir = appPath(name);
+  if (arg.prozess === undefined) fail(t("--erneuern needs --prozess <sheet>: the app is built again from the corrected sheet.", "--erneuern braucht --prozess <blatt>: die App entsteht neu aus dem berichtigten Blatt."));
+  if (!existsSync(dir)) fail(t(`The app ${name} does not exist yet; --new --prozess without --erneuern creates it.`, `Die App ${name} gibt es noch nicht; --new --prozess ohne --erneuern legt sie an.`));
+  const aktiv = join(dir, "plans", "aktiv");
+  if ((existsSync(aktiv) && readdirSync(aktiv).some((f) => f.endsWith(".md"))) || existsSync(join(dir, "build"))) {
+    fail(
+      t(
+        `The app ${name} already has an active plan or a build: code of the app may stand in it, and building it again would lose that. Correct the place by hand (flows/, backend/kern/weiter.mjs), then --build.`,
+        `Die App ${name} hat schon einen aktiven Plan oder einen Bau: darin kann Code der App stehen, und neu bauen verlöre ihn. Berichtige die Stelle von Hand (flows/, backend/kern/weiter.mjs), dann --build.`
+      )
+    );
+  }
+  const alt = mkdtempSync(join(tmpdir(), `ara-erneuern-${name}-`));
+  cpSync(dir, alt, { recursive: true });
+  rmSync(dir, { recursive: true, force: true });
+  // Hält das Anlegen an, kommt die alte App zurück, statt verloren zu sein.
+  process.on("exit", () => {
+    if (existsSync(alt) && !existsSync(dir)) cpSync(alt, dir, { recursive: true });
+    if (existsSync(alt)) rmSync(alt, { recursive: true, force: true });
+  });
+  return alt;
+}
+
 function createApp(name) {
   if (!validName(name)) {
     fail(
@@ -1009,6 +1039,7 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
   // Eilige Fälle: ein Zwilling des Flows mit der kürzeren Frist, ohne Bedingung im Kopf (die App wählt ihn statt des Flows).
   const eilZeilen = [];
   const zwillinge = [];
+  const eilFristen = [];
   for (const [stufe, eil] of Object.entries(fields.eilig ?? {})) {
     const flow = flowDerStufe(stufe);
     if (!vorhanden(flow)) continue;
@@ -1025,8 +1056,18 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
     writeFileSync(join(dir, "flows", `${name}.md`), text);
     eilZeilen.push(`  ${flow}: { flow: ${JSON.stringify(name)}, wort: ${JSON.stringify(eil.wort)} },`);
     zwillinge.push(name);
+    eilFristen.push([name, eil]);
   }
   if (eilZeilen.length) weiterText = weiterText.replace(/^export const EILIG = \{\n/m, (m) => `${m}${eilZeilen.join("\n")}\n`);
+  // Die Frist je Flow, wie das Haus sie meint: daraus rechnet die App, ab wann die Karte rot ist. Arbeitstage zählt sie
+  // selbst; das Gerät kennt nur Minuten (Fremdtests 11 bis 13 nach K34, Runde 2).
+  const fristZeilen = [];
+  for (const [flow, liste] of flowsMitStufen) {
+    const f = liste.find((e) => e.frist)?.frist;
+    fristZeilen.push(`  ${flow}: ${f?.arbeitstage ? `{ arbeitstage: ${f.arbeitstage} }` : `{ minuten: ${f?.minuten ?? 1440} }`}, // ${f ? `laut Blatt: ${f.text.replace(/\s+/g, " ")}` : "das Blatt nennt keine, die Frist der Vorlage"}`);
+  }
+  for (const [name, eil] of eilFristen) fristZeilen.push(`  ${name}: { minuten: ${eil.minuten} }, // ${eil.wort}: ${String(eil.text ?? "").replace(/\s+/g, " ")}`);
+  if (fristZeilen.length) weiterText = weiterText.replace(/^export const FRIST = \{\n[\s\S]*?^\};$/m, `export const FRIST = {\n${fristZeilen.join("\n")}\n};`);
   writeFileSync(weiterDatei, weiterText);
   if (zwillinge.length && existsSync(serverDatei)) {
     const text = readFileSync(serverDatei, "utf8");
@@ -1880,8 +1921,25 @@ if (!wantsDevice) {
     process.exit(apps.length ? 1 : 0);
   }
   if (arg.new) {
+    // Das Blatt wurde im Gespräch von /app berichtigt („das Büro trägt die Kosten nach, nicht die Technikerin“): die
+    // App entsteht neu daraus, der Plan mit den Antworten bleibt. Nur solange kein Plan aktiv ist, denn danach steht
+    // Code der App darin (Fremdtests 11 und 12 nach K34, Runde 2: Flowtexte und Ausgänge blieben alt, oder der Ordner
+    // wurde von Hand gelöscht).
+    const alt = arg.erneuern ? appZumErneuern(name) : null;
     createApp(name);
-    if (arg.prozess !== undefined) {
+    if (alt) {
+      const plans = join(appPath(name), "plans");
+      rmSync(plans, { recursive: true, force: true });
+      cpSync(join(alt, "plans"), plans, { recursive: true });
+      rmSync(alt, { recursive: true, force: true });
+      console.log("");
+      console.log(
+        t(
+          `Built again from the corrected sheet; the plan with the answers so far stayed (plans/). Correct in the plan what the sheet changed.`,
+          `Aus dem berichtigten Blatt neu gebaut; der Plan mit den bisherigen Antworten ist geblieben (plans/). Berichtige im Plan, was das Blatt geändert hat.`
+        )
+      );
+    } else if (arg.prozess !== undefined) {
       console.log("");
       const { sheet, path } = readSheet(arg.prozess);
       createPlan(readApp(name), sheet.title, planSections(sheet, relative(ROOT, path)));

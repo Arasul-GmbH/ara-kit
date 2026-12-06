@@ -91,6 +91,16 @@ export const EILIG = {
 };
 
 /**
+ * Die Frist je Flow, wie das Haus sie meint: `{ arbeitstage: 2 }` (Montag bis Freitag, Feiertage nicht) oder
+ * `{ minuten: 60 }`. Beim Start einer Stufe rechnet die App daraus, bis wann entschieden sein soll; danach trägt die
+ * Karte „überfällig“, auch wenn der Vorgang nach Ablauf zurück in Arbeit ist. Das Gerät rechnet nur in Minuten:
+ * bei Arbeitstagen ist seine Frist im Flow (`frist_minuten`) länger und lässt jedem Wochenende Platz.
+ */
+export const FRIST = {
+  freigabe: { minuten: 1440 },
+};
+
+/**
  * Nach einem Nein mit "klaeren": an welche Stufe der Fall neu eingereicht geht, wenn nicht an die, die Nein sagte.
  * Das Blatt sagt es, wenn der Klärende eine frühere Stufe entscheidet („Frau Brückner prüft noch einmal“).
  * `"weiter"`: neu eingereicht fragt der Fall `weiter` wieder ab der Stufe davor, mit den geänderten Angaben; was

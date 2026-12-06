@@ -548,6 +548,26 @@ test("eine abgelaufene Frist ist kein Nein: der Vorgang geht zurück in Arbeit u
   assert.match(v.hinweis, /Frist von „Prüfung“ ist abgelaufen/);
 });
 
+test("die Frist der Stufe zählt Arbeitstage ohne Wochenende und bleibt nach dem Ablauf am Vorgang, bis er neu eingereicht ist", async () => {
+  const w = mitWeiche();
+  w.ablage.fristSetzen = async (id, bis) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), frist_bis: bis }), w.ablage.zeilen.get(id));
+  w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis, ...(f.fristBleibt ? {} : { frist_bis: null }) }), w.ablage.zeilen.get(id));
+  let uhr = new Date(2026, 11, 4, 10, 0); // Freitag, 4. Dezember 2026, 10 Uhr
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", frist: { freigabe: { arbeitstage: 1 } }, jetzt: () => uhr });
+  await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern.einreichen(1);
+  const bis = new Date(w.ablage.zeilen.get(1).frist_bis);
+  assert.deepEqual([bis.getDay(), bis.getDate(), bis.getHours()], [1, 7, 10], "ein Arbeitstag ab Freitag 10 Uhr reicht bis Montag 10 Uhr");
+  w.stand.set("1", "abgelaufen");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "in arbeit");
+  assert.equal(v.frist_bis, bis.toISOString(), "nach dem Ablauf bleibt die Frist, die Karte ist überfällig");
+  uhr = new Date(2026, 11, 8, 9, 0);
+  w.stand.delete("1");
+  await kern.einreichen(1);
+  assert.equal(new Date(w.ablage.zeilen.get(1).frist_bis).getDate(), 9, "neu eingereicht beginnt die Frist neu");
+});
+
 test("nach einem Nein mit Klärung geht der Fall an die Stufe, die das Blatt als klärend nennt, und ein Weg mit fehlender Angabe nennt den gewählten Ausgang", async () => {
   const w = mitWeiche();
   w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
