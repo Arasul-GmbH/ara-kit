@@ -537,7 +537,7 @@ export function deriveApp(sheet) {
   if (always.length) out.stufen = always.map((r) => r.stage).join(",");
   if (some.length) out.bedingt = some.map((r) => `${r.stage}=${faelleVon(r).replace(/[|]/g, "/")}`).join("|");
   const weichen = decided.filter((r) => Array.isArray(parseAusgaenge(r.outcomes)));
-  if (weichen.length) out.ausgaenge = weichen.map((r) => `${r.stage}=${parseAusgaenge(r.outcomes).map((a) => a.wort).join(",")}`).join("|");
+  if (weichen.length) out.weiche = weichen.map((r) => `${r.stage}=${parseAusgaenge(r.outcomes).map((a) => a.wort).join(",")}`).join("|");
   const zweige = decided.filter((r) => zweigVonRow.get(r));
   if (zweige.length) out.zweig = zweige.map((r) => `${r.stage}=${zweigVonRow.get(r).stufe}:${zweigVonRow.get(r).ausgang.wort}`).join("|");
   const eilige = decided.map((r) => [r, eilFrist(sheet, r)]).filter(([, e]) => e);
