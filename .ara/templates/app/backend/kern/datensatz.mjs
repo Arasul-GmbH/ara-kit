@@ -12,8 +12,8 @@
  * **Die Stufe folgt dem Stand, wo der Stand entscheidet.** Ein Vorgang, der
  * wartet, steht in der Freigabe, egal was gespeichert ist; einer, den das
  * Gerät genehmigt hat, rückt aus der Freigabe eine Stufe weiter; einer, den es
- * abgelehnt hat oder dessen Frist ablief, steht unter Abgelehnt, mit der
- * Begründung als Grund. Das schreibt der Kern beim Auflisten fort, damit ein
+ * abgelehnt hat, steht unter Abgelehnt, mit der Begründung als Grund (läuft
+ * eine Frist ab, fragt die App die Stufe neu an, kern/vorgaenge.mjs). Das schreibt der Kern beim Auflisten fort, damit ein
  * späteres Ziehen vom richtigen Platz aus beginnt.
  *
  * **Ziehen ist eine Bitte, keine Behauptung.** `verschieben` prüft jede Stufe
@@ -100,6 +100,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         return { stufe: ablauf[0].id, grund: null };
       case "genehmigt":
         if (stufe && index(stufe) > freigabeIndex) return { stufe, grund: null };
+        // Entschieden, und dann kam es anders („die Praxis will die Neuanfertigung gegen Rechnung nicht“): daneben, mit Grund.
+        if (stufe && nebenAblauf.has(stufe) && stufe !== abgelehnt?.id) return { stufe, grund };
         return { stufe: ablauf[freigabeIndex + 1]?.id ?? freigabe.id, grund: null };
       case "abgelehnt":
       case "abgelaufen":
@@ -122,7 +124,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       if (vorgang.status === "in arbeit" && i <= freigabeIndex) ziele.push(stufe.id);
       if (vorgang.status === "genehmigt" && i > freigabeIndex) ziele.push(stufe.id);
     }
-    if (vorgang.status === "in arbeit") {
+    if (vorgang.status === "in arbeit" || vorgang.status === "genehmigt") {
       for (const stufe of stufen.aus) if (!stufe.abgelehnt && stufe.id !== aktuell) ziele.push(stufe.id);
     }
     return ziele;
@@ -145,6 +147,9 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       auswahl_name: auswahlName(gespeichert?.auswahl),
       zustaendig: gespeichert?.zustaendig ?? null,
       faellig: gespeichert?.faellig ?? null,
+      // Bis wann die Stufe entscheiden soll (`FRIST` in kern/weiter.mjs): solange der Vorgang wartet, und nach einer
+      // abgelaufenen Frist (neu angefragt, oder ohne neuen Lauf zurück in Arbeit). Danach trägt die Karte „überfällig“.
+      frist_bis: ["wartet", "in arbeit"].includes(vorgang.status) ? vorgang.frist_bis ?? null : null,
       positionen,
       summe_cent: summeCent(positionen),
       // Was im Formular „Neu“ eingetragen wurde, je Feld aus `kern/formular.json`.

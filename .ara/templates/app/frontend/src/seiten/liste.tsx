@@ -33,12 +33,13 @@ import { Board, Hauptkapsel, Input, Kennzahlzeile, Kopf, Label, Meldung, Suchaus
 import { AsyncBoundary } from "../rahmen/async-boundary";
 import { NeuLaden } from "../rahmen/neu-laden";
 import { ansichtAus, type Ansicht } from "../rahmen/seitenleiste";
-import { STAND, seit, useLage, useVorgaenge, werEntscheidet, zeitpunkt, type Vorgang } from "../vorgaenge";
+import { seit, standVon, useLage, useVorgaenge, werEntscheidet, zeitpunkt, type Vorgang } from "../vorgaenge";
 import {
   datumText,
   euro,
   frist,
-  fristEtikett,
+  kartenEtikett,
+  kartenFrist,
   useAuswahl,
   useDatensaetze,
   useSpeichern,
@@ -62,7 +63,7 @@ function passt(vorgang: Vorgang, ansicht: Ansicht): boolean {
  * seit wann und bei wem. Das Wort steht in der Textfarbe und hält so 4,5:1 in beiden Themen.
  */
 function Stand({ vorgang }: { vorgang: Vorgang }) {
-  const stand = STAND[vorgang.status] ?? { wort: vorgang.status, art: "hinweis" as const };
+  const stand = standVon(vorgang);
   const wartet = vorgang.status === "wartet";
   return (
     <span className="stand" data-art={stand.art}>
@@ -105,6 +106,7 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
           {datensatz?.faellig ? `${datumText(datensatz.faellig)}${frist(datensatz.faellig) === "ueberfaellig" ? ", überfällig" : ""}` : "ohne Frist"}
         </Angabe>
       )}
+      {datensatz?.frist_bis && <Angabe name="Frist der Stufe">{kartenEtikett({ faellig: null, frist_bis: datensatz.frist_bis }).replace(/^Frist /, "bis ")}</Angabe>}
       {datensatz && datensatz.positionen.length > 0 && <Angabe name="Summe">{euro(datensatz.summe_cent)}</Angabe>}
       {datensatz?.grund && <Angabe name="Grund">{datensatz.grund}</Angabe>}
       <Angabe name="Freigabe">
@@ -121,6 +123,12 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
           {vorgang.begruendung ? `: ${vorgang.begruendung}` : ""}
         </Angabe>
       )}
+      {(vorgang.weichen ?? []).map((weiche) => (
+        <Angabe key={weiche.stufe} name={weiche.stufe}>
+          {weiche.wort}
+          {weiche.weiter ? `, weiter: ${weiche.weiter}` : ""}
+        </Angabe>
+      ))}
       {vorgang.bemerkung && <Angabe name="Bemerkung">{vorgang.bemerkung}</Angabe>}
       {vorgang.hinweis && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
       {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && datensatz && <Nachtragen vorgang={vorgang.id} leer={eigene.filter((f) => !wertText(f, datensatz.angaben?.[f.name]))} />}
@@ -172,14 +180,14 @@ function Kennzahlen({ datensaetze, stufen }: { datensaetze: Datensatz[]; stufen:
   const ende = new Set([stufen.ablauf.at(-1)?.id, ...stufen.aus.filter((s) => s.abgelehnt).map((s) => s.id)]);
   const freigabe = stufen.ablauf.find((s) => s.freigabe)?.id;
   const offen = datensaetze.filter((d) => !ende.has(d.stufe));
-  const ueberfaellig = offen.filter((d) => frist(d.faellig) === "ueberfaellig").length;
+  const ueberfaellig = offen.filter((d) => kartenFrist(d) === "ueberfaellig").length;
   return (
     <Kennzahlzeile
       kennzeichen="kennzahlen"
       eintraege={[
         { zahl: offen.length, text: "offen" },
         { zahl: datensaetze.filter((d) => d.stufe === freigabe).length, text: "in der Freigabe" },
-        { zahl: offen.filter((d) => ["heute", "woche"].includes(frist(d.faellig) ?? "")).length, text: "diese Woche fällig" },
+        { zahl: offen.filter((d) => ["heute", "woche"].includes(kartenFrist(d) ?? "")).length, text: "diese Woche fällig" },
         { zahl: ueberfaellig, text: "überfällig", warnung: ueberfaellig > 0 },
       ]}
     />
@@ -266,7 +274,7 @@ export function Vorgaenge() {
                 .filter((vorgang) => jeVorgang.has(vorgang.id))
                 .map((vorgang) => {
                   const d = jeVorgang.get(vorgang.id)!;
-                  return { id: String(vorgang.id), stufe: d.stufe, titel: vorgang.titel, nummer: `Nr. ${vorgang.id}`, etikett: fristEtikett(d.faellig) || undefined };
+                  return { id: String(vorgang.id), stufe: d.stufe, titel: vorgang.titel, nummer: `Nr. ${vorgang.id}`, etikett: kartenEtikett(d) || undefined };
                 });
               return (
                 <>

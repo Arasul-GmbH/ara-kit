@@ -105,6 +105,12 @@ export interface FreigabeStation {
   korrekturen?: FreigabeKorrektur[] | null;
 }
 
+/** Ein benannter Ausgang einer Weiche (6.2.0): Kennung und das Wort, das der Mensch liest. */
+export interface FreigabeAusgang {
+  name: string;
+  bezeichnung?: string | null;
+}
+
 export interface FreigabeEintrag {
   id: string | number;
   titel: string;
@@ -138,6 +144,13 @@ export interface FreigabeEintrag {
   bisher?: FreigabeStation[] | null;
   /** Was unter der Karte steht, etwa bei wem sie liegt. */
   fuss?: ReactNode;
+  /**
+   * Eine Weiche (6.2.0): zwei bis fünf benannte Ausgänge statt Bestätigen.
+   * Jeder Ausgang ist ein Knopf; Ablehnen bleibt daneben.
+   */
+  ausgaenge?: FreigabeAusgang[] | null;
+  /** Der gewählte Ausgang (Kennung), nach der Entscheidung. */
+  ausgang?: string | null;
 }
 
 export interface FreigabeProps {
@@ -145,11 +158,13 @@ export interface FreigabeProps {
   /**
    * Bestätigen. Darf ein Versprechen geben; solange es läuft, sind die Knöpfe
    * gesperrt. Trägt die Freigabe Felder und hat jemand eines geändert, kommen
-   * die geänderten Werte als zweites Argument (Name → neuer Wert).
+   * die geänderten Werte als zweites Argument (Name → neuer Wert). Bei einer
+   * Weiche kommt der gewählte Ausgang (Kennung) als drittes.
    */
   beiBestaetigen: (
     eintrag: FreigabeEintrag,
-    geaendert?: Record<string, string>
+    geaendert?: Record<string, string>,
+    ausgang?: string
   ) => void | Promise<unknown>;
   /** Ablehnen, mit dem Grund (nie leer). */
   beiAblehnen: (eintrag: FreigabeEintrag, grund: string) => void | Promise<unknown>;
@@ -205,8 +220,16 @@ function Herkunft({ e, jetzt }: { e: FreigabeEintrag; jetzt?: number }) {
 }
 
 /** Wer wann entschieden hat, und warum nicht. */
+/** Das Wort eines Ausgangs, sonst seine Kennung. */
+function ausgangWort(e: FreigabeEintrag, name?: string | null): string | null {
+  if (!name) return null;
+  const a = e.ausgaenge?.find(x => x.name === name);
+  return a?.bezeichnung || name;
+}
+
 function Entscheidung({ e }: { e: FreigabeEintrag }) {
   const bestaetigt = e.status === 'bestaetigt';
+  const gewaehlt = bestaetigt ? ausgangWort(e, e.ausgang) : null;
   return (
     <div className="mt-3 text-ui-sm" data-testid={`freigabe-${e.id}-entscheidung`}>
       <p className="flex items-center gap-1.5 font-medium text-foreground">
@@ -215,7 +238,7 @@ function Entscheidung({ e }: { e: FreigabeEintrag }) {
         ) : (
           <XCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
         )}
-        {bestaetigt ? 'Freigegeben' : 'Abgelehnt'}
+        {gewaehlt ? `Ausgang ${gewaehlt}` : bestaetigt ? 'Freigegeben' : 'Abgelehnt'}
         {e.entschiedenVon ? ` von ${e.entschiedenVon}` : ''}
         {istZahl(e.entschiedenAm) ? `, ${DATUM(e.entschiedenAm)}` : ''}
       </p>
@@ -472,6 +495,7 @@ function FreigabeKarte({
   }, [ablehnenOffen]);
 
   const offen = (e.status ?? 'offen') === 'offen';
+  const weiche = (e.ausgaenge?.length ?? 0) >= 2;
   const knapp = istZahl(e.frist) && istKnapp(e.frist, jetzt);
 
   // Jede Karte sperrt nur sich selbst: wer drei Freigaben hat, soll bei der
@@ -547,7 +571,9 @@ function FreigabeKarte({
         ) : (
           !offen && (
             <Badge variant={e.status === 'bestaetigt' ? 'success' : 'destructive'}>
-              {e.status === 'bestaetigt' ? 'Freigegeben' : 'Abgelehnt'}
+              {e.status === 'bestaetigt'
+                ? (ausgangWort(e, e.ausgang) ?? 'Freigegeben')
+                : 'Abgelehnt'}
             </Badge>
           )
         )}
@@ -663,20 +689,46 @@ function FreigabeKarte({
             </form>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="solid"
-                disabled={laeuft}
-                onClick={() => {
-                  const neu = geaendert();
-                  void ausfuehren(
-                    () => (neu ? beiBestaetigen(e, neu) : beiBestaetigen(e)),
-                    beiEntschieden
-                  );
-                }}
-                data-testid={`freigabe-${e.id}-bestaetigen`}
-              >
-                {laeuft ? 'Einen Moment …' : 'Bestätigen'}
-              </Button>
+              {weiche ? (
+                // Eine Weiche: je Ausgang ein Knopf, gleich gewichtet. Keiner
+                // ist der „richtige“, deshalb keiner hervorgehoben.
+                <div
+                  className="flex flex-wrap gap-2"
+                  role="group"
+                  aria-label={`Ausgang wählen: ${e.titel}`}
+                  data-testid={`freigabe-${e.id}-ausgaenge`}
+                >
+                  {e.ausgaenge!.map(a => (
+                    <Button
+                      key={a.name}
+                      variant="solid"
+                      disabled={laeuft}
+                      onClick={() => {
+                        const neu = geaendert();
+                        void ausfuehren(() => beiBestaetigen(e, neu, a.name), beiEntschieden);
+                      }}
+                      data-testid={`freigabe-${e.id}-ausgang-${a.name}`}
+                    >
+                      {a.bezeichnung || a.name}
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <Button
+                  variant="solid"
+                  disabled={laeuft}
+                  onClick={() => {
+                    const neu = geaendert();
+                    void ausfuehren(
+                      () => (neu ? beiBestaetigen(e, neu) : beiBestaetigen(e)),
+                      beiEntschieden
+                    );
+                  }}
+                  data-testid={`freigabe-${e.id}-bestaetigen`}
+                >
+                  {laeuft ? 'Einen Moment …' : 'Bestätigen'}
+                </Button>
+              )}
               <Button
                 variant="destructive"
                 disabled={laeuft}

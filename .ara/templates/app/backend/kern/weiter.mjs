@@ -1,12 +1,20 @@
 /**
  * Was nach dem Ja einer Stufe kommt. Die eine Stelle dafür in dieser App.
  *
- * `weiter({ vorgang, nach, angaben })` gibt den Namen des Flows, der als nächster entscheidet,
+ * `weiter({ vorgang, nach, angaben, ausgang })` gibt den Namen des Flows, der als nächster entscheidet,
  * oder `null`, wenn nichts mehr zu entscheiden ist:
  *
  *   `nach`     `null` beim Einreichen (welcher Flow zuerst), sonst der Flow, der eben Ja sagte
  *   `vorgang`  der Vorgang, wie die Ablage ihn gibt
  *   `angaben`  was im Formular „Neu“ eingetragen wurde, je Feld aus `kern/formular.json`
+ *   `ausgang`  an einer Weiche der Ausgang, den der Entscheider in `nach` gewählt hat (seine Kennung,
+ *              etwa `"labor"`), sonst `null`
+ *
+ * **Eine Weiche** (Kontrakt 16) fragt nicht Ja oder Nein, sondern nach einem Ausgang („Labor oder
+ * Praxis“); ihr Flow nennt sie unter `ausgaenge`, und `AUSGAENGE` unten sagt je Ausgang, wie es weitergeht.
+ * Die Stufe, die nur an einem Zweig kommt, hängt hier am Ausgang, nicht am Ja:
+ *
+ *   if (nach === "freigabe" && ausgang === "labor" && angaben.material > 40000) return "freigabe_inhaber";
  *
  * **Eine Stufe, die nur manchmal kommt, ist ein eigener Flow** (`flows/freigabe_<stufe>.md`, aus
  * dem Prozessblatt). Ob sie kommt, steht hier, als Bedingung an den Angaben, und ihr Anschluss
@@ -32,7 +40,8 @@
  * genehmigt. Deshalb stehen die Bedingungen vor der letzten Zeile mit `ERSTER_FLOW`.
  *
  * **Hängt eine Bedingung an einem Wert, der erst nachgetragen wird**, steht sein Feld in `WARTET_AUF`
- * unter der Stelle, an der `weiter` ihn braucht (`einreichen` oder der Flow, nach dessen Ja): solange
+ * unter der Stelle, an der `weiter` ihn braucht (`einreichen`, der Flow, nach dessen Ja, oder an einer Weiche
+ * `flow:ausgang`, wenn er nur an diesem Ausgang gebraucht wird): solange
  * es leer ist, gilt der Vorgang nicht als genehmigt, sondern steht in der Freigabe auf „Angabe fehlt“,
  * bis jemand den Wert nachträgt (0, wenn keiner anfällt). Sonst rückte er nach dem ersten Ja schon
  * auf „Freigegeben“, bevor feststeht, ob noch eine Stufe kommt (Fremdtests 8 und 9 nach PR 141).
@@ -51,7 +60,7 @@ export const ERSTER_FLOW = "freigabe";
 export const BEI_NEIN = {
 };
 
-/** Je Stelle (`einreichen` oder der Flow, nach dessen Ja) die Felder, ohne die `weiter` noch nicht entscheidet. */
+/** Je Stelle (`einreichen`, der Flow, nach dessen Ja, oder `flow:ausgang`) die Felder, ohne die `weiter` noch nicht entscheidet. */
 export const WARTET_AUF = {
 };
 
@@ -59,7 +68,48 @@ export const WARTET_AUF = {
 export const NAMEN = {
 };
 
-export async function weiter({ vorgang, nach, angaben = {} }) {
+/**
+ * Je Weiche (Flow) ihre Ausgänge: Kennung zu dem Wort am Knopf und dem, womit es danach weitergeht.
+ * Was hier steht, liest ein Mensch am Vorgang; ob danach eine Stufe kommt, sagt `weiter`.
+ */
+export const AUSGAENGE = {
+};
+
+/**
+ * Wer eine Stufe entscheidet, je Flow: `{ konten: ["name"] }`, `{ rolle: "admin" }` oder `null` (jeder, dem
+ * die App freigegeben ist). Die App nennt es beim Start dem Gerät, und das Gerät lässt nur sie entscheiden.
+ * Geschrieben aus dem Plan („Konten am Gerät: …“), mit --plan-aktiv.
+ */
+export const ENTSCHEIDER = {
+};
+
+/**
+ * Fälle, die schneller entschieden werden („bei Notfall sofort“): je Flow ein Zwilling mit kürzerer Frist,
+ * den die App statt seiner startet, wenn eine Angabe des Falls das Wort trägt (`{ flow, wort }`).
+ */
+export const EILIG = {
+};
+
+/**
+ * Die Frist je Flow, wie das Haus sie meint: `{ arbeitstage: 2 }` (Montag bis Freitag, Feiertage nicht) oder
+ * `{ minuten: 60 }`. Beim Start einer Stufe rechnet die App daraus, bis wann entschieden sein soll; danach trägt die
+ * Karte „überfällig“, auch nachdem die App die Stufe nach Ablauf neu angefragt hat. Das Gerät rechnet nur in Minuten:
+ * bei Arbeitstagen ist seine Frist im Flow (`frist_minuten`) länger und lässt jedem Wochenende Platz.
+ */
+export const FRIST = {
+  freigabe: { minuten: 1440 },
+};
+
+/**
+ * Nach einem Nein mit "klaeren": an welche Stufe der Fall neu eingereicht geht, wenn nicht an die, die Nein sagte.
+ * Das Blatt sagt es, wenn der Klärende eine frühere Stufe entscheidet („Frau Brückner prüft noch einmal“).
+ * `"weiter"`: neu eingereicht fragt der Fall `weiter` wieder ab der Stufe davor, mit den geänderten Angaben; was
+ * davor genehmigt war, bleibt („holt einen zweiten Kostenvoranschlag ein“: unter der Schwelle kommt die Stufe nicht mehr).
+ */
+export const KLAEREN_AN = {
+};
+
+export async function weiter({ vorgang, nach, angaben = {}, ausgang = null }) {
   // Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier.
   if (nach === null) return ERSTER_FLOW;
   return null;

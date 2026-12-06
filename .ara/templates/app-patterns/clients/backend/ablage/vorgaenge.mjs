@@ -20,11 +20,22 @@
 import { likeMuster } from "./db.mjs";
 import { nurZugeordnete, sicht } from "./mandanten.mjs";
 
-const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, mandant, flow";
+const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, mandant, flow, ausgaenge, frist_bis";
+
+/** Die Ausgänge der Weichen (je Flow die Kennung) stehen als JSON in einer Spalte TEXT (Migration 006). */
+function alsAusgaenge(wert) {
+  if (!wert) return {};
+  try {
+    const gelesen = typeof wert === "string" ? JSON.parse(wert) : wert;
+    return gelesen && typeof gelesen === "object" ? gelesen : {};
+  } catch {
+    return {};
+  }
+}
 
 function alsVorgang(zeile) {
   return zeile
-    ? { ...zeile, id: Number(zeile.id), lauf: zeile.lauf ?? null, mandant: zeile.mandant === null ? null : Number(zeile.mandant) }
+    ? { ...zeile, id: Number(zeile.id), lauf: zeile.lauf ?? null, mandant: zeile.mandant === null ? null : Number(zeile.mandant), ausgaenge: alsAusgaenge(zeile.ausgaenge) }
     : null;
 }
 
@@ -140,6 +151,14 @@ export function vorgangsAblage(db, benutzer = null) {
     },
 
     /** Nach dem Ja einer Stufe die nächste, wie in der Vorlage, und nur, wenn dieser Name ihn sieht. */
+    /** Der Ausgang einer Weiche am Vorgang, je Flow (wie in der Ablage der Vorlage). */
+    async ausgangMerken(id, flow, ausgang) {
+      const jetzt = await ablage.eines(id);
+      if (!jetzt) return null;
+      await db.ausfuehren("UPDATE vorgaenge SET ausgaenge = $1 WHERE id = $2", [JSON.stringify({ ...jetzt.ausgaenge, [flow]: ausgang }), id]);
+      return ablage.eines(id);
+    },
+
     async weiterLaufen(id, { lauf, flow }) {
       await db.ausfuehren(
         `UPDATE vorgaenge
@@ -150,12 +169,20 @@ export function vorgangsAblage(db, benutzer = null) {
       return ablage.eines(id);
     },
 
+    /** Bis wann die Stufe entscheiden soll (wie in der Ablage der Vorlage, Migration 007), nur, wenn dieser Name ihn sieht. */
+    async fristSetzen(id, bis) {
+      await db.ausfuehren(`UPDATE vorgaenge SET frist_bis = $1 WHERE id = $2 AND ${filter("mandant", "$3")}`, [bis ?? null, id, wer]);
+      return ablage.eines(id);
+    },
+
     /**
      * Nach einem Nein, das geklärt wird (`BEI_NEIN` „klaeren“ in kern/weiter.mjs): der Vorgang ist wieder in
      * Arbeit, ohne Lauf, und lässt sich ändern und neu einreichen. Der Satz, warum, steht als Hinweis. `flow`
      * ist dann die Stufe, die Nein sagte; neu eingereicht, geht der Vorgang wieder an sie.
      */
     async zurueckInArbeit(id, felder) {
+      // Nach einer abgelaufenen Frist bleibt ihr Zeitpunkt (die Karte bleibt überfällig), nach einer Klärung fällt er weg.
+      if (!felder.fristBleibt) await db.ausfuehren(`UPDATE vorgaenge SET frist_bis = NULL WHERE id = $1 AND ${filter("mandant", "$2")}`, [id, wer]);
       await db.ausfuehren(
         `UPDATE vorgaenge
             SET status = 'in arbeit', lauf = NULL, flow = $4, entschieden_von = NULL, begruendung = NULL, bemerkung = NULL, hinweis = $1

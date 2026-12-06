@@ -17,6 +17,9 @@
  * Nummer bleibt beim Neuladen stehen; eine, die es nicht (mehr) gibt, zeigt die
  * Liste mit einem kurzen Hinweis.
  *
+ * **Eine Weiche fragt nach einem Ausgang** (Kontrakt 16): statt „Bestätigen“ steht je Ausgang ein
+ * Knopf („Labor“, „Praxis“), und der gewählte geht mit an das Gerät. Ablehnen bleibt daneben.
+ *
  * **Was bei einem anderen liegt, steht darunter.** Hat der Administrator eine
  * Standardperson gesetzt, entscheidet nur sie; wer im Kreis ist, sieht die
  * Freigabe dann unter „Bei anderen" und kann sie mit „Übernehmen" an sich
@@ -91,7 +94,7 @@ export function Freigaben() {
             // Eine Adresse, die auf eine längst entschiedene Freigabe zeigt, führt zur Liste.
             gewaehlt={eintraege.some((eintrag) => String(eintrag.id) === gewaehlt) ? gewaehlt : null}
             beiWahl={waehlen}
-            beiBestaetigen={async (eintrag, geaendert) => {
+            beiBestaetigen={async (eintrag, geaendert, ausgang) => {
               setzeMeldung(null);
               const geprueft = pruefen(eintrag, geaendert, listen, gesehen);
               if (!geprueft.ok) {
@@ -102,11 +105,12 @@ export function Freigaben() {
               }
               setzeGesehen(null);
               try {
-                await bestaetigen.mutateAsync({ id: eintrag.id, felder: geaendert });
+                await bestaetigen.mutateAsync({ id: eintrag.id, felder: geaendert, ausgang });
                 const anzahl = geaendert ? Object.keys(geaendert).length : 0;
+                const wort = ausgang ? (eintrag.ausgaenge?.find((a) => a.name === ausgang)?.bezeichnung ?? ausgang) : null;
                 setzeMeldung({
                   art: "erfolg",
-                  text: anzahl ? `Freigegeben, ${anzahl === 1 ? "1 Feld" : `${anzahl} Felder`} geändert.` : "Freigegeben.",
+                  text: `${wort ? `Entschieden: ${wort}` : "Freigegeben"}${anzahl ? `, ${anzahl === 1 ? "1 Feld" : `${anzahl} Felder`} geändert` : ""}.`,
                 });
               } catch (grund) {
                 fehler(grund);

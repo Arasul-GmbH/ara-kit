@@ -45,6 +45,8 @@ export interface Datensatz {
   auswahl_name: string | null;
   zustaendig: string | null;
   faellig: string | null;
+  /** Bis wann die Stufe entscheiden soll (ISO-Zeitpunkt, `FRIST` in backend/kern/weiter.mjs), oder `null`. */
+  frist_bis?: string | null;
   positionen: Position[];
   summe_cent: number;
   /** Was im Formular „Neu“ eingetragen wurde, je Feld aus `backend/kern/formular.json`. */
@@ -205,6 +207,28 @@ export function fristEtikett(faellig: string | null, jetzt = new Date()): string
   if (stand === "heute") return "fällig heute";
   if (stand === "woche") return `fällig ${datumText(faellig).slice(0, 6)}`;
   return "";
+}
+
+/**
+ * Wie es um eine Karte steht: die Frist der Stufe (`frist_bis`, auf die Minute) und das Fälligkeitsdatum, das
+ * Dringendere gilt. Nach einer abgelaufenen Frist fragt die App die Stufe neu an, und die Karte bleibt überfällig.
+ */
+export function kartenFrist(d: Pick<Datensatz, "faellig" | "frist_bis">, jetzt = new Date()): ReturnType<typeof frist> {
+  if (d.frist_bis && new Date(d.frist_bis).getTime() < jetzt.getTime()) return "ueberfaellig";
+  const rang = ["ueberfaellig", "heute", "woche", "spaeter"] as const;
+  const beide = [d.frist_bis ? frist(heute(new Date(d.frist_bis)), jetzt) : null, frist(d.faellig, jetzt)].filter((x) => x !== null);
+  return beide.sort((a, b) => rang.indexOf(a) - rang.indexOf(b))[0] ?? null;
+}
+
+/** Das Etikett einer Karte: „überfällig“, die Frist der Stufe („Frist 14:30“, „Frist 09.12.“), sonst das Fälligkeitsdatum. */
+export function kartenEtikett(d: Pick<Datensatz, "faellig" | "frist_bis">, jetzt = new Date()): string {
+  if (kartenFrist(d, jetzt) === "ueberfaellig") return "überfällig";
+  if (d.frist_bis) {
+    const bis = new Date(d.frist_bis);
+    const zwei = (n: number) => String(n).padStart(2, "0");
+    return heute(bis) === heute(jetzt) ? `Frist ${zwei(bis.getHours())}:${zwei(bis.getMinutes())}` : `Frist ${datumText(heute(bis)).slice(0, 6)}`;
+  }
+  return fristEtikett(d.faellig, jetzt);
 }
 
 /** Die Frist als kurzer Satz. */

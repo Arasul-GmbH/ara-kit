@@ -15,8 +15,8 @@
  *               ein, und der Flow `freigabe` holt die Entscheidung ein. Über diese Stufe hinaus
  *               kommt eine Karte erst, wenn das Gerät sie genehmigt hat; dann rückt sie von selbst
  *               eine Stufe weiter
- *   `abgelehnt` genau eine Stufe daneben: dorthin rückt ein Vorgang, den das Gerät abgelehnt hat
- *               oder dessen Frist abgelaufen ist, mit der Begründung als Grund. Von Hand zieht
+ *   `abgelehnt` genau eine Stufe daneben: dorthin rückt ein Vorgang, den das Gerät abgelehnt hat,
+ *               mit der Begründung als Grund (nach einer abgelaufenen Frist fragt die App die Stufe neu an). Von Hand zieht
  *               niemand hierher
  *
  * Eine Stufe in `aus` steht neben dem Ablauf (leiser gesetzt) und fragt beim

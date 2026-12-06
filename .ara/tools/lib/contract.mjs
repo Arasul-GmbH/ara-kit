@@ -88,6 +88,10 @@ export const KIT_CONTRACT_VERSIONS = Object.freeze([
     version: 15,
     kann: "Eine App nennt ihre Abteilung (`abteilung` in app.json, freiwillig, ein kurzer Name, höchstens 40 Zeichen), und der Store des Geräts gliedert die Apps danach; ohne das Feld steht eine App unter „Weitere\". Das Gerüst schreibt das Feld, /app fragt in einfacher Sprache danach (Vorschläge Einkauf, Produktion, Vertrieb, Verwaltung, freie Eingabe), und `--check` weist bei einer App ohne Abteilung nur hin, hält aber einen Wert an, den das Gerät abwiese, und das Feld an einem Gerät vor Kontrakt 15. Bestehende Apps ziehen mit `--app <app> --abteilung <name>` nach. Wie der Store gliedert, sagt der Kontrakt des Geräts, nicht das Kit.",
   },
+  {
+    version: 16,
+    kann: "Eine Entscheidung darf eine Weiche sein und eine Stufe einen eigenen Entscheider haben. Die Weiche: ein Freigabe-Schritt nennt unter `parameter.ausgaenge` zwei bis fünf benannte Ausgänge statt Ja/Nein; das Gerüst schreibt sie aus der Spalte „Ausgänge“ des Prozessblatts, die App liest den gewählten Ausgang an der Freigabe und startet je Ausgang den Folge-Flow (`kern/weiter.mjs`), und die Seite Freigaben zeigt je Ausgang einen Knopf. Der Entscheider: die App nennt beim Start jeder Stufe die Konten aus dem Plan (`ENTSCHEIDER` in `kern/weiter.mjs`), so entscheidet nur, wen das Blatt nennt; die README nennt den Schritt in der Verwaltung, mit dem der Administrator ihn je Stufe zusätzlich festlegt. `--check` hält Ausgänge an, die weniger als zwei, mehr als fünf oder doppelt sind, und an einem Gerät vor Kontrakt 16. Was das Gerät beim Entscheiden prüft, sagt sein Kontrakt, nicht das Kit.",
+  },
 ]);
 
 /** Die höchste Fassung, die dieses Kit versteht. */

@@ -355,4 +355,12 @@
  * unveraendert; der Name einer Stufe fuer Vorlesewerkzeuge traegt jetzt
  * ihre Zahl.
  */
-export const FASSUNG = '6.1.0';
+/*
+ * 6.2.0: die Weiche. Eine `Freigabe` kann statt „Bestätigen“ zwei bis fünf
+ * benannte Ausgänge tragen (`ausgaenge`), je Ausgang ein Knopf, Ablehnen
+ * bleibt daneben; der gewählte Ausgang geht als drittes Argument an
+ * `beiBestaetigen` und steht nach der Entscheidung statt „Freigegeben“ da
+ * (`ausgang`). Keine neue Hauptzahl: eine Freigabe ohne `ausgaenge` sieht aus
+ * und verhält sich wie in 6.1.0.
+ */
+export const FASSUNG = '6.2.0';

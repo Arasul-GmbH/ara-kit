@@ -694,6 +694,8 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
         begruendung: eintrag.begruendung ?? null,
         // Wann entschieden wurde, wenn die Liste des Geräts es nennt; sonst weiß die App nur, wann sie es erfuhr.
         entschieden_am: eintrag.entschieden_am ?? null,
+        // Seit Kontrakt 16: an einer Weiche der gewählte Ausgang (seine Kennung), bei Ja/Nein "ja" oder "nein".
+        ausgang: typeof eintrag.ausgang === "string" ? eintrag.ausgang : null,
       }));
       return { eintraege, fehler: null };
     },

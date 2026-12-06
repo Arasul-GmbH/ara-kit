@@ -31,7 +31,9 @@
     "einreicher": false,
     "regel": false,
     "titel": false,
-    "rollen": []
+    "rollen": [],
+    "weiche": false,
+    "stufe_entscheider": false
   },
   "daten": null,
   "abschluss": {

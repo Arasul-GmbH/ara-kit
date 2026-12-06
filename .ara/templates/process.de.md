@@ -43,12 +43,18 @@ die das Gerät selbst vom Papier lesen soll, „Änderbar“ die, die ein Mensch
 
 ## Entscheidungen
 
-Wo jemand Ja oder Nein sagen muss, bevor es weitergeht. Eine Zeile je Entscheidung. „Nach Schritt“
-ist der Schritt, nach dem entschieden wird; das Entscheiden selbst ist kein eigener Schritt oben.
+Wo jemand Ja oder Nein sagen muss, bevor es weitergeht, oder zwischen Wegen wählt. Eine Zeile je
+Entscheidung. „Nach Schritt“ ist der Schritt, nach dem entschieden wird; das Entscheiden selbst ist
+kein eigener Schritt oben. „Wer entscheidet“ nennt eine Person („Frau Brückner“) oder eine Rolle
+(„eine Technikerin“). „Ausgänge“ bleibt „-“ bei Ja oder Nein; wählt die Entscheidung einen Weg,
+stehen dort zwei bis fünf Wörter mit dem Schritt, der danach kommt: „Labor: Schritt 4; Praxis:
+Schritt 3“. Eine Stufe, die nur an einem Weg kommt, sagt es unter „In welchen Fällen“: „nur bei
+Labor, wenn …“. „Frist“ sagt, bis wann entschieden sein muss, mit der kürzeren Frist eiliger Fälle:
+„innerhalb eines Arbeitstags, bei Notfall sofort“; „-“, wenn es keine gibt.
 
-| Nach Schritt | Stufe | Wer entscheidet | In welchen Fällen | Worauf es sich stützt | Bei Nein |
-| --- | --- | --- | --- | --- | --- |
-| 1 | <Kurzname> | <Rolle> | <immer, oder nur wenn ...> | <was sie ansehen> | <was dann geschieht> |
+| Nach Schritt | Stufe | Wer entscheidet | In welchen Fällen | Worauf es sich stützt | Frist | Bei Nein | Ausgänge |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | <Kurzname> | <Person oder Rolle> | <immer, oder nur wenn ...> | <was sie ansehen> | <bis wann, oder "-"> | <was dann geschieht> | <"-", oder Wort: Schritt N; Wort: Schritt M> |
 
 ## Dienste von außen
 

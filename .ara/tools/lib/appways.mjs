@@ -379,6 +379,9 @@ export function appArrangement(contract, { device = null, date = null } = {}) {
     titel: Boolean(start.titel),
     // Welche Rolle eine Regel als Entscheider nennen darf, wie der Kontrakt sie nennt.
     rollen: Array.isArray(contract?.freigaben?.rollen) ? contract.freigaben.rollen.filter((r) => typeof r === "string") : [],
+    // Seit Kontrakt 16: eine Freigabe darf benannte Ausgänge tragen, und je Stufe gibt es einen Entscheider.
+    weiche: Boolean(contract?.freigaben?.weiche),
+    stufe_entscheider: Boolean(contract?.freigaben?.stufe_entscheider),
   };
 
   // Was dauerhaft ist. Der Kontrakt sagt es seit dem 25.09.2026 unter `daten`;

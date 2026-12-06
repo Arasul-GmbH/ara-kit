@@ -71,7 +71,7 @@ import { FELDLISTEN } from "./kern/feldlisten.mjs";
 import { STUFEN } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
-import { BEI_NEIN, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
+import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, FRIST, KLAEREN_AN, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
 import { datensatzWege } from "./wege/datensaetze.mjs";
 import { geraet as anschluss, vereinbarungLesen } from "./arasul.mjs";
@@ -121,13 +121,28 @@ const suchquellen = [vorgangsQuelle(() => vorgangsAblage(db))];
 // Was nach dem Ja einer Stufe kommt (kern/weiter.mjs), mit den Angaben aus dem Formular „Neu“, und
 // ob jedes Pflichtfeld des Formulars einen Wert hat, bevor ein Vorgang in die Freigabe geht.
 const angabenVon = async (vorgang) => (await datensatzAblage(db).eines(vorgang.id))?.angaben ?? {};
-const weiterNachJa = async ({ vorgang, nach }) => weiter({ vorgang, nach, angaben: await angabenVon(vorgang) });
+const weiterNachJa = async ({ vorgang, nach, ausgang = null }) => weiter({ vorgang, nach, ausgang, angaben: await angabenVon(vorgang) });
+// Ein eiliger Fall („bei Notfall sofort“, EILIG in kern/weiter.mjs): eine Angabe des Formulars trägt das Wort,
+// als Wert einer Auswahl („Notfall“) oder als Ja an einem Feld, das so heißt.
+// Ein Ja/Nein-Feld steht als "ja" in den Angaben, und Feldnamen sind ASCII: ein Wort mit Umlaut trifft so auch seinen Feldnamen (Fremdtest 13 nach K34).
+const alsKennung = (text) => String(text).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+const eilFall = async (vorgang, wort) => {
+  const kennung = alsKennung(wort);
+  return Object.entries(await angabenVon(vorgang)).some(
+    ([feld, wert]) =>
+      (typeof wert === "string" && alsKennung(wert) === kennung) ||
+      ((wert === true || (typeof wert === "string" && /^(ja|yes|true)$/i.test(wert.trim()))) && alsKennung(feld).includes(kennung))
+  );
+};
 const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensatzAblage(db).eines(vorgang.id)) ?? {});
 // Welche Werte noch fehlen, bevor `weiter` an dieser Stelle entscheiden kann (WARTET_AUF in kern/weiter.mjs), mit ihrer Bezeichnung.
 const wartetAufAngaben = async (vorgang, nach) => {
   const angaben = await angabenVon(vorgang);
   const leer = (wert) => wert === undefined || wert === null || wert === "";
-  return (WARTET_AUF[nach ?? "einreichen"] ?? []).filter((name) => leer(angaben[name])).map((name) => FORMULAR.felder.find((f) => f.name === name)?.bezeichnung ?? name);
+  // An einer Weiche zählt auch, was nur an ihrem gewählten Ausgang fehlt („freigabe:handwerker“).
+  const stelle = nach ?? "einreichen";
+  const ausgang = nach ? vorgang?.ausgaenge?.[nach] : null;
+  return [...new Set([...(WARTET_AUF[stelle] ?? []), ...(ausgang ? WARTET_AUF[`${stelle}:${ausgang}`] ?? [] : [])])].filter((name) => leer(angaben[name])).map((name) => FORMULAR.felder.find((f) => f.name === name)?.bezeichnung ?? name);
 };
 const vorgangsKern = kern({
   ablage: vorgangsAblage(db),
@@ -140,6 +155,13 @@ const vorgangsKern = kern({
   vollstaendig: pflichtfelderDa,
   wartetAuf: wartetAufAngaben,
   namen: NAMEN,
+  // Kontrakt 16: die Ausgänge der Weichen, wer je Stufe entscheidet, und der Zwilling für eilige Fälle.
+  ausgaenge: AUSGAENGE,
+  entscheider: ENTSCHEIDER,
+  eilig: EILIG,
+  frist: FRIST,
+  klaerenAn: KLAEREN_AN,
+  eilFall,
   // Wer einreicht, entscheidet nie selbst: das setzt das Gerät durch, ohne Regel der App (der
   // Kontrakt sagt es unter `freigaben`). `regel` zieht den Kreis nur enger, mit `entscheider`;
   // eine Fach-App nennt dort die Zuständigen eines Vorgangs (Muster 7).

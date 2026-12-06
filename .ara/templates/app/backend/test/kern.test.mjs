@@ -70,7 +70,9 @@ test("die Suche nimmt die Quellen der Reihe nach, bis die Grenze voll ist", asyn
 // Die Fach-App: Stufen, Positionen, Fälligkeit. Ablage und Vorgänge sind gespielt, wie oben das Gerät.
 import { datensatz, positionenLesen, summeCent } from "../kern/datensatz.mjs";
 import { STUFEN as STUFEN_DER_APP } from "../kern/stufen.mjs";
-import { AUSWAHL } from "../kern/auswahl.mjs";
+import { AUSWAHL as AUSWAHL_DER_APP } from "../kern/auswahl.mjs";
+// Leert der Plan die Beispielliste (kein Feld wählt aus ihr), prüft der Test die Auswahl an einer eigenen.
+const AUSWAHL = AUSWAHL_DER_APP.eintraege.length ? AUSWAHL_DER_APP : { titel: "Auswahl", eintraege: [{ wert: "probe", name: "Probe" }] };
 
 // Der Kern wird an festen Stufen geprüft, nicht an denen der App: wer in kern/stufen.mjs die Stände
 // seines Ablaufs festlegt, soll dafür keinen Test des Kerns umschreiben müssen. Ob die Stufen der App
@@ -168,7 +170,8 @@ test("der Stand des Geräts setzt die Stufe: genehmigt rückt weiter, abgelehnt 
   await kern.verschieben({ id: 3, status: "in arbeit" }, { stufe: "freigabe" }, "anna");
   const [genehmigt] = await kern.auflisten([{ id: 3, status: "genehmigt" }]);
   assert.equal(genehmigt.stufe, "freigegeben");
-  assert.deepEqual(genehmigt.darf.nach, ["erledigt"]);
+  // Entschieden, und dann kam es anders: auch daneben, mit Grund (Fremdtest 11 nach K34).
+  assert.deepEqual(genehmigt.darf.nach, ["erledigt", "zurueckgestellt"]);
   const [abgelehnt] = await kern.auflisten([{ id: 4, status: "abgelehnt", begruendung: "zu teuer" }]);
   assert.equal(abgelehnt.stufe, "abgelehnt");
   assert.equal(abgelehnt.grund, "zu teuer");
@@ -462,4 +465,183 @@ test("die Grenzen aus der Prüfregel gelten, und eine Pflicht bei einem Wert auc
   });
   assert.equal(probe.vollstaendig({ angaben: { grund: "Geschwister" } }), true);
   assert.match(probe.vollstaendig({ angaben: { grund: "Härtefall" } }), /Begründung/);
+});
+
+// Kontrakt 16: eine Weiche wählt einen Ausgang, je Stufe entscheidet, wen das Blatt nennt, ein Notfall läuft schneller.
+function mitWeiche() {
+  const basis = zweiStufen();
+  basis.ablage.ausgangMerken = async (id, stufe, wahl) => basis.ablage.zeilen.set(id, { ...basis.ablage.zeilen.get(id), ausgaenge: { ...(basis.ablage.zeilen.get(id).ausgaenge ?? {}), [stufe]: wahl } });
+  const ausgang = new Map();
+  const starts = [];
+  const anschluss = (flow) => ({
+    warumKeinRahmen: () => null,
+    flowStarten: async (argumente, rahmen) => (basis.gestartet.push(flow), starts.push({ flow, rahmen }), { lauf: String(basis.gestartet.length), fehler: null }),
+    freigaben: async () => ({ eintraege: [...basis.stand].map(([lauf, status]) => ({ lauf, status, entschieden_von: "brueckner", ausgang: ausgang.get(lauf) ?? (status === "genehmigt" ? "ja" : null) })), fehler: null }),
+    lauf: async () => ({ status: "fertig", result: "Satz" }),
+  });
+  return { ...basis, ausgang, starts, anschluss };
+}
+const WEICHE = {
+  weiter: ({ nach, ausgang }) => (nach === null ? "freigabe" : nach === "freigabe" && ausgang === "labor" ? "freigabe_inhaber" : null),
+  ausgaenge: { freigabe: { labor: { wort: "Labor", weiter: "Schritt 4" }, praxis: { wort: "Praxis", weiter: "Schritt 3" } } },
+};
+
+test("eine Weiche: am Ausgang „Labor“ startet die nächste Stufe, am Ausgang „Praxis“ ist der Vorgang entschieden, und der Ausgang bleibt am Vorgang", async () => {
+  for (const [gewaehlt, status, gestartet] of [["labor", "wartet", ["freigabe", "freigabe_inhaber"]], ["praxis", "genehmigt", ["freigabe"]]]) {
+    const w = mitWeiche();
+    const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber") }, name: "Probe", ...WEICHE });
+    await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+    await kern.einreichen(1);
+    w.stand.set("1", "genehmigt");
+    w.ausgang.set("1", gewaehlt);
+    const [v] = await kern.auflisten();
+    assert.equal(v.status, status, `am Ausgang ${gewaehlt}`);
+    assert.deepEqual(w.gestartet, gestartet);
+    assert.equal(w.ablage.zeilen.get(1).ausgaenge?.freigabe, gewaehlt, "der Ausgang steht am Vorgang");
+  }
+});
+
+test("wer entscheidet: die Stufe nennt ihre Konten dem Gerät, eine Regel mit Konten wird auf beide enger, und bleibt niemand, startet kein Lauf", async () => {
+  const w = mitWeiche();
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", entscheider: { freigabe: { konten: ["brueckner"] } } });
+  await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern.einreichen(1);
+  assert.deepEqual(w.starts[0].rahmen.freigabe.entscheider, { konten: ["brueckner"] });
+  const leer = mitWeiche();
+  const eng = vorgaenge({ ablage: leer.ablage, geraet: leer.anschluss("freigabe"), name: "Probe", entscheider: { freigabe: { konten: ["brueckner"] } }, regel: () => ({ entscheider: { konten: ["seidel"] } }) });
+  await eng.anlegen({ titel: "Krone", text: "", von: "anna" });
+  const antwort = await eng.einreichen(1);
+  assert.notEqual(antwort.vorgang.status, "wartet");
+  assert.deepEqual(leer.gestartet, [], "ohne Entscheider startet kein Lauf");
+});
+
+test("ein eiliger Fall läuft im Zwilling mit kürzerer Frist und ist danach dieselbe Stufe", async () => {
+  const w = mitWeiche();
+  const kern = vorgaenge({
+    ablage: w.ablage,
+    geraet: w.anschluss("freigabe"),
+    geraete: { freigabe_eilig: w.anschluss("freigabe_eilig"), freigabe_inhaber: w.anschluss("freigabe_inhaber") },
+    name: "Probe",
+    ...WEICHE,
+    eilig: { freigabe: { flow: "freigabe_eilig", wort: "Notfall" } },
+    eilFall: async () => true,
+  });
+  await kern.anlegen({ titel: "Rohrbruch", text: "", von: "anna" });
+  await kern.einreichen(1);
+  assert.deepEqual(w.gestartet, ["freigabe_eilig"]);
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "labor");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "wartet");
+  assert.deepEqual(w.gestartet, ["freigabe_eilig", "freigabe_inhaber"], "nach dem Ja im Zwilling fragt weiter wie nach der Stufe");
+});
+
+test("eine abgelaufene Frist ist kein Nein: dieselbe Stufe wird neu angefragt, und nur ohne neuen Lauf geht der Vorgang zurück in Arbeit", async () => {
+  const w = mitWeiche();
+  w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", namen: { freigabe: "Prüfung" } });
+  await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern.einreichen(1);
+  w.stand.set("1", "abgelaufen");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "wartet");
+  assert.deepEqual(w.gestartet, ["freigabe", "freigabe"], "die Stufe ist neu angefragt");
+  assert.match(v.hinweis, /Frist von „Prüfung“ ist abgelaufen.*neu angefragt/);
+  const ohne = mitWeiche();
+  ohne.ablage.zurueckInArbeit = async (id, f) => (ohne.ablage.zeilen.set(id, { ...ohne.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), ohne.ablage.zeilen.get(id));
+  let einmal = true;
+  const k2 = vorgaenge({ ablage: ohne.ablage, geraet: ohne.anschluss("freigabe"), name: "Probe", namen: { freigabe: "Prüfung" }, regel: () => (einmal ? ((einmal = false), null) : "niemand ist zuständig") });
+  await k2.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await k2.einreichen(1);
+  ohne.stand.set("1", "abgelaufen");
+  const [x] = await k2.auflisten();
+  assert.equal(x.status, "in arbeit");
+  assert.match(x.hinweis, /Frist von „Prüfung“ ist abgelaufen/);
+});
+
+test("die Frist der Stufe zählt Arbeitstage ohne Wochenende bis zum Abend und bleibt nach dem Ablauf am neu angefragten Vorgang", async () => {
+  const w = mitWeiche();
+  w.ablage.fristSetzen = async (id, bis) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), frist_bis: bis }), w.ablage.zeilen.get(id));
+  w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis, ...(f.fristBleibt ? {} : { frist_bis: null }) }), w.ablage.zeilen.get(id));
+  let uhr = new Date(2026, 11, 4, 10, 0); // Freitag, 4. Dezember 2026, 10 Uhr
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", frist: { freigabe: { arbeitstage: 1 } }, jetzt: () => uhr });
+  await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern.einreichen(1);
+  const bis = new Date(w.ablage.zeilen.get(1).frist_bis);
+  assert.deepEqual([bis.getDay(), bis.getDate(), bis.getHours()], [1, 7, 23], "ein Arbeitstag ab Freitag 10 Uhr reicht bis Montag abend");
+  w.stand.set("1", "abgelaufen");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "wartet", "nach dem Ablauf ist die Stufe neu angefragt");
+  assert.equal(v.frist_bis, bis.toISOString(), "nach dem Ablauf bleibt die alte Frist, die Karte ist überfällig");
+  // Nach einer Klärung (zurück in Arbeit) fällt die Frist weg, neu eingereicht beginnt sie neu.
+  await w.ablage.zurueckInArbeit(1, { flow: "freigabe", hinweis: "geklärt" });
+  assert.equal(w.ablage.zeilen.get(1).frist_bis, null);
+  uhr = new Date(2026, 11, 8, 9, 0);
+  await kern.einreichen(1);
+  assert.equal(new Date(w.ablage.zeilen.get(1).frist_bis).getDate(), 9, "neu eingereicht beginnt die Frist neu");
+});
+
+test("nach einem Nein mit Klärung geht der Fall an die Stufe, die das Blatt als klärend nennt, und ein Weg mit fehlender Angabe nennt den gewählten Ausgang", async () => {
+  const w = mitWeiche();
+  w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
+  const kern = vorgaenge({
+    ablage: w.ablage,
+    geraet: w.anschluss("freigabe"),
+    geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber") },
+    name: "Probe",
+    ...WEICHE,
+    beiNein: { freigabe_inhaber: "klaeren" },
+    klaerenAn: { freigabe_inhaber: "freigabe" },
+    namen: { freigabe: "Prüfung", freigabe_inhaber: "Inhaber" },
+  });
+  await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern.einreichen(1);
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "labor");
+  await kern.auflisten();
+  w.stand.set("2", "abgelehnt");
+  const [v] = await kern.auflisten();
+  // Wer klärt, entscheidet eine frühere Stufe: der Fall liegt gleich wieder bei ihr, ohne neu eingereicht zu werden.
+  assert.equal(v.status, "wartet");
+  assert.equal(w.ablage.zeilen.get(1).flow, "freigabe");
+  assert.deepEqual(w.gestartet, ["freigabe", "freigabe_inhaber", "freigabe"]);
+  assert.match(v.hinweis, /zur Klärung wieder bei „Prüfung“/);
+  const warten = mitWeiche();
+  const k2 = vorgaenge({ ablage: warten.ablage, geraet: warten.anschluss("freigabe"), name: "Probe", ...WEICHE, weiter: ({ nach }) => (nach === null ? "freigabe" : null), wartetAuf: async (v, nach) => (nach ? ["Materialkosten"] : []), namen: { freigabe: "Prüfung" } });
+  await k2.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await k2.einreichen(1);
+  warten.stand.set("1", "genehmigt");
+  warten.ausgang.set("1", "labor");
+  const [x] = await k2.auflisten();
+  assert.match(x.hinweis, /Prüfung: „Labor“ gewählt/);
+});
+
+test("nach der Klärung ohne Stufe im Blatt entscheidet die Regel neu, unter der Schwelle ohne die Stufe, darüber wieder mit ihr", async () => {
+  for (const [betrag, erwartet] of [[90000, "genehmigt"], [200000, "wartet"]]) {
+    const w = mitWeiche();
+    w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
+    let angaben = { kosten: 200000 };
+    const kern = vorgaenge({
+      ablage: w.ablage,
+      geraet: w.anschluss("freigabe"),
+      geraete: { freigabe_leitung: w.anschluss("freigabe_leitung") },
+      name: "Probe",
+      ausgaenge: WEICHE.ausgaenge,
+      weiter: ({ nach, ausgang }) => (nach === null ? "freigabe" : nach === "freigabe" && ausgang === "labor" && angaben.kosten > 150000 ? "freigabe_leitung" : null),
+      beiNein: { freigabe_leitung: "klaeren" },
+      klaerenAn: { freigabe_leitung: "weiter" },
+    });
+    await kern.anlegen({ titel: "Rohr", text: "", von: "vogt" });
+    await kern.einreichen(1);
+    w.stand.set("1", "genehmigt");
+    w.ausgang.set("1", "labor");
+    await kern.auflisten();
+    w.stand.set("2", "abgelehnt");
+    await kern.auflisten();
+    assert.equal(w.ablage.zeilen.get(1).status, "in arbeit");
+    angaben = { kosten: betrag };
+    const antwort = await kern.einreichen(1);
+    assert.equal(antwort.vorgang.status, erwartet, `zweiter Kostenvoranschlag ${betrag}`);
+    assert.notEqual(w.ablage.zeilen.get(1).flow, "weiter:freigabe");
+  }
 });
