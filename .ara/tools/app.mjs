@@ -1347,7 +1347,7 @@ function formularAusDemPlan(app, file, formular) {
   if (!appFormular(app.dir)) {
     return [t(`The plan names ${formular.felder.length} fields, and this app has no ${FORMULAR_DATEI} (it is older than kit 0.104.0): its form follows the plan only by hand.`, `Der Plan nennt ${formular.felder.length} Felder, und diese App hat keine ${FORMULAR_DATEI} (sie ist älter als Kit 0.104.0): ihr Formular folgt dem Plan nur von Hand.`)];
   }
-  formularSchreiben(app.dir, formular, `plan ${file}`);
+  formularSchreiben(app.dir, formular, file);
   // Fragt das Formular die Auswahlliste nicht, gehen die Beispielfirmen der Vorlage nicht mit ins Paket (Fremdtests 11 und 12).
   const ohneListe = !formular.felder.some((f) => f.typ === "liste") && auswahlIstBeispiel(app.dir) && auswahlSchreiben(app.dir, { eintraege: [] });
   // Erst das Formular, dann was daraus für die Bedingungen der Stufen folgt.
@@ -1371,7 +1371,7 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   const fehler = [...staende.fehler.map((f) => `${t(STAENDE_KOPF.en, STAENDE_KOPF.de)}: ${f}`), ...(sicht?.fehler ?? []).map((f) => `${t(SICHT_KOPF.en, SICHT_KOPF.de)}: ${f}`)];
   if (pruefen) return fehler;
   const zeilen = [];
-  if (staende.staende && !staende.fehler.length && staendeSchreiben(app.dir, staende.staende, `plan ${file}`)) {
+  if (staende.staende && !staende.fehler.length && staendeSchreiben(app.dir, staende.staende, file)) {
     const namen = (liste) => liste.map((x) => x.name).join(", ");
     zeilen.push(
       t(
@@ -1389,7 +1389,7 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
       if (existsSync(join(app.dir, "flows", `${bedingt}.md`))) return bedingt;
       return existsSync(join(app.dir, "flows", "freigabe.md")) ? "freigabe" : null;
     };
-    sichtSchreiben(app.dir, sicht, `plan ${file}`, { stufeZuFlow });
+    sichtSchreiben(app.dir, sicht, file, { stufeZuFlow });
     const regeln = Object.values(sicht.regeln);
     if (regeln.length) {
       zeilen.push(

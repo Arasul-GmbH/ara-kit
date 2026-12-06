@@ -22,7 +22,9 @@ seen or notes a new one in advance. The store is built per request for a view (a
 `{ benutzer, alle }` for the management with `alleSehen`), and the filter stands in the WHERE, so a
 foreign item does not exist, and without a name nothing does. Foreign is 404; 403 only for the management, and that
 only for a role in `freigaben.rollen` and `koepfe.rollen`. A mapping marked `entscheidet` decides,
-the others only see. Changing and submitting a sent item get 409.
+the others only see. **If the plan names accounts for a stage**
+(`ENTSCHEIDER` in `kern/weiter.mjs`, such as the quality team deciding every complaint), those accounts
+decide in every file and see every one (`ueberall`) without being mapped one by one. Changing and submitting a sent item get 409.
 
 **The files**: the migrations `030` (clients, seen accounts, mappings, `mandant` at the items) and
 `031` (`entscheidet` at the mapping); `backend/ablage/mandanten.mjs` with `nurZugeordnete`, the

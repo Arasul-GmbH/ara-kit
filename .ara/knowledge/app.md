@@ -87,7 +87,9 @@ was guessed.
    where the sidebar leads.
 2. **Fields per form.** Per form, per field: the label as the human knows it, the type (text,
    long text, number, amount, date, yes/no, choice, e-mail, phone; a file is an attachment), required or optional, an example value, the check rule
-   (range, format, "end not before start"; quote a choice value containing "or"). Which fields the approver sees, and which the
+   (range, format, "end not before start"; quote a choice value containing "or"). An amount negotiated only after a no (a
+   smaller credit) has the requirement "nach Nein": it is entered during the clarification and counts
+   instead of the first one afterwards. Which fields the approver sees, and which the
    submitter may no longer change after sending. The first form becomes the app's form "Neu" at
    `--plan-aktiv`; `--build` holds both together.
 3. **Buttons per role.** A grid of role by page: which button is there, what it does, what state
@@ -98,6 +100,22 @@ was guessed.
    documents, personal data named), the **result** (what it produces and where it lands), the
    **checker** (which human looks, and what they see), the **failure** (the model does not
    answer, the checker is away, the result is wrong), and the **notification** (who, by which way).
+
+Two sections of the plan belong to it and mostly come from the process sheet already:
+
+- **States on the board.** One row per column of the board, in the order of the flow: "Anfang",
+  exactly one "Freigabe", "danach" (where a decided item moves; a step of the house after the
+  decision, such as "Gemeldet", becomes a column of its own if the human wants it), "daneben" and
+  exactly one "abgelehnt". `--plan-aktiv` and `--formular` write `backend/kern/stufen.mjs` from it;
+  `--build` stops while the two differ.
+- **Visibility per field.** Per field that not everybody with access sees: who sees it and who
+  enters it, as roles of the house or stages, below that per role its accounts on the device. Ask
+  as soon as an amount, a salary or a health detail is in the form: "Who may see the damage value?
+  Proposal: claims handling and accounting, dispatch only enters it." The app filters in the
+  backend (`backend/kern/sicht.mjs`): a hidden field never reaches the person, not through the
+  interface either. Who somebody is, it reads from the device's login; if the contract names no
+  header for the user, that is a gap of the device which you name, instead of building the
+  visibility only in the screen. A role without accounts stays open, and then nobody sees the field.
 
 ### Three questions every app gets
 

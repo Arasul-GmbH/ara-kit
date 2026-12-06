@@ -13,6 +13,12 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.107.0 (2026-12-06)
+
+Contract: up to 16
+
+- **Visibility per field and board states from the plan (K35).** (1) **Visibility per field:** the process sheet has, under "Who sees what", the table "Field | Who sees it | Who changes it" (`--check` reports "only … see" without a table), the plan the section "Visibility per field" with the accounts per role ("- Konten der Rolle Buchhaltung: petersen", "admin", "alle", "wie Stufe <name>"). `--plan-aktiv` and `--formular` write `backend/kern/sicht.mjs` from it, `--build` stops while the two differ. **The backend filters**: whoever does not see a field gets it in no answer (list, single item, after saving), `GET formular` says `sieht` and `aendert` per field, an entry without the right gives 403; who somebody is comes from the device's login, without a name only the unrestricted fields. (2) **States on the board:** the plan has the section "States on the board" (Anfang, exactly one Freigabe, danach, daneben, exactly one abgelehnt), proposed from the sheet; the kit writes `backend/kern/stufen.mjs` from it instead of the template's states, and `--build` stops on a difference. (3) **Small findings:** in pattern 7 the accounts of a stage decide and see every file (`ueberall`) without being mapped one by one; a field "nachtragen" can be entered while the switch is being decided; an amount with the requirement "nach Nein" (a smaller credit) is entered during the clarification and then counts in the condition instead of the first; if a switch names an outcome "Ablehnung" next to at least two others, it is the button "Ablehnen" (`BEI_NEIN` `"ausgang:<id>"`) instead of a second button of the same meaning; "am selben Tag" means until the end of that day (`{ arbeitstage: 0 }`, at the weekend until Monday evening).
+
 ## 0.106.0 (2026-12-06)
 
 Contract: up to 16

@@ -88,7 +88,9 @@ nichts darin wurde geraten.
    Seitenleiste führt.
 2. **Felder je Formular.** Je Formular, je Feld: die Beschriftung, wie der Mensch sie kennt, der
    Typ (Text, Langtext, Zahl, Betrag, Datum, Ja/Nein, Auswahl mit Werten, E-Mail, Telefon; eine Datei ist ein Anhang), Pflicht oder freiwillig, ein Beispielwert,
-   die Prüfregel (Bereich, Format, „Ende nicht vor Beginn"; ein Auswahlwert mit „oder“ in Anführungszeichen). Welche Felder der Freigebende sieht
+   die Prüfregel (Bereich, Format, „Ende nicht vor Beginn"; ein Auswahlwert mit „oder“ in Anführungszeichen). Ein Betrag, der erst nach einem Nein ausgehandelt
+   wird (eine kleinere Gutschrift), hat die Pflicht „nach Nein“: er wird in der Klärung eingetragen und
+   zählt danach statt des ersten. Welche Felder der Freigebende sieht
    und welche der Einreichende nach dem Absenden nicht mehr ändern darf. Das erste Formular wird
    bei `--plan-aktiv` das Formular „Neu“ der App; `--build` hält beide zusammen.
 3. **Buttons je Rolle.** Ein Raster aus Rolle und Seite: welcher Button da ist, was er tut, in
@@ -100,6 +102,23 @@ nichts darin wurde geraten.
    der **Prüfer** (welcher Mensch schaut hin, und was er sieht), der **Fehlerfall** (das Modell
    antwortet nicht, der Prüfer ist weg, das Ergebnis ist falsch) und die **Benachrichtigung**
    (wer, auf welchem Weg).
+
+Zwei Abschnitte des Plans gehören dazu und kommen meist schon aus dem Prozessblatt:
+
+- **Stände am Board.** Je Spalte des Boards eine Zeile, in der Reihenfolge des Ablaufs: „Anfang“,
+  genau eine „Freigabe“, „danach“ (wohin ein entschiedener Vorgang rückt; ein Schritt des Hauses
+  nach der Entscheidung, etwa „Gemeldet“, wird eine eigene Spalte, wenn der Mensch es will),
+  „daneben“ und genau eine „abgelehnt“. `--plan-aktiv` und `--formular` schreiben daraus
+  `backend/kern/stufen.mjs`; `--build` hält an, solange beide auseinanderliegen.
+- **Sicht je Feld.** Je Feld, das nicht jeder mit Zugang sieht: wer es sieht und wer es einträgt,
+  als Rollen des Hauses oder Stufen, darunter je Rolle ihre Konten am Gerät. Frag es, sobald ein
+  Betrag, ein Gehalt oder eine Gesundheitsangabe im Formular steht: „Wer darf den Schadenswert
+  sehen? Vorschlag: Schadenssachbearbeitung und Buchhaltung, die Disposition trägt ihn nur ein.“
+  Die App filtert im Backend (`backend/kern/sicht.mjs`): ein verborgenes Feld kommt bei der Person
+  gar nicht an, auch nicht über die Schnittstelle. Wer jemand ist, liest sie aus der Anmeldung des
+  Geräts; nennt der Kontrakt keinen Kopf für den Benutzer, ist das eine Lücke des Geräts, die du
+  benennst, statt die Sicht nur in der Oberfläche zu bauen. Eine Rolle ohne Konten bleibt offen,
+  und dann sieht niemand das Feld.
 
 ### Drei Fragen, die jede App bekommt
 

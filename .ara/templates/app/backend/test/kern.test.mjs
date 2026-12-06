@@ -645,3 +645,44 @@ test("nach der Klärung ohne Stufe im Blatt entscheidet die Regel neu, unter der
     assert.notEqual(w.ablage.zeilen.get(1).flow, "weiter:freigabe");
   }
 });
+
+test("an einer Weiche ist das Nein ein Ausgang, wenn BEI_NEIN es sagt: der Ausgang steht am Vorgang, mit Begründung, und es geht weiter wie nach ihm", async () => {
+  const w = mitWeiche();
+  const ausgaenge = { freigabe: { versicherung: { wort: "Versicherung", weiter: "Schritt 2" }, kulanz: { wort: "Kulanz", weiter: "Schritt 3" }, ablehnung: { wort: "Ablehnung", weiter: "Schritt 4", nein: true } } };
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", weiter: ({ nach }) => (nach === null ? "freigabe" : null), ausgaenge, beiNein: { freigabe: "ausgang:ablehnung" } });
+  await kern.anlegen({ titel: "Joghurt", text: "", von: "dispo1" });
+  await kern.einreichen(1);
+  w.stand.set("1", "abgelehnt");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "genehmigt", "das Nein lehnt nicht den ganzen Vorgang ab, es wählt den Ausgang");
+  assert.equal(w.ablage.zeilen.get(1).ausgaenge?.freigabe, "ablehnung", "der Ausgang Ablehnung steht am Vorgang");
+});
+
+test("eine Frist „am selben Tag“ (0 Arbeitstage) reicht bis zum Ende dieses Tages, am Wochenende bis Montag abend", async () => {
+  for (const [uhr, erwartet] of [[new Date(2026, 11, 4, 10, 0), [5, 4, 23]], [new Date(2026, 11, 5, 10, 0), [1, 7, 23]]]) {
+    const w = mitWeiche();
+    w.ablage.fristSetzen = async (id, bis) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), frist_bis: bis }), w.ablage.zeilen.get(id));
+    const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", frist: { freigabe: { arbeitstage: 0 } }, jetzt: () => uhr });
+    await kern.anlegen({ titel: "Kühlware", text: "", von: "dispo1" });
+    await kern.einreichen(1);
+    const bis = new Date(w.ablage.zeilen.get(1).frist_bis);
+    assert.deepEqual([bis.getDay(), bis.getDate(), bis.getHours()], erwartet, `ab ${uhr.toString()}`);
+  }
+});
+
+import { feldSicht } from "../kern/sicht.mjs";
+
+test("die Sicht je Feld: wer nicht dazugehört, bekommt das Feld nicht, ändern kann enger oder weiter sein, ohne Namen nur Felder ohne Einschränkung", () => {
+  const sicht = { schadenswert: { sehen: ["Buchhaltung", "Schadensprüfung"], aendern: ["Disposition", "Buchhaltung"] }, gutschrift: { sehen: ["Buchhaltung"] } };
+  const rollen = { Buchhaltung: { konten: ["petersen"] }, Disposition: { konten: ["dispo1"] }, Schadensprüfung: { stufe: "freigabe" } };
+  const entscheider = { freigabe: { konten: ["kowalczyk"] } };
+  const angaben = { kunde: "Frischmarkt", schadenswert: 124000, gutschrift: 40000 };
+  const dispo = feldSicht({ benutzer: "dispo1" }, { entscheider, sicht, rollen });
+  assert.deepEqual(dispo.angaben(angaben), { kunde: "Frischmarkt" });
+  assert.equal(dispo.aendert("schadenswert"), true, "die Disposition trägt den Schadenswert ein, ohne ihn danach zu sehen");
+  assert.deepEqual(dispo.verboten({ gutschrift: 1, kunde: "x" }), ["gutschrift"]);
+  assert.deepEqual(feldSicht({ benutzer: "kowalczyk" }, { entscheider, sicht, rollen }).angaben(angaben), { kunde: "Frischmarkt", schadenswert: 124000 }, "wer die Stufe entscheidet, gehört zu ihr");
+  assert.deepEqual(feldSicht({ benutzer: "petersen" }, { entscheider, sicht, rollen }).angaben(angaben), angaben);
+  assert.deepEqual(feldSicht({ benutzer: null }, { entscheider, sicht, rollen }).angaben(angaben), { kunde: "Frischmarkt" });
+  assert.deepEqual(feldSicht({ benutzer: "dispo1" }, { entscheider, sicht, rollen: { ...rollen, Buchhaltung: null } }).verboten({ gutschrift: 1 }), ["gutschrift"], "eine offene Rolle lässt niemanden hinein");
+});

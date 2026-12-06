@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.107.0 (2026-12-06)
+
+Contract: up to 16
+
+- **Sicht je Feld und Board-Stände aus dem Plan (K35).** (1) **Sicht je Feld:** das Prozessblatt hat unter „Wer sieht was“ die Tabelle „Feld | Wer sieht es | Wer ändert es“ (`--check` meldet „sehen nur“ ohne Tabelle), der Plan den Abschnitt „Sicht je Feld“ mit den Konten je Rolle („- Konten der Rolle Buchhaltung: petersen“, „admin“, „alle“, „wie Stufe <Name>“). `--plan-aktiv` und `--formular` schreiben daraus `backend/kern/sicht.mjs`, `--build` hält an, solange beide auseinanderliegen. **Das Backend filtert**: wer ein Feld nicht sieht, bekommt es in keiner Antwort (Liste, Einzelheit, nach dem Speichern), `GET formular` sagt je Feld `sieht` und `aendert`, ein Eintrag ohne Recht gibt 403; wer jemand ist, kommt aus der Anmeldung des Geräts, ohne Namen nur die Felder ohne Einschränkung. (2) **Stände am Board:** der Plan hat den Abschnitt „Stände am Board“ (Anfang, genau eine Freigabe, danach, daneben, genau eine abgelehnt), aus dem Blatt vorgeschlagen; das Kit schreibt daraus `backend/kern/stufen.mjs` statt der Stände der Vorlage, und `--build` hält bei einer Abweichung an. (3) **Kleine Funde:** in Muster 7 entscheiden und sehen die Konten einer Stufe jede Akte (`ueberall`), ohne einzeln zugeordnet zu sein; ein Feld „nachtragen“ lässt sich schon eintragen, solange an der Weiche entschieden wird; ein Betrag mit der Pflicht „nach Nein“ (eine kleinere Gutschrift) wird in der Klärung eingetragen und zählt danach in der Bedingung statt des ersten; nennt eine Weiche einen Ausgang „Ablehnung“ neben mindestens zwei anderen, ist er der Knopf „Ablehnen“ (`BEI_NEIN` `"ausgang:<kennung>"`) statt ein zweiter Knopf gleicher Bedeutung; „am selben Tag“ heißt bis zum Ende dieses Tages (`{ arbeitstage: 0 }`, am Wochenende bis Montag abend).
+
 ## 0.106.0 (2026-12-06)
 
 Contract: up to 16

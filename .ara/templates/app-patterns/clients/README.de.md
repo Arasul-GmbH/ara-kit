@@ -24,7 +24,9 @@ Verwaltung aus den Namen, die sie gesehen hat, oder merkt einen neuen vor. Die A
 für eine Sicht gebaut (ein Name, oder `{ benutzer, alle }` für die Verwaltung mit `alleSehen`), und
 der Filter steht im WHERE, ein fremder Vorgang existiert also nicht, ohne Namen keiner. Fremd heißt 404, 403 nur
 für die Verwaltung, und die nur für eine Rolle in `freigaben.rollen` und `koepfe.rollen`. Eine
-Zuordnung mit `entscheidet` entscheidet, die anderen sehen nur. Ändern und Einreichen eines
+Zuordnung mit `entscheidet` entscheidet, die anderen sehen nur. **Nennt der Plan für eine Stufe Konten**
+(`ENTSCHEIDER` in `kern/weiter.mjs`, etwa die Qualitätsleitung, die jede Reklamation entscheidet), entscheiden
+diese Konten in jeder Akte und sehen jede (`ueberall`), ohne einzeln zugeordnet zu sein. Ändern und Einreichen eines
 eingereichten Vorgangs bekommen 409.
 
 **Die Dateien**: die Migrationen `030` (Mandanten, gesehene Konten, Zuordnungen, `mandant` an den
