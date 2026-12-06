@@ -70,7 +70,9 @@ test("die Suche nimmt die Quellen der Reihe nach, bis die Grenze voll ist", asyn
 // Die Fach-App: Stufen, Positionen, Fälligkeit. Ablage und Vorgänge sind gespielt, wie oben das Gerät.
 import { datensatz, positionenLesen, summeCent } from "../kern/datensatz.mjs";
 import { STUFEN as STUFEN_DER_APP } from "../kern/stufen.mjs";
-import { AUSWAHL } from "../kern/auswahl.mjs";
+import { AUSWAHL as AUSWAHL_DER_APP } from "../kern/auswahl.mjs";
+// Leert der Plan die Beispielliste (kein Feld wählt aus ihr), prüft der Test die Auswahl an einer eigenen.
+const AUSWAHL = AUSWAHL_DER_APP.eintraege.length ? AUSWAHL_DER_APP : { titel: "Auswahl", eintraege: [{ wert: "probe", name: "Probe" }] };
 
 // Der Kern wird an festen Stufen geprüft, nicht an denen der App: wer in kern/stufen.mjs die Stände
 // seines Ablaufs festlegt, soll dafür keinen Test des Kerns umschreiben müssen. Ob die Stufen der App
@@ -462,4 +464,73 @@ test("die Grenzen aus der Prüfregel gelten, und eine Pflicht bei einem Wert auc
   });
   assert.equal(probe.vollstaendig({ angaben: { grund: "Geschwister" } }), true);
   assert.match(probe.vollstaendig({ angaben: { grund: "Härtefall" } }), /Begründung/);
+});
+
+// Kontrakt 16: eine Weiche wählt einen Ausgang, je Stufe entscheidet, wen das Blatt nennt, ein Notfall läuft schneller.
+function mitWeiche() {
+  const basis = zweiStufen();
+  basis.ablage.ausgangMerken = async (id, stufe, wahl) => basis.ablage.zeilen.set(id, { ...basis.ablage.zeilen.get(id), ausgaenge: { ...(basis.ablage.zeilen.get(id).ausgaenge ?? {}), [stufe]: wahl } });
+  const ausgang = new Map();
+  const starts = [];
+  const anschluss = (flow) => ({
+    warumKeinRahmen: () => null,
+    flowStarten: async (argumente, rahmen) => (basis.gestartet.push(flow), starts.push({ flow, rahmen }), { lauf: String(basis.gestartet.length), fehler: null }),
+    freigaben: async () => ({ eintraege: [...basis.stand].map(([lauf, status]) => ({ lauf, status, entschieden_von: "brueckner", ausgang: ausgang.get(lauf) ?? (status === "genehmigt" ? "ja" : null) })), fehler: null }),
+    lauf: async () => ({ status: "fertig", result: "Satz" }),
+  });
+  return { ...basis, ausgang, starts, anschluss };
+}
+const WEICHE = {
+  weiter: ({ nach, ausgang }) => (nach === null ? "freigabe" : nach === "freigabe" && ausgang === "labor" ? "freigabe_inhaber" : null),
+  ausgaenge: { freigabe: { labor: { wort: "Labor", weiter: "Schritt 4" }, praxis: { wort: "Praxis", weiter: "Schritt 3" } } },
+};
+
+test("eine Weiche: am Ausgang „Labor“ startet die nächste Stufe, am Ausgang „Praxis“ ist der Vorgang entschieden, und der Ausgang bleibt am Vorgang", async () => {
+  for (const [gewaehlt, status, gestartet] of [["labor", "wartet", ["freigabe", "freigabe_inhaber"]], ["praxis", "genehmigt", ["freigabe"]]]) {
+    const w = mitWeiche();
+    const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber") }, name: "Probe", ...WEICHE });
+    await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+    await kern.einreichen(1);
+    w.stand.set("1", "genehmigt");
+    w.ausgang.set("1", gewaehlt);
+    const [v] = await kern.auflisten();
+    assert.equal(v.status, status, `am Ausgang ${gewaehlt}`);
+    assert.deepEqual(w.gestartet, gestartet);
+    assert.equal(w.ablage.zeilen.get(1).ausgaenge?.freigabe, gewaehlt, "der Ausgang steht am Vorgang");
+  }
+});
+
+test("wer entscheidet: die Stufe nennt ihre Konten dem Gerät, eine Regel mit Konten wird auf beide enger, und bleibt niemand, startet kein Lauf", async () => {
+  const w = mitWeiche();
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", entscheider: { freigabe: { konten: ["brueckner"] } } });
+  await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern.einreichen(1);
+  assert.deepEqual(w.starts[0].rahmen.freigabe.entscheider, { konten: ["brueckner"] });
+  const leer = mitWeiche();
+  const eng = vorgaenge({ ablage: leer.ablage, geraet: leer.anschluss("freigabe"), name: "Probe", entscheider: { freigabe: { konten: ["brueckner"] } }, regel: () => ({ entscheider: { konten: ["seidel"] } }) });
+  await eng.anlegen({ titel: "Krone", text: "", von: "anna" });
+  const antwort = await eng.einreichen(1);
+  assert.notEqual(antwort.vorgang.status, "wartet");
+  assert.deepEqual(leer.gestartet, [], "ohne Entscheider startet kein Lauf");
+});
+
+test("ein eiliger Fall läuft im Zwilling mit kürzerer Frist und ist danach dieselbe Stufe", async () => {
+  const w = mitWeiche();
+  const kern = vorgaenge({
+    ablage: w.ablage,
+    geraet: w.anschluss("freigabe"),
+    geraete: { freigabe_eilig: w.anschluss("freigabe_eilig"), freigabe_inhaber: w.anschluss("freigabe_inhaber") },
+    name: "Probe",
+    ...WEICHE,
+    eilig: { freigabe: { flow: "freigabe_eilig", wort: "Notfall" } },
+    eilFall: async () => true,
+  });
+  await kern.anlegen({ titel: "Rohrbruch", text: "", von: "anna" });
+  await kern.einreichen(1);
+  assert.deepEqual(w.gestartet, ["freigabe_eilig"]);
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "labor");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "wartet");
+  assert.deepEqual(w.gestartet, ["freigabe_eilig", "freigabe_inhaber"], "nach dem Ja im Zwilling fragt weiter wie nach der Stufe");
 });

@@ -213,7 +213,7 @@ export function vorgaenge({
     const danach = await weiterNach(vorgang, jetzt);
     if (!danach) {
       // Hängt die nächste Stufe an einem Wert, der noch fehlt, ist der Vorgang noch nicht freigegeben.
-      const fehlt = await wartetAuf(vorgang, jetzt);
+      const fehlt = await wartetAuf(vorgang, jetzt ? stammVon(jetzt) : jetzt);
       if (!fehlt.length) return null;
       await melde(vorgang, "genehmigt", freigabe.entschieden_von, { flow: jetzt, wartet_auf: fehlt });
       return await ablage.fortschreiben(vorgang.id, { ...vorgang, status: ANGABE_FEHLT, entschieden_von: freigabe.entschieden_von || null, begruendung: null, bemerkung: null, hinweis: fehltSatz(fehlt, jetzt) });
@@ -445,7 +445,7 @@ export function vorgaenge({
         const danach = await weiterNach(vorgang, jetzt);
         if (!danach && vorgang.status === ANGABE_FEHLT) {
           // Fehlt noch etwas, bleibt er stehen; sonst ist jetzt klar, dass keine Stufe mehr kommt.
-          const fehlt = await wartetAuf(vorgang, jetzt);
+          const fehlt = await wartetAuf(vorgang, jetzt ? stammVon(jetzt) : jetzt);
           if (fehlt.length) return await ablage.fortschreiben(vorgang.id, { ...vorgang, hinweis: fehltSatz(fehlt, jetzt) });
           await melde(vorgang, "genehmigt", null, { grund: "nach dem Nachtrag keine Stufe fällig" });
           return await ablage.fortschreiben(vorgang.id, { ...vorgang, status: "genehmigt", bemerkung: "Mit dem Nachtrag steht fest: keine weitere Freigabe ist fällig.", hinweis: null });

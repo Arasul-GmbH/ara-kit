@@ -283,7 +283,8 @@ export function bedingungenSchreiben({ backendDir, flows, felder }) {
       continue;
     }
     // Wird der Wert erst nachgetragen, wartet der Vorgang an dieser Stelle auf ihn, statt als genehmigt durchzurutschen.
-    if (plan.feld && (plan.feld.nachher || !plan.feld.pflicht)) text = wartetAufEintragen(text, plan.nach ?? "einreichen", plan.feld.name);
+    // Am Zweig nur an seinem Ausgang: am Ausgang „Hausmeister“ gibt es keinen Kostenvoranschlag, auf den der Vorgang warten könnte.
+    if (plan.feld && (plan.feld.nachher || !plan.feld.pflicht)) text = wartetAufEintragen(text, plan.ausgang ? `${plan.nach}:${plan.ausgang}` : plan.nach ?? "einreichen", plan.feld.name);
     const testDir = join(backendDir, "test");
     mkdirSync(testDir, { recursive: true });
     const testDatei = join(testDir, `bedingung_${flow}.test.mjs`);
@@ -302,7 +303,7 @@ export function wartetAufEintragen(text, stelle, feld) {
   const schluessel = /^[a-z_][a-z0-9_]*$/.test(stelle) ? stelle : JSON.stringify(stelle);
   const da = zeilen.findIndex((z) => z.trim().startsWith(`${schluessel}:`));
   if (da >= 0) {
-    const liste = JSON.parse(zeilen[da].replace(/^\s*[^:]+:\s*/, "").replace(/,\s*$/, ""));
+    const liste = JSON.parse(zeilen[da].replace(/^\s*(?:"[^"]*"|[^:]+):\s*/, "").replace(/,\s*$/, ""));
     if (liste.includes(feld)) return text;
     zeilen[da] = `  ${schluessel}: ${JSON.stringify([...liste, feld])},`;
   } else {

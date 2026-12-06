@@ -135,7 +135,10 @@ const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensat
 const wartetAufAngaben = async (vorgang, nach) => {
   const angaben = await angabenVon(vorgang);
   const leer = (wert) => wert === undefined || wert === null || wert === "";
-  return (WARTET_AUF[nach ?? "einreichen"] ?? []).filter((name) => leer(angaben[name])).map((name) => FORMULAR.felder.find((f) => f.name === name)?.bezeichnung ?? name);
+  // An einer Weiche zählt auch, was nur an ihrem gewählten Ausgang fehlt („freigabe:handwerker“).
+  const stelle = nach ?? "einreichen";
+  const ausgang = nach ? vorgang?.ausgaenge?.[nach] : null;
+  return [...new Set([...(WARTET_AUF[stelle] ?? []), ...(ausgang ? WARTET_AUF[`${stelle}:${ausgang}`] ?? [] : [])])].filter((name) => leer(angaben[name])).map((name) => FORMULAR.felder.find((f) => f.name === name)?.bezeichnung ?? name);
 };
 const vorgangsKern = kern({
   ablage: vorgangsAblage(db),

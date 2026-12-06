@@ -40,7 +40,8 @@
  * genehmigt. Deshalb stehen die Bedingungen vor der letzten Zeile mit `ERSTER_FLOW`.
  *
  * **Hängt eine Bedingung an einem Wert, der erst nachgetragen wird**, steht sein Feld in `WARTET_AUF`
- * unter der Stelle, an der `weiter` ihn braucht (`einreichen` oder der Flow, nach dessen Ja): solange
+ * unter der Stelle, an der `weiter` ihn braucht (`einreichen`, der Flow, nach dessen Ja, oder an einer Weiche
+ * `flow:ausgang`, wenn er nur an diesem Ausgang gebraucht wird): solange
  * es leer ist, gilt der Vorgang nicht als genehmigt, sondern steht in der Freigabe auf „Angabe fehlt“,
  * bis jemand den Wert nachträgt (0, wenn keiner anfällt). Sonst rückte er nach dem ersten Ja schon
  * auf „Freigegeben“, bevor feststeht, ob noch eine Stufe kommt (Fremdtests 8 und 9 nach PR 141).
@@ -59,7 +60,7 @@ export const ERSTER_FLOW = "freigabe";
 export const BEI_NEIN = {
 };
 
-/** Je Stelle (`einreichen` oder der Flow, nach dessen Ja) die Felder, ohne die `weiter` noch nicht entscheidet. */
+/** Je Stelle (`einreichen`, der Flow, nach dessen Ja, oder `flow:ausgang`) die Felder, ohne die `weiter` noch nicht entscheidet. */
 export const WARTET_AUF = {
 };
 
