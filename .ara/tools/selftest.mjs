@@ -7240,6 +7240,8 @@ await checkAsync("Eine Beleg-App aus Vorlage und den Mustern Mandanten, Belege u
     assert(!bericht.missing.length && !bericht.hand.length && !bericht.kept.length, `das Einhängen braucht Handarbeit: ${JSON.stringify(bericht)}`);
     const migrationen = readdirSync(join(paket, "ablage", "migrationen")).sort();
     assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "003-datensaetze.sql", "004-stufenfolge.sql", "005-angaben.sql", "006-ausgaenge.sql", "007-frist.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
+    // Runde 4 nach K34: mit Muster 7 läuft jede Einreichung über den Kern je Sicht; ohne die Frist würde dort nie etwas überfällig.
+    assert(/\.\.\.\(typeof FRIST === "object" && FRIST \? \{ frist: FRIST \} : \{\}\)/.test(readFileSync(join(paket, "server.mjs"), "utf8")), "Muster 7 gibt dem Kern je Sicht die Frist nicht mit");
     const flow = readFileSync(join(wurzel, "flows", "freigabe.md"), "utf8");
     assert(/original: "api\/vorgaenge\/\{\{vorgang\}\}\/beleg\.\{\{endung\}\}"/.test(flow) && /- name: endung/.test(flow), `das Original folgt nicht der Endung des Belegs:\n${flow}`);
     const befundeFlow = flowFieldFindings("freigabe", flow);
@@ -18231,6 +18233,12 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     assert(lCheck.status === 0 && !/netto oder brutto/.test(lCheck.stdout), `netto/brutto unter Offen wird nicht beachtet: ${lCheck.stdout}${lCheck.stderr}`);
     // Runde 2 nach K34: das Nein des Inhabers geht an die Weiche zurück, die „Nacharbeit“ nicht kennt.
     assert(/Nach einem Nein von „Inhaber“ geht der Fall an die Weiche „Prüfung“ zurück/.test(lCheck.stdout) && /nur zwischen Labor, Praxis/.test(lCheck.stdout), `--check sagt nicht, dass die Klärung an eine Weiche ohne passenden Ausgang geht: ${lCheck.stdout}`);
+    {
+      const mitNacharbeit = join(work, "reklamationen-nacharbeit.md");
+      writeFileSync(mitNacharbeit, BLATT_K34_LABOR.replace("| Labor: Schritt 4; Praxis: Schritt 3 |", "| Labor: Schritt 4; Praxis: Schritt 3; Nacharbeit: Schritt 5 |"));
+      const c = tool("process.mjs", ["--check", mitNacharbeit], "", env);
+      assert(c.status === 0 && !/geht der Fall an die Weiche „Prüfung“ zurück/.test(c.stdout), `der Hinweis bleibt, obwohl „Nacharbeit“ schon Ausgang ist: ${c.stdout}${c.stderr}`);
+    }
     let run = tool("app.mjs", ["--app", labor, "--new", "--prozess", l], "", env);
     assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
     const lFrei = readFileSync(join(lDir, "flows", "freigabe.md"), "utf8");

@@ -1337,7 +1337,7 @@ function formularAusDemPlan(app, file, formular) {
   return [
     ...formularZeilen(formular),
     ...(ohneListe
-      ? [t(`The form asks no selection list: the scaffold's sample companies are gone from ${AUSWAHL_DATEI}.`, `Das Formular fragt keine Auswahlliste: die Beispielfirmen der Vorlage sind aus ${AUSWAHL_DATEI} entfernt.`)]
+      ? [t(`The scaffold's sample companies are gone from ${AUSWAHL_DATEI}: the plan names no list for the field "auswahl" of the scaffold (choice fields of the form keep their values).`, `Die Beispielfirmen der Vorlage sind aus ${AUSWAHL_DATEI} entfernt: der Plan nennt keine Liste für das Feld „auswahl“ der Vorlage (Auswahlfelder des Formulars behalten ihre Werte).`)]
       : []),
     ...bedingungenAusFormular(app, formular.felder),
   ];

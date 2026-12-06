@@ -488,7 +488,10 @@ export function checkSheet(sheet) {
       // (Fremdtest 11 nach K34, Runde 2: das Nein des Inhabers ließ sich nur mit „Labor“ oder „Praxis“ beantworten).
       const klaert = klaerenAn(sheet, row);
       const klaertWeiche = klaert && klaert !== "weiter" ? decisions.rows.find((w) => !isNothing(w.stage) && w.stage.trim() === klaert && Array.isArray(parseAusgaenge(w.outcomes))) : null;
-      if (klaertWeiche) {
+      // Nennt die Weiche das Ergebnis schon („ob eine Nacharbeit reicht“, und „Nacharbeit“ ist ein Ausgang), schweigt er (Runde 4).
+      const nachOb = String(row.no ?? "").split(/\bob\b|\bwhether\b/i).slice(1).join(" ");
+      const schonDa = klaertWeiche && parseAusgaenge(klaertWeiche.outcomes).some((a) => nachOb && new RegExp(`(?<![\\p{L}])${a.wort.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "iu").test(nachOb));
+      if (klaertWeiche && !schonDa) {
         const worte = parseAusgaenge(klaertWeiche.outcomes).map((a) => a.wort);
         hint(
           `After a no from "${row.stage}", the case goes back to the branch "${klaertWeiche.stage}" (${String(row.no).replace(/\s+/g, " ")}). Submitted again, it decides only between ${worte.join(", ")}. If the clarification can end differently (a repair instead of a new piece, say), add that as an outcome in the row of "${klaertWeiche.stage}" with its next step.`,
