@@ -17959,6 +17959,18 @@ await checkAsync("Fremdtest 6 und 7 nach PR 141: ohne Stufe immer kein freigabe,
     ohneBau(gDir);
     run = tool("app.mjs", ["--app", garten, "--build"], "", env);
     assert(run.status === 0 && /alle grün/.test(run.stdout), `(e) der Bau mit der Bedingung des Kits ist nicht grün: ${run.stdout}${run.stderr}`);
+    // Fremdtest 11 nach K34, Runde 2: heißt das Feld nach --formular anders, zieht das Kit seine Zeile, ihren Test und das Warten nach.
+    {
+      const aktivPlan = join(gDir, "plans", "aktiv", readdirSync(join(gDir, "plans", "aktiv"))[0]);
+      writeFileSync(aktivPlan, readFileSync(aktivPlan, "utf8").replace("| Preis netto | Betrag |", "| Kosten netto | Betrag |"));
+      const neu = tool("app.mjs", ["--app", garten, "--formular"], "", env);
+      const w = readFileSync(join(gDir, "backend", "kern", "weiter.mjs"), "utf8");
+      const testText = readFileSync(join(gDir, "backend", "test", "bedingung_freigabe_kalkulation.test.mjs"), "utf8");
+      assert(neu.status === 0 && /angaben\.kosten_netto > 200000\) return "freigabe_kalkulation";/.test(w) && !/preis_netto/.test(w) && /einreichen: \["kosten_netto"\]/.test(w) && /kosten_netto/.test(testText) && !/preis_netto/.test(testText), `nach --formular mit neuem Feldnamen bleibt die alte Bedingung: ${neu.stdout}${neu.stderr}\n${w}`);
+      ohneBau(gDir);
+      run = tool("app.mjs", ["--app", garten, "--build"], "", env);
+      assert(run.status === 0 && /alle grün/.test(run.stdout), `der Bau nach dem neuen Feldnamen ist nicht grün: ${run.stdout}${run.stderr}`);
+    }
 
     // Mehrdeutig: zwei Beträge, keiner passt zur Bedingung. Dann schreibt das Kit nichts und --build sagt die Zeile.
     rmSync(gDir, { recursive: true, force: true });

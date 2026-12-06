@@ -13,7 +13,7 @@
  * bleiben Code der App. Reine Funktionen bis auf `bedingungenSchreiben`.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const VERGLEICH = [
@@ -264,7 +264,19 @@ export function bedingungenSchreiben({ backendDir, flows, felder }) {
   for (const [flow, flowText] of Object.entries(flows)) {
     const plan = bedingungPlanen({ flow, flowText, felder });
     if (!plan) continue;
-    if (bedingungImCode(text, flow)) {
+    // Hat das Kit die Zeile geschrieben, und gibt es ihr Feld nicht mehr (das Formular wurde mit --formular neu
+    // geschrieben, „materialkosten_der“ heißt jetzt „materialkosten_netto“), schreibt es sie neu, samt Test und
+    // Warten; sonst blieb der Bau grün, und die Stufe kam nie (Fremdtest 11 nach K34, Runde 2).
+    const alt = kitZeileVon(text, flow);
+    if (alt && alt.feld && !felder.some((x) => x.name === alt.feld)) {
+      text = text.replace(alt.block, "");
+      text = wartetAufEntfernen(text, alt.feld);
+      const testDatei = join(backendDir, "test", `bedingung_${flow}.test.mjs`);
+      if (existsSync(testDatei)) rmSync(testDatei);
+      if (/^ {2}\/\/ Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier\.$/m.test(text)) {
+        text = text.replace(/^ {2}\/\/ Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier\.\n/m, (m) => `${m}  // ${flow}: kommt nach dem neuen Formular. Noch zu schreiben, mit Test in test/.\n`);
+      }
+    } else if (bedingungImCode(text, flow)) {
       out.push({ flow, geschrieben: false, schon: true });
       continue;
     }
@@ -293,6 +305,30 @@ export function bedingungenSchreiben({ backendDir, flows, felder }) {
   }
   writeFileSync(weiterDatei, text);
   return out;
+}
+
+/** Die Zeile, die das Kit für `flow` geschrieben hat: Kommentar und Code, mit dem Feld, an dem sie hängt. */
+function kitZeileVon(text, flow) {
+  const m = text.match(new RegExp(`^ {2}// ${flow}: kommt [^\\n]*Vom Kit aus[^\\n]*\\n( {2}if \\(nach === [^\\n]*return "${flow}";)\\n`, "m"));
+  if (!m) return null;
+  return { block: m[0], feld: m[1].match(/angaben\.([a-z0-9_]+)/)?.[1] ?? null };
+}
+
+/** Nimmt ein Feld aus `WARTET_AUF`; eine Stelle ohne Feld fällt weg. */
+function wartetAufEntfernen(text, feld) {
+  const block = text.match(/^export const WARTET_AUF = \{\n([\s\S]*?)^\};$/m);
+  if (!block) return text;
+  const zeilen = block[1]
+    .split("\n")
+    .filter(Boolean)
+    .map((z) => {
+      const m = z.match(/^(\s*(?:"[^"]*"|[^:]+):\s*)(\[.*\]),?\s*$/);
+      if (!m) return z;
+      const liste = JSON.parse(m[2]).filter((x) => x !== feld);
+      return liste.length ? `${m[1]}${JSON.stringify(liste)},` : null;
+    })
+    .filter(Boolean);
+  return text.replace(block[0], `export const WARTET_AUF = {\n${zeilen.length ? `${zeilen.join("\n")}\n` : ""}};`);
 }
 
 /** Trägt in `WARTET_AUF` (kern/weiter.mjs) unter `stelle` ein Feld ein; eine Datei ohne den Block bleibt, wie sie ist. */

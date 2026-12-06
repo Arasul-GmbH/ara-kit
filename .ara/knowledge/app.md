@@ -85,7 +85,8 @@ was guessed.
    where the sidebar leads.
 2. **Fields per form.** Per form, per field: the label as the human knows it, the type (text,
    long text, number, amount, date, yes/no, choice, e-mail, phone; a file is an attachment), required or optional, an example value, the check rule
-   (range, format, "end not before start"). Which fields the approver sees, and which the
+   (range, format, "end not before start"; the values of a choice with commas, a value with "or" in it
+   in quotation marks: "too short or too long"). Which fields the approver sees, and which the
    submitter may no longer change after sending. The first form becomes the app's form "Neu" at
    `--plan-aktiv`; `--build` holds both together.
 3. **Buttons per role.** A grid of role by page: which button is there, what it does, what state

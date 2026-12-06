@@ -75,7 +75,9 @@ export function slug(text) {
 /** Eine Kennung aus Wörtern mit `_` auf höchstens `max` Zeichen, am Wortende gekürzt. */
 export function kuerzen(kennung, max) {
   if (kennung.length <= max) return kennung;
-  const bisWort = kennung.slice(0, max + 1).replace(/_[^_]*$/, "");
+  // Endet die gekürzte Kennung auf ein Füllwort, fällt es weg: „materialkosten_der_neuanfertigung“ wird
+  // „materialkosten“, nicht „materialkosten_der“ (Fremdtest 11 nach K34, Runde 2).
+  const bisWort = kennung.slice(0, max + 1).replace(/_[^_]*$/, "").replace(/(?:_(?:der|die|das|des|dem|den|von|vom|fuer|mit|und|oder|zur|zum|am|im|of|the|for|and|or|to))+$/, "");
   return (bisWort && bisWort.length <= max ? bisWort : kennung.slice(0, max)).replace(/_+$/, "");
 }
 

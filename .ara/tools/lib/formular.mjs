@@ -95,6 +95,9 @@ export function werteVon(...zellen) {
     if (leer(zelle)) continue;
     let text = String(zelle).trim();
     if (text.includes(":")) text = text.slice(text.indexOf(":") + 1);
+    // In Anführungszeichen gilt jeder Wert, wie er steht: „zu kurz oder zu lang“ ist einer, nicht zwei.
+    const zitiert = [...text.matchAll(/[„"«]([^“"»„]+)[“"»]/g)].map((m) => m[1].trim()).filter(Boolean);
+    if (zitiert.length >= 2 && zitiert.every((w) => w.length <= 60)) return [...new Set(zitiert)];
     const werte = text
       .split(/\s*(?:,|;|\/|\boder\b|\bor\b)\s*/i)
       .map((w) => w.replace(/^[„"'«]+|[“"'»]+$/g, "").replace(/[.]+$/, "").trim())

@@ -12,8 +12,8 @@
  * **Die Stufe folgt dem Stand, wo der Stand entscheidet.** Ein Vorgang, der
  * wartet, steht in der Freigabe, egal was gespeichert ist; einer, den das
  * Gerät genehmigt hat, rückt aus der Freigabe eine Stufe weiter; einer, den es
- * abgelehnt hat oder dessen Frist ablief, steht unter Abgelehnt, mit der
- * Begründung als Grund. Das schreibt der Kern beim Auflisten fort, damit ein
+ * abgelehnt hat, steht unter Abgelehnt, mit der Begründung als Grund (läuft
+ * eine Frist ab, geht der Vorgang zurück in Arbeit, kern/vorgaenge.mjs). Das schreibt der Kern beim Auflisten fort, damit ein
  * späteres Ziehen vom richtigen Platz aus beginnt.
  *
  * **Ziehen ist eine Bitte, keine Behauptung.** `verschieben` prüft jede Stufe

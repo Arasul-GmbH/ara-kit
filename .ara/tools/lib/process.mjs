@@ -935,6 +935,17 @@ export function findSheet(ref, customer = null) {
 const AUSSEN = /\b(?:nicht (?:im|in der|in unserem|bei uns im) (?:haus|betrieb|firma|praxis|kanzlei|team)\b|nicht angestellt|trägerverein\w*|traegerverein\w*|extern\w*|au(?:ß|ss)erhalb|beirat\w*|verwaltungsbeirat\w*|eigentümer\w*|eigentuemer\w*|eigentümergemeinschaft|kund(?:e|in|en|innen)\b|auftraggeber\w*|bauherr\w*|behörde\w*|behoerde\w*|amt\b|gutachter\w*|versicherung\w*|bank\b|vermieter\w*|mieter\w*|lieferant\w*|gericht\w*|patient\w*|eltern\b|mandant\w*|aufsichtsrat\w*|notar\w*|external|outside|customer\w*|client\w*|owner\w*|landlord\w*|tenant\w*|insurer\w*|authority|authorities|supplier\w*|supervisory board|parents?\b)/i;
 export const isOutside = (who) => !isNothing(who) && AUSSEN.test(String(who));
 
+/** Eine Frist in Worten: „8 Stunden“, „1 Tag“, „2 Tage“. */
+function dauer(minuten, sprache) {
+  const de = sprache === "de";
+  if (minuten % 1440 !== 0) {
+    const h = Math.round(minuten / 60);
+    return de ? `${h} ${h === 1 ? "Stunde" : "Stunden"}` : `${h} ${h === 1 ? "hour" : "hours"}`;
+  }
+  const d = minuten / 1440;
+  return de ? `${d} ${d === 1 ? "Tag" : "Tage"}` : `${d} ${d === 1 ? "day" : "days"}`;
+}
+
 /**
  * Die Abschnitte des Plans, die das Blatt schon beantwortet: Ueberschrift des Plans (englisch,
  * deutsch) und der Text darunter. Der Rest des Plans bleibt dem Gespraech von `/app`.
@@ -999,7 +1010,7 @@ export function planSections(sheet, sheetRef) {
         // Was das Kit aus der Vorlage mitbringt und das Blatt nicht sagt, steht hier, nicht still im Code.
         ...sheetDecisions(sheet).map((e) =>
           e.frist
-            ? `- ${t(`Deadline of the stage ${e.stufe}: ${Math.round(e.frist.minuten / 1440)} days from the sheet ("${e.frist.text}"${/arbeitstag|werktag|working day|business day/i.test(e.frist.text) ? ", a weekend counted in" : ""}), \`frist_minuten: ${e.frist.minuten}\` in its flow; whether the device takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${Math.round(e.frist.minuten / 1440)} Tage aus dem Blatt („${e.frist.text}“${/arbeitstag|werktag|working day|business day/i.test(e.frist.text) ? ", ein Wochenende eingerechnet" : ""}), \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow; ob das Gerät so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
+            ? `- ${t(`Deadline of the stage ${e.stufe}: ${dauer(e.frist.minuten, "en")} from the sheet ("${e.frist.text}"), \`frist_minuten: ${e.frist.minuten}\` in its flow; a working day counts as a day, the device counts minutes; whether it takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${dauer(e.frist.minuten, "de")} aus dem Blatt („${e.frist.text}“), \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow; ein Arbeitstag zählt als Tag, das Gerät rechnet in Minuten; ob es so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
             : `- ${t(`The stage ${e.stufe} has the scaffold's deadline of 24 hours (\`frist_minuten: 1440\` in the flow); the sheet names none under "When".`, `Die Stufe ${e.stufe} hat die Frist der Vorlage, 24 Stunden (\`frist_minuten: 1440\` im Flow); das Blatt nennt unter „Wann“ keine.`)}`
         ),
         ...(sheet.decisions.rows.length
@@ -1046,8 +1057,8 @@ export function planSections(sheet, sheetRef) {
         ...(sheet.decisions.rows.length
           ? [
               `- ${t(
-                "If nobody decides within the deadline, the scaffold sets the case to expired, next to rejected on the board. Whether it should rather go back into work or to somebody else is asked in the interview.",
-                "Entscheidet niemand innerhalb der Frist, setzt die Vorlage den Vorgang auf abgelaufen, am Board neben abgelehnt. Ob er stattdessen zurück in Arbeit oder an jemand anderen gehen soll, fragt das Interview."
+                "If nobody decides within the deadline, the case goes back into work with a note and, submitted again, to the same stage; nothing is rejected. Whether somebody should be told is asked in the interview.",
+                "Entscheidet niemand innerhalb der Frist, geht der Vorgang mit einem Hinweis zurück in Arbeit und neu eingereicht wieder an dieselbe Stufe; abgelehnt wird nichts. Ob dann jemand Bescheid bekommen soll, fragt das Interview."
               )}`,
             ]
           : []),
