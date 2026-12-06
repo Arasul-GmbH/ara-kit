@@ -164,7 +164,7 @@ export function vorgaenge({
   const anschlussFuer = (name) => (!name || name === flow ? geraet : geraete[name] ?? null);
   /**
    * Bis wann der Flow `welcher` entscheiden soll, ab jetzt (`FRIST` in kern/weiter.mjs), als ISO-Zeitpunkt, oder
-   * `null`. Arbeitstage zählen Montag bis Freitag; ein Start am Wochenende zählt ab Montag.
+   * `null`. Arbeitstage zählen Montag bis Freitag, bis zum Ende des letzten; ein Start am Wochenende zählt ab Montag.
    */
   function fristBis(welcher) {
     const f = frist[welcher] ?? frist[stammVon(welcher)];
@@ -177,6 +177,8 @@ export function vorgaenge({
       bis.setDate(bis.getDate() + 1);
       if (bis.getDay() !== 0 && bis.getDay() !== 6) n++;
     }
+    // Bis zum Ende dieses Arbeitstags: „am selben oder nächsten Arbeitstag“ reicht den ganzen Dienstag (Fremdtest 11 nach K34, Runde 3).
+    bis.setHours(23, 59, 0, 0);
     return bis.toISOString();
   }
   /** Der Vorgang, der eben an `welcher` zu warten begann, mit der Frist dieser Stufe. */
@@ -346,8 +348,27 @@ export function vorgaenge({
       }
     }
 
-    // Die Frist lief ab, und niemand hat entschieden: das ist kein Nein. Der Vorgang geht zurück in Arbeit und
-    // lässt sich neu einreichen, an dieselbe Stufe; sonst stand er endgültig unter „Abgelehnt“ (Fremdtests 11 und 12 nach K34).
+    // Die Frist lief ab, und niemand hat entschieden: das ist kein Nein. Dieselbe Stufe wird neu angefragt, der Vorgang
+    // bleibt beim Entscheider und trägt „überfällig“ (die Frist bleibt die alte). Bis Runde 3 nach K34 ging er zurück in
+    // Arbeit und lag, bis jemand ihn neu einreichte: ein Notfall fiel nach einer Stunde aus der Liste (Fremdtests 12, 13).
+    // Nur wenn kein neuer Lauf zustande kommt, geht er zurück in Arbeit.
+    if (stand === "abgelaufen" && vorgang.status === "wartet" && typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
+      const stufe = vorgang.flow || flow;
+      unterwegs.add(vorgang.id);
+      try {
+        const { lauf, flow: gestartet } = await starten(vorgang, stammVon(stufe));
+        if (lauf !== null) {
+          await melde(vorgang, "abgelaufen", null, { flow: stammVon(stufe), neu_angefragt: true, lauf });
+          const neu = await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? stufe });
+          return await ablage.fortschreiben(vorgang.id, {
+            ...neu,
+            hinweis: `Die Frist von „${nameVon(stufe)}“ ist abgelaufen, ohne dass jemand entschieden hat. Die Stufe ist neu angefragt, der Vorgang ist überfällig.`,
+          });
+        }
+      } finally {
+        unterwegs.delete(vorgang.id);
+      }
+    }
     if (stand === "abgelaufen" && vorgang.status === "wartet" && typeof ablage.zurueckInArbeit === "function") {
       const stufe = vorgang.flow || flow;
       await melde(vorgang, "abgelaufen", null, { flow: stammVon(stufe) });
@@ -370,6 +391,25 @@ export function vorgaenge({
       // Sagt das Blatt, wer klärt, und entscheidet der eine frühere Stufe („Frau Brückner prüft noch einmal“,
       // `KLAEREN_AN` in kern/weiter.mjs), geht der Vorgang neu eingereicht an diese Stufe; sonst an die, die Nein sagte.
       const ziel = klaerenAn[stammVon(jetzt)] ?? stammVon(jetzt);
+      // Klärt der Entscheider einer früheren Stufe („Frau Brückner prüft noch einmal mit der Praxis“), muss niemand
+      // etwas ändern: der Fall geht gleich an seine Stufe, statt in Arbeit zu liegen, bis ihn jemand neu einreicht
+      // (Fremdtest 11 nach K34, Runde 3).
+      if (ziel !== "weiter" && ziel !== stammVon(jetzt) && typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
+        unterwegs.add(vorgang.id);
+        try {
+          const { lauf, flow: gestartet } = await starten({ ...vorgang, flow: ziel }, ziel);
+          if (lauf !== null) {
+            await melde(vorgang, "eingereicht", freigabe.entschieden_von, { lauf, flow: gestartet ?? ziel, nach_nein: jetzt });
+            const neu = await mitFrist(await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? ziel }), gestartet ?? ziel);
+            return await ablage.fortschreiben(vorgang.id, {
+              ...neu,
+              hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Der Vorgang liegt zur Klärung wieder bei „${nameVon(ziel)}“.`,
+            });
+          }
+        } finally {
+          unterwegs.delete(vorgang.id);
+        }
+      }
       const neu = ziel === "weiter";
       const davor = ziel === stammVon(jetzt) || neu ? await stufeDavor(vorgang, jetzt) : null;
       const wohin = neu

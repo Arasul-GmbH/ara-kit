@@ -98,8 +98,10 @@ export function werteVon(...zellen) {
     // In Anführungszeichen gilt jeder Wert, wie er steht: „zu kurz oder zu lang“ ist einer, nicht zwei.
     const zitiert = [...text.matchAll(/[„"«]([^“"»„]+)[“"»]/g)].map((m) => m[1].trim()).filter(Boolean);
     if (zitiert.length >= 2 && zitiert.every((w) => w.length <= 60)) return [...new Set(zitiert)];
-    const werte = text
-      .split(/\s*(?:,|;|\/|\boder\b|\bor\b)\s*/i)
+    // „A, B oder C“: das „oder“ trennt nur im letzten Glied; davor gehört es zum Wert („Bruch oder Druck, Nässe, …“,
+    // Fremdtest 13 nach K34, Runde 3).
+    const glieder = text.split(/\s*(?:,|;|\/)\s*/);
+    const werte = (glieder.length > 1 ? [...glieder.slice(0, -1), ...glieder.at(-1).split(/\s+(?:oder|or)\s+/i)] : text.split(/\s*(?:\boder\b|\bor\b)\s*/i))
       .map((w) => w.replace(/^[„"'«]+|[“"'»]+$/g, "").replace(/[.]+$/, "").trim())
       .filter(Boolean);
     if (werte.length >= 2 && werte.every((w) => w.length <= 60)) return [...new Set(werte)];

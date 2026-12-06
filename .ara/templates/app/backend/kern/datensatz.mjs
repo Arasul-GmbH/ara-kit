@@ -13,7 +13,7 @@
  * wartet, steht in der Freigabe, egal was gespeichert ist; einer, den das
  * Gerät genehmigt hat, rückt aus der Freigabe eine Stufe weiter; einer, den es
  * abgelehnt hat, steht unter Abgelehnt, mit der Begründung als Grund (läuft
- * eine Frist ab, geht der Vorgang zurück in Arbeit, kern/vorgaenge.mjs). Das schreibt der Kern beim Auflisten fort, damit ein
+ * eine Frist ab, fragt die App die Stufe neu an, kern/vorgaenge.mjs). Das schreibt der Kern beim Auflisten fort, damit ein
  * späteres Ziehen vom richtigen Platz aus beginnt.
  *
  * **Ziehen ist eine Bitte, keine Behauptung.** `verschieben` prüft jede Stufe
@@ -148,7 +148,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       zustaendig: gespeichert?.zustaendig ?? null,
       faellig: gespeichert?.faellig ?? null,
       // Bis wann die Stufe entscheiden soll (`FRIST` in kern/weiter.mjs): solange der Vorgang wartet, und nach einer
-      // abgelaufenen Frist, solange er zurück in Arbeit ist. Danach trägt die Karte „überfällig“.
+      // abgelaufenen Frist (neu angefragt, oder ohne neuen Lauf zurück in Arbeit). Danach trägt die Karte „überfällig“.
       frist_bis: ["wartet", "in arbeit"].includes(vorgang.status) ? vorgang.frist_bis ?? null : null,
       positionen,
       summe_cent: summeCent(positionen),

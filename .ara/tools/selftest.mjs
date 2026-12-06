@@ -17585,7 +17585,7 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     assert(!schritte().includes("interview"), "der Nachweis trägt ein Interview, das nicht stattfand");
     const planText = readFileSync(join(dir, "plans", "offen", plan), "utf8");
     assert(!/Frag je Eintrag/.test(planText) && /Annahme, bis gefragt: keiner davon ist eine Verbindung der App/.test(planText), "im Plan steht eine Anweisung an Ara statt einer Annahme");
-    assert(/Frist der Vorlage, 24 Stunden|Frist der Stufe/.test(planText) && /Stände am Board sind die der Vorlage/.test(planText) && /Beispielfirmen/.test(planText) && /\| freigabe \| ein Satz über die Entscheidung/.test(planText) && /\| freigabe_widerspruch \| ein Satz/.test(planText) && /schließt von jeder Freigabe aus, wer den Vorgang in der App angelegt hat\. Laut Blatt stößt ihn an: Patientin oder Patient/.test(planText), "was die Vorlage mitbringt, steht nicht als Annahme im Plan");
+    assert(/keine Frist: die App markiert dort nichts|Frist der Stufe/.test(planText) && /Stände am Board sind die der Vorlage/.test(planText) && /Beispielfirmen/.test(planText) && /\| freigabe \| ein Satz über die Entscheidung/.test(planText) && /\| freigabe_widerspruch \| ein Satz/.test(planText) && /schließt von jeder Freigabe aus, wer den Vorgang in der App angelegt hat\. Laut Blatt stößt ihn an: Patientin oder Patient/.test(planText), "was die Vorlage mitbringt, steht nicht als Annahme im Plan");
     assert(/Auslöser: eine Patientin oder ein Patient gibt ein Rezept am Empfang ab; wie oft: rund 300/.test(planText), "die Zeile Auslöser im Plan hat doppelte Satzzeichen");
     beantworten(join(dir, "plans", "offen", plan));
     run = tool("app.mjs", ["--app", name, "--plan-aktiv", plan, "--keine-fragen"], "", env);
@@ -18240,7 +18240,7 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     let weiterText = readFileSync(join(lDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/freigabe: \{ labor: \{ wort: "Labor"/.test(weiterText) && /freigabe_inhaber: "klaeren"/.test(weiterText) && /^ {2}freigabe: null, \/\/ Prüfung: Person/m.test(weiterText), `AUSGAENGE, BEI_NEIN oder ENTSCHEIDER fehlen: ${weiterText}`);
     // Runde 2 nach K34: Arbeitstage zählt die App, das Gerät bekommt eine Frist, die jedem Wochenende Platz lässt.
-    assert(/frist_minuten: 4320/.test(lFrei) && /^export const FRIST = \{\n {2}freigabe: \{ arbeitstage: 1 \}, \/\/ laut Blatt: am selben oder nächsten Arbeitstag\n {2}freigabe_inhaber: \{ minuten: 1440 \},/m.test(weiterText), `die Frist in Arbeitstagen fehlt in FRIST oder im Flow: ${weiterText}`);
+    assert(/frist_minuten: 4320/.test(lFrei) && /^export const FRIST = \{\n {2}freigabe: \{ arbeitstage: 1 \}, \/\/ laut Blatt: am selben oder nächsten Arbeitstag\n {2}freigabe_inhaber: null, \/\/ das Blatt nennt keine Frist/m.test(weiterText), `die Frist in Arbeitstagen fehlt in FRIST oder im Flow: ${weiterText}`);
     let plan = readFileSync(join(lDir, "plans", "offen", readdirSync(join(lDir, "plans", "offen"))[0]), "utf8");
     assert(/Frist der Stufe Prüfung: 1 Arbeitstag aus dem Blatt/.test(plan) && /`frist_minuten: 4320` in ihrem Flow \(3 Tage\) lässt jedem Wochenende Platz/.test(plan), "der Plan erklärt die Frist in Arbeitstagen nicht");
     // Das Blatt wird im Gespräch berichtigt: --erneuern baut die App neu daraus und behält den Plan mit den Antworten.

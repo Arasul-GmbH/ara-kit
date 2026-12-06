@@ -211,8 +211,7 @@ export function fristEtikett(faellig: string | null, jetzt = new Date()): string
 
 /**
  * Wie es um eine Karte steht: die Frist der Stufe (`frist_bis`, auf die Minute) und das Fälligkeitsdatum, das
- * Dringendere gilt. Nach einer abgelaufenen Frist ist der Vorgang zurück in Arbeit und bleibt überfällig, bis er
- * neu eingereicht ist.
+ * Dringendere gilt. Nach einer abgelaufenen Frist fragt die App die Stufe neu an, und die Karte bleibt überfällig.
  */
 export function kartenFrist(d: Pick<Datensatz, "faellig" | "frist_bis">, jetzt = new Date()): ReturnType<typeof frist> {
   if (d.frist_bis && new Date(d.frist_bis).getTime() < jetzt.getTime()) return "ueberfaellig";

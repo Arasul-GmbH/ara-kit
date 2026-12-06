@@ -93,7 +93,7 @@ export const EILIG = {
 /**
  * Die Frist je Flow, wie das Haus sie meint: `{ arbeitstage: 2 }` (Montag bis Freitag, Feiertage nicht) oder
  * `{ minuten: 60 }`. Beim Start einer Stufe rechnet die App daraus, bis wann entschieden sein soll; danach trägt die
- * Karte „überfällig“, auch wenn der Vorgang nach Ablauf zurück in Arbeit ist. Das Gerät rechnet nur in Minuten:
+ * Karte „überfällig“, auch nachdem die App die Stufe nach Ablauf neu angefragt hat. Das Gerät rechnet nur in Minuten:
  * bei Arbeitstagen ist seine Frist im Flow (`frist_minuten`) länger und lässt jedem Wochenende Platz.
  */
 export const FRIST = {

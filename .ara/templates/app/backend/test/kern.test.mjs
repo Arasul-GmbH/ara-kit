@@ -536,7 +536,7 @@ test("ein eiliger Fall läuft im Zwilling mit kürzerer Frist und ist danach die
   assert.deepEqual(w.gestartet, ["freigabe_eilig", "freigabe_inhaber"], "nach dem Ja im Zwilling fragt weiter wie nach der Stufe");
 });
 
-test("eine abgelaufene Frist ist kein Nein: der Vorgang geht zurück in Arbeit und neu eingereicht wieder an dieselbe Stufe", async () => {
+test("eine abgelaufene Frist ist kein Nein: dieselbe Stufe wird neu angefragt, und nur ohne neuen Lauf geht der Vorgang zurück in Arbeit", async () => {
   const w = mitWeiche();
   w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
   const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", namen: { freigabe: "Prüfung" } });
@@ -544,11 +544,22 @@ test("eine abgelaufene Frist ist kein Nein: der Vorgang geht zurück in Arbeit u
   await kern.einreichen(1);
   w.stand.set("1", "abgelaufen");
   const [v] = await kern.auflisten();
-  assert.equal(v.status, "in arbeit");
-  assert.match(v.hinweis, /Frist von „Prüfung“ ist abgelaufen/);
+  assert.equal(v.status, "wartet");
+  assert.deepEqual(w.gestartet, ["freigabe", "freigabe"], "die Stufe ist neu angefragt");
+  assert.match(v.hinweis, /Frist von „Prüfung“ ist abgelaufen.*neu angefragt/);
+  const ohne = mitWeiche();
+  ohne.ablage.zurueckInArbeit = async (id, f) => (ohne.ablage.zeilen.set(id, { ...ohne.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), ohne.ablage.zeilen.get(id));
+  let einmal = true;
+  const k2 = vorgaenge({ ablage: ohne.ablage, geraet: ohne.anschluss("freigabe"), name: "Probe", namen: { freigabe: "Prüfung" }, regel: () => (einmal ? ((einmal = false), null) : "niemand ist zuständig") });
+  await k2.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await k2.einreichen(1);
+  ohne.stand.set("1", "abgelaufen");
+  const [x] = await k2.auflisten();
+  assert.equal(x.status, "in arbeit");
+  assert.match(x.hinweis, /Frist von „Prüfung“ ist abgelaufen/);
 });
 
-test("die Frist der Stufe zählt Arbeitstage ohne Wochenende und bleibt nach dem Ablauf am Vorgang, bis er neu eingereicht ist", async () => {
+test("die Frist der Stufe zählt Arbeitstage ohne Wochenende bis zum Abend und bleibt nach dem Ablauf am neu angefragten Vorgang", async () => {
   const w = mitWeiche();
   w.ablage.fristSetzen = async (id, bis) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), frist_bis: bis }), w.ablage.zeilen.get(id));
   w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis, ...(f.fristBleibt ? {} : { frist_bis: null }) }), w.ablage.zeilen.get(id));
@@ -557,13 +568,15 @@ test("die Frist der Stufe zählt Arbeitstage ohne Wochenende und bleibt nach dem
   await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
   await kern.einreichen(1);
   const bis = new Date(w.ablage.zeilen.get(1).frist_bis);
-  assert.deepEqual([bis.getDay(), bis.getDate(), bis.getHours()], [1, 7, 10], "ein Arbeitstag ab Freitag 10 Uhr reicht bis Montag 10 Uhr");
+  assert.deepEqual([bis.getDay(), bis.getDate(), bis.getHours()], [1, 7, 23], "ein Arbeitstag ab Freitag 10 Uhr reicht bis Montag abend");
   w.stand.set("1", "abgelaufen");
   const [v] = await kern.auflisten();
-  assert.equal(v.status, "in arbeit");
-  assert.equal(v.frist_bis, bis.toISOString(), "nach dem Ablauf bleibt die Frist, die Karte ist überfällig");
+  assert.equal(v.status, "wartet", "nach dem Ablauf ist die Stufe neu angefragt");
+  assert.equal(v.frist_bis, bis.toISOString(), "nach dem Ablauf bleibt die alte Frist, die Karte ist überfällig");
+  // Nach einer Klärung (zurück in Arbeit) fällt die Frist weg, neu eingereicht beginnt sie neu.
+  await w.ablage.zurueckInArbeit(1, { flow: "freigabe", hinweis: "geklärt" });
+  assert.equal(w.ablage.zeilen.get(1).frist_bis, null);
   uhr = new Date(2026, 11, 8, 9, 0);
-  w.stand.delete("1");
   await kern.einreichen(1);
   assert.equal(new Date(w.ablage.zeilen.get(1).frist_bis).getDate(), 9, "neu eingereicht beginnt die Frist neu");
 });
@@ -588,9 +601,11 @@ test("nach einem Nein mit Klärung geht der Fall an die Stufe, die das Blatt als
   await kern.auflisten();
   w.stand.set("2", "abgelehnt");
   const [v] = await kern.auflisten();
-  assert.equal(v.status, "in arbeit");
+  // Wer klärt, entscheidet eine frühere Stufe: der Fall liegt gleich wieder bei ihr, ohne neu eingereicht zu werden.
+  assert.equal(v.status, "wartet");
   assert.equal(w.ablage.zeilen.get(1).flow, "freigabe");
-  assert.match(v.hinweis, /wieder an „Prüfung“/);
+  assert.deepEqual(w.gestartet, ["freigabe", "freigabe_inhaber", "freigabe"]);
+  assert.match(v.hinweis, /zur Klärung wieder bei „Prüfung“/);
   const warten = mitWeiche();
   const k2 = vorgaenge({ ablage: warten.ablage, geraet: warten.anschluss("freigabe"), name: "Probe", ...WEICHE, weiter: ({ nach }) => (nach === null ? "freigabe" : null), wartetAuf: async (v, nach) => (nach ? ["Materialkosten"] : []), namen: { freigabe: "Prüfung" } });
   await k2.anlegen({ titel: "Krone", text: "", von: "anna" });

@@ -1063,10 +1063,11 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
   // selbst; das Gerät kennt nur Minuten (Fremdtests 11 bis 13 nach K34, Runde 2).
   const fristZeilen = [];
   for (const [flow, liste] of flowsMitStufen) {
+    // Nennt das Blatt keine Frist, markiert die App nichts als überfällig; das Gerät fragt nach seiner Frist neu an (Fremdtest 12 nach K34, Runde 3).
     const f = liste.find((e) => e.frist)?.frist;
-    fristZeilen.push(`  ${flow}: ${f?.arbeitstage ? `{ arbeitstage: ${f.arbeitstage} }` : `{ minuten: ${f?.minuten ?? 1440} }`}, // ${f ? `laut Blatt: ${f.text.replace(/\s+/g, " ")}` : "das Blatt nennt keine, die Frist der Vorlage"}`);
+    fristZeilen.push(f ? `  ${flow}: ${f.arbeitstage ? `{ arbeitstage: ${f.arbeitstage} }` : `{ minuten: ${f.minuten} }`}, // laut Blatt: ${f.text.replace(/\s+/g, " ")}` : `  ${flow}: null, // das Blatt nennt keine Frist: nichts wird überfällig`);
   }
-  for (const [name, eil] of eilFristen) fristZeilen.push(`  ${name}: { minuten: ${eil.minuten} }, // ${eil.wort}: ${String(eil.text ?? "").replace(/\s+/g, " ")}`);
+  for (const [name, eil] of eilFristen) fristZeilen.push(`  ${name}: { minuten: ${eil.minuten} }, // ${eil.wort}${eil.text ? `: ${String(eil.text).replace(/\s+/g, " ")}` : ""}`);
   if (fristZeilen.length) weiterText = weiterText.replace(/^export const FRIST = \{\n[\s\S]*?^\};$/m, `export const FRIST = {\n${fristZeilen.join("\n")}\n};`);
   writeFileSync(weiterDatei, weiterText);
   if (zwillinge.length && existsSync(serverDatei)) {
