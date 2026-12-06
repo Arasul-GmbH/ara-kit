@@ -557,6 +557,15 @@ test("eine abgelaufene Frist ist kein Nein: dieselbe Stufe wird neu angefragt, u
   const [x] = await k2.auflisten();
   assert.equal(x.status, "in arbeit");
   assert.match(x.hinweis, /Frist von „Prüfung“ ist abgelaufen/);
+  // Nennt das Blatt keine Frist (FRIST mit null), ist nach der Wartezeit des Geräts nichts überfällig.
+  const keine = mitWeiche();
+  const k3 = vorgaenge({ ablage: keine.ablage, geraet: keine.anschluss("freigabe"), name: "Probe", namen: { freigabe: "Leitung" }, frist: { freigabe: null } });
+  await k3.anlegen({ titel: "Dach", text: "", von: "vogt" });
+  await k3.einreichen(1);
+  keine.stand.set("1", "abgelaufen");
+  const [y] = await k3.auflisten();
+  assert.equal(y.status, "wartet");
+  assert.doesNotMatch(y.hinweis, /überfällig/);
 });
 
 test("die Frist der Stufe zählt Arbeitstage ohne Wochenende bis zum Abend und bleibt nach dem Ablauf am neu angefragten Vorgang", async () => {
@@ -685,4 +694,14 @@ test("die Sicht je Feld: wer nicht dazugehört, bekommt das Feld nicht, ändern 
   assert.deepEqual(feldSicht({ benutzer: "petersen" }, { entscheider, sicht, rollen }).angaben(angaben), angaben);
   assert.deepEqual(feldSicht({ benutzer: null }, { entscheider, sicht, rollen }).angaben(angaben), { kunde: "Frischmarkt" });
   assert.deepEqual(feldSicht({ benutzer: "dispo1" }, { entscheider, sicht, rollen: { ...rollen, Buchhaltung: null } }).verboten({ gutschrift: 1 }), ["gutschrift"], "eine offene Rolle lässt niemanden hinein");
+});
+
+test("zurück zur Klärung steht ein Vorgang daneben, mit dem Satz dazu, nicht im Entwurf; ein neuer bleibt im Entwurf", async () => {
+  const { kern } = gespielt();
+  const [klaerung] = await kern.auflisten([{ id: 5, status: "in arbeit", flow: "freigabe_leitung", hinweis: "Die Stufe „Leitung“ hat abgelehnt." }]);
+  assert.equal(klaerung.stufe, "zurueckgestellt");
+  assert.equal(klaerung.grund, "Die Stufe „Leitung“ hat abgelehnt.");
+  assert.ok(klaerung.darf.nach.includes("freigabe"), "neu einreichen geht von dort");
+  const [neu] = await kern.auflisten([{ id: 6, status: "in arbeit", flow: null, hinweis: null }]);
+  assert.equal(neu.stufe, "entwurf");
 });

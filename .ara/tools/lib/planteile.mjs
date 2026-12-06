@@ -181,6 +181,17 @@ export function staendeAbweichungen(plan, app) {
   return [t(`The board has ${namen(app)}; the plan says ${namen(plan)}.`, `Das Board hat ${namen(app)}; der Plan sagt ${namen(plan)}.`)];
 }
 
+/** Rollen, die laut Text jede Akte sehen: „Technik und Sachbearbeitung sehen alles“ zu Technik, Sachbearbeitung. */
+export function alleAusText(text) {
+  const out = [];
+  for (const satz of String(text ?? "").split(/(?<=[.;])\s+|\n/)) {
+    const m = satz.match(/^\s*(?:-\s*)?(.+?)\s+(?:sieht|sehen)\s+(?:auch\s+)?(?:alle|alles)\b(?!\s+(?:Felder|Beträge|Betrage))/i) ?? satz.match(/^\s*(?:-\s*)?(.+?)\s+(?:sees|see)\s+(?:all|every|everything)\b/i);
+    if (!m || /\bnur\b|\bonly\b|\bnicht\b|\bniemand\b|\bjeder\b|\balle\b/i.test(m[1])) continue;
+    for (const r of rollenAus(m[1])) if (!out.includes(r)) out.push(r);
+  }
+  return out;
+}
+
 /**
  * Der Entwurf des Abschnitts aus dem Blatt, für `--new --prozess`: der Anfang, die Spalte der ersten Stufe, eine Spalte
  * für den entschiedenen Fall (nach einer Weiche „Entschieden“), Erledigt, daneben Zurückgestellt und Abgelehnt. Was nach
@@ -257,7 +268,11 @@ function kontenWert(antwort) {
  */
 export function sichtAusPlan(planText, felder = []) {
   const teil = abschnitt(planText, [SICHT_KOPF.de, SICHT_KOPF.en]);
-  if (!teil || !teil.tabelle.filter(([f]) => !leer(f)).length) return null;
+  // „- Alle Akten sehen: Sachbearbeitung“: Rollen, die in Muster 7 jede Akte sehen, ohne zugeordnet zu sein und ohne eine
+  // Stufe zu entscheiden (Fremdtest 12 nach K35: „Technik und Sachbearbeitung sehen alles“, Herr Vogt sah kein Haus).
+  const alleZeile = (teil?.striche ?? []).map((x) => x.match(/^(?:Alle Akten sehen|See every file)\s*:\s*(.*)$/i)?.[1]).find((x) => x !== undefined);
+  const alleAkten = alleZeile === undefined ? [] : rollenAus(alleZeile);
+  if (!teil || (!teil.tabelle.filter(([f]) => !leer(f)).length && !alleAkten.length)) return null;
   const regeln = {};
   const hinweise = [];
   const fehler = [];
@@ -297,8 +312,9 @@ export function sichtAusPlan(planText, felder = []) {
     }
     rollen[m[1].trim()] = wert;
   }
+  for (const r of alleAkten) genannt.add(r);
   const offen = [...genannt].filter((r) => !(r in rollen) || rollen[r] === null);
-  return { regeln, rollen, offen, fehler, hinweise };
+  return { regeln, rollen, offen, fehler, hinweise, alleAkten };
 }
 
 /**
@@ -306,14 +322,16 @@ export function sichtAusPlan(planText, felder = []) {
  * Rolle die Zeile ihrer Konten. Ohne Tabelle im Blatt, aber mit einem „sehen nur“ im Text: eine leere Tabelle und die
  * Frage dazu, damit die Einschränkung nicht still verloren geht (Fremdtests 11 bis 13 nach K34, Runde 4).
  */
-export function sichtEntwurf({ zeilen = [], text = "", stufen = [] }) {
+export function sichtEntwurf({ zeilen = [], text = "", stufen = [], mitAkte = false }) {
   const de = t("en", "de") === "de";
   const einleitung = de
     ? "Eine Zeile je Feld, das nicht jeder mit Zugang sieht. „Wer sieht es“ und „Wer ändert es“ nennen Rollen des Hauses oder Stufen; ändern heißt eintragen, auch im Formular „Neu“ („-“: wer es sieht). Ein Feld, das hier fehlt, sieht und ändert jeder mit Zugang. Darunter je Rolle ihre Konten am Gerät: Kontonamen mit Komma, „admin“, „alle“ oder „wie Stufe <Name>“. Die App filtert im Backend: ein verborgenes Feld kommt bei der Person gar nicht an."
     : 'One row per field that not everybody with access sees. "Who sees it" and "Who changes it" name roles of the house or stages; changing means entering, also in the form "Neu" ("-": whoever sees it). A field missing here is seen and changed by everybody with access. Below, per role its accounts on the device: account names with commas, "admin", "alle" or "like stage <name>". The app filters in the backend: a hidden field never reaches the person.';
   const kopf = de ? "| Feld | Wer sieht es | Wer ändert es |" : "| Field | Who sees it | Who changes it |";
   const tabelle = zeilen.map((z) => `| ${z.feld} | ${leer(z.sehen) ? "-" : z.sehen} | ${leer(z.aendern) ? "-" : z.aendern} |`);
-  const rollen = [...new Set(zeilen.flatMap((z) => [...rollenAus(z.sehen), ...rollenAus(z.aendern)]))];
+  // „Technik und Sachbearbeitung sehen alles“, „Die Qualitätsleitung sieht alle“: Rollen, die jede Akte sehen (Muster 7).
+  const alleAkten = mitAkte ? alleAusText(text) : [];
+  const rollen = [...new Set([...zeilen.flatMap((z) => [...rollenAus(z.sehen), ...rollenAus(z.aendern)]), ...alleAkten])];
   const istStufe = (r) => stufen.find((s) => flach(s) === flach(r));
   const kontenZeilen = rollen.map((r) =>
     istStufe(r)
@@ -333,10 +351,11 @@ export function sichtEntwurf({ zeilen = [], text = "", stufen = [] }) {
           : `Assumption until the interview settles it: the sheet says "${text.replace(/\s+/g, " ").trim()}" and names the fields in no table. Which fields of the form these are and who sees them, /app asks; until then everybody with access sees every field.`,
       ]
     : [];
-  if (!zeilen.length && !nurImText) {
+  const alleZeilen = alleAkten.length ? ["", de ? `- Alle Akten sehen: ${alleAkten.join(", ")}` : `- See every file: ${alleAkten.join(", ")}`] : [];
+  if (!zeilen.length && !nurImText && !alleAkten.length) {
     return de ? "Jeder mit Zugang sieht und ändert jedes Feld; das Blatt schränkt keines ein." : "Everybody with access sees and changes every field; the sheet restricts none.";
   }
-  return [einleitung, "", kopf, "| --- | --- | --- |", ...tabelle, ...(kontenZeilen.length ? ["", ...kontenZeilen] : []), ...frage].join("\n");
+  return [einleitung, "", kopf, "| --- | --- | --- |", ...tabelle, ...alleZeilen, ...(kontenZeilen.length ? ["", ...kontenZeilen] : []), ...frage].join("\n");
 }
 
 /** Die Sicht, wie sie in der App liegt (`SICHT`, `ROLLEN` aus `backend/kern/sicht.mjs`), oder `null`. */
@@ -355,7 +374,13 @@ export function appSicht(dir) {
   };
   const sicht = lies("SICHT");
   const rollen = lies("ROLLEN");
-  return sicht && rollen ? { sicht, rollen } : null;
+  let alleAkten = [];
+  try {
+    alleAkten = JSON.parse(text.match(/^export const ALLE_AKTEN = (.*);$/m)?.[1] ?? "[]");
+  } catch {
+    alleAkten = [];
+  }
+  return sicht && rollen ? { sicht, rollen, alleAkten } : null;
 }
 
 /** `SICHT` und `ROLLEN` in die App schreiben; `stufeZuFlow` macht aus „wie Stufe X“ den Flow, dessen Entscheider gelten. */
@@ -365,7 +390,7 @@ export function sichtSchreiben(dir, sicht, quelle, { stufeZuFlow = () => null } 
   const regelZeilen = Object.entries(sicht.regeln).map(
     ([name, r]) => `  ${name}: { sehen: ${JSON.stringify(r.sehen)}, aendern: ${JSON.stringify(r.aendern)} }, // ${r.bezeichnung}${r.wort !== r.bezeichnung ? ` (im Plan „${r.wort}“)` : ""}`
   );
-  const rollenZeilen = [...new Set(Object.values(sicht.regeln).flatMap((r) => [...r.sehen, ...r.aendern]))].map((rolle) => {
+  const rollenZeilen = [...new Set([...Object.values(sicht.regeln).flatMap((r) => [...r.sehen, ...r.aendern]), ...(sicht.alleAkten ?? [])])].map((rolle) => {
     const w = sicht.rollen[rolle];
     if (!w) return `  ${JSON.stringify(rolle)}: null, // Konten offen: bis der Plan sie nennt, gehört niemand zu dieser Rolle`;
     if (w.stufe) {
@@ -377,6 +402,8 @@ export function sichtSchreiben(dir, sicht, quelle, { stufeZuFlow = () => null } 
   let text = readFileSync(datei, "utf8");
   text = text.replace(/^export const SICHT = \{[\s\S]*?^\};/m, `export const SICHT = {\n  // Aus dem Plan ${quelle}, Abschnitt „${SICHT_KOPF.de}“.\n${regelZeilen.join("\n")}\n};`);
   text = text.replace(/^export const ROLLEN = \{[\s\S]*?^\};/m, `export const ROLLEN = {\n${rollenZeilen.join("\n")}\n};`);
+  const alle = `export const ALLE_AKTEN = ${JSON.stringify(sicht.alleAkten ?? [])};`;
+  text = /^export const ALLE_AKTEN = .*;$/m.test(text) ? text.replace(/^export const ALLE_AKTEN = .*;$/m, alle) : text;
   writeFileSync(datei, text);
   return true;
 }
@@ -393,6 +420,7 @@ export function sichtAbweichungen(plan, app) {
       funde.push(t(`"${r.bezeichnung}": who sees or changes it differs from the plan.`, `„${r.bezeichnung}“: wer es sieht oder ändert, weicht vom Plan ab.`));
     }
   }
+  if (JSON.stringify(plan.alleAkten ?? []) !== JSON.stringify(app.alleAkten ?? [])) funde.push(t(`Who sees every file (pattern 7) differs from the plan.`, `Wer alle Akten sieht (Muster 7), weicht vom Plan ab.`));
   for (const name of Object.keys(app.sicht)) if (!plan.regeln[name]) funde.push(t(`The app restricts "${name}", the plan does not.`, `Die App schränkt „${name}“ ein, der Plan nicht.`));
   for (const [rolle, w] of Object.entries(plan.rollen)) {
     const a = app.rollen[rolle];

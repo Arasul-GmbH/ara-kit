@@ -97,6 +97,13 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         // Vor der Freigabe: der erste Schritt des Ablaufs, oder eine Stufe daneben mit Grund.
         if (stufe && index(stufe) >= 0 && index(stufe) < freigabeIndex) return { stufe, grund: null };
         if (stufe && nebenAblauf.has(stufe) && stufe !== abgelehnt?.id) return { stufe, grund };
+        // Zurück zur Klärung nach einem Nein (oder nach einer abgelaufenen Frist): nicht im Entwurf, als wäre nie entschieden
+        // worden, sondern daneben, mit dem Satz dazu (Fremdtest 13 nach K35: nach dem Nein des Geschäftsführers stand
+        // der Schaden wieder unter „Entwurf“, obwohl auf Kulanz entschieden war).
+        if (!stufe && vorgang.flow && vorgang.hinweis) {
+          const daneben = stufen.aus.find((s) => !s.abgelehnt);
+          if (daneben) return { stufe: daneben.id, grund: vorgang.hinweis };
+        }
         return { stufe: ablauf[0].id, grund: null };
       case "genehmigt":
         if (stufe && index(stufe) > freigabeIndex) return { stufe, grund: null };

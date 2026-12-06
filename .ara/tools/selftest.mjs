@@ -18234,7 +18234,7 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     const lCheck = tool("process.mjs", ["--check", l], "", env);
     assert(lCheck.status === 0 && !/netto oder brutto/.test(lCheck.stdout), `netto/brutto unter Offen wird nicht beachtet: ${lCheck.stdout}${lCheck.stderr}`);
     // Runde 2 nach K34: das Nein des Inhabers geht an die Weiche zurück, die „Nacharbeit“ nicht kennt.
-    assert(/Nach einem Nein von „Inhaber“ geht der Fall an die Weiche „Prüfung“ zurück/.test(lCheck.stdout) && /nur zwischen Labor, Praxis/.test(lCheck.stdout), `--check sagt nicht, dass die Klärung an eine Weiche ohne passenden Ausgang geht: ${lCheck.stdout}`);
+    assert(/Nach einem Nein von „Inhaber“ geht der Fall an die Weiche „Prüfung“ zurück/.test(lCheck.stdout) && /Das Kit nimmt dort „Nacharbeit“ als Ausgang dazu/.test(lCheck.stdout), `--check sagt nicht, dass die Klärung an eine Weiche ohne passenden Ausgang geht: ${lCheck.stdout}`);
     {
       const mitNacharbeit = join(work, "reklamationen-nacharbeit.md");
       writeFileSync(mitNacharbeit, BLATT_K34_LABOR.replace("| Labor: Schritt 4; Praxis: Schritt 3 |", "| Labor: Schritt 4; Praxis: Schritt 3; Nacharbeit: Schritt 5 |"));
@@ -18245,8 +18245,8 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
     const lFrei = readFileSync(join(lDir, "flows", "freigabe.md"), "utf8");
     const lInhaber = readFileSync(join(lDir, "flows", "freigabe_inhaber.md"), "utf8");
-    assert(/ausgaenge: \["Labor", "Praxis"\]/.test(lFrei) && /„Labor“/.test(lFrei) && /„Praxis“/.test(lFrei), `die Weiche steht nicht im Flow der Prüfung: ${lFrei}`);
-    assert(/^# Zweig: freigabe=labor; andere: praxis\./m.test(lInhaber) && /^# Ausgang: Labor$/m.test(lInhaber), "der Flow des Inhabers nennt seinen Zweig nicht");
+    assert(/ausgaenge: \["Labor", "Praxis", "Nacharbeit"\]/.test(lFrei) && /„Labor“/.test(lFrei) && /„Praxis“/.test(lFrei), `die Weiche steht nicht im Flow der Prüfung: ${lFrei}`);
+    assert(/^# Zweig: freigabe=labor; andere: praxis, nacharbeit\./m.test(lInhaber) && /^# Ausgang: Labor$/m.test(lInhaber), "der Flow des Inhabers nennt seinen Zweig nicht");
     let weiterText = readFileSync(join(lDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/freigabe: \{ labor: \{ wort: "Labor"/.test(weiterText) && /freigabe_inhaber: "klaeren"/.test(weiterText) && /^ {2}freigabe: null, \/\/ Prüfung: Person/m.test(weiterText), `AUSGAENGE, BEI_NEIN oder ENTSCHEIDER fehlen: ${weiterText}`);
     // Runde 2 nach K34: Arbeitstage zählt die App, das Gerät bekommt eine Frist, die jedem Wochenende Platz lässt.
@@ -18300,6 +18300,13 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     weiterText = readFileSync(join(sDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/^ {2}freigabe: \{ konten: \["graf","ilic"\] \},/m.test(weiterText) && /"freigabe:handwerker": \["kostenvoranschlag"\]/.test(weiterText) && !/^ {2}freigabe: \["kostenvoranschlag"\]/m.test(weiterText), `Entscheider oder Warten am Ausgang stimmen nicht: ${weiterText}`);
     ohneBau(sDir);
+    // Das Blatt nennt das Haus als Akte: ohne Muster 7 hält der Bau an (K35). Muster 7 misst K35, hier geht es um die Weiche.
+    {
+      const aktivPlan = join(sDir, "plans", "aktiv", readdirSync(join(sDir, "plans", "aktiv"))[0]);
+      run = tool("app.mjs", ["--app", schaden, "--build"], "", env);
+      assert(run.status !== 0 && /Muster 7 ist nicht eingehängt/.test(`${run.stdout}${run.stderr}`), `ohne Muster 7 baut die App, obwohl der Plan eine Akte nennt: ${run.stdout}${run.stderr}`);
+      writeFileSync(aktivPlan, readFileSync(aktivPlan, "utf8").replace(/(Die Akte heißt im Haus:) [^\n]*/, "$1 -"));
+    }
     run = tool("app.mjs", ["--app", schaden, "--build"], "", env);
     assert(run.status === 0 && /alle grün/.test(run.stdout), `der Bau der Genossenschaft ist nicht grün: ${run.stdout}${run.stderr}`);
     return "Weiche im Flow, Zweig und Bedingung am Ausgang, Entscheider je Stufe, Notfall im Zwilling mit 60 Minuten, Warten nur am Ausgang, Arbeitstag, zweiter Kostenvoranschlag, ein Präfix, Beispielliste leer, netto/brutto unter Offen, Weiche vor Kontrakt 16 gemeldet";
@@ -18473,7 +18480,15 @@ await checkAsync("K35: Sicht je Feld und Board aus dem Plan, Nein als Ausgang an
     const m = mandanten({ ablage: { entscheider: async () => [] }, verwaltung: "admin", ueberall: ["graf", "ilic"] });
     const regel = await m.regel({ von: "hausmeister1", mandant: 3 }, { konten: ["graf", "ilic"] });
     assert(m.sicht({ benutzer: "graf" }).alle && !m.sicht({ benutzer: "hausmeister1" }).alle && JSON.stringify(regel?.entscheider) === '{"konten":["graf","ilic"]}' && (await m.zustaendig({ von: "graf", mandant: 3 }, "ilic", { konten: ["graf", "ilic"] })) && !(await m.zustaendig({ von: "graf", mandant: 3 }, "graf", { konten: ["graf", "ilic"] })), `die Gruppe entscheidet nicht jede Akte: ${JSON.stringify(regel)}`);
-    return "Sicht je Feld im Backend, Board aus dem Plan und Bau hält bei Abweichung, Ablehnung als Knopf statt als Ausgang, Tagesende, Gutschrift nach Nein, Gruppe in Muster 7";
+    // „Technik und Sachbearbeitung sehen alles“: Rollen, die in Muster 7 jede Akte sehen, ohne zu entscheiden (Fremdtest 12 nach K35).
+    const teile = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "planteile.mjs")).href);
+    assert(JSON.stringify(teile.alleAusText("Technik und Sachbearbeitung sehen alles. Hausmeister sehen nur ihre Häuser.")) === '["Technik","Sachbearbeitung"]', "wer alles sieht, wird aus dem Blatt nicht gelesen");
+    const nurAlle = teile.sichtAusPlan("## Sicht je Feld\n\n| Feld | Wer sieht es | Wer ändert es |\n| --- | --- | --- |\n\n- Alle Akten sehen: Sachbearbeitung\n- Konten der Rolle Sachbearbeitung: vogt\n\n## Verbindungen\n", []);
+    assert(JSON.stringify(nurAlle?.alleAkten) === '["Sachbearbeitung"]' && JSON.stringify(nurAlle?.rollen?.Sachbearbeitung) === '{"konten":["vogt"]}', `die Zeile „Alle Akten sehen“ wird nicht gelesen: ${JSON.stringify(nurAlle)}`);
+    const vorlageSicht = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "kern", "sicht.mjs")).href);
+    assert(JSON.stringify(vorlageSicht.alleAktenKonten({ freigabe: { konten: ["graf"] } }, { alleAkten: ["Sachbearbeitung", "Technik"], rollen: { Sachbearbeitung: { konten: ["vogt"] }, Technik: { stufe: "freigabe" } } })) === '["vogt","graf"]', "die Konten, die alle Akten sehen, werden nicht aufgelöst");
+    assert(/alleAktenKonten/.test(readFileSync(join(ROOT, ".ara", "templates", "app-patterns", "clients", "wiring.json"), "utf8")), "Muster 7 nimmt nicht, wer alle Akten sieht");
+    return "Sicht je Feld im Backend, Board aus dem Plan und Bau hält bei Abweichung, Ablehnung als Knopf statt als Ausgang, Tagesende, Gutschrift nach Nein, Gruppe in Muster 7, wer alle Akten sieht";
   } finally {
     rmSync(work, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });

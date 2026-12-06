@@ -27,6 +27,22 @@ export const ROLLEN = {
 };
 
 /**
+ * Mit Muster 7 (Akten): die Rollen, die jede Akte sehen, ohne zugeordnet zu sein und ohne eine Stufe zu entscheiden
+ * („Technik und Sachbearbeitung sehen alles“). Aus der Zeile „- Alle Akten sehen: …“ im Abschnitt „Sicht je Feld“.
+ */
+export const ALLE_AKTEN = [];
+
+/** Die Konten der Rollen in `ALLE_AKTEN`, für Muster 7; eine Rolle „wie Stufe“ nimmt die Konten aus `ENTSCHEIDER`. */
+export function alleAktenKonten(entscheider = {}, { alleAkten = ALLE_AKTEN, rollen = ROLLEN } = {}) {
+  return [...new Set(alleAkten.flatMap((rolle) => {
+    const r = rollen[rolle];
+    if (r?.konten) return r.konten;
+    if (r?.stufe) return entscheider[r.stufe]?.konten ?? [];
+    return [];
+  }))];
+}
+
+/**
  * Die Sicht eines Menschen (`{ benutzer, rolle }` aus der Anmeldung) auf die Felder. `entscheider` ist `ENTSCHEIDER`
  * aus kern/weiter.mjs, für Rollen, die eine Stufe meinen.
  */

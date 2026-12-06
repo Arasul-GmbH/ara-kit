@@ -92,8 +92,8 @@ gibt 404" mit seinem Ergebnis im Teststand.
 ## Sicht je Feld
 
 Eine Zeile je Feld, das nicht jeder mit Zugang sieht: wer es sieht, wer es ändert. Darunter je Rolle
-ihre Konten am Gerät („- Konten der Rolle Buchhaltung: petersen“). „Jeder sieht jedes Feld“ ist
-eine Antwort.
+ihre Konten am Gerät („- Konten der Rolle Buchhaltung: petersen“), mit Muster 7 auch „- Alle Akten
+sehen: <Rollen>“. „Jeder sieht jedes Feld“ ist eine Antwort.
 
 | Feld | Wer sieht es | Wer ändert es |
 | --- | --- | --- |

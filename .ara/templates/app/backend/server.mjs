@@ -74,7 +74,7 @@ import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
 import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, FRIST, KLAEREN_AN, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
-import { feldSicht } from "./kern/sicht.mjs";
+import { alleAktenKonten, feldSicht } from "./kern/sicht.mjs";
 import { datensatzWege } from "./wege/datensaetze.mjs";
 import { geraet as anschluss, vereinbarungLesen } from "./arasul.mjs";
 

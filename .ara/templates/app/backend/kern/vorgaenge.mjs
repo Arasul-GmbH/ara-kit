@@ -364,7 +364,11 @@ export function vorgaenge({
           const neu = await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? stufe });
           return await ablage.fortschreiben(vorgang.id, {
             ...neu,
-            hinweis: `Die Frist von „${nameVon(stufe)}“ ist abgelaufen, ohne dass jemand entschieden hat. Die Stufe ist neu angefragt, der Vorgang ist überfällig.`,
+            // Nennt das Blatt für die Stufe keine Frist, ist nichts überfällig: das Gerät hat nur nach seiner Zeit neu angefragt
+            // (Fremdtest 12 nach K35: „Leitung“ ohne Frist trug nach einem Tag „überfällig“).
+            hinweis: !(frist[stufe] === null || (frist[stufe] === undefined && frist[stammVon(stufe)] === null))
+              ? `Die Frist von „${nameVon(stufe)}“ ist abgelaufen, ohne dass jemand entschieden hat. Die Stufe ist neu angefragt, der Vorgang ist überfällig.`
+              : `„${nameVon(stufe)}“ hat noch nicht entschieden; das Gerät hat die Stufe nach seiner Wartezeit neu angefragt. Eine Frist nennt das Blatt hier nicht.`,
           });
         }
       } finally {

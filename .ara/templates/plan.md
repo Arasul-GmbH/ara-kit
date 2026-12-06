@@ -92,8 +92,8 @@ file answers 404" with its result in staging.
 ## Visibility per field
 
 One row per field that not everybody with access sees: who sees it, who changes it. Below, per
-role its accounts on the device ("- Accounts of the role Accounting: petersen"). "Everybody sees
-every field" is an answer.
+role its accounts on the device ("- Accounts of the role Accounting: petersen"), with pattern 7 also
+"- See every file: <roles>". "Everybody sees every field" is an answer.
 
 | Field | Who sees it | Who changes it |
 | --- | --- | --- |

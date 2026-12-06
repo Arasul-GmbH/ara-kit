@@ -509,7 +509,13 @@ export function checkSheet(sheet) {
       // Nennt die Weiche das Ergebnis schon („ob eine Nacharbeit reicht“, und „Nacharbeit“ ist ein Ausgang), schweigt er (Runde 4).
       const nachOb = String(row.no ?? "").split(/\bob\b|\bwhether\b/i).slice(1).join(" ");
       const schonDa = klaertWeiche && parseAusgaenge(klaertWeiche.outcomes).some((a) => nachOb && new RegExp(`(?<![\\p{L}])${a.wort.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "iu").test(nachOb));
-      if (klaertWeiche && !schonDa) {
+      const dazu = klaertWeiche && !schonDa ? klaerungsAusgaenge(sheet).get(klaertWeiche) : null;
+      if (dazu) {
+        hint(
+          `After a no from "${row.stage}", the case goes back to the branch "${klaertWeiche.stage}" (${String(row.no).replace(/\s+/g, " ")}). The kit adds "${dazu.wort}" as an outcome there, without a stage after it, so the clarification can end that way. If it goes on with a step of its own, add it to the row of "${klaertWeiche.stage}" yourself.`,
+          `Nach einem Nein von „${row.stage}“ geht der Fall an die Weiche „${klaertWeiche.stage}“ zurück (${String(row.no).replace(/\s+/g, " ")}). Das Kit nimmt dort „${dazu.wort}“ als Ausgang dazu, ohne Stufe danach, damit die Klärung so enden kann. Geht es danach mit einem eigenen Schritt weiter, trag ihn selbst in die Zeile von „${klaertWeiche.stage}“ ein.`
+        );
+      } else if (klaertWeiche && !schonDa) {
         const worte = parseAusgaenge(klaertWeiche.outcomes).map((a) => a.wort);
         hint(
           `After a no from "${row.stage}", the case goes back to the branch "${klaertWeiche.stage}" (${String(row.no).replace(/\s+/g, " ")}). Submitted again, it decides only between ${worte.join(", ")}. If the clarification can end differently (a repair instead of a new piece, say), add that as an outcome in the row of "${klaertWeiche.stage}" with its next step.`,
@@ -587,7 +593,8 @@ export function deriveApp(sheet) {
   if (some.length) out.bedingt = some.map((r) => `${r.stage}=${faelleVon(r).replace(/[|]/g, "/")}`).join("|");
   const weichen = decided.filter((r) => Array.isArray(parseAusgaenge(r.outcomes)));
   // Der Ausgang gleichen Sinns wie „Ablehnen“ ist kein eigener Knopf: ihn trägt das Nein (`nein` in parseAusgaenge).
-  if (weichen.length) out.weiche = weichen.map((r) => `${r.stage}=${parseAusgaenge(r.outcomes).filter((a) => !a.nein).map((a) => a.wort).join(",")}`).join("|");
+  const klaerung = klaerungsAusgaenge(sheet);
+  if (weichen.length) out.weiche = weichen.map((r) => `${r.stage}=${[...parseAusgaenge(r.outcomes).filter((a) => !a.nein).map((a) => a.wort), ...(klaerung.has(r) ? [klaerung.get(r).wort] : [])].join(",")}`).join("|");
   const zweige = decided.filter((r) => zweigVonRow.get(r));
   if (zweige.length) out.zweig = zweige.map((r) => `${r.stage}=${zweigVonRow.get(r).stufe}:${zweigVonRow.get(r).ausgang.wort}`).join("|");
   const eilige = decided.map((r) => [r, eilFrist(sheet, r)]).filter(([, e]) => e);
@@ -866,6 +873,27 @@ export function entscheiderArt(who) {
 }
 
 /**
+ * Geht ein Nein zur Klärung an eine Weiche zurück und sagt „Bei Nein“, wie die Klärung enden kann („ob eine Nacharbeit
+ * reicht“), bekommt die Weiche diesen Ausgang dazu, ohne Stufe danach: sonst kann der Klärende nur wieder zwischen den
+ * alten wählen, und es dreht sich im Kreis (Fremdtest 11 nach K35). Der Plan nennt ihn als Annahme. Zurück: Zeile der
+ * Weiche zu ihrem zusätzlichen Ausgang.
+ */
+export function klaerungsAusgaenge(sheet, rows = sheet.decisions.rows.filter((r) => !isNothing(r.stage))) {
+  const ergaenzt = new Map();
+  for (const r of rows) {
+    const ziel = klaerenAn(sheet, r);
+    if (!ziel || ziel === "weiter") continue;
+    const w = rows.find((x) => x.stage.trim() === ziel && Array.isArray(parseAusgaenge(x.outcomes)));
+    if (!w) continue;
+    const nachOb = String(r.no ?? "").split(/\bob\b|\bwhether\b/i).slice(1).join(" ");
+    const wort = nachOb.match(/(?<![\p{L}])(?!(?:Ein|Eine|Einen|Der|Die|Das)\b)([A-ZÄÖÜ][\p{L}-]{2,})/u)?.[1];
+    if (!wort || parseAusgaenge(w.outcomes).some((a) => flach(a.wort) === flach(wort))) continue;
+    ergaenzt.set(w, { wort, kennung: slugAusgang(wort), schritt: "ende", ergaenzt: true, weiter: `der Fall ist erledigt (${wort} nach der Klärung, die „${r.stage.trim()}“ mit ihrem Nein angestoßen hat)` });
+  }
+  return ergaenzt;
+}
+
+/**
  * An welchem Ausgang welcher Weiche eine Entscheidung hängt: `{ stufe, ausgang }` oder `null`. Sie hängt
  * daran, wenn „In welchen Fällen“ das Wort des Ausgangs nennt („nur bei Labor, wenn …“), oder wenn sie
  * nach genau dem Schritt kommt, zu dem der Ausgang führt. Nur Weichen, die vorher entscheiden.
@@ -935,6 +963,7 @@ export function sheetDecisions(sheet) {
     const amAusgang = z ? t(`, at the outcome „${z.ausgang.wort}“ of „${z.stufe}“`, `, am Ausgang „${z.ausgang.wort}“ der Stufe „${z.stufe}“`) : "";
     return t(`after step ${r.after} (${x.who}: ${tut})${ja}${amAusgang}`, `nach Schritt ${r.after} (${x.who}: ${tut})${ja}${amAusgang}`);
   };
+  const ergaenzt = klaerungsAusgaenge(sheet, geordnet);
   return geordnet
     .map((r) => ({
       zeitpunkt: zeitpunkt(r),
@@ -953,7 +982,7 @@ export function sheetDecisions(sheet) {
             // Deutsch wie Flow, README und App: der Satz steht dort, nicht im Gespräch.
             const weiter = a.schritt === "ende" ? "der Fall ist erledigt" : x ? `Schritt ${a.schritt}, ${firstClause(x.who)} ${String(x.does).replace(/\s+/g, " ").trim()}` : `Schritt ${a.schritt}`;
             return { ...a, weiter };
-          })
+          }).concat(ergaenzt.has(r) ? [ergaenzt.get(r)] : [])
         : null,
       zweig: ((z) => (z && !z.mehrdeutig ? z : null))(zweigVon(sheet, r)),
       entscheider: entscheiderArt(r.who),
@@ -1103,6 +1132,7 @@ export function planSections(sheet, sheetRef) {
         zeilen: sheet.sicht ?? [],
         text: (sheet.sections.visibility ?? []).filter((l) => l.trim() && !l.trim().startsWith("|") && !/^\s*[-*]\s+(?:Die Akte heißt|The file is called)/i.test(l)).join(" "),
         stufen: entscheidungen.map((e) => e.stufe),
+        mitAkte: Boolean(sheet.akte),
       }),
     },
     {

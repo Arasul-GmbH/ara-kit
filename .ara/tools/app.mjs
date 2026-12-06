@@ -1323,8 +1323,9 @@ function kontenAnwenden(app, planText) {
   }
   // Sieht jeder nur die eigenen, und hat das Haus ein Wort für die Akte: das ist Muster 7.
   const wort = akteAusText(planText);
-  const nurEigene = /\bnur\b[^.\n]*\b(?:eigen\w*|zugeordnet\w*|zugeteilt\w*)|\bonly\b[^.\n]*\b(?:own|assigned)\b/i.test(planText);
-  if (wort && wort !== "-" && nurEigene && !existsSync(join(app.dir, "backend", "kern", "mandanten.mjs"))) {
+  // Ein Wort für die Akte heißt: nicht jeder sieht alles (sonst stünde „-“ da). Ein „nur die eigenen“ muss nicht dabei
+  // stehen: „Hausmeister sehen nur die Aufträge ihrer Häuser“ (Fremdtest 12 nach K35); `--build` hält dann an.
+  if (wort && wort !== "-" && !existsSync(join(app.dir, "backend", "kern", "mandanten.mjs"))) {
     zeilen.push(
       t(
         `The plan names what a file is called here (${wort}): whoever sees only their own needs pattern 7, node .ara/tools/app.mjs --app ${app.name} --add-pattern clients.`,
@@ -1414,12 +1415,12 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
     if (/mandantenFall/.test(server)) {
       const weiterText = existsSync(join(app.dir, "backend", "kern", "weiter.mjs")) ? readFileSync(join(app.dir, "backend", "kern", "weiter.mjs"), "utf8") : "";
       const entscheiden = new Set([...(weiterText.match(/^export const ENTSCHEIDER = \{[\s\S]*?^\};/m)?.[0] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]));
-      const nurAkten = Object.entries(sicht.rollen ?? {}).filter(([, w]) => w?.konten?.some((k) => !entscheiden.has(k))).map(([r]) => r);
+      const nurAkten = Object.entries(sicht.rollen ?? {}).filter(([r, w]) => !(sicht.alleAkten ?? []).includes(r) && w?.konten?.some((k) => !entscheiden.has(k))).map(([r]) => r);
       if (nurAkten.length) {
         zeilen.push(
           t(
-            `Pattern 7 is built: ${nurAkten.join(", ")} see${nurAkten.length === 1 ? "s" : ""} these fields only in the files assigned to them, they decide no stage. If they need every file (accounting books every credit), the administrator assigns them the files, or the plan says so under "Roles and assignment"; ask.`,
-            `Muster 7 ist gebaut: ${nurAkten.join(", ")} ${nurAkten.length === 1 ? "sieht" : "sehen"} diese Felder nur in den Akten, die ${nurAkten.length === 1 ? "ihr" : "ihnen"} zugewiesen sind, sie entscheiden keine Stufe. Braucht sie jede Akte (die Buchhaltung bucht jede Gutschrift), weist der Admin ihr die Akten zu, oder der Plan sagt es unter „Rollen und Zuweisung“; frag nach.`
+            `Pattern 7 is built: ${nurAkten.join(", ")} see${nurAkten.length === 1 ? "s" : ""} these fields only in the files assigned to them, they decide no stage. If they need every file (accounting books every credit), the line "- See every file: <roles>" under "${SICHT_KOPF.en}" lets them see all; ask.`,
+            `Muster 7 ist gebaut: ${nurAkten.join(", ")} ${nurAkten.length === 1 ? "sieht" : "sehen"} diese Felder nur in den Akten, die ${nurAkten.length === 1 ? "ihr" : "ihnen"} zugewiesen sind, sie entscheiden keine Stufe. Braucht sie jede Akte (die Buchhaltung bucht jede Gutschrift), lässt die Zeile „- Alle Akten sehen: <Rollen>“ unter „${SICHT_KOPF.de}“ sie alle sehen; frag nach.`
           )
         );
       }
@@ -1909,6 +1910,16 @@ function planteileVomPlan(app) {
   const funde = staende.fehler.length ? staende.fehler : staendeAbweichungen(staende.staende, appStaende(app.dir));
   const sicht = sichtAusPlan(planText, appFormular(app.dir)?.felder ?? []);
   if (sicht && existsSync(join(app.dir, SICHT_DATEI))) funde.push(...(sicht.fehler.length ? sicht.fehler : sichtAbweichungen(sicht, appSicht(app.dir))));
+  // Nennt der Plan ein Wort für die Akte, sieht nicht jeder alles: ohne Muster 7 sähe jeder jede (Fremdtest 12 nach K35).
+  const wort = akteAusText(planText);
+  if (wort && wort !== "-" && !existsSync(join(app.dir, "backend", "kern", "mandanten.mjs"))) {
+    funde.push(
+      t(
+        `The plan says what a file is called here (${wort}), so not everybody sees everything, and pattern 7 is not wired: everybody would see every file. node .ara/tools/app.mjs --app ${app.name} --add-pattern clients, or, if everybody sees everything, "-" in that line of the plan.`,
+        `Der Plan nennt, wie die Akte im Haus heißt (${wort}), also sieht nicht jeder alles, und Muster 7 ist nicht eingehängt: jeder sähe jede. node .ara/tools/app.mjs --app ${app.name} --add-pattern clients, oder, wenn jeder alles sieht, „-“ in dieser Zeile des Plans.`
+      )
+    );
+  }
   return funde;
 }
 
@@ -2153,8 +2164,8 @@ if (!wantsDevice) {
         appendFileSync(
           readmeDatei,
           `\n## Wer was sieht\n\n${siehtAlle ? `Die Verwaltung sieht alle ${w.mehrzahl}; jede andere Person` : "Jede Person"} sieht nur die ${w.mehrzahl}, denen sie zugeordnet ist, und deren Vorgänge; die Verwaltung ordnet unter „${w.mehrzahl}“ zu. ` +
-            `In der ersten Stufe entscheidet, wer ${art} ${w.dativ} als „entscheidet“ zugeordnet ist, nie wer eingereicht hat. ` +
-            "In einer Stufe, die nur manchmal kommt, entscheidet, wem der Administrator deren Flow am Gerät freigibt.\n"
+            `Nennt der Plan für eine Stufe Konten (\`ENTSCHEIDER\` in backend/kern/weiter.mjs), entscheiden diese für alle ${w.mehrzahl} und sehen sie alle; sonst entscheidet, wer ${art} ${w.dativ} als „entscheidet“ zugeordnet ist, nie wer eingereicht hat. ` +
+            "Welche Felder wer sieht, steht in backend/kern/sicht.mjs (aus dem Plan, „Sicht je Feld“).\n"
         );
       }
       // Ein Feld des Formulars, das die Akte selbst ist („Klient“), fragt sie ein zweites Mal (Fremdtest D nach PR 140).
