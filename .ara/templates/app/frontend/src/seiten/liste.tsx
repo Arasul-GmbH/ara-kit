@@ -33,7 +33,7 @@ import { Board, Hauptkapsel, Input, Kennzahlzeile, Kopf, Label, Meldung, Suchaus
 import { AsyncBoundary } from "../rahmen/async-boundary";
 import { NeuLaden } from "../rahmen/neu-laden";
 import { ansichtAus, type Ansicht } from "../rahmen/seitenleiste";
-import { STAND, seit, useLage, useVorgaenge, werEntscheidet, zeitpunkt, type Vorgang } from "../vorgaenge";
+import { seit, standVon, useLage, useVorgaenge, werEntscheidet, zeitpunkt, type Vorgang } from "../vorgaenge";
 import {
   datumText,
   euro,
@@ -62,7 +62,7 @@ function passt(vorgang: Vorgang, ansicht: Ansicht): boolean {
  * seit wann und bei wem. Das Wort steht in der Textfarbe und hält so 4,5:1 in beiden Themen.
  */
 function Stand({ vorgang }: { vorgang: Vorgang }) {
-  const stand = STAND[vorgang.status] ?? { wort: vorgang.status, art: "hinweis" as const };
+  const stand = standVon(vorgang);
   const wartet = vorgang.status === "wartet";
   return (
     <span className="stand" data-art={stand.art}>

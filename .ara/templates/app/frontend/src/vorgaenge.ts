@@ -89,6 +89,16 @@ export const STAND: Record<Stand, { wort: string; art: "wartet" | "hinweis" | "e
   "ohne lauf": { wort: "kein Lauf gestartet", art: "fehler" },
 };
 
+/**
+ * Der Stand, wie ihn die Liste zeigt. An einer Weiche heißt das Ja den gewählten Weg: „Ablehnung“ als grünes
+ * „genehmigt“ las sich wie das Gegenteil (Fremdtest 13 nach K34).
+ */
+export function standVon(vorgang: Vorgang): { wort: string; art: "wartet" | "hinweis" | "erfolg" | "fehler" } {
+  const weg = vorgang.status === "genehmigt" ? vorgang.weichen?.at(-1) : undefined;
+  if (weg) return { wort: `entschieden: ${weg.wort}`, art: "hinweis" };
+  return STAND[vorgang.status] ?? { wort: vorgang.status, art: "hinweis" };
+}
+
 /** Wer einen wartenden Vorgang entscheidet, als Satzteil. `null`, wenn das Backend es nicht sagt. */
 export function werEntscheidet(vorgang: Vorgang): string | null {
   const wer = vorgang.entscheidet;

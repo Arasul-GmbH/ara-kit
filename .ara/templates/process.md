@@ -48,12 +48,12 @@ decision. "After step" is the step after which it is decided; the deciding itsel
 own above. "Who decides" names a person ("Ms Brückner") or a role ("a technician"). "Outcomes"
 stays "-" for yes or no; where the decision chooses a way, two to five words stand there with the
 step that comes after: "Lab: step 4; Practice: step 3". A stage that comes only on one way says so
-under "In which cases": "only for Lab, when …". Where urgent cases have a shorter deadline, it stands
-under "When" of the step: "within one working day, in an emergency at once".
+under "In which cases": "only for Lab, when …". "Deadline" says by when it must be decided, with the
+shorter deadline of urgent cases: "within one working day, in an emergency at once"; "-" if there is none.
 
-| After step | Stage | Who decides | In which cases | Based on what | If no | Outcomes |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | <short name> | <person or role> | <always, or only when ...> | <what they look at> | <what happens> | <"-", or word: step N; word: step M> |
+| After step | Stage | Who decides | In which cases | Based on what | Deadline | If no | Outcomes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | <short name> | <person or role> | <always, or only when ...> | <what they look at> | <by when, or "-"> | <what happens> | <"-", or word: step N; word: step M> |
 
 ## Outside services
 

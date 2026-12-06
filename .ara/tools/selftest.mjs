@@ -17693,7 +17693,7 @@ await checkAsync("Vorlage folgt dem Plan: Formular aus den Feldern, Wort des Hau
   assert(mitRegeln.hinweise.some((h) => /Steuernummer/.test(h)), "eine Regel, die die App nicht prüft, steht still als Hilfe da");
   assert(/höchstens 100/.test(kern.wertLesen(nach["Prozent"], "250").fehler ?? ""), "der Kern prüft die Grenze nicht");
   // Die Frist aus „Wann“.
-  assert(proc.fristAusWann("innerhalb einer Woche") === 10080 && proc.fristAusWann("etwa einmal im Monat") === 43200 && proc.fristAusWann("am selben Tag, vor Arbeitsbeginn") === 1440 && proc.fristAusWann("sofort") === null && proc.fristAusWann("sein Tag") === null, "die Frist aus „Wann“ wird falsch gelesen");
+  assert(proc.fristAusWann("innerhalb einer Woche") === 10080 && proc.fristAusWann("etwa einmal im Monat") === 43200 && proc.fristAusWann("am selben Tag, vor Arbeitsbeginn") === 480 && proc.fristAusWann("sofort") === null && proc.fristAusWann("sein Tag") === null, "die Frist aus „Wann“ wird falsch gelesen");
 
   // Entscheider von außen.
   assert(proc.isOutside("Vorstand des Trägervereins, ehrenamtlich, arbeitet nicht im Büro"), "ein ehrenamtlicher Vorstand gilt nicht als Entscheider von außen");
@@ -17926,9 +17926,9 @@ await checkAsync("Fremdtest 6 und 7 nach PR 141: ohne Stufe immer kein freigabe,
       assert(proc.beiNeinArt(zelle) === art, `„${zelle}“ gilt als ${proc.beiNeinArt(zelle)}, erwartet ${art}`);
     }
     // (d) Die Frist einer Sitzung, (f) wer außen ist, (g) Kennungen am Wortende.
-    assert(proc.fristAusWann("in der nächsten Monatssitzung") === 43200 && proc.fristAusWann("Vorstand in seiner Monatssitzung") === 43200 && proc.fristAusWann("in der Quartalssitzung") === 129600 && proc.fristAusWann("innerhalb von zwei Arbeitstagen") === 5760, "die Frist einer Sitzung oder in Arbeitstagen wird nicht gelesen");
+    assert(proc.fristAusWann("in der nächsten Monatssitzung") === 43200 && proc.fristAusWann("Vorstand in seiner Monatssitzung") === 43200 && proc.fristAusWann("in der Quartalssitzung") === 129600 && proc.fristAusWann("innerhalb von zwei Arbeitstagen") === 2880, "die Frist einer Sitzung oder in Arbeitstagen wird nicht gelesen");
     // Fremdtest 10 nach PR 141: der Genitiv und die Wochenrunde gingen still auf 24 Stunden.
-    assert(proc.fristAusWann("prüft jedes Angebot innerhalb eines Arbeitstags") === 4320 && proc.fristAusWann("innerhalb eines Werktages") === 4320 && proc.fristAusWann("in der Wochenrunde am Montag") === 10080 && proc.fristAusWann("in der Montagsrunde") === 10080, "„innerhalb eines Arbeitstags“ oder „Wochenrunde“ wird nicht als Frist gelesen");
+    assert(proc.fristAusWann("prüft jedes Angebot innerhalb eines Arbeitstags") === 1440 && proc.fristAusWann("innerhalb eines Werktages") === 1440 && proc.fristAusWann("in der Wochenrunde am Montag") === 10080 && proc.fristAusWann("in der Montagsrunde") === 10080, "„innerhalb eines Arbeitstags“ oder „Wochenrunde“ wird nicht als Frist gelesen");
     assert(!proc.isOutside("Schatzmeisterin, Vorstand, ehrenamtlich, nicht im Büro") && !proc.isOutside("Vorstand in seiner Monatssitzung") && !proc.isOutside("Mitgliederversammlung des Vereins"), "Vorstand oder Verein gelten als außen");
     assert(proc.isOutside("Vorstand des Trägervereins") && proc.isOutside("Verwaltungsbeirat") && proc.isOutside("die Kundin"), "wer wirklich außen ist, wird nicht mehr erkannt");
     assert(felder.slug("Unterschrift der Schulleitung liegt vor") === "unterschrift_der_schulleitung" && felder.slug("Donaudampfschifffahrtsgesellschaftskapitän").length === 31, "eine Kennung wird mitten im Wort gekürzt");
@@ -18186,11 +18186,11 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     const proc = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "process.mjs")).href);
     const felder = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "felder.mjs")).href);
     // Die kleinen Funde: Frist, Klärung, Flownamen, Notfall.
-    assert(proc.fristAusWann("am selben oder nächsten Arbeitstag") === 4320 && proc.fristAusWann("bis zum nächsten Arbeitstag") === 4320, "der nächste Arbeitstag wird nicht als Frist gelesen");
+    assert(proc.fristAusWann("am selben oder nächsten Arbeitstag") === 2880 && proc.fristAusWann("bis zum nächsten Arbeitstag") === 2880, "der nächste Arbeitstag wird nicht als Frist gelesen");
     assert(proc.beiNeinArt("Herr Vogt holt einen zweiten Kostenvoranschlag ein") === "klaeren" && proc.beiNeinArt("das Büro holt ein anderes Angebot ein") === "klaeren", "ein zweiter Kostenvoranschlag gilt nicht als Klärung");
     assert(felder.conditionalFlowName("Freigabe Leitung") === "freigabe_leitung" && felder.conditionalFlowName("Inhaber") === "freigabe_inhaber" && felder.eilFlowName("freigabe") === "freigabe_eilig", "ein Flowname trägt das Präfix doppelt");
     assert(proc.eilFristAusText("innerhalb eines Arbeitstags, bei Notfall sofort")?.minuten === 60 || proc.eilFristAusText("innerhalb eines Arbeitstags, bei Notfall sofort") === 60, `ein Notfall kürzt die Frist nicht: ${JSON.stringify(proc.eilFristAusText("innerhalb eines Arbeitstags, bei Notfall sofort"))}`);
-    assert(proc.fristAusWann("innerhalb eines Arbeitstags, bei Notfall sofort") === 4320, "die Frist des Notfalls ersetzt die gewöhnliche");
+    assert(proc.fristAusWann("innerhalb eines Arbeitstags, bei Notfall sofort") === 1440, "die Frist des Notfalls ersetzt die gewöhnliche");
     // Die Ausgänge einer Entscheidung.
     assert(JSON.stringify(proc.parseAusgaenge("Labor: Schritt 4; Praxis: Schritt 3")?.map((a) => [a.wort, a.kennung, a.schritt])) === JSON.stringify([["Labor", "labor", 4], ["Praxis", "praxis", 3]]) || JSON.stringify(proc.parseAusgaenge("Labor: Schritt 4; Praxis: Schritt 3")?.map((a) => [a.wort, a.kennung, String(a.schritt)])) === JSON.stringify([["Labor", "labor", "4"], ["Praxis", "praxis", "3"]]), `die Ausgänge werden falsch gelesen: ${JSON.stringify(proc.parseAusgaenge("Labor: Schritt 4; Praxis: Schritt 3"))}`);
     assert(proc.parseAusgaenge("-") === null && proc.parseAusgaenge("Labor").error, "eine Zelle ohne Ausgänge oder ohne Schritt wird nicht erkannt");
@@ -18199,6 +18199,18 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     const weiche = "schritte:\n  - name: pruefen\n    werkzeug: freigabe_anfordern\n    parameter:\n      ausgaenge: [\"Labor\", \"Praxis\"]\n";
     assert(felder.weicheFindings("freigabe", weiche, 15).some((x) => /Kontrakt 16/.test(x)) && !felder.weicheFindings("freigabe", weiche, 16).length, "eine Weiche auf einem Gerät vor Kontrakt 16 wird nicht gemeldet");
     assert(felder.weicheFindings("freigabe", weiche.replace('["Labor", "Praxis"]', '["Labor"]'), 16).length === 1 && felder.weicheFindings("freigabe", weiche.replace('["Labor", "Praxis"]', '["Labor", "labor"]'), 16).some((x) => /dieselbe Kennung/.test(x)), "eine Weiche mit einem Ausgang oder doppelter Kennung wird nicht gemeldet");
+
+    // Die Spalte „Frist“: wer entscheidet, hat oft keinen eigenen Schritt (Fremdtests 11 und 12 nach K34).
+    const mitFrist = join(work, "frist.md");
+    writeFileSync(mitFrist, BLATT_K34_SCHADEN.replace("| innerhalb eines Arbeitstags, bei Notfall sofort |", "| nach der Meldung |").replace("| Worauf es sich stützt | Bei Nein | Ausgänge |\n| --- | --- | --- | --- | --- | --- | --- |", "| Worauf es sich stützt | Frist | Bei Nein | Ausgänge |\n| --- | --- | --- | --- | --- | --- | --- | --- |").replace("| Schaden und Dringlichkeit | - |", "| Schaden und Dringlichkeit | innerhalb eines Arbeitstags, bei Notfall sofort | - |").replace("| Kostenvoranschlag | Herr Vogt", "| Kostenvoranschlag | wenn sie Zeit hat | Herr Vogt"));
+    const fristen = proc.sheetDecisions(proc.parseSheet(mitFrist));
+    assert(fristen[0].frist?.minuten === 1440 && fristen[0].eilig?.minuten === 60, `die Spalte Frist wird nicht gelesen: ${JSON.stringify(fristen[0])}`);
+    assert(proc.checkSheet(proc.parseSheet(mitFrist)).some((x) => x.level === "error" && /wenn sie Zeit hat/.test(x.message)), "eine unlesbare Frist geht still durch");
+    // Runde 1 der Fremdtests nach K34: Zwillinge zweier Stufen, ein eigenes Wort des Hauses, die Klärung.
+    assert(felder.eilFlowName("freigabe_geschaeftsfuehrer") !== felder.eilFlowName("freigabe") && felder.eilFlowName("freigabe_geschaeftsfuehrer").length <= 31, "zwei Zwillinge heißen gleich");
+    assert(proc.eilFristAusText("innerhalb von zwei Arbeitstagen, bei Kühlware am selben Tag", { frei: true })?.wort === "Kühlware" && proc.eilFristAusText("nur bei Handwerker, wenn der Kostenvoranschlag über 1.500 Euro liegt", { frei: true }) === null, "ein eigenes Wort für den Eilfall wird nicht gelesen, oder eine Bedingung gilt als Eilfall");
+    const klaeren = proc.sheetDecisions(proc.parseSheet(mitFrist));
+    assert(klaeren[1].klaerenAn === "weiter", `nach dem zweiten Kostenvoranschlag fragt die Klärung nicht die Regel neu: ${klaeren[1].klaerenAn}`);
 
     // Profil 11, Dentallabor: Weiche Labor oder Praxis, Inhaber nur am Ausgang Labor über 400 Euro.
     const l = join(work, "reklamationen.md");
@@ -18221,6 +18233,7 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     weiterText = readFileSync(join(lDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/^ {2}freigabe: \{ konten: \["brueckner"\] \},/m.test(weiterText) && /^ {2}freigabe_inhaber: \{ konten: \["albrecht"\] \},/m.test(weiterText) && /^ {2}freigabe_inhaber: "klaeren",/m.test(weiterText), `ENTSCHEIDER trägt die Konten nicht, oder BEI_NEIN ist überschrieben: ${weiterText}`);
     assert(/"freigabe:labor": \["materialkosten"\]/.test(weiterText), "die Materialkosten fehlen am Ausgang Labor in WARTET_AUF");
+    assert(/^ {2}freigabe_inhaber: "freigabe", \/\/ Bei Nein laut Blatt: Frau Brückner/m.test(weiterText) && /^ {2}freigabe: "klaeren", \/\/ Bei Nein laut Blatt: nicht gesagt; an einer Weiche/m.test(weiterText), `nach dem Nein des Inhabers geht der Fall nicht an Frau Brückner, oder Ablehnen an der Weiche lehnt ab: ${weiterText}`);
     const lWeiter = await import(`${pathToFileURL(join(lDir, "backend", "kern", "weiter.mjs")).href}?t=${Date.now()}`);
     assert((await lWeiter.weiter({ vorgang: {}, nach: "freigabe", angaben: { materialkosten: 45000 }, ausgang: "labor" })) === "freigabe_inhaber" && (await lWeiter.weiter({ vorgang: {}, nach: "freigabe", angaben: { materialkosten: 45000 }, ausgang: "praxis" })) === null && (await lWeiter.weiter({ vorgang: {}, nach: "freigabe", angaben: { materialkosten: 30000 }, ausgang: "labor" })) === null, "der Inhaber kommt nicht nur am Ausgang Labor über 400 Euro");
     ohneBau(lDir);
@@ -18235,7 +18248,7 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     assert(existsSync(join(sDir, "flows", "freigabe_leitung.md")) && !existsSync(join(sDir, "flows", "freigabe_freigabe_leitung.md")), "der Flow der Leitung trägt das Präfix doppelt");
     const sFrei = readFileSync(join(sDir, "flows", "freigabe.md"), "utf8");
     const sEilig = readFileSync(join(sDir, "flows", "freigabe_eilig.md"), "utf8");
-    assert(/frist_minuten: 4320/.test(sFrei) && /frist_minuten: 60\b/.test(sEilig) && /^# Eilig: Notfall\./m.test(sEilig) && /ausgaenge: \["Hausmeister", "Handwerker"\]/.test(sEilig), "der Notfall läuft nicht im Zwilling mit einer Stunde Frist");
+    assert(/frist_minuten: 1440/.test(sFrei) && /frist_minuten: 60\b/.test(sEilig) && /^# Eilig: Notfall\./m.test(sEilig) && /ausgaenge: \["Hausmeister", "Handwerker"\]/.test(sEilig), "der Notfall läuft nicht im Zwilling mit einer Stunde Frist");
     weiterText = readFileSync(join(sDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/freigabe: \{ flow: "freigabe_eilig", wort: "Notfall" \}/.test(weiterText) && /freigabe_leitung: "klaeren"/.test(weiterText), "EILIG oder die Klärung beim zweiten Kostenvoranschlag fehlt");
     assert(/freigabe_eilig/.test(readFileSync(join(sDir, "backend", "server.mjs"), "utf8")), "der Zwilling ist im Backend nicht angeschlossen");

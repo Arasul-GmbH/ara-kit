@@ -688,9 +688,13 @@ function createApp(name) {
     const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
     const serverDatei = join(dir, "backend", "server.mjs");
     const entscheidungZu = (name) => blatt?.entscheidungen.find((e) => stageSlug(e.stufe) === name) ?? null;
-    const neinZeile = (flow, beiNein) => {
-      const art = beiNeinArt(beiNein);
-      const satz = String(beiNein ?? "").replace(/\s+/g, " ").trim() || "nicht gesagt";
+    // An einer Weiche ist „Ablehnen“ kein Weg: es gibt den Fall zurück, sonst stünde er neben dem Weg „Ablehnung“
+    // endgültig unter Abgelehnt (Fremdtest 13 nach K34).
+    const weicheOhneNein = (e) => Boolean(e?.ausgaenge?.length) && !String(e?.beiNein ?? "").trim();
+    const artVon = (e) => (weicheOhneNein(e) ? "klaeren" : beiNeinArt(e?.beiNein));
+    const neinZeile = (flow, beiNein, e = null) => {
+      const art = e ? artVon(e) : beiNeinArt(beiNein);
+      const satz = String(beiNein ?? "").replace(/\s+/g, " ").trim() || (weicheOhneNein(e) ? "nicht gesagt; an einer Weiche gibt Ablehnen den Fall zurück" : "nicht gesagt");
       return `  ${flow}: "${art}", // Bei Nein laut Blatt: ${satz}. "abgelehnt": der Vorgang ist abgelehnt; "klaeren": er geht zurück in Arbeit und wird neu eingereicht; "genehmigt": das Ja davor gilt weiter.`;
     };
     const bedingte = [];
@@ -715,7 +719,7 @@ function createApp(name) {
           weiterDatei,
           text
             .replace("  // Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier.\n", (m) => `${m}${zeile}\n`)
-            .replace("export const BEI_NEIN = {\n", (m) => `${m}${neinZeile(eigener.name, entscheidungZu(eintrag.stufe.name)?.beiNein)}\n`)
+            .replace("export const BEI_NEIN = {\n", (m) => `${m}${neinZeile(eigener.name, entscheidungZu(eintrag.stufe.name)?.beiNein, entscheidungZu(eintrag.stufe.name))}\n`)
         );
         // Hängt die Stufe nur am Zweig, ohne Wert aus dem Formular, steht die Bedingung jetzt schon fest: das Kit schreibt sie mit Test.
         if (zweig) bedingungenSchreiben({ backendDir: join(dir, "backend"), flows: { [eigener.name]: eigener.text }, felder: [] });
@@ -723,9 +727,9 @@ function createApp(name) {
     }
     // Was ein Nein in der Stufe heißt, die immer kommt: nur „klaeren“ ändert dort etwas (ein Ja davor gibt es nicht).
     const immer = (fields.stufen ?? []).map((x) => entscheidungZu(x.name)).filter(Boolean);
-    if (immer.length && immer.every((e) => beiNeinArt(e.beiNein) === "klaeren") && existsSync(weiterDatei)) {
+    if (immer.length && immer.every((e) => artVon(e) === "klaeren") && existsSync(weiterDatei)) {
       const text = readFileSync(weiterDatei, "utf8");
-      writeFileSync(weiterDatei, text.replace("export const BEI_NEIN = {\n", (m) => `${m}${neinZeile("freigabe", immer.map((e) => e.beiNein).join("; "))}\n`));
+      writeFileSync(weiterDatei, text.replace("export const BEI_NEIN = {\n", (m) => `${m}${neinZeile("freigabe", immer.map((e) => e.beiNein).filter(Boolean).join("; "), immer.length === 1 ? immer[0] : null).replace(/: "[a-z]+",/, ': "klaeren",')}\n`));
     }
     // Kommt keine Stufe in jedem Fall, gibt es keinen Flow, der bei jedem Vorgang fragt (Fremdtest 6 nach PR 141):
     // `freigabe` fällt weg, beim Einreichen kommt nur die Stufe, deren Bedingung gilt. Liest der Flow ein Papier, bleibt
@@ -997,13 +1001,20 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
     return `  ${flow}: null, // ${wer}. Konten am Gerät: offen, aus dem Plan mit --plan-aktiv.${mehrere}`;
   });
   if (entscheiderZeilen.length) weiterText = weiterText.replace(/^export const ENTSCHEIDER = \{\n/m, (m) => `${m}${entscheiderZeilen.join("\n")}\n`);
+  // Nach einem Nein mit Klärung: klärt der Entscheider einer früheren Stufe, geht der Fall neu an seine Stufe.
+  const klaerenZeilen = (blatt?.entscheidungen ?? [])
+    .filter((e) => e.klaerenAn && vorhanden(flowDerStufe(stageSlug(e.stufe))) && (e.klaerenAn === "weiter" || vorhanden(flowDerStufe(stageSlug(e.klaerenAn)))))
+    .map((e) => `  ${flowDerStufe(stageSlug(e.stufe))}: ${JSON.stringify(e.klaerenAn === "weiter" ? "weiter" : flowDerStufe(stageSlug(e.klaerenAn)))}, // Bei Nein laut Blatt: ${String(e.beiNein).replace(/\s+/g, " ")}`);
+  if (klaerenZeilen.length) weiterText = weiterText.replace(/^export const KLAEREN_AN = \{\n/m, (m) => `${m}${klaerenZeilen.join("\n")}\n`);
   // Eilige Fälle: ein Zwilling des Flows mit der kürzeren Frist, ohne Bedingung im Kopf (die App wählt ihn statt des Flows).
   const eilZeilen = [];
   const zwillinge = [];
   for (const [stufe, eil] of Object.entries(fields.eilig ?? {})) {
     const flow = flowDerStufe(stufe);
     if (!vorhanden(flow)) continue;
-    const name = eilFlowName(flow);
+    // Zwei Stufen geben nie denselben Zwilling: sonst überschriebe der zweite den ersten (Fremdtest 13 nach K34).
+    let name = eilFlowName(flow);
+    for (let n = 2; zwillinge.includes(name) || vorhanden(name); n++) name = `${eilFlowName(flow).slice(0, 31 - String(n).length - 1)}_${n}`;
     let text = readFileSync(join(dir, "flows", `${flow}.md`), "utf8");
     text = text
       .replace(/^name:\s*\S+/m, `name: ${name}`)

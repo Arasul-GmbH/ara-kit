@@ -53,11 +53,16 @@ const COLUMNS = Object.freeze({
     basis: ["Based on what", "Worauf es sich stützt"],
     no: ["If no", "Bei Nein"],
     outcomes: ["Outcomes", "Ausgänge"],
+    deadline: ["Deadline", "Frist"],
   },
 });
 
-/** Spalten, die ein Blatt tragen darf und nicht muss: ohne „Ausgänge“ ist jede Entscheidung ein Ja oder Nein. */
-const OPTIONAL_COLUMNS = new Set(["outcomes"]);
+/**
+ * Spalten, die ein Blatt tragen darf und nicht muss: ohne „Ausgänge“ ist jede Entscheidung ein Ja oder Nein, ohne
+ * „Frist“ kommt sie aus dem Schritt des Entscheiders. Wer entscheidet, hat oft keinen eigenen Schritt (das
+ * Entscheiden ist keiner), und die Frist landete dann in „Wer entscheidet“ und von dort in jedem Text (Fremdtests 11, 12 nach K34).
+ */
+const OPTIONAL_COLUMNS = new Set(["outcomes", "deadline"]);
 
 /** Die Schluessel der Zeilen im Abschnitt Ausloeser. */
 const TRIGGER_KEYS = Object.freeze({
@@ -425,6 +430,17 @@ export function checkSheet(sheet) {
           `Entscheidung ${i + 1} (${row.stage}): „${row.cases}“ sagt nicht, ob sie immer kommt oder nur in manchen Fällen. Schreib „immer“ (gern mit Erläuterung, „immer, bei jedem neuen Auftrag“) oder „nur wenn …“.`
         );
       }
+      // Die Frist der Entscheidung: lesbar, sonst gälte still die Vorgabe von 24 Stunden.
+      if (stated(row.deadline)) {
+        const eil = eilFristAusText(row.deadline);
+        const rest = eil ? String(row.deadline).replace(/\s+/g, " ").replace(eil.text, " ") : row.deadline;
+        if (!fristAusWann(rest) && !eil) {
+          err(
+            `Decision ${i + 1} (${row.stage}): "${row.deadline}" is no deadline the kit can read. Write it like "within two working days", "the same day" or "within 4 hours", for urgent cases add "in an emergency at once".`,
+            `Entscheidung ${i + 1} (${row.stage}): „${row.deadline}“ ist keine Frist, die das Kit lesen kann. Schreib sie wie „innerhalb von zwei Arbeitstagen“, „am selben Tag“ oder „innerhalb von 4 Stunden“, für eilige Fälle dazu „bei Notfall sofort“.`
+          );
+        }
+      }
       // Kontrakt 16: eine Weiche mit benannten Ausgängen, je Ausgang der Schritt, mit dem es weitergeht.
       if (!isNothing(row.outcomes)) {
         const ausgaenge = parseAusgaenge(row.outcomes);
@@ -627,15 +643,17 @@ export function fristAusWann(text) {
   if (m) {
     const zahl = /^\d+$/.test(m[1]) ? Number(m[1]) : ZAHLWORT[m[1]];
     const faktor = EINHEIT.find(([re]) => re.test(m[2]))?.[1];
-    // Arbeitstage zählen das Wochenende nicht: je angefangene fünf zwei Tage dazu, sonst verfiele eine Freigabe vom Freitag am Sonntag
-    // (Fremdtest 9 nach PR 141, „innerhalb von zwei Arbeitstagen“). Die Frist am Gerät läuft in Minuten, nicht in Arbeitstagen.
-    const arbeitstage = /^(?:(?:werk|arbeits|geschäfts)tag(?:e|en|e?s)?|working days?|business days?)$/.test(m[2]);
-    if (zahl && faktor) return (arbeitstage ? zahl + 2 * Math.ceil(zahl / 5) : zahl) * faktor;
+    // Ein Arbeitstag ist ein Tag. Bis 0.106.0 kamen je angefangene fünf zwei Tage Wochenende dazu, weil eine abgelaufene
+    // Frist den Vorgang ablehnte (Fremdtest 9 nach PR 141); seit K34 geht er dann zurück in Arbeit, und die Frist soll
+    // so kurz sein, wie das Haus sie nennt (Fremdtests 11 bis 13 nach K34: „innerhalb eines Arbeitstags“ waren drei Tage).
+    if (zahl && faktor) return zahl * faktor;
   }
-  // „am selben oder nächsten Arbeitstag“ (Fremdtest 11): bis zum Ende des nächsten Arbeitstags, also ein Arbeitstag wie oben.
-  if (/\b(?:(?:nächsten|naechsten|folgenden|darauffolgenden)\s+(?:arbeits|werk|geschäfts|geschaefts)tag\w*|next (?:working|business) day)\b/.test(s)) return 3 * 1440;
+  // „am selben oder nächsten Arbeitstag“ (Fremdtest 11): bis zum Ende des nächsten Arbeitstags.
+  if (/\b(?:(?:nächsten|naechsten|folgenden|darauffolgenden)\s+(?:arbeits|werk|geschäfts|geschaefts)tag\w*|next (?:working|business) day)\b/.test(s)) return 2 * 1440;
   if (/\b(?:(?:am|bis zum|zum) (?:nächsten|naechsten|folgenden) tag|next day)\b/.test(s)) return 2 * 1440;
-  if (/\b(?:am (?:selben|gleichen) tag|noch am selben tag|same day|binnen eines tages)\b/.test(s)) return 1440;
+  if (/\b(?:am (?:selben|gleichen) tag|noch am selben tag|same day)\b/.test(s)) return 480;
+  // „am selben Tag“ ist ein Arbeitstag von acht Stunden, nicht 24 (Fremdtest 13 nach K34, Kühlware); „binnen eines Tages“ bleibt ein Tag.
+  if (/\bbinnen eines tages\b/.test(s)) return 1440;
   // Ein Gremium, das zu festen Zeiten tagt: die Frist reicht bis zur nächsten Sitzung (Fremdtest 7 nach PR 141, „Monatssitzung“).
   if (/(?:monatssitzung|monatlichen? (?:sitzung|besprechung|versammlung)|tagt (?:einmal )?(?:im|pro|jeden) monat|tagt monatlich|monthly (?:meeting|board meeting)|meets (?:once )?a month|meets monthly)/.test(s)) return 43200;
   if (/(?:quartalssitzung|vierteljährlich|vierteljaehrlich|tagt (?:einmal )?(?:im|pro|jedes) quartal|quarterly (?:meeting|board meeting)|meets (?:once )?a quarter)/.test(s)) return 129600;
@@ -656,9 +674,11 @@ export function fristAusWann(text) {
  */
 const EIL_WORT = /\b(?:bei|im|in|für|fuer|for|in case of|on)\s+(?:einem\s+|einer\s+|an?\s+)?(notf[aä]ll(?:e|en|es)?|notfälle|eilf[aä]ll(?:e|en)?|dringende[nm]?\s+f[aä]ll(?:e|en)?|dringend\w*|emergenc(?:y|ies)|urgent(?:\s+cases?)?)\b/i;
 const SOFORT = /\b(?:sofort|umgehend|unverzüglich|unverzueglich|gleich|immediately|at once|right away)\b/i;
-export function eilFristAusText(text) {
+/** „bei Kühlware am selben Tag“: ein eigenes Wort des Hauses vor einer Frist, nur dort, wo eine Frist steht (Fremdtest 13 nach K34). */
+const EIL_FREI = /\b(?:bei|im|für|fuer|for)\s+(?:einem\s+|einer\s+)?([A-ZÄÖÜ][\wäöüßÄÖÜ-]{2,})\b/;
+export function eilFristAusText(text, { frei = false } = {}) {
   const s = String(text ?? "").replace(/\s+/g, " ");
-  const m = s.match(EIL_WORT);
+  const m = s.match(EIL_WORT) ?? (frei ? s.match(EIL_FREI) : null);
   if (!m) return null;
   const rest = s.slice(m.index + m[0].length).split(/[.;]/)[0];
   const wort = m[1].replace(/^dringende[nm]?\s+f[aä]ll\w*$/i, "dringend").replace(/^(notf[aä]ll|eilf[aä]ll)\w*$/i, (_, w) => `${w.charAt(0).toUpperCase()}${w.slice(1)}`);
@@ -676,9 +696,9 @@ export function eilFrist(sheet, r) {
         return w && (w.includes(wer) || wer.includes(w));
       })
     : [];
-  const davor = sheet.steps.rows.find((x) => Number(x.no) === Number(r.after));
-  for (const quelle of [...eigen.map((x) => x.when), ...eigen.map((x) => x.does), stated(r.who), r.cases, davor?.when, davor?.does]) {
-    const eil = eilFristAusText(quelle);
+  // Nicht aus dem Schritt davor: dort steht die Frist eines anderen, und eine spätere Stufe erbte sonst den Eilfall der ersten (Fremdtest 13 nach K34).
+  for (const [quelle, frei] of [[stated(r.deadline), true], ...eigen.map((x) => [x.when, true]), ...eigen.map((x) => [x.does, false]), [stated(r.who), false], [r.cases, false]]) {
+    const eil = quelle ? eilFristAusText(quelle, { frei }) : null;
     if (eil) return eil;
   }
   return null;
@@ -808,7 +828,7 @@ export function sheetDecisions(sheet) {
         })
       : [];
     // Nicht aus „In welchen Fällen“ oder „Worauf es sich stützt“: „länger als zwei Wochen“ dort ist eine Bedingung, keine Frist.
-    const quellen = [...eigen.map((x) => x.when), stated(r.who), ...eigen.map((x) => x.does)];
+    const quellen = [stated(r.deadline), ...eigen.map((x) => x.when), stated(r.who), ...eigen.map((x) => x.does)].filter(Boolean);
     for (const quelle of quellen) {
       // „bei Notfall sofort“ ist die kürzere Frist einer Art von Fällen (`eilFrist`), nicht die Frist der Stufe.
       const eil = quelle ? eilFristAusText(quelle) : null;
@@ -855,7 +875,28 @@ export function sheetDecisions(sheet) {
       zweig: ((z) => (z && !z.mehrdeutig ? z : null))(zweigVon(sheet, r)),
       entscheider: entscheiderArt(r.who),
       eilig: eilFrist(sheet, r),
+      klaerenAn: klaerenAn(sheet, r),
     }));
+}
+
+/**
+ * Wer nach einem Nein klärt, und ob er eine frühere Stufe entscheidet: „Frau Brückner prüft noch einmal mit der
+ * Praxis“ nach dem Nein des Inhabers heißt, der Fall geht neu an ihre Prüfung, nicht an den Inhaber (Fremdtest 11
+ * nach K34). Zurück kommt der Name dieser Stufe oder `null`. Erkannt wird ein Name mit Frau/Herr, nie eine Rolle.
+ */
+export function klaerenAn(sheet, r) {
+  if (beiNeinArt(r.no) !== "klaeren") return null;
+  const text = String(r.no ?? "");
+  const namen = (wer) => [...String(wer ?? "").matchAll(/\b(?:Frau|Herr|Herrn|Ms|Mr|Mrs)\.?\s+(?:Dr\.\s+)?([A-ZÄÖÜ][\wäöüßÄÖÜ-]+)/g)].map((m) => m[1]);
+  for (const d of sheet.decisions.rows) {
+    if (d === r || isNothing(d.stage) || Number(d.after) > Number(r.after)) continue;
+    if (namen(d.who).some((n) => new RegExp(`\\b${n}\\b`).test(text))) return d.stage.trim();
+  }
+  // „dann geht es neu an den Geschäftsführer“ (Fremdtest 10 nach PR 141): dieselbe Stufe, auch unter der Schwelle.
+  // Sonst entscheidet nach der Klärung wieder die Bedingung: ein zweiter Kostenvoranschlag unter 1.500 Euro braucht
+  // die Leiterin nicht mehr (Fremdtests 12 und 13 nach K34).
+  if (/\b(?:neu|wieder|erneut|noch einmal|nochmal)\s+an\b|\bgoes (?:back|again) to\b|\bagain to\b/i.test(text)) return null;
+  return "weiter";
 }
 
 /**

@@ -71,7 +71,7 @@ import { FELDLISTEN } from "./kern/feldlisten.mjs";
 import { STUFEN } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
-import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
+import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, KLAEREN_AN, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
 import { datensatzWege } from "./wege/datensaetze.mjs";
 import { geraet as anschluss, vereinbarungLesen } from "./arasul.mjs";
@@ -124,10 +124,14 @@ const angabenVon = async (vorgang) => (await datensatzAblage(db).eines(vorgang.i
 const weiterNachJa = async ({ vorgang, nach, ausgang = null }) => weiter({ vorgang, nach, ausgang, angaben: await angabenVon(vorgang) });
 // Ein eiliger Fall („bei Notfall sofort“, EILIG in kern/weiter.mjs): eine Angabe des Formulars trägt das Wort,
 // als Wert einer Auswahl („Notfall“) oder als Ja an einem Feld, das so heißt.
+// Ein Ja/Nein-Feld steht als "ja" in den Angaben, und Feldnamen sind ASCII: ein Wort mit Umlaut trifft so auch seinen Feldnamen (Fremdtest 13 nach K34).
+const alsKennung = (text) => String(text).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 const eilFall = async (vorgang, wort) => {
-  const klein = String(wort).toLowerCase();
+  const kennung = alsKennung(wort);
   return Object.entries(await angabenVon(vorgang)).some(
-    ([feld, wert]) => (typeof wert === "string" && wert.trim().toLowerCase() === klein) || (wert === true && feld.toLowerCase().includes(klein))
+    ([feld, wert]) =>
+      (typeof wert === "string" && alsKennung(wert) === kennung) ||
+      ((wert === true || (typeof wert === "string" && /^(ja|yes|true)$/i.test(wert.trim()))) && alsKennung(feld).includes(kennung))
   );
 };
 const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensatzAblage(db).eines(vorgang.id)) ?? {});
@@ -155,6 +159,7 @@ const vorgangsKern = kern({
   ausgaenge: AUSGAENGE,
   entscheider: ENTSCHEIDER,
   eilig: EILIG,
+  klaerenAn: KLAEREN_AN,
   eilFall,
   // Wer einreicht, entscheidet nie selbst: das setzt das Gerät durch, ohne Regel der App (der
   // Kontrakt sagt es unter `freigaben`). `regel` zieht den Kreis nur enger, mit `entscheider`;

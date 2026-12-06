@@ -33,7 +33,7 @@ import { AsyncBoundary } from "../rahmen/async-boundary";
 import { Feldgruppe, Formularseite, Hauptkapsel, Icon, Input, Kopf, Label, Meldung, Suchauswahl, Textarea, Werkzeug } from "@marken";
 import { useAnmeldung } from "../rahmen/anmeldung";
 import { useEinreichen } from "../vorgaenge";
-import { useAuswahl, useDatensaetze, useSpeichern } from "../datensaetze";
+import { useAuswahl, useDatensaetze, useSpeichern, useStufen, useVerschieben } from "../datensaetze";
 import { EIGENE_PLAETZE, erstesFalsches, erstesLeeres, gruppiert, istPflicht, titelAus, useFormular, type Feld, type Formular } from "../formular";
 import { AuswahlFeld, LEERE_ZEILE, PositionenEingabe, positionenAus, type Zeile } from "./datensatz";
 
@@ -73,10 +73,15 @@ function Formularseite_({ formular }: { formular: Formular }) {
   const feldRefs = useRef<Record<string, HTMLElement | null>>({});
   const einreichen = useEinreichen();
   const daten = useSpeichern();
+  // Wer anlegt, gibt den Fall oft gleich in die erste Entscheidung (Fremdtest 12 nach K34: „die Technikerin bewertet jede Meldung“).
+  const stufen = useStufen();
+  const verschieben = useVerschieben();
+  const freigabeStufe = stufen.data?.ablauf.find((s) => s.freigabe);
+  const gleich = useRef(false);
   const auswahl = useAuswahl();
   const bisher = useDatensaetze();
   const weiter = useNavigate();
-  const laeuft = einreichen.isPending || daten.isPending;
+  const laeuft = einreichen.isPending || daten.isPending || verschieben.isPending;
   const zuletzt = [...(bisher.data ?? [])]
     .sort((a, b) => b.vorgang - a.vorgang)
     .map((d) => d.auswahl)
@@ -118,7 +123,12 @@ function Formularseite_({ formular }: { formular: Formular }) {
             angaben,
           },
           // Auch wenn der Datensatz nicht ankam: der Vorgang ist da, und im Blatt lässt er sich nachtragen.
-          { onSettled: () => weiter(`/?nr=${vorgang.id}`) }
+          {
+            onSettled: () =>
+              gleich.current && freigabeStufe
+                ? verschieben.mutate({ vorgang: vorgang.id, stufe: freigabeStufe.id }, { onSettled: () => weiter(`/?nr=${vorgang.id}`) })
+                : weiter(`/?nr=${vorgang.id}`),
+          }
         ),
     });
   };
@@ -194,7 +204,7 @@ function Formularseite_({ formular }: { formular: Formular }) {
         titel={formular.titel}
         beschreibung={
           anmeldung.nutzer
-            ? `Angelegt als ${anmeldung.nutzer}. Er beginnt im Entwurf.`
+            ? `Angelegt als ${anmeldung.nutzer}. Er beginnt im Entwurf${freigabeStufe ? `, oder gleich bei „${freigabeStufe.name}“` : ""}.`
             : "Das Gerät nennt keinen Namen für diese Sitzung."
         }
         werkzeuge={
@@ -228,10 +238,15 @@ function Formularseite_({ formular }: { formular: Formular }) {
             </Feldgruppe>
           ))}
 
-          <div className="flex justify-end">
-            <Hauptkapsel typ="absenden" kennzeichen="einreichen" gesperrt={laeuft}>
+          <div className="flex justify-end gap-3">
+            <Hauptkapsel typ="absenden" kennzeichen="einreichen" gesperrt={laeuft} onKlick={() => (gleich.current = false)}>
               {einreichen.isPending ? "Wird angelegt …" : "Anlegen"}
             </Hauptkapsel>
+            {freigabeStufe && (
+              <Hauptkapsel typ="absenden" kennzeichen="anlegen-und-einreichen" gesperrt={laeuft} onKlick={() => (gleich.current = true)}>
+                {laeuft && gleich.current ? "Wird angelegt …" : `Anlegen und an „${freigabeStufe.name}“ geben`}
+              </Hauptkapsel>
+            )}
           </div>
         </Formularseite>
       </form>

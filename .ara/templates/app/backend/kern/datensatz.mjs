@@ -100,6 +100,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         return { stufe: ablauf[0].id, grund: null };
       case "genehmigt":
         if (stufe && index(stufe) > freigabeIndex) return { stufe, grund: null };
+        // Entschieden, und dann kam es anders („die Praxis will die Neuanfertigung gegen Rechnung nicht“): daneben, mit Grund.
+        if (stufe && nebenAblauf.has(stufe) && stufe !== abgelehnt?.id) return { stufe, grund };
         return { stufe: ablauf[freigabeIndex + 1]?.id ?? freigabe.id, grund: null };
       case "abgelehnt":
       case "abgelaufen":
@@ -122,7 +124,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       if (vorgang.status === "in arbeit" && i <= freigabeIndex) ziele.push(stufe.id);
       if (vorgang.status === "genehmigt" && i > freigabeIndex) ziele.push(stufe.id);
     }
-    if (vorgang.status === "in arbeit") {
+    if (vorgang.status === "in arbeit" || vorgang.status === "genehmigt") {
       for (const stufe of stufen.aus) if (!stufe.abgelehnt && stufe.id !== aktuell) ziele.push(stufe.id);
     }
     return ziele;

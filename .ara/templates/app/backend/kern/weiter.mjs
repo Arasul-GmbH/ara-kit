@@ -90,6 +90,15 @@ export const ENTSCHEIDER = {
 export const EILIG = {
 };
 
+/**
+ * Nach einem Nein mit "klaeren": an welche Stufe der Fall neu eingereicht geht, wenn nicht an die, die Nein sagte.
+ * Das Blatt sagt es, wenn der Klärende eine frühere Stufe entscheidet („Frau Brückner prüft noch einmal“).
+ * `"weiter"`: neu eingereicht fragt der Fall `weiter` wieder ab der Stufe davor, mit den geänderten Angaben; was
+ * davor genehmigt war, bleibt („holt einen zweiten Kostenvoranschlag ein“: unter der Schwelle kommt die Stufe nicht mehr).
+ */
+export const KLAEREN_AN = {
+};
+
 export async function weiter({ vorgang, nach, angaben = {}, ausgang = null }) {
   // Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier.
   if (nach === null) return ERSTER_FLOW;

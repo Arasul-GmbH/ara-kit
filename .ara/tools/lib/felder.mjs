@@ -448,7 +448,9 @@ export function decisionContext(entscheidung, app) {
   teile.push(
     entscheidung.beiNein
       ? `Bei Nein, mit einer Begründung: ${satz(entscheidung.beiNein)}.`
-      : "Ablehnen, mit einer Begründung, wenn es so nicht weitergehen kann."
+      : entscheidung.ausgaenge?.length
+        ? "Passt keiner der Wege, Ablehnen mit einer Begründung: der Fall geht dann zurück in Arbeit und wird neu eingereicht."
+        : "Ablehnen, mit einer Begründung, wenn es so nicht weitergehen kann."
   );
   return teile.join(" ").replace(/[\r\n]+/g, " ");
 }
@@ -488,7 +490,8 @@ export function conditionalFlowName(label) {
 
 /** Der Name des Zwillings eines Flows für eilige Fälle („bei Notfall sofort“): `<flow>_eilig`, höchstens 31 Zeichen. */
 export function eilFlowName(flow) {
-  return `${kuerzen(flow, 31 - "_eilig".length)}_eilig`;
+  // Hart gekürzt, nicht am Wortende: `freigabe_geschaeftsfuehrer` wurde sonst `freigabe_eilig`, der Zwilling der ersten Stufe (Fremdtest 13 nach K34).
+  return `${flow.slice(0, 31 - "_eilig".length).replace(/_+$/, "")}_eilig`;
 }
 
 /**
