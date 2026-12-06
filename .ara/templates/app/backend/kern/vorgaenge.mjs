@@ -402,9 +402,11 @@ export function vorgaenge({
       } finally {
         unterwegs.delete(vorgang.id);
       }
+      // Ohne Stufe danach ist der Vorgang abgelehnt, mit dem Ausgang am Vorgang: so steht er am Board unter der Spalte
+      // „abgelehnt“ und nicht zwischen den Vorgängen, die weitergehen (Fremdtests 13 und 14 nach K35).
       return await ablage.fortschreiben(vorgang.id, {
         ...vorgang,
-        status: "genehmigt",
+        status: "abgelehnt",
         entschieden_von: freigabe.entschieden_von || null,
         begruendung: freigabe.begruendung || null,
         bemerkung: `${nameVon(stufe)}: „${wort}“${freigabe.begruendung ? `, Begründung: ${freigabe.begruendung}` : ""}.`,

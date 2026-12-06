@@ -633,7 +633,10 @@ export function describeApp(sheet) {
   };
   // Die Bedingung bis zum ersten Komma: „nur wenn ein Rezept abgesetzt wurde, etwa zweimal im Quartal“ zu „nur, wenn ein Rezept abgesetzt wurde“.
   const when = (r) => onlyWhen(firstClause(r.cases));
-  const part = (r, mitWer) => `${r.stage}${mitWer && who(r) ? ` (${who(r)})` : ""}${isSometimes(r.cases) ? ` ${when(r)}` : ""}`;
+  // Eine Klammer im Namen dessen, der entscheidet, wird ein Komma: sonst stünde „Qualitätsleitung (Frau Nowak oder Herr Demir, …)“
+  // in einer zweiten Klammer (Fremdtest 14 nach K35).
+  const flachWer = (x) => x.replace(/\s*\(([^)]*)\)/g, ", $1").replace(/\s+/g, " ").trim();
+  const part = (r, mitWer) => `${r.stage}${mitWer && who(r) ? ` (${flachWer(who(r))})` : ""}${isSometimes(r.cases) ? ` ${when(r)}` : ""}`;
   const people = [...new Set(sheet.steps.rows.map((r) => (isNothing(r.who) ? "" : r.who.trim())).filter(Boolean))];
   const rest = (mitWer) =>
     rows.length
@@ -720,8 +723,10 @@ export function arbeitstageAusWann(text) {
 
 /** Die Frist am Gerät für `n` Arbeitstage: so viele Kalendertage, dass jedes Wochenende dazwischen Platz hat. */
 export function geraeteMinutenFuerArbeitstage(n) {
-  // „Am selben Tag“ (0) braucht am Gerät wie ein Arbeitstag Platz für ein Wochenende: eine Meldung vom Samstag ist Montag fällig.
-  const tage = Math.max(1, n);
+  // „Am selben Tag“ (0): das Gerät fragt nach acht Stunden neu an, statt erst nach drei Tagen; „überfällig“ ab Tagesende
+  // rechnet die App (Fremdtests 13 und 14 nach K35: der OP-Flur war rot, eine neue Anfrage kam nicht).
+  if (n === 0) return 480;
+  const tage = n;
   return (tage + 2 * Math.ceil(tage / 5)) * 1440;
 }
 
@@ -1049,8 +1054,10 @@ export function planSections(sheet, sheetRef) {
   // Jede Rolle einmal: „Vorstand“ aus den Schritten und „Vorstand, ehrenamtlich“ aus den Entscheidungen sind dieselbe.
   const people = [];
   for (const w of [...sheet.steps.rows, ...sheet.decisions.rows].map((r) => String(r.who ?? "").trim()).filter((w) => !isNothing(w))) {
-    const kurz = firstClause(w).toLowerCase();
-    if (!people.some((p) => firstClause(p).toLowerCase() === kurz)) people.push(w);
+    // „Qualitätsleitung (Frau Nowak oder Herr Demir)“ ist dieselbe Rolle wie „Qualitätsleitung“ (Fremdtest 14 nach K35).
+    const kern = (x) => firstClause(x).replace(/\s*\([^)]*\)?.*$/, "").trim().toLowerCase();
+    const kurz = kern(w);
+    if (!people.some((p) => kern(p) === kurz)) people.push(w);
   }
   // Wer von außen entscheidet, bekommt die Frage nach dem Konto: `--plan-aktiv` nimmt den Plan erst, wenn sie beantwortet ist.
   const konto = (r) =>
@@ -1120,7 +1127,7 @@ export function planSections(sheet, sheetRef) {
         ...sheetDecisions(sheet).map((e) =>
           e.frist
             ? e.frist.arbeitstage === 0
-              ? `- ${t(`Deadline of the stage ${e.stufe}: the same day from the sheet ("${e.frist.text}"), until the end of that working day (a case on a Saturday is due Monday). Afterwards the app marks the card overdue (\`FRIST\` in backend/kern/weiter.mjs); the device counts only minutes, \`frist_minuten: ${e.frist.minuten}\` in its flow leaves room for a weekend, then the app asks the stage again.`, `Frist der Stufe ${e.stufe}: am selben Tag aus dem Blatt („${e.frist.text}“), bis zum Ende dieses Arbeitstags (ein Fall vom Samstag ist Montag fällig). Danach markiert die App die Karte als überfällig (\`FRIST\` in backend/kern/weiter.mjs); das Gerät rechnet nur Minuten, \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow lässt einem Wochenende Platz, danach fragt die App die Stufe neu an.`)}`
+              ? `- ${t(`Deadline of the stage ${e.stufe}: the same day from the sheet ("${e.frist.text}"), until the end of that working day (a case on a Saturday is due Monday). Afterwards the app marks the card overdue (\`FRIST\` in backend/kern/weiter.mjs); the device counts only minutes, \`frist_minuten: ${e.frist.minuten}\` in its flow, then the app asks the stage again.`, `Frist der Stufe ${e.stufe}: am selben Tag aus dem Blatt („${e.frist.text}“), bis zum Ende dieses Arbeitstags (ein Fall vom Samstag ist Montag fällig). Danach markiert die App die Karte als überfällig (\`FRIST\` in backend/kern/weiter.mjs); das Gerät rechnet nur Minuten, \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow, danach fragt die App die Stufe neu an.`)}`
               : e.frist.arbeitstage
               ? `- ${t(`Deadline of the stage ${e.stufe}: ${e.frist.arbeitstage} working day${e.frist.arbeitstage === 1 ? "" : "s"} from the sheet ("${e.frist.text}"). The app counts Monday to Friday (public holidays not) and marks the card overdue afterwards (the count "overdue" above the board turns red) (\`FRIST\` in backend/kern/weiter.mjs); the device counts only minutes, \`frist_minuten: ${e.frist.minuten}\` in its flow (${dauer(e.frist.minuten, "en")}) leaves room for every weekend; when that runs out, the app asks the stage again. Whether the device takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${e.frist.arbeitstage} ${e.frist.arbeitstage === 1 ? "Arbeitstag" : "Arbeitstage"} aus dem Blatt („${e.frist.text}“). Die App zählt Montag bis Freitag (Feiertage nicht) und markiert die Karte danach als überfällig (die Zahl „überfällig“ über dem Board steht rot) (\`FRIST\` in backend/kern/weiter.mjs); das Gerät rechnet nur Minuten, \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow (${dauer(e.frist.minuten, "de")}) lässt jedem Wochenende Platz; läuft sie ab, fragt die App die Stufe neu an. Ob das Gerät so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
               : `- ${t(`Deadline of the stage ${e.stufe}: ${dauer(e.frist.minuten, "en")} from the sheet ("${e.frist.text}"), \`frist_minuten: ${e.frist.minuten}\` in its flow; afterwards the app marks the card overdue. Whether the device takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${dauer(e.frist.minuten, "de")} aus dem Blatt („${e.frist.text}“), \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow; danach markiert die App die Karte als überfällig. Ob das Gerät so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
@@ -1140,8 +1147,8 @@ export function planSections(sheet, sheetRef) {
           .map(
             (e) =>
               `- ${t(
-                `"${e.eilig.text}" at the stage ${e.stufe}: such cases run in a twin of its flow (\`_eilig\`) with \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " (\"immediately\" taken as one hour)" : ""}${e.eilig.arbeitstage === 0 ? " (\"the same day\": the card turns overdue at the end of that working day)" : ""}. The app recognises the case by a detail of the form that reads "${e.eilig.wort}" (a choice with that value, or a yes in a field of that name).`,
-                `„${e.eilig.text}“ bei der Stufe ${e.stufe}: solche Fälle laufen in einem Zwilling ihres Flows (\`_eilig\`) mit \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " („sofort“ als eine Stunde gelesen)" : ""}${e.eilig.arbeitstage === 0 ? " („am selben Tag“: die Karte wird am Ende dieses Arbeitstags überfällig)" : ""}. Die App erkennt den Fall an einer Angabe des Formulars, die „${e.eilig.wort}“ lautet (eine Auswahl mit diesem Wert, oder ein Ja in einem Feld dieses Namens).`
+                `"${e.eilig.text}" at the stage ${e.stufe}: such cases run in a twin of its flow (\`_eilig\`) with \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " (\"immediately\" taken as one hour)" : ""}${e.eilig.arbeitstage === 0 ? " (\"the same day\": the card turns overdue at the end of that working day, the device asks again after eight hours)" : ""}. The app recognises the case by a detail of the form that reads "${e.eilig.wort}" (a choice with that value, or a yes in a field of that name).`,
+                `„${e.eilig.text}“ bei der Stufe ${e.stufe}: solche Fälle laufen in einem Zwilling ihres Flows (\`_eilig\`) mit \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " („sofort“ als eine Stunde gelesen)" : ""}${e.eilig.arbeitstage === 0 ? " („am selben Tag“: die Karte wird am Ende dieses Arbeitstags überfällig, das Gerät fragt nach acht Stunden neu an)" : ""}. Die App erkennt den Fall an einer Angabe des Formulars, die „${e.eilig.wort}“ lautet (eine Auswahl mit diesem Wert, oder ein Ja in einem Feld dieses Namens).`
               )}`
           ),
         // Ein zweiter Betrag nach einem Nein („spricht über eine kleinere Gutschrift“, „holt einen zweiten Kostenvoranschlag ein“):

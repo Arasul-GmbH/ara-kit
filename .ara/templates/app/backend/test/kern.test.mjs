@@ -646,7 +646,7 @@ test("nach der Klärung ohne Stufe im Blatt entscheidet die Regel neu, unter der
   }
 });
 
-test("an einer Weiche ist das Nein ein Ausgang, wenn BEI_NEIN es sagt: der Ausgang steht am Vorgang, mit Begründung, und es geht weiter wie nach ihm", async () => {
+test("an einer Weiche ist das Nein ein Ausgang, wenn BEI_NEIN es sagt: der Ausgang steht am Vorgang, und ohne Stufe danach ist er abgelehnt", async () => {
   const w = mitWeiche();
   const ausgaenge = { freigabe: { versicherung: { wort: "Versicherung", weiter: "Schritt 2" }, kulanz: { wort: "Kulanz", weiter: "Schritt 3" }, ablehnung: { wort: "Ablehnung", weiter: "Schritt 4", nein: true } } };
   const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", weiter: ({ nach }) => (nach === null ? "freigabe" : null), ausgaenge, beiNein: { freigabe: "ausgang:ablehnung" } });
@@ -654,7 +654,7 @@ test("an einer Weiche ist das Nein ein Ausgang, wenn BEI_NEIN es sagt: der Ausga
   await kern.einreichen(1);
   w.stand.set("1", "abgelehnt");
   const [v] = await kern.auflisten();
-  assert.equal(v.status, "genehmigt", "das Nein lehnt nicht den ganzen Vorgang ab, es wählt den Ausgang");
+  assert.equal(v.status, "abgelehnt", "ohne Stufe danach steht der Vorgang unter Abgelehnt");
   assert.equal(w.ablage.zeilen.get(1).ausgaenge?.freigabe, "ablehnung", "der Ausgang Ablehnung steht am Vorgang");
 });
 

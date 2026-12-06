@@ -535,7 +535,7 @@ export function parseEilig(value) {
     const m = teil.match(/^(.+?)=(.+?):(\d+|tagesende|end-of-day)$/i);
     if (!m) return { error: t(`--eilig: "${teil}" is not "<stage>=<word>:<minutes>" or "<stage>=<word>:tagesende".`, `--eilig: „${teil}“ ist nicht "<Stufe>=<Wort>:<Minuten>" oder "<Stufe>=<Wort>:tagesende".`) };
     // „tagesende“: am selben Tag, bis zum Ende dieses Arbeitstags. Das Gerät bekommt Platz für ein Wochenende (drei Tage).
-    out[slug(m[1])] = /^\d+$/.test(m[3]) ? { wort: m[2].trim(), minuten: Number(m[3]) } : { wort: m[2].trim(), minuten: 4320, arbeitstage: 0 };
+    out[slug(m[1])] = /^\d+$/.test(m[3]) ? { wort: m[2].trim(), minuten: Number(m[3]) } : { wort: m[2].trim(), minuten: 480, arbeitstage: 0 };
   }
   return { eilig: out };
 }

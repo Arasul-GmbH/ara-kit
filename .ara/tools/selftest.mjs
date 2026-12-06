@@ -16340,8 +16340,10 @@ const FACH_APP_LADESATZ = {
  * manchmal kommt und welche Dienste das Haus nutzt.
  * Seit 0.105.0 19.800: der Satz, dass das Kit eine Bedingung aus Feld und Schwelle selbst schreibt,
  * kostet rund 30 Tokens, und ohne ihn schreibt der Agent sie ein zweites Mal von Hand daneben.
+ * Seit 0.107.0 20.000: Stände am Board und Sicht je Feld (K35) sind zwei Abschnitte des Plans, die das Interview
+ * fragt; ohne den Satz dazu ging die Sicht je Feld in allen drei Fremdtests nach K34 verloren.
  */
-const FACH_APP_GRENZE = 19800;
+const FACH_APP_GRENZE = 20000;
 
 check("Der Ladesatz von /app fuer eine Fach-App bleibt unter 19.000 Tokens, in beiden Sprachen", () => {
   // Bis 0.36.0 las /app fuer eine Fach-App rund 31.000 Tokens, davon ein
@@ -18427,7 +18429,7 @@ await checkAsync("K35: Sicht je Feld und Board aus dem Plan, Nein als Ausgang an
     assert(/ausgaenge: \["Versicherung", "Kulanz"\]/.test(frei), `neben dem Knopf Ablehnen steht ein Ausgang gleicher Bedeutung: ${frei.match(/ausgaenge:.*/)?.[0]}`);
     let weiterText = readFileSync(join(dir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/^ {2}freigabe: "ausgang:ablehnung"/m.test(weiterText) && /ablehnung: \{ wort: "Ablehnung"[^\n]*nein: true/.test(weiterText), `das Nein wählt nicht den Ausgang Ablehnung: ${weiterText}`);
-    assert(/^ {2}freigabe_eilig: \{ arbeitstage: 0 \}/m.test(weiterText) && /frist_minuten: 4320/.test(readFileSync(join(dir, "flows", "freigabe_eilig.md"), "utf8")), `„am selben Tag“ steht nicht als Tagesende in FRIST: ${weiterText.match(/FRIST = \{[\s\S]*?\};/)?.[0]}`);
+    assert(/^ {2}freigabe_eilig: \{ arbeitstage: 0 \}/m.test(weiterText) && /frist_minuten: 480\b/.test(readFileSync(join(dir, "flows", "freigabe_eilig.md"), "utf8")), `„am selben Tag“ steht nicht als Tagesende in FRIST: ${weiterText.match(/FRIST = \{[\s\S]*?\};/)?.[0]}`);
     const offen = join(dir, "plans", "offen", readdirSync(join(dir, "plans", "offen"))[0]);
     let plan = readFileSync(offen, "utf8");
     assert(/## Stände am Board[\s\S]*\| Schadensprüfung \| Freigabe \|[\s\S]*\| Abgelehnt \| abgelehnt \|/.test(plan) && !/Stände am Board sind die der Vorlage/.test(plan), "der Plan nennt die Stände nicht aus dem Blatt");

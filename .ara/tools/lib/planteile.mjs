@@ -22,7 +22,8 @@ export const SICHT_DATEI = join("backend", "kern", "sicht.mjs");
 export const STAENDE_KOPF = { de: "Stände am Board", en: "States on the board" };
 export const SICHT_KOPF = { de: "Sicht je Feld", en: "Visibility per field" };
 
-const leer = (x) => /^\s*(?:-+|\u2013|\u2014|n\/a|)?\s*$/i.test(String(x ?? ""));
+// „nicht gesagt, siehe Offen“ ist wie leer: sonst würden „nicht gesagt“ und „siehe Offen“ zwei Rollen (Fremdtest 11 nach K35).
+const leer = (x) => /^\s*(?:-+|\u2013|\u2014|n\/a|)?\s*$/i.test(String(x ?? "")) || /^\s*(?:nicht gesagt|not said|offen|open)\b/i.test(String(x ?? ""));
 const flach = (x) =>
   String(x ?? "")
     .toLowerCase()
@@ -311,7 +312,7 @@ export function sichtEntwurf({ zeilen = [], text = "", stufen = [] }) {
     ? "Eine Zeile je Feld, das nicht jeder mit Zugang sieht. „Wer sieht es“ und „Wer ändert es“ nennen Rollen des Hauses oder Stufen; ändern heißt eintragen, auch im Formular „Neu“ („-“: wer es sieht). Ein Feld, das hier fehlt, sieht und ändert jeder mit Zugang. Darunter je Rolle ihre Konten am Gerät: Kontonamen mit Komma, „admin“, „alle“ oder „wie Stufe <Name>“. Die App filtert im Backend: ein verborgenes Feld kommt bei der Person gar nicht an."
     : 'One row per field that not everybody with access sees. "Who sees it" and "Who changes it" name roles of the house or stages; changing means entering, also in the form "Neu" ("-": whoever sees it). A field missing here is seen and changed by everybody with access. Below, per role its accounts on the device: account names with commas, "admin", "alle" or "like stage <name>". The app filters in the backend: a hidden field never reaches the person.';
   const kopf = de ? "| Feld | Wer sieht es | Wer ändert es |" : "| Field | Who sees it | Who changes it |";
-  const tabelle = zeilen.map((z) => `| ${z.feld} | ${z.sehen || "-"} | ${z.aendern || "-"} |`);
+  const tabelle = zeilen.map((z) => `| ${z.feld} | ${leer(z.sehen) ? "-" : z.sehen} | ${leer(z.aendern) ? "-" : z.aendern} |`);
   const rollen = [...new Set(zeilen.flatMap((z) => [...rollenAus(z.sehen), ...rollenAus(z.aendern)]))];
   const istStufe = (r) => stufen.find((s) => flach(s) === flach(r));
   const kontenZeilen = rollen.map((r) =>

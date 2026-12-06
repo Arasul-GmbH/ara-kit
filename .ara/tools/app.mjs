@@ -1408,6 +1408,22 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
         )
       );
     }
+    // Muster 7: wer Felder sieht, aber keine Stufe entscheidet, sieht trotzdem nur die Akten, die ihm zugewiesen sind
+    // (Fremdtest 14 nach K35: die Buchhaltung sah die Gutschriftbeträge, aber keine Reklamation).
+    const server = existsSync(join(app.dir, "backend", "server.mjs")) ? readFileSync(join(app.dir, "backend", "server.mjs"), "utf8") : "";
+    if (/mandantenFall/.test(server)) {
+      const weiterText = existsSync(join(app.dir, "backend", "kern", "weiter.mjs")) ? readFileSync(join(app.dir, "backend", "kern", "weiter.mjs"), "utf8") : "";
+      const entscheiden = new Set([...(weiterText.match(/^export const ENTSCHEIDER = \{[\s\S]*?^\};/m)?.[0] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]));
+      const nurAkten = Object.entries(sicht.rollen ?? {}).filter(([, w]) => w?.konten?.some((k) => !entscheiden.has(k))).map(([r]) => r);
+      if (nurAkten.length) {
+        zeilen.push(
+          t(
+            `Pattern 7 is built: ${nurAkten.join(", ")} see${nurAkten.length === 1 ? "s" : ""} these fields only in the files assigned to them, they decide no stage. If they need every file (accounting books every credit), the administrator assigns them the files, or the plan says so under "Roles and assignment"; ask.`,
+            `Muster 7 ist gebaut: ${nurAkten.join(", ")} ${nurAkten.length === 1 ? "sieht" : "sehen"} diese Felder nur in den Akten, die ${nurAkten.length === 1 ? "ihr" : "ihnen"} zugewiesen sind, sie entscheiden keine Stufe. Braucht sie jede Akte (die Buchhaltung bucht jede Gutschrift), weist der Admin ihr die Akten zu, oder der Plan sagt es unter „Rollen und Zuweisung“; frag nach.`
+          )
+        );
+      }
+    }
     const titelFeld = (formular?.felder ?? []).find((f) => f.titel || f.name === "titel");
     if (titelFeld && sicht.regeln[titelFeld.name]) {
       zeilen.push(
