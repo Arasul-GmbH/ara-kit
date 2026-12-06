@@ -241,7 +241,7 @@ if (process.argv.length <= 2) {
         '  --abteilung "<name>"     the department the app stands under in the store (Einkauf, Produktion, Vertrieb, Verwaltung or your own, at most 40 characters). With --new it goes into the new app, without it into app.json of an existing one',
         '  --stufen "<a>,<b>"       with --new: named approval stages of the flow, at most five',
         '  --bedingt "<a>=<when>|<b>=<when>"  with --new: stages that come only in some cases; each gets a flow of its own that the app starts only then',
-        '  --ausgaenge "<stage>=<a>,<b>|…"  with --new: a decision that is a branch (contract 16): two to five named outcomes instead of yes or no',
+        '  --weiche "<stage>=<a>,<b>|…"  with --new: a decision that is a branch (contract 16): two to five named outcomes instead of yes or no',
         '  --zweig "<stage>=<branch stage>:<outcome>|…"  with --new: a stage that comes only at one outcome of a branch',
         '  --eilig "<stage>=<word>:<minutes>|…"  with --new: urgent cases ("bei Notfall sofort") get a twin flow with a shorter deadline',
         '  --auswahl "<title>: <a>; <b>"  the selection list of the form "Neu"; --auswahl ohne empties it (the scaffold\'s sample companies go)',
@@ -302,7 +302,7 @@ if (process.argv.length <= 2) {
         '  --abteilung "<name>"     die Abteilung, unter der die App im Store steht (Einkauf, Produktion, Vertrieb, Verwaltung oder eine eigene, höchstens 40 Zeichen). Mit --new in die neue App, ohne in die app.json einer bestehenden',
         '  --stufen "<a>,<b>"       mit --new: benannte Freigabestufen des Flows, höchstens fünf',
         '  --bedingt "<a>=<wann>|<b>=<wann>"  mit --new: Stufen, die nur in manchen Fällen kommen; jede bekommt einen eigenen Flow, den die App nur dann startet',
-        '  --ausgaenge "<Stufe>=<a>,<b>|…"  mit --new: eine Entscheidung, die eine Weiche ist (Kontrakt 16): zwei bis fünf benannte Ausgänge statt Ja oder Nein',
+        '  --weiche "<Stufe>=<a>,<b>|…"  mit --new: eine Entscheidung, die eine Weiche ist (Kontrakt 16): zwei bis fünf benannte Ausgänge statt Ja oder Nein',
         '  --zweig "<Stufe>=<Stufe der Weiche>:<Ausgang>|…"  mit --new: eine Stufe, die nur an einem Ausgang einer Weiche kommt',
         '  --eilig "<Stufe>=<Wort>:<Minuten>|…"  mit --new: eilige Fälle („bei Notfall sofort“) bekommen einen Zwillingsflow mit kürzerer Frist',
         '  --auswahl "<Titel>: <a>; <b>"  die Auswahlliste des Formulars „Neu“; --auswahl ohne leert sie (die Beispielfirmen der Vorlage gehen)',
@@ -589,7 +589,7 @@ function createApp(name) {
   }
   // Kontrakt 16: Weichen mit benannten Ausgängen, Stufen an einem Zweig, und eilige Fälle mit kürzerer Frist.
   for (const [flag, parse, key] of [
-    ["ausgaenge", parseAusgaengeArg, "ausgaenge"],
+    ["weiche", parseAusgaengeArg, "ausgaenge"],
     ["zweig", parseZweig, "zweig"],
     ["eilig", parseEilig, "eilig"],
   ]) {

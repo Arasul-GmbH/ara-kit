@@ -35,16 +35,8 @@ Look whether the work has a process sheet, the page `/process` writes about how 
   as a flow of its own (`--bedingt`, `flows/freigabe_<stage>.md`); its condition goes into
   `backend/kern/weiter.mjs`, tested with and without it: until then **`--build` stops**. Field and
   threshold ("over 1,000 euros") the kit writes itself at `--plan-aktiv`, with test.
-  **A branch** (the sheet names outcomes, contract 16): the stage's flow carries `ausgaenge`, the
-  person on the device chooses an outcome instead of yes, and the stage that comes only on one
-  outcome checks it in `weiter.mjs` (`ausgang === "labor"`); the kit writes line and test itself. A
-  device before contract 16 knows no branch: `--check` says so. **Who decides per stage:** the plan
-  carries "accounts on the device: open" per stage; ask under which account
-  the person or role decides on the device (account names with commas, `admin` or `alle`), write it
-  into the line, then `--plan-aktiv` writes it into `ENTSCHEIDER`. **An urgent case** ("in an
-  emergency at once") runs in a twin `flows/<flow>_eilig.md` with a shorter deadline. A form without a
-  selection field empties the template's sample list; `--auswahl "Title: A; B"` writes a list of
-  your own.
+  **A branch** (outcomes, contract 16): the kit writes `ausgaenge`, `ausgang === "…"` with test,
+  `ENTSCHEIDER` from "accounts on the device" (ask per stage) and the urgent twin `<flow>_eilig.md`.
 - **With gaps** (`process.mjs --check <id>`): back to `/process`, never build on it.
 - **None, and nobody said how the work runs:** offer `/process` first, in one sentence.
 

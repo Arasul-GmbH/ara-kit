@@ -492,18 +492,18 @@ export function eilFlowName(flow) {
 }
 
 /**
- * `--ausgaenge "Prüfung=Labor,Praxis|…"`: je Stufe die Ausgänge ihrer Weiche (Kontrakt 16). Zurück kommt
+ * `--weiche "Prüfung=Labor,Praxis|…"`: je Stufe die Ausgänge ihrer Weiche (Kontrakt 16). Zurück kommt
  * Stufenname zu Wörtern, oder `{ error }`.
  */
 export function parseAusgaengeArg(value) {
   const out = {};
   for (const teil of String(value ?? "").split("|").map((x) => x.trim()).filter(Boolean)) {
     const at = teil.indexOf("=");
-    if (at < 0) return { error: t(`--ausgaenge: "${teil}" names no outcomes: "<stage>=<a>,<b>".`, `--ausgaenge: „${teil}“ nennt keine Ausgänge: "<Stufe>=<a>,<b>".`) };
+    if (at < 0) return { error: t(`--weiche: "${teil}" names no outcomes: "<stage>=<a>,<b>".`, `--weiche: „${teil}“ nennt keine Ausgänge: "<Stufe>=<a>,<b>".`) };
     const stufe = slug(teil.slice(0, at));
     const worte = teil.slice(at + 1).split(",").map((x) => x.trim()).filter(Boolean);
-    if (worte.length < 2 || worte.length > 5) return { error: t(`--ausgaenge: a branch has two to five outcomes, "${teil}" has ${worte.length}.`, `--ausgaenge: eine Weiche hat zwei bis fünf Ausgänge, „${teil}“ hat ${worte.length}.`) };
-    if (new Set(worte.map(slug)).size !== worte.length) return { error: t(`--ausgaenge: two outcomes of "${teil}" have the same id.`, `--ausgaenge: zwei Ausgänge von „${teil}“ haben dieselbe Kennung.`) };
+    if (worte.length < 2 || worte.length > 5) return { error: t(`--weiche: a branch has two to five outcomes, "${teil}" has ${worte.length}.`, `--weiche: eine Weiche hat zwei bis fünf Ausgänge, „${teil}“ hat ${worte.length}.`) };
+    if (new Set(worte.map(slug)).size !== worte.length) return { error: t(`--weiche: two outcomes of "${teil}" have the same id.`, `--weiche: zwei Ausgänge von „${teil}“ haben dieselbe Kennung.`) };
     out[stufe] = worte;
   }
   return { ausgaenge: out };
@@ -1148,7 +1148,7 @@ export function weicheFindings(name, text, deviceContract) {
       findings.push(
         t(
           `Flow ${name}, step ${schritt}: it is a branch (\`ausgaenge\`), and this device carries contract ${deviceContract}: branches came with contract ${FELD_SEIT.ausgaenge}. Bring the device up to date, or make the decision a yes or no.`,
-          `Flow ${name}, Schritt ${schritt}: er ist eine Weiche (\`ausgaenge\`), und dieses Gerät trägt Kontrakt ${deviceContract}: Weichen kamen mit Kontrakt ${FELD_SEIT.ausgaenge}. Das Gerät auf den neuen Stand bringen, oder die Entscheidung als Ja oder Nein bauen.`
+          `Flow ${name}, Schritt ${schritt}: er ist eine Weiche, und dieses Gerät trägt Kontrakt ${deviceContract}: Weichen kamen mit Kontrakt ${FELD_SEIT.ausgaenge}. Das Gerät auf den neuen Stand bringen, oder die Entscheidung als Ja oder Nein bauen.`
         )
       );
     }

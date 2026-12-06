@@ -3706,7 +3706,7 @@ await checkAsync("Kontrakt 14: das Kit versteht Original, eine Prüfung und Tite
   const vierzehn = KIT_CONTRACT_VERSIONS.find((e) => e.version === 14);
   assert(vierzehn && vierzehn.kann.length > 40, "Fassung 14 hat keinen kann-Satz");
   assert(checkVersion({ ...KONTRAKT, kontrakt: 14 }).ok, "ein Gerät mit Kontrakt 14 hält das Kit an");
-  assert(!checkVersion({ ...KONTRAKT, kontrakt: 16 }).ok, "ein Gerät mit Kontrakt 16 hält das Kit nicht an");
+  assert(!checkVersion({ ...KONTRAKT, kontrakt: KIT_CONTRACT_VERSION + 1 }).ok, `ein Gerät mit Kontrakt ${KIT_CONTRACT_VERSION + 1} hält das Kit nicht an`);
   const f = await import("./lib/felder.mjs");
   const vorlage = readFileSync(join(ROOT, ".ara", "templates", "app", "flows", "freigabe.md"), "utf8");
   const bauen = (opt) => f.applyRecognition(f.applyFlowFields(vorlage, opt), { felder: opt.felder });
@@ -7239,7 +7239,7 @@ await checkAsync("Eine Beleg-App aus Vorlage und den Mustern Mandanten, Belege u
     bericht = addPatterns(wurzel, ["documents", "clients", "receipts", "history"], { id: "belege", name: "Belegeingang" });
     assert(!bericht.missing.length && !bericht.hand.length && !bericht.kept.length, `das Einhängen braucht Handarbeit: ${JSON.stringify(bericht)}`);
     const migrationen = readdirSync(join(paket, "ablage", "migrationen")).sort();
-    assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "003-datensaetze.sql", "004-stufenfolge.sql", "005-angaben.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
+    assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "003-datensaetze.sql", "004-stufenfolge.sql", "005-angaben.sql", "006-ausgaenge.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
     const flow = readFileSync(join(wurzel, "flows", "freigabe.md"), "utf8");
     assert(/original: "api\/vorgaenge\/\{\{vorgang\}\}\/beleg\.\{\{endung\}\}"/.test(flow) && /- name: endung/.test(flow), `das Original folgt nicht der Endung des Belegs:\n${flow}`);
     const befundeFlow = flowFieldFindings("freigabe", flow);
