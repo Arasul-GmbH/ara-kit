@@ -1,0 +1,401 @@
+/**
+ * Zwei Abschnitte des Plans, aus denen das Kit Code der App schreibt: „Stände am Board“ (die Spalten des Boards,
+ * `backend/kern/stufen.mjs`) und „Sicht je Feld“ (wer welches Feld sieht und ändert, `backend/kern/sicht.mjs`).
+ *
+ * Bis 0.106.0 kamen beide aus der Vorlage: das Board hatte immer Entwurf, Freigabe, Freigegeben, Erledigt, und jedes
+ * Feld sah jeder mit Zugang. In allen drei Fremdtests der Runde 4 nach K34 fehlte genau das: „Kosten sehen nur Büro,
+ * Qualitätsbeauftragte und Inhaber“ stand im Blatt und nirgends in der App, und ein „Behoben“ oder „Geliefert“ am Board
+ * wäre Handarbeit im App-Code gewesen.
+ *
+ * Wie beim Formular („Felder je Formular“, `lib/formular.mjs`) ist der Plan die Quelle: `--plan-aktiv` und `--formular`
+ * schreiben die Dateien der App, `--build` hält an, solange beide auseinanderliegen. Reine Funktionen, bis auf das Lesen
+ * und Schreiben der Dateien der App.
+ */
+
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { t } from "./i18n.mjs";
+import { slug } from "./felder.mjs";
+
+export const STUFEN_DATEI = join("backend", "kern", "stufen.mjs");
+export const SICHT_DATEI = join("backend", "kern", "sicht.mjs");
+export const STAENDE_KOPF = { de: "Stände am Board", en: "States on the board" };
+export const SICHT_KOPF = { de: "Sicht je Feld", en: "Visibility per field" };
+
+const leer = (x) => /^\s*(?:-+|\u2013|\u2014|n\/a|)?\s*$/i.test(String(x ?? ""));
+const flach = (x) =>
+  String(x ?? "")
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/** Die Zeilen unter einer Überschrift des Plans: Tabellenzeilen (ohne Kopf und Trenner) und Spiegelstriche. */
+function abschnitt(planText, koepfe) {
+  const zeilen = String(planText).split("\n");
+  const start = zeilen.findIndex((z) => /^##\s/.test(z) && koepfe.includes(z.replace(/^##\s+/, "").trim()));
+  if (start < 0) return null;
+  let ende = zeilen.findIndex((z, i) => i > start && /^##\s/.test(z));
+  if (ende < 0) ende = zeilen.length;
+  const teil = zeilen.slice(start + 1, ende);
+  const reihen = teil
+    .filter((z) => /^\s*\|/.test(z))
+    .map((z) => z.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim()));
+  const tabelle = reihen.filter((r, i) => i > 0 && !r.every((c) => /^:?-{2,}:?$/.test(c)));
+  const striche = teil.map((z) => z.match(/^\s*[-*]\s+(.*\S)\s*$/)?.[1]).filter(Boolean);
+  return { tabelle, striche, text: teil.join("\n") };
+}
+
+// --- Stände am Board ---------------------------------------------------------------------------------------------
+
+/** Die Art einer Spalte aus den Worten der Spalte „Art“. */
+function artVon(wort) {
+  const w = flach(wort);
+  if (/^(?:anfang|start|beginn|erster?)\b/.test(w)) return "anfang";
+  if (/^(?:freigabe|entscheidung|approval|decision)\b/.test(w)) return "freigabe";
+  if (/^(?:abgelehnt|ablehnung|rejected)\b/.test(w)) return "abgelehnt";
+  if (/^(?:daneben|neben|aside|beside)\b/.test(w)) return "daneben";
+  if (/^(?:danach|nach|after|weiter|ende|end|schluss)\b/.test(w)) return "danach";
+  return null;
+}
+
+/**
+ * Die Stände aus dem Plan: `{ staende: { ablauf, aus }, fehler, hinweise }`, `staende` `null` ohne Tabelle (dann bleiben
+ * die der App). Eine Zeile je Spalte, in der Reihenfolge des Ablaufs, Spalten „Stand“, „Art“, „Was dort geschieht“.
+ * Genau eine Freigabe im Ablauf (dort entscheidet die Stufe), davor der Anfang, danach mindestens eine Spalte (dorthin
+ * rückt ein entschiedener Vorgang von selbst); daneben genau eine „abgelehnt“.
+ */
+export function staendeAusPlan(planText, { bisher = null } = {}) {
+  const teil = abschnitt(planText, [STAENDE_KOPF.de, STAENDE_KOPF.en]);
+  const ergebnis = { staende: null, fehler: [], hinweise: [] };
+  if (!teil || !teil.tabelle.length) return ergebnis;
+  const ablauf = [];
+  const aus = [];
+  const ids = new Set();
+  // Eine Kennung bleibt, wie sie war, wenn die Spalte schon so hieß: sie steht in der Datenbank.
+  const alteId = (name) => [...(bisher?.ablauf ?? []), ...(bisher?.aus ?? [])].find((s) => s.name === name)?.id ?? null;
+  for (const [name, artWort, was] of teil.tabelle) {
+    if (leer(name)) continue;
+    const art = artVon(artWort);
+    const sauber = String(name).replace(/\*\*/g, "").trim();
+    if (!art) {
+      ergebnis.fehler.push(
+        t(
+          `"${sauber}": the kind "${artWort}" is not known. Write start, approval, after, aside or rejected.`,
+          `„${sauber}“: die Art „${artWort}“ ist nicht bekannt. Schreib Anfang, Freigabe, danach, daneben oder abgelehnt.`
+        )
+      );
+      continue;
+    }
+    let id = alteId(sauber) ?? (slug(sauber) || `stand_${ids.size + 1}`);
+    if (ids.has(id)) {
+      ergebnis.fehler.push(t(`The state "${sauber}" stands twice.`, `Der Stand „${sauber}“ steht zweimal.`));
+      continue;
+    }
+    ids.add(id);
+    const eintrag = { id, name: sauber, ...(leer(was) ? {} : { was: String(was).trim() }) };
+    if (art === "freigabe") eintrag.freigabe = true;
+    if (art === "abgelehnt") eintrag.abgelehnt = true;
+    (art === "daneben" || art === "abgelehnt" ? aus : ablauf).push({ ...eintrag, art });
+  }
+  const freigaben = ablauf.filter((s) => s.freigabe);
+  if (freigaben.length !== 1) {
+    ergebnis.fehler.push(
+      t(
+        `Exactly one column has the kind "approval" (there the stage decides); here ${freigaben.length}.`,
+        `Genau eine Spalte hat die Art „Freigabe“ (dort entscheidet die Stufe); hier ${freigaben.length}.`
+      )
+    );
+  }
+  const i = ablauf.findIndex((s) => s.freigabe);
+  if (i === 0) ergebnis.fehler.push(t("Before the approval stands the start, where a case is created.", "Vor der Freigabe steht der Anfang, in dem ein Vorgang angelegt wird."));
+  if (i >= 0 && i === ablauf.length - 1) {
+    ergebnis.fehler.push(t("After the approval at least one column follows: there a decided case moves by itself.", "Nach der Freigabe kommt mindestens eine Spalte: dorthin rückt ein entschiedener Vorgang von selbst."));
+  }
+  if (ablauf.some((s, k) => s.art === "anfang" && k > i && i >= 0)) ergebnis.fehler.push(t("The start stands before the approval.", "Der Anfang steht vor der Freigabe."));
+  if (aus.filter((s) => s.abgelehnt).length !== 1) {
+    ergebnis.fehler.push(
+      t(
+        `Exactly one column beside has the kind "rejected" (there a rejected case stands, with the reason); here ${aus.filter((s) => s.abgelehnt).length}.`,
+        `Genau eine Spalte daneben hat die Art „abgelehnt“ (dort steht ein abgelehnter Vorgang, mit dem Grund); hier ${aus.filter((s) => s.abgelehnt).length}.`
+      )
+    );
+  }
+  if (ablauf.length + aus.length > 10) ergebnis.hinweise.push(t("More than ten columns: on a laptop the board then scrolls sideways.", "Mehr als zehn Spalten: am Laptop läuft das Board dann seitwärts."));
+  const ohneArt = (s) => {
+    const { art, ...rest } = s;
+    return rest;
+  };
+  ergebnis.staende = { ablauf: ablauf.map(ohneArt), aus: aus.map(ohneArt) };
+  return ergebnis;
+}
+
+/** Die Stände, wie sie in der App liegen (`export const STUFEN = {…}`), oder `null`. */
+export function appStaende(dir) {
+  const datei = join(dir, STUFEN_DATEI);
+  if (!existsSync(datei)) return null;
+  const text = readFileSync(datei, "utf8");
+  const m = text.match(/^export const STUFEN = (\{[\s\S]*?^\});/m);
+  if (!m) return null;
+  try {
+    // Die eigene Datei der App, ein Objekt aus Zeichenketten und Wahrheitswerten.
+    return new Function(`return (${m[1]});`)();
+  } catch {
+    return null;
+  }
+}
+
+/** Die Stände in die App schreiben: der Block `STUFEN` in `backend/kern/stufen.mjs`, der Kopf der Datei bleibt. */
+export function staendeSchreiben(dir, staende, quelle) {
+  const datei = join(dir, STUFEN_DATEI);
+  if (!existsSync(datei)) return false;
+  const zeile = (s) =>
+    `    { id: ${JSON.stringify(s.id)}, name: ${JSON.stringify(s.name)}${s.freigabe ? ", freigabe: true" : ""}${s.abgelehnt ? ", abgelehnt: true" : ""} },${s.was ? ` // ${s.was.replace(/\s+/g, " ")}` : ""}`;
+  const block = [
+    "export const STUFEN = {",
+    `  // Aus dem Plan ${quelle}, Abschnitt „${STAENDE_KOPF.de}“: --plan-aktiv und --formular schreiben ihn, --build hält beide zusammen.`,
+    "  ablauf: [",
+    ...staende.ablauf.map(zeile),
+    "  ],",
+    "  aus: [",
+    ...staende.aus.map(zeile),
+    "  ],",
+    "};",
+  ].join("\n");
+  const text = readFileSync(datei, "utf8");
+  writeFileSync(datei, text.replace(/^export const STUFEN = \{[\s\S]*?^\};/m, block));
+  return true;
+}
+
+/** Wo die Stände der App vom Plan abweichen, je Unterschied ein Satz. */
+export function staendeAbweichungen(plan, app) {
+  if (!plan) return [];
+  if (!app) return [t(`The app has no readable ${STUFEN_DATEI}.`, `Die App hat keine lesbare ${STUFEN_DATEI}.`)];
+  const form = (x) => JSON.stringify({ ablauf: (x.ablauf ?? []).map((s) => [s.name, Boolean(s.freigabe)]), aus: (x.aus ?? []).map((s) => [s.name, Boolean(s.abgelehnt)]) });
+  if (form(plan) === form(app)) return [];
+  const namen = (x) => [...(x.ablauf ?? []).map((s) => s.name), "|", ...(x.aus ?? []).map((s) => s.name)].join(", ").replace(", |, ", " · daneben: ").replace(/, \|$/, "");
+  return [t(`The board has ${namen(app)}; the plan says ${namen(plan)}.`, `Das Board hat ${namen(app)}; der Plan sagt ${namen(plan)}.`)];
+}
+
+/**
+ * Der Entwurf des Abschnitts aus dem Blatt, für `--new --prozess`: der Anfang, die Spalte der ersten Stufe, eine Spalte
+ * für den entschiedenen Fall (nach einer Weiche „Entschieden“), Erledigt, daneben Zurückgestellt und Abgelehnt. Was nach
+ * der Entscheidung am Board geschieht, sagen die Schritte des Blattes; sie stehen darunter als Vorschlag fürs Interview.
+ */
+export function staendeEntwurf({ ersteStufe, wer = null, weiche = false, danach = [], erledigt = null }) {
+  const de = t("en", "de") === "de";
+  const kopf = de ? "| Stand | Art | Was dort geschieht |" : "| State | Kind | What happens there |";
+  const zeilen = de
+    ? [
+        "| Entwurf | Anfang | angelegt, noch nicht eingereicht |",
+        `| ${ersteStufe || "Freigabe"} | Freigabe | ${wer ? `${wer} entscheidet` : "die Stufe entscheidet"} |`,
+        `| ${weiche ? "Entschieden" : "Freigegeben"} | danach | ${weiche ? "entschieden; es geht weiter wie nach dem gewählten Ausgang" : "freigegeben, die Arbeit danach beginnt"} |`,
+        `| Erledigt | danach | ${erledigt ? String(erledigt).replace(/\|/g, "/").replace(/\s+/g, " ") : "fertig"} |`,
+        "| Zurückgestellt | daneben | ruht, mit Grund |",
+        "| Abgelehnt | abgelehnt | abgelehnt, mit der Begründung |",
+      ]
+    : [
+        "| Draft | start | created, not submitted yet |",
+        `| ${ersteStufe || "Approval"} | approval | ${wer ? `${wer} decides` : "the stage decides"} |`,
+        `| ${weiche ? "Decided" : "Approved"} | after | ${weiche ? "decided; it goes on as after the chosen outcome" : "approved, the work after it begins"} |`,
+        `| Done | after | ${erledigt ? String(erledigt).replace(/\|/g, "/").replace(/\s+/g, " ") : "finished"} |`,
+        "| On hold | aside | resting, with a reason |",
+        "| Rejected | rejected | rejected, with the reason |",
+      ];
+  const vorschlag = danach.length
+    ? de
+      ? `\n\nNach der Entscheidung tut das Haus laut Blatt: ${danach.join("; ")}. Soll einer dieser Schritte eine eigene Spalte bekommen (etwa „Gemeldet“, „Behoben“, „Geliefert“), kommt sie als Zeile mit der Art „danach“ vor Erledigt; das fragt das Interview.`
+      : `\n\nAfter the decision the house does, by the sheet: ${danach.join("; ")}. Should one of these steps get a column of its own, it comes as a row of kind "after" before Done; the interview asks.`
+    : "";
+  return [
+    de
+      ? "Eine Zeile je Spalte des Boards, in der Reihenfolge des Ablaufs. Art: „Anfang“ (dort wird angelegt), „Freigabe“ (genau eine: dort entscheidet die Stufe, über sie hinaus kommt ein Vorgang nur durch die Entscheidung), „danach“ (dorthin rückt ein entschiedener Vorgang, die erste von selbst, die weiteren zieht ein Mensch), „daneben“ (neben dem Ablauf, mit Grund) und „abgelehnt“ (genau eine daneben). Das Kit schreibt daraus das Board (backend/kern/stufen.mjs)."
+      : "One row per column of the board, in the order of the process. Kind: \"start\" (cases are created there), \"approval\" (exactly one: the stage decides there, past it a case comes only by the decision), \"after\" (a decided case moves there, the first by itself, the others a person drags), \"aside\" (beside the process, with a reason) and \"rejected\" (exactly one aside). The kit writes the board from it (backend/kern/stufen.mjs).",
+    "",
+    kopf,
+    "| --- | --- | --- |",
+    ...zeilen,
+  ].join("\n") + vorschlag;
+}
+
+// --- Sicht je Feld -----------------------------------------------------------------------------------------------
+
+/** Rollen aus einer Zelle: „Büro, Qualitätsbeauftragte und Inhaber“ zu drei Rollen. */
+export function rollenAus(zelle) {
+  if (leer(zelle)) return [];
+  return String(zelle)
+    .replace(/\([^)]*\)/g, " ")
+    .split(/\s*[,;/]\s*|\s+(?:und|oder|sowie|and|or)\s+/)
+    .map((x) => x.replace(/^(?:nur|only|die|der|das|the)\s+/i, "").replace(/[.\s]+$/, "").trim())
+    .filter((x) => x && !/^(?:nur|only)$/i.test(x));
+}
+
+/** Die Konten einer Rolle aus ihrer Zeile: `null` offen, sonst `{ konten }`, `{ rolle: "admin" }`, `{ alle: true }` oder `{ stufe }`. */
+function kontenWert(antwort) {
+  const a = String(antwort ?? "").replace(/^(?:Annahme|Assumption):\s*/i, "").replace(/\s*\((?:fragt|asks)[^)]*\)\s*$/i, "").replace(/[.\s]+$/, "").trim();
+  if (!a || /^(?:offen|open)\b/i.test(a)) return null;
+  if (/^(?:alle|jeder|jede|all|everybody|anyone)\b/i.test(a)) return { alle: true };
+  if (/^(?:admin|administrator(?:en)?|die administratoren|the administrators)$/i.test(a)) return { rolle: "admin" };
+  const stufe = a.match(/^(?:wie (?:die )?)?(?:stufe|like (?:the )?stage|stage)\s+[„"]?(.+?)[“"]?$/i)?.[1];
+  if (stufe) return { stufe: stufe.trim() };
+  const konten = a
+    .replace(/\([^)]*\)/g, " ")
+    .split(/\s*[,;]\s*|\s+(?:und|oder|and|or)\s+/)
+    .map((x) => x.trim().replace(/^[„"']|[“"']$/g, ""))
+    .filter((x) => /^[A-Za-z0-9._@-]{1,100}$/.test(x));
+  return konten.length ? { konten } : { fehler: a };
+}
+
+/**
+ * Die Sicht aus dem Plan, gegen die Felder des Formulars: `{ regeln, rollen, offen, fehler, hinweise }`. `regeln` je
+ * Feldname `{ sehen, aendern }` (Rollen), `rollen` je Rolle ihr Wert, `offen` die Rollen ohne Konten. Ein Feld der
+ * Tabelle, das nicht im Formular steht, ist ein Hinweis, kein Fehler: dann ist nichts zu verbergen. `null` ohne Tabelle.
+ */
+export function sichtAusPlan(planText, felder = []) {
+  const teil = abschnitt(planText, [SICHT_KOPF.de, SICHT_KOPF.en]);
+  if (!teil || !teil.tabelle.filter(([f]) => !leer(f)).length) return null;
+  const regeln = {};
+  const hinweise = [];
+  const fehler = [];
+  const genannt = new Set();
+  for (const [feld, sehen, aendern] of teil.tabelle) {
+    if (leer(feld)) continue;
+    const wort = String(feld).replace(/\*\*/g, "").trim();
+    const f = flach(wort);
+    // Erst genau, dann enthalten: „Schadenswert“ trifft „Geschätzter Schadenswert“, „Kosten“ jedes Feld mit Kosten.
+    let treffer = felder.filter((x) => flach(x.bezeichnung) === f || flach(x.name) === f);
+    if (!treffer.length) treffer = felder.filter((x) => flach(x.bezeichnung).includes(f) || (f.length >= 5 && f.includes(flach(x.bezeichnung))));
+    if (!treffer.length) {
+      hinweise.push(
+        t(
+          `"${wort}" under "${SICHT_KOPF.en}" is no field of the form: nothing to hide there. If it is a field, name it like the form does.`,
+          `„${wort}“ unter „${SICHT_KOPF.de}“ ist kein Feld des Formulars: dort ist nichts zu verbergen. Ist es eines, nenn es wie das Formular.`
+        )
+      );
+      continue;
+    }
+    const s = rollenAus(sehen);
+    const a = rollenAus(aendern);
+    if (!s.length && !a.length) continue;
+    for (const x of treffer) {
+      regeln[x.name] = { bezeichnung: x.bezeichnung, wort, sehen: s, aendern: a };
+      for (const r of [...s, ...a]) genannt.add(r);
+    }
+  }
+  const rollen = {};
+  for (const strich of teil.striche) {
+    const m = strich.match(/^(?:Konten der Rolle|Konten von|Accounts of the role|Accounts of)\s+[„"]?(.+?)[“"]?\s*:\s*(.*)$/i);
+    if (!m) continue;
+    const wert = kontenWert(m[2]);
+    if (wert?.fehler) {
+      fehler.push(t(`Role ${m[1]}: "${wert.fehler}" names no account; write account names, "admin", "alle" or "like stage <name>".`, `Rolle ${m[1]}: „${wert.fehler}“ nennt kein Konto; schreib Kontonamen, „admin“, „alle“ oder „wie Stufe <Name>“.`));
+      continue;
+    }
+    rollen[m[1].trim()] = wert;
+  }
+  const offen = [...genannt].filter((r) => !(r in rollen) || rollen[r] === null);
+  return { regeln, rollen, offen, fehler, hinweise };
+}
+
+/**
+ * Der Entwurf des Abschnitts aus dem Blatt, für `--new --prozess`: die Tabelle „Wer sieht was“ des Blattes, darunter je
+ * Rolle die Zeile ihrer Konten. Ohne Tabelle im Blatt, aber mit einem „sehen nur“ im Text: eine leere Tabelle und die
+ * Frage dazu, damit die Einschränkung nicht still verloren geht (Fremdtests 11 bis 13 nach K34, Runde 4).
+ */
+export function sichtEntwurf({ zeilen = [], text = "", stufen = [] }) {
+  const de = t("en", "de") === "de";
+  const einleitung = de
+    ? "Eine Zeile je Feld, das nicht jeder mit Zugang sieht. „Wer sieht es“ und „Wer ändert es“ nennen Rollen des Hauses oder Stufen; ändern heißt eintragen, auch im Formular „Neu“ („-“: wer es sieht). Ein Feld, das hier fehlt, sieht und ändert jeder mit Zugang. Darunter je Rolle ihre Konten am Gerät: Kontonamen mit Komma, „admin“, „alle“ oder „wie Stufe <Name>“. Die App filtert im Backend: ein verborgenes Feld kommt bei der Person gar nicht an."
+    : 'One row per field that not everybody with access sees. "Who sees it" and "Who changes it" name roles of the house or stages; changing means entering, also in the form "Neu" ("-": whoever sees it). A field missing here is seen and changed by everybody with access. Below, per role its accounts on the device: account names with commas, "admin", "alle" or "like stage <name>". The app filters in the backend: a hidden field never reaches the person.';
+  const kopf = de ? "| Feld | Wer sieht es | Wer ändert es |" : "| Field | Who sees it | Who changes it |";
+  const tabelle = zeilen.map((z) => `| ${z.feld} | ${z.sehen || "-"} | ${z.aendern || "-"} |`);
+  const rollen = [...new Set(zeilen.flatMap((z) => [...rollenAus(z.sehen), ...rollenAus(z.aendern)]))];
+  const istStufe = (r) => stufen.find((s) => flach(s) === flach(r));
+  const kontenZeilen = rollen.map((r) =>
+    istStufe(r)
+      ? de
+        ? `- Konten der Rolle ${r}: wie Stufe ${istStufe(r)}`
+        : `- Accounts of the role ${r}: like stage ${istStufe(r)}`
+      : de
+        ? `- Konten der Rolle ${r}: offen (fragt /app: unter welchen Konten arbeitet ${r} am Gerät?)`
+        : `- Accounts of the role ${r}: open (asks /app: under which accounts does ${r} work on the device?)`
+  );
+  const nurImText = !zeilen.length && /\b(?:sehen|sieht|sees|see)\s+nur\b|\bnur\b[^.\n]*\b(?:sehen|sieht)\b|\bonly\b[^.\n]*\bsees?\b/i.test(text);
+  const frage = nurImText
+    ? [
+        "",
+        de
+          ? `Annahme, bis das Interview es klärt: das Blatt sagt „${text.replace(/\s+/g, " ").trim()}“ und nennt die Felder nicht in einer Tabelle. Welche Felder des Formulars das sind und wer sie sieht, fragt /app; bis dahin sieht jeder mit Zugang jedes Feld.`
+          : `Assumption until the interview settles it: the sheet says "${text.replace(/\s+/g, " ").trim()}" and names the fields in no table. Which fields of the form these are and who sees them, /app asks; until then everybody with access sees every field.`,
+      ]
+    : [];
+  if (!zeilen.length && !nurImText) {
+    return de ? "Jeder mit Zugang sieht und ändert jedes Feld; das Blatt schränkt keines ein." : "Everybody with access sees and changes every field; the sheet restricts none.";
+  }
+  return [einleitung, "", kopf, "| --- | --- | --- |", ...tabelle, ...(kontenZeilen.length ? ["", ...kontenZeilen] : []), ...frage].join("\n");
+}
+
+/** Die Sicht, wie sie in der App liegt (`SICHT`, `ROLLEN` aus `backend/kern/sicht.mjs`), oder `null`. */
+export function appSicht(dir) {
+  const datei = join(dir, SICHT_DATEI);
+  if (!existsSync(datei)) return null;
+  const text = readFileSync(datei, "utf8");
+  const lies = (name) => {
+    const m = text.match(new RegExp(`^export const ${name} = (\\{[\\s\\S]*?^\\});`, "m"));
+    if (!m) return null;
+    try {
+      return new Function(`return (${m[1]});`)();
+    } catch {
+      return null;
+    }
+  };
+  const sicht = lies("SICHT");
+  const rollen = lies("ROLLEN");
+  return sicht && rollen ? { sicht, rollen } : null;
+}
+
+/** `SICHT` und `ROLLEN` in die App schreiben; `stufeZuFlow` macht aus „wie Stufe X“ den Flow, dessen Entscheider gelten. */
+export function sichtSchreiben(dir, sicht, quelle, { stufeZuFlow = () => null } = {}) {
+  const datei = join(dir, SICHT_DATEI);
+  if (!existsSync(datei)) return false;
+  const regelZeilen = Object.entries(sicht.regeln).map(
+    ([name, r]) => `  ${name}: { sehen: ${JSON.stringify(r.sehen)}, aendern: ${JSON.stringify(r.aendern)} }, // ${r.bezeichnung}${r.wort !== r.bezeichnung ? ` (im Plan „${r.wort}“)` : ""}`
+  );
+  const rollenZeilen = [...new Set(Object.values(sicht.regeln).flatMap((r) => [...r.sehen, ...r.aendern]))].map((rolle) => {
+    const w = sicht.rollen[rolle];
+    if (!w) return `  ${JSON.stringify(rolle)}: null, // Konten offen: bis der Plan sie nennt, gehört niemand zu dieser Rolle`;
+    if (w.stufe) {
+      const flow = stufeZuFlow(w.stufe);
+      return flow ? `  ${JSON.stringify(rolle)}: { stufe: ${JSON.stringify(flow)} }, // wer die Stufe ${w.stufe} entscheidet (ENTSCHEIDER)` : `  ${JSON.stringify(rolle)}: null, // die Stufe ${w.stufe} gibt es in dieser App nicht`;
+    }
+    return `  ${JSON.stringify(rolle)}: ${JSON.stringify(w)},`;
+  });
+  let text = readFileSync(datei, "utf8");
+  text = text.replace(/^export const SICHT = \{[\s\S]*?^\};/m, `export const SICHT = {\n  // Aus dem Plan ${quelle}, Abschnitt „${SICHT_KOPF.de}“.\n${regelZeilen.join("\n")}\n};`);
+  text = text.replace(/^export const ROLLEN = \{[\s\S]*?^\};/m, `export const ROLLEN = {\n${rollenZeilen.join("\n")}\n};`);
+  writeFileSync(datei, text);
+  return true;
+}
+
+/** Wo die Sicht der App vom Plan abweicht. */
+export function sichtAbweichungen(plan, app) {
+  if (!plan) return [];
+  if (!app) return [t(`The plan restricts fields, and the app has no readable ${SICHT_DATEI}.`, `Der Plan schränkt Felder ein, und die App hat keine lesbare ${SICHT_DATEI}.`)];
+  const funde = [];
+  for (const [name, r] of Object.entries(plan.regeln)) {
+    const a = app.sicht[name];
+    if (!a) funde.push(t(`"${r.bezeichnung}" is restricted in the plan and not in the app.`, `„${r.bezeichnung}“ ist im Plan eingeschränkt und in der App nicht.`));
+    else if (JSON.stringify(a.sehen) !== JSON.stringify(r.sehen) || JSON.stringify(a.aendern ?? []) !== JSON.stringify(r.aendern)) {
+      funde.push(t(`"${r.bezeichnung}": who sees or changes it differs from the plan.`, `„${r.bezeichnung}“: wer es sieht oder ändert, weicht vom Plan ab.`));
+    }
+  }
+  for (const name of Object.keys(app.sicht)) if (!plan.regeln[name]) funde.push(t(`The app restricts "${name}", the plan does not.`, `Die App schränkt „${name}“ ein, der Plan nicht.`));
+  for (const [rolle, w] of Object.entries(plan.rollen)) {
+    const a = app.rollen[rolle];
+    if (w && !w.stufe && JSON.stringify(a ?? null) !== JSON.stringify(w)) funde.push(t(`Role ${rolle}: the accounts differ from the plan.`, `Rolle ${rolle}: die Konten weichen vom Plan ab.`));
+  }
+  return funde;
+}

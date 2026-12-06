@@ -59,7 +59,14 @@ export function verwaltungsRolle(vereinbarung, gewaehlt = null) {
   return kandidat && rollen.includes(kandidat) ? kandidat : null;
 }
 
-export function mandanten({ ablage, verwaltung, alleSehen = false }) {
+/**
+ * **Eine Gruppe, die jede Meldung entscheidet** (`ueberall`): nennt der Plan für eine Stufe Konten („Bewertung:
+ * graf, ilic“), entscheiden sie in jeder Akte und sehen jede, ohne einzeln zugeordnet zu sein. Bis 0.106.0 galt
+ * die Stufe nur, wo dieselben Konten zusätzlich als Entscheider zugeordnet waren; sonst startete kein Lauf
+ * (Fremdtest 12 nach K34: zwei Technikerinnen bewerten jede Meldung, die Hausmeister sehen nur ihre Häuser).
+ */
+export function mandanten({ ablage, verwaltung, alleSehen = false, ueberall = [] }) {
+  const gruppe = new Set((ueberall ?? []).filter(Boolean));
   const zuletztGeschrieben = new Map();
 
   const darfVerwalten = (wer) => Boolean(verwaltung && wer?.benutzer && wer.rolle === verwaltung);
@@ -69,7 +76,7 @@ export function mandanten({ ablage, verwaltung, alleSehen = false }) {
    * alle Mandanten sieht. Das gilt nur für die Verwaltung und nur mit
    * `alleSehen`; jeder andere sieht, was ihm zugeordnet ist.
    */
-  const sicht = (wer) => ({ benutzer: wer?.benutzer ?? null, alle: Boolean(alleSehen) && darfVerwalten(wer) });
+  const sicht = (wer) => ({ benutzer: wer?.benutzer ?? null, alle: (Boolean(alleSehen) && darfVerwalten(wer)) || (Boolean(wer?.benutzer) && gruppe.has(wer.benutzer)) });
 
   /** Der Satz, warum jemand nicht verwaltet. Er nennt die Rolle, nicht die Person. */
   const nichtVerwaltung = () =>
@@ -170,7 +177,13 @@ export function mandanten({ ablage, verwaltung, alleSehen = false }) {
      * prüft es beim Start und weist ab, wenn nicht. Der Satz steht dann am
      * Vorgang.
      */
-    async regel(vorgang) {
+    async regel(vorgang, { konten: stufe = null } = {}) {
+      // Nennt die Stufe ihre Konten (ENTSCHEIDER aus dem Plan), entscheiden sie in jeder Akte, ohne den Einreicher.
+      if (Array.isArray(stufe) && stufe.length) {
+        const bleiben = stufe.filter((name) => name !== vorgang.von);
+        if (!bleiben.length) return `Diese Stufe entscheidet nur ${stufe.join(", ")}, und wer einreicht, entscheidet nicht selbst.`;
+        return { ohne_einreicher: true, entscheider: { konten: bleiben } };
+      }
       const konten = (await ablage.entscheider(vorgang.mandant)).filter((name) => name !== vorgang.von);
       if (!konten.length) {
         return (
@@ -182,8 +195,9 @@ export function mandanten({ ablage, verwaltung, alleSehen = false }) {
     },
 
     /** Entscheidet dieser Name für den Mandanten des Vorgangs, und ist er nicht der Einreicher? */
-    async zustaendig(vorgang, name) {
+    async zustaendig(vorgang, name, { konten: stufe = null } = {}) {
       if (!name || name === vorgang.von) return false;
+      if (Array.isArray(stufe) && stufe.length) return stufe.includes(name);
       return (await ablage.entscheider(vorgang.mandant)).includes(name);
     },
   };

@@ -27,6 +27,8 @@ export interface Vorgang {
   entscheidet?: { konten: string[] | null; rolle?: string; ohne: string | null };
   /** Was eine Weiche gewählt hat (Kontrakt 16), je Stufe der Ausgang in Worten und wie es danach weitergeht. */
   weichen?: Array<{ stufe: string; ausgang: string; wort: string; weiter: string | null }>;
+  /** Der Flow, an dem der Vorgang steht; nach einem Nein zur Klärung die Stufe, an die er neu eingereicht geht. */
+  flow?: string | null;
 }
 
 /** Was das Backend über seinen Rahmen sagt: erreicht es ein Arasul, und wenn nicht, warum nicht. */

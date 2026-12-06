@@ -19,6 +19,7 @@ import { conditionalFlowName, parseAenderbar, parseAusloeser, parseFelder, parse
 import { validName } from "./appfile.mjs";
 import { akteAusText, parseAkte } from "./akte.mjs";
 import { schwelleLesen } from "./bedingung.mjs";
+import { SICHT_KOPF, STAENDE_KOPF, sichtEntwurf, staendeEntwurf } from "./planteile.mjs";
 
 /** Abschnitt zu Kennung, mit den Ueberschriften beider Sprachen. */
 const SECTIONS = Object.freeze({
@@ -54,6 +55,12 @@ const COLUMNS = Object.freeze({
     no: ["If no", "Bei Nein"],
     outcomes: ["Outcomes", "Ausgänge"],
     deadline: ["Deadline", "Frist"],
+  },
+  // „Wer sieht was“ darf eine Tabelle tragen: je Feld, wer es sieht und wer es ändert (K35, Fremdtests 11 bis 13 nach K34).
+  sicht: {
+    feld: ["Field", "Feld"],
+    sehen: ["Who sees it", "Wer sieht es"],
+    aendern: ["Who changes it", "Wer ändert es"],
   },
 });
 
@@ -283,6 +290,8 @@ export function parseSheet(path) {
     exceptions: bullets("exceptions"),
     services: bullets("services"),
     open: bullets("open"),
+    // Je Feld, wer es sieht und ändert, aus der Tabelle unter „Wer sieht was“; leer, wenn das Blatt keine trägt.
+    sicht: tableObjects(sections.visibility ?? [], COLUMNS.sicht).rows.filter((r) => !isNothing(r.feld)),
     // Wie die Akte im Haus heißt („das Haus, die Häuser“), für Muster 7; `null`, wenn das Blatt es nicht sagt.
     akte: ((w) => (w && !isNothing(w) ? w : null))(akteAusText(text("visibility"))),
   };
@@ -338,6 +347,15 @@ export function checkSheet(sheet) {
     if (key in sheet.sections && !sheet.text(key)) {
       err(`The section ${names(key)} is empty.`, `Der Abschnitt ${names(key)} ist leer.`);
     }
+  }
+  // „Kosten sehen nur Büro und Inhaber“ ohne Tabelle: welche Felder, sagt erst eine Zeile je Feld; sonst geht die Einschränkung
+  // still verloren und jeder mit Zugang sieht den Betrag (Fremdtests 11 bis 13 nach K34, Runde 4).
+  const sichtText = (sheet.sections.visibility ?? []).filter((l) => !l.trim().startsWith("|")).join(" ");
+  if (!sheet.sicht?.length && /\b(?:sehen|sieht|sees|see)\s+nur\b|\bnur\b[^.\n]*\b(?:sehen|sieht)\b|\bonly\b[^.\n]*\bsees?\b/i.test(sichtText)) {
+    hint(
+      `${names("visibility")} restricts what some see, and names no fields in a table. Add one row per field: "| Field | Who sees it | Who changes it |", e.g. "| Costs | office, quality officer, owner | office |"; the app then filters it in the backend.`,
+      `${names("visibility")} schränkt ein, was manche sehen, und nennt die Felder in keiner Tabelle. Eine Zeile je Feld dazu: „| Feld | Wer sieht es | Wer ändert es |“, etwa „| Kosten | Büro, Qualitätsbeauftragte, Inhaber | Büro |“; die App filtert es dann im Backend.`
+    );
   }
   if ("exceptions" in sheet.sections && !sheet.exceptions.length && !sheet.text("exceptions")) {
     err(`The section ${names("exceptions")} is empty. "None known" is an answer, then write it.`, `Der Abschnitt ${names("exceptions")} ist leer. „Keine bekannt“ ist eine Antwort, dann schreib sie hin.`);
@@ -568,11 +586,12 @@ export function deriveApp(sheet) {
   if (always.length) out.stufen = always.map((r) => r.stage).join(",");
   if (some.length) out.bedingt = some.map((r) => `${r.stage}=${faelleVon(r).replace(/[|]/g, "/")}`).join("|");
   const weichen = decided.filter((r) => Array.isArray(parseAusgaenge(r.outcomes)));
-  if (weichen.length) out.weiche = weichen.map((r) => `${r.stage}=${parseAusgaenge(r.outcomes).map((a) => a.wort).join(",")}`).join("|");
+  // Der Ausgang gleichen Sinns wie „Ablehnen“ ist kein eigener Knopf: ihn trägt das Nein (`nein` in parseAusgaenge).
+  if (weichen.length) out.weiche = weichen.map((r) => `${r.stage}=${parseAusgaenge(r.outcomes).filter((a) => !a.nein).map((a) => a.wort).join(",")}`).join("|");
   const zweige = decided.filter((r) => zweigVonRow.get(r));
   if (zweige.length) out.zweig = zweige.map((r) => `${r.stage}=${zweigVonRow.get(r).stufe}:${zweigVonRow.get(r).ausgang.wort}`).join("|");
   const eilige = decided.map((r) => [r, eilFrist(sheet, r)]).filter(([, e]) => e);
-  if (eilige.length) out.eilig = eilige.map(([r, e]) => `${r.stage}=${e.wort}:${e.minuten}`).join("|");
+  if (eilige.length) out.eilig = eilige.map(([r, e]) => `${r.stage}=${e.wort}:${e.arbeitstage === 0 ? "tagesende" : e.minuten}`).join("|");
 
   const felder = [];
   const aenderbar = [];
@@ -693,12 +712,17 @@ export function arbeitstageAusWann(text) {
     return zahl || null;
   }
   if (/\b(?:(?:nächsten|naechsten|folgenden|darauffolgenden)\s+(?:arbeits|werk|geschäfts|geschaefts)tag\w*|next (?:working|business) day)\b/.test(s)) return 1;
+  // „am selben Tag“ heißt bis zum Ende dieses Arbeitstags, nicht acht Stunden ab jetzt (Fremdtest 13 nach K34, Runde 4:
+  // eine Meldung um 16 Uhr wäre um Mitternacht fällig gewesen, eine um 9 Uhr schon um 17 Uhr).
+  if (/\b(?:am (?:selben|gleichen) tag|noch am selben tag|same day)\b/.test(s)) return 0;
   return null;
 }
 
 /** Die Frist am Gerät für `n` Arbeitstage: so viele Kalendertage, dass jedes Wochenende dazwischen Platz hat. */
 export function geraeteMinutenFuerArbeitstage(n) {
-  return (n + 2 * Math.ceil(n / 5)) * 1440;
+  // „Am selben Tag“ (0) braucht am Gerät wie ein Arbeitstag Platz für ein Wochenende: eine Meldung vom Samstag ist Montag fällig.
+  const tage = Math.max(1, n);
+  return (tage + 2 * Math.ceil(tage / 5)) * 1440;
 }
 
 /**
@@ -717,9 +741,11 @@ export function eilFristAusText(text, { frei = false } = {}) {
   if (!m) return null;
   const rest = s.slice(m.index + m[0].length).split(/[.;]/)[0];
   const wort = m[1].replace(/^dringende[nm]?\s+f[aä]ll\w*$/i, "dringend").replace(/^(notf[aä]ll|eilf[aä]ll)\w*$/i, (_, w) => `${w.charAt(0).toUpperCase()}${w.slice(1)}`);
-  const minuten = SOFORT.test(rest) ? 60 : fristAusWann(rest);
+  const sofort = SOFORT.test(rest);
+  const arbeitstage = sofort ? null : arbeitstageAusWann(rest);
+  const minuten = sofort ? 60 : arbeitstage !== null ? geraeteMinutenFuerArbeitstage(arbeitstage) : fristAusWann(rest);
   if (!minuten) return null;
-  return { wort: /^notf/i.test(wort) ? "Notfall" : /^eilf/i.test(wort) ? "Eilfall" : wort, minuten, text: `${m[0]}${rest}`.trim() };
+  return { wort: /^notf/i.test(wort) ? "Notfall" : /^eilf/i.test(wort) ? "Eilfall" : wort, minuten, ...(arbeitstage !== null ? { arbeitstage } : {}), text: `${m[0]}${rest}`.trim() };
 }
 
 /** Die kürzere Frist einer Stufe aus dem, was das Blatt zu ihr sagt (Schritt des Entscheiders, Zeile der Entscheidung). */
@@ -801,8 +827,17 @@ export function parseAusgaenge(cell) {
     }
     out.push({ wort, kennung: slugAusgang(wort), schritt: nr ? Number(nr) : "ende" });
   }
-  return out.length ? out : null;
+  if (!out.length) return null;
+  // Ein Ausgang, der „ablehnen“ heißt, wäre ein zweiter Knopf neben „Ablehnen“, das jede Freigabe hat (Fremdtest 13 nach K34,
+  // Runde 4: „Ablehnung“ und „Ablehnen“ nebeneinander, das eine entschied, das andere gab zurück). Bleiben ohne ihn zwei
+  // Ausgänge, ist „Ablehnen“ dieser Weg: mit Begründung, und danach geht es weiter wie an seinem Schritt.
+  const nein = out.filter((a) => ABLEHN_WORT.test(flach(a.wort).trim()));
+  if (nein.length === 1 && out.length - 1 >= 2) nein[0].nein = true;
+  return out;
 }
+
+/** Ein Ausgang gleichen Sinns wie der Knopf „Ablehnen“. */
+const ABLEHN_WORT = /^(?:ablehn\w*|abgelehnt\w*|absage\w*|abweis\w*|zurueckweis\w*|reject\w*|decline\w*|refus\w*)$/;
 
 /** Die Kennung eines Ausgangs, wie das Gerät sie bildet (Kontrakt 16): klein, Umlaute ausgeschrieben, sonst `_`. */
 function slugAusgang(wort) {
@@ -874,7 +909,8 @@ export function sheetDecisions(sheet) {
         // rot; das Gerät rechnet nur Minuten, seine Frist deckt die Wochenenden ab, sonst lief eine Meldung vom Freitag
         // am Samstag ab (Fremdtests 11 bis 13 nach K34, Runde 2).
         const arbeitstage = arbeitstageAusWann(rein);
-        return { minuten: arbeitstage ? geraeteMinutenFuerArbeitstage(arbeitstage) : minuten, ...(arbeitstage ? { arbeitstage } : {}), text: String(quelle).replace(/\s+/g, " ").trim() };
+        const zaehlt = arbeitstage !== null;
+        return { minuten: zaehlt ? geraeteMinutenFuerArbeitstage(arbeitstage) : minuten, ...(zaehlt ? { arbeitstage } : {}), text: String(quelle).replace(/\s+/g, " ").trim() };
       }
     }
     return null;
@@ -992,6 +1028,21 @@ function dauer(minuten, sprache) {
  * Die Abschnitte des Plans, die das Blatt schon beantwortet: Ueberschrift des Plans (englisch,
  * deutsch) und der Text darunter. Der Rest des Plans bleibt dem Gespraech von `/app`.
  */
+/** Der Entwurf der Stände am Board aus dem Blatt: die erste Stufe, eine Weiche, und was nach der letzten Entscheidung geschieht. */
+function staendeEntwurfAusBlatt(sheet, entscheidungen) {
+  const erste = entscheidungen.find((e) => isAlways(e.faelle) && !e.zweig) ?? entscheidungen[0] ?? null;
+  const letzte = Math.max(0, ...sheet.decisions.rows.filter((r) => !isNothing(r.stage)).map((r) => Number(r.after) || 0));
+  const danach = sheet.steps.rows.filter((r) => Number(r.no) > letzte && !isNothing(r.does)).map((r) => `${t("step", "Schritt")} ${r.no} (${firstClause(r.who)}: ${String(r.does).replace(/\s+/g, " ").trim()})`);
+  const erledigt = sheet.text("aim").match(/(?:erledigt|fertig|abgeschlossen|done|finished)[^.]*\b(?:wenn|sobald|when|once)\b([^.]*)/i)?.[1]?.trim() ?? null;
+  return staendeEntwurf({
+    ersteStufe: erste?.stufe ?? null,
+    wer: erste?.wer ? firstClause(erste.wer) : null,
+    weiche: entscheidungen.some((e) => e.ausgaenge?.length),
+    danach,
+    erledigt: erledigt ? t(`when ${erledigt}`, `wenn ${erledigt}`) : null,
+  });
+}
+
 export function planSections(sheet, sheetRef) {
   const steps = sheet.steps.rows.map((r) => `${r.no}. ${r.who}: ${r.does}${isNothing(r.paper) ? "" : ` (${r.paper})`}, ${r.when}`);
   const personal = sheet.papers.rows.filter((r) => !isNothing(r.paper));
@@ -1013,7 +1064,12 @@ export function planSections(sheet, sheetRef) {
   const entscheidungen = sheetDecisions(sheet);
   const ausgaenge = (r) => {
     const e = entscheidungen.find((x) => x.stufe === r.stage.trim());
-    return e?.ausgaenge?.length ? t(`. Outcomes: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter})`).join("; ")}`, `. Ausgänge: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter})`).join("; ")}`) : "";
+    return e?.ausgaenge?.length
+      ? t(
+          `. Outcomes: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter}${a.nein ? `; the button "Reject", with a reason` : ""})`).join("; ")}`,
+          `. Ausgänge: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter}${a.nein ? `; der Knopf „Ablehnen“, mit Begründung` : ""})`).join("; ")}`
+        )
+      : "";
   };
   // Wer im Haus entscheidet, entscheidet am Gerät unter einem Konto: /app fragt es, --plan-aktiv schreibt es in ENTSCHEIDER.
   const konten = (r) => {
@@ -1030,7 +1086,18 @@ export function planSections(sheet, sheetRef) {
   const from = t(`From the process sheet ${sheetRef}.`, `Aus dem Prozessblatt ${sheetRef}.`);
   return [
     { en: "What for", de: "Wozu", body: `${from}\n\n${sheet.text("aim")}\n\n${t("Trigger", "Auslöser")}: ${[[null, sheet.trigger.what], [t("how often", "wie oft"), sheet.trigger.often], [t("set off by", "angestoßen von"), sheet.trigger.who]].filter(([, x]) => x && !isNothing(x) && !/^\s*(?:nicht gesagt|not said)\b/i.test(x)).map(([label, x]) => `${label ? `${label}: ` : ""}${String(x).trim().replace(/[.;,\s]+$/, "")}`).join("; ")}.` },
-    { en: "Who uses it", de: "Wer es benutzt", body: `${t("Roles in the process", "Rollen im Ablauf")}: ${people.join("; ")}.\n\n${sheet.text("visibility")}` },
+    { en: "Who uses it", de: "Wer es benutzt", body: `${t("Roles in the process", "Rollen im Ablauf")}: ${people.join("; ")}.\n\n${(sheet.sections.visibility ?? []).filter((l) => l.trim() && !l.trim().startsWith("|")).join("\n")}` },
+    // Das Board aus den Ständen des Plans, und wer welches Feld sieht (K35): beides schreibt --plan-aktiv in die App.
+    { en: STAENDE_KOPF.en, de: STAENDE_KOPF.de, body: staendeEntwurfAusBlatt(sheet, entscheidungen) },
+    {
+      en: SICHT_KOPF.en,
+      de: SICHT_KOPF.de,
+      body: sichtEntwurf({
+        zeilen: sheet.sicht ?? [],
+        text: (sheet.sections.visibility ?? []).filter((l) => l.trim() && !l.trim().startsWith("|") && !/^\s*[-*]\s+(?:Die Akte heißt|The file is called)/i.test(l)).join(" "),
+        stufen: entscheidungen.map((e) => e.stufe),
+      }),
+    },
     {
       en: "Which data",
       de: "Welche Daten",
@@ -1052,7 +1119,9 @@ export function planSections(sheet, sheetRef) {
         // Was das Kit aus der Vorlage mitbringt und das Blatt nicht sagt, steht hier, nicht still im Code.
         ...sheetDecisions(sheet).map((e) =>
           e.frist
-            ? e.frist.arbeitstage
+            ? e.frist.arbeitstage === 0
+              ? `- ${t(`Deadline of the stage ${e.stufe}: the same day from the sheet ("${e.frist.text}"), until the end of that working day (a case on a Saturday is due Monday). Afterwards the app marks the card overdue (\`FRIST\` in backend/kern/weiter.mjs); the device counts only minutes, \`frist_minuten: ${e.frist.minuten}\` in its flow leaves room for a weekend, then the app asks the stage again.`, `Frist der Stufe ${e.stufe}: am selben Tag aus dem Blatt („${e.frist.text}“), bis zum Ende dieses Arbeitstags (ein Fall vom Samstag ist Montag fällig). Danach markiert die App die Karte als überfällig (\`FRIST\` in backend/kern/weiter.mjs); das Gerät rechnet nur Minuten, \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow lässt einem Wochenende Platz, danach fragt die App die Stufe neu an.`)}`
+              : e.frist.arbeitstage
               ? `- ${t(`Deadline of the stage ${e.stufe}: ${e.frist.arbeitstage} working day${e.frist.arbeitstage === 1 ? "" : "s"} from the sheet ("${e.frist.text}"). The app counts Monday to Friday (public holidays not) and marks the card overdue afterwards (the count "overdue" above the board turns red) (\`FRIST\` in backend/kern/weiter.mjs); the device counts only minutes, \`frist_minuten: ${e.frist.minuten}\` in its flow (${dauer(e.frist.minuten, "en")}) leaves room for every weekend; when that runs out, the app asks the stage again. Whether the device takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${e.frist.arbeitstage} ${e.frist.arbeitstage === 1 ? "Arbeitstag" : "Arbeitstage"} aus dem Blatt („${e.frist.text}“). Die App zählt Montag bis Freitag (Feiertage nicht) und markiert die Karte danach als überfällig (die Zahl „überfällig“ über dem Board steht rot) (\`FRIST\` in backend/kern/weiter.mjs); das Gerät rechnet nur Minuten, \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow (${dauer(e.frist.minuten, "de")}) lässt jedem Wochenende Platz; läuft sie ab, fragt die App die Stufe neu an. Ob das Gerät so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
               : `- ${t(`Deadline of the stage ${e.stufe}: ${dauer(e.frist.minuten, "en")} from the sheet ("${e.frist.text}"), \`frist_minuten: ${e.frist.minuten}\` in its flow; afterwards the app marks the card overdue. Whether the device takes so long a deadline, its contract says (--contract).`, `Frist der Stufe ${e.stufe}: ${dauer(e.frist.minuten, "de")} aus dem Blatt („${e.frist.text}“), \`frist_minuten: ${e.frist.minuten}\` in ihrem Flow; danach markiert die App die Karte als überfällig. Ob das Gerät so lange Fristen nimmt, sagt sein Kontrakt (--contract).`)}`
             : `- ${t(`The sheet names no deadline for the stage ${e.stufe}: the app marks nothing overdue there, and the device asks again after the scaffold's 24 hours (\`frist_minuten: 1440\` in the flow).`, `Das Blatt nennt für die Stufe ${e.stufe} keine Frist: die App markiert dort nichts als überfällig, und das Gerät fragt nach den 24 Stunden der Vorlage von selbst neu an (\`frist_minuten: 1440\` im Flow).`)}`
@@ -1071,8 +1140,21 @@ export function planSections(sheet, sheetRef) {
           .map(
             (e) =>
               `- ${t(
-                `"${e.eilig.text}" at the stage ${e.stufe}: such cases run in a twin of its flow (\`_eilig\`) with \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " (\"immediately\" taken as one hour)" : ""}. The app recognises the case by a detail of the form that reads "${e.eilig.wort}" (a choice with that value, or a yes in a field of that name).`,
-                `„${e.eilig.text}“ bei der Stufe ${e.stufe}: solche Fälle laufen in einem Zwilling ihres Flows (\`_eilig\`) mit \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " („sofort“ als eine Stunde gelesen)" : ""}. Die App erkennt den Fall an einer Angabe des Formulars, die „${e.eilig.wort}“ lautet (eine Auswahl mit diesem Wert, oder ein Ja in einem Feld dieses Namens).`
+                `"${e.eilig.text}" at the stage ${e.stufe}: such cases run in a twin of its flow (\`_eilig\`) with \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " (\"immediately\" taken as one hour)" : ""}${e.eilig.arbeitstage === 0 ? " (\"the same day\": the card turns overdue at the end of that working day)" : ""}. The app recognises the case by a detail of the form that reads "${e.eilig.wort}" (a choice with that value, or a yes in a field of that name).`,
+                `„${e.eilig.text}“ bei der Stufe ${e.stufe}: solche Fälle laufen in einem Zwilling ihres Flows (\`_eilig\`) mit \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " („sofort“ als eine Stunde gelesen)" : ""}${e.eilig.arbeitstage === 0 ? " („am selben Tag“: die Karte wird am Ende dieses Arbeitstags überfällig)" : ""}. Die App erkennt den Fall an einer Angabe des Formulars, die „${e.eilig.wort}“ lautet (eine Auswahl mit diesem Wert, oder ein Ja in einem Feld dieses Namens).`
+              )}`
+          ),
+        // Ein zweiter Betrag nach einem Nein („spricht über eine kleinere Gutschrift“, „holt einen zweiten Kostenvoranschlag ein“):
+        // ein eigenes Feld, das erst in der Klärung eingetragen wird, und an dem die Schwelle neu eingereicht gilt (Fremdtest 13 nach K34).
+        ...sheet.decisions.rows
+          .filter((r) => !isNothing(r.stage) && beiNeinArt(r.no) === "klaeren" && schwelleLesen(r.cases))
+          .map((r) => [r, String(r.no).match(/\b(?:kleinere[nrs]?|niedrigere[nrs]?|geringere[nrs]?|reduzierte[nrs]?|zweite[nrs]?|neue[nrs]?|andere[nrs]?|smaller|lower|reduced|second|new|another)\s+([A-ZÄÖÜ][\wäöüßÄÖÜ-]+)/)])
+          .filter(([, m]) => m)
+          .map(
+            ([r, m]) =>
+              `- ${t(
+                `If no at ${r.stage.trim()}, the sheet names a second amount ("${m[0]}"): in the form a field of type amount with required "nach Nein" (e.g. "${m[1]} | Betrag | nach Nein"). It is entered in the clarification, the first amount stays as it was, and submitted again the threshold (${schwelleLesen(r.cases).text}) holds at the second one.`,
+                `Bei Nein der ${r.stage.trim()} nennt das Blatt einen zweiten Betrag („${m[0]}“): im Formular ein Feld vom Typ Betrag mit Pflicht „nach Nein“ (etwa „${m[1]} | Betrag | nach Nein“). Es wird in der Klärung eingetragen, der erste Betrag bleibt, wie er war, und neu eingereicht gilt die Schwelle (${schwelleLesen(r.cases).text}) am zweiten.`
               )}`
           ),
         // Ein Ausgang ohne Stufe danach: der Vorgang ist entschieden, und der nächste Schritt geschieht am Board.
@@ -1107,7 +1189,6 @@ export function planSections(sheet, sheetRef) {
             ]
           : []),
         `- ${t("The selection list of the scaffold (backend/kern/auswahl.mjs) carries sample companies: --plan-aktiv empties it when the form asks no selection; otherwise it is replaced with the house's entries (--auswahl \"<title>: <a>; <b>\") or emptied (--auswahl ohne).", "Die Auswahlliste der Vorlage (backend/kern/auswahl.mjs) trägt Beispielfirmen: --plan-aktiv leert sie, wenn das Formular keine Auswahl fragt; sonst wird sie durch die Einträge des Hauses ersetzt (--auswahl \"<Titel>: <a>; <b>\") oder geleert (--auswahl ohne).")}`,
-        `- ${t("The states on the board are the scaffold's (backend/kern/stufen.mjs), the approval column named after the first stage, after a branch \"Entschieden\" instead of \"Freigegeben\"; which further ones this process needs is set there, the steps of the sheet are the draft.", "Die Stände am Board sind die der Vorlage (backend/kern/stufen.mjs), die Spalte der Freigabe heißt wie die erste Stufe, nach einer Weiche „Entschieden“ statt „Freigegeben“; welche weiteren dieser Ablauf braucht, wird dort festgelegt, die Schritte des Blattes sind der Entwurf.")}`,
       ]),
     },
   ];

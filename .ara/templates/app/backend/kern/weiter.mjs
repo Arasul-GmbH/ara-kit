@@ -56,7 +56,11 @@
 /** Der Flow, der beim Einreichen entscheidet, wenn keine Bedingung einen anderen wählt; `null`: keiner. */
 export const ERSTER_FLOW = "freigabe";
 
-/** Was ein Nein in einem Flow heißt: "abgelehnt" (ohne Eintrag), "genehmigt" oder "klaeren". */
+/**
+ * Was ein Nein in einem Flow heißt: "abgelehnt" (ohne Eintrag), "genehmigt", "klaeren", oder an einer Weiche
+ * "ausgang:<kennung>": das Nein wählt diesen Ausgang (das Blatt nennt einen Ausgang „Ablehnung“, und der Knopf
+ * „Ablehnen“ ist er), mit der Begründung, und danach geht es weiter wie nach ihm.
+ */
 export const BEI_NEIN = {
 };
 
@@ -91,7 +95,8 @@ export const EILIG = {
 };
 
 /**
- * Die Frist je Flow, wie das Haus sie meint: `{ arbeitstage: 2 }` (Montag bis Freitag, Feiertage nicht) oder
+ * Die Frist je Flow, wie das Haus sie meint: `{ arbeitstage: 2 }` (Montag bis Freitag, Feiertage nicht; `0` heißt am
+ * selben Tag, bis zu seinem Ende) oder
  * `{ minuten: 60 }`. Beim Start einer Stufe rechnet die App daraus, bis wann entschieden sein soll; danach trägt die
  * Karte „überfällig“, auch nachdem die App die Stufe nach Ablauf neu angefragt hat. Das Gerät rechnet nur in Minuten:
  * bei Arbeitstagen ist seine Frist im Flow (`frist_minuten`) länger und lässt jedem Wochenende Platz.

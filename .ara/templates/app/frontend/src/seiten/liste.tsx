@@ -89,7 +89,9 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
   const wer = vorgang.status === "wartet" ? werEntscheidet(vorgang) : null;
   // Die Felder aus dem Plan (kern/formular.json), die keinen eigenen Platz in der Vorlage haben.
   const felder = useFormular().data?.felder;
-  const eigene = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name));
+  // Ein Feld, das die Person nicht sehen darf, kommt vom Backend ohne Wert (`kern/sicht.mjs`); es steht hier gar nicht.
+  const eigene = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name) && f.sieht !== false);
+  const eintragbar = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name) && f.aendert !== false);
   // Zuständig und Fälligkeit nur, wenn das Formular sie fragt oder ein Wert da ist: ein Plan ohne sie zeigt sie nicht.
   const fragt = (name: string) => !felder || felder.some((f) => f.name === name);
   return (
@@ -131,7 +133,15 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
       ))}
       {vorgang.bemerkung && <Angabe name="Bemerkung">{vorgang.bemerkung}</Angabe>}
       {vorgang.hinweis && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
-      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && datensatz && <Nachtragen vorgang={vorgang.id} leer={eigene.filter((f) => !wertText(f, datensatz.angaben?.[f.name]))} />}
+      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name]))} />}
+      {/* Nach einem Nein zur Klärung: der zweite Betrag (etwa die kleinere Gutschrift), bevor der Vorgang neu eingereicht wird. */}
+      {vorgang.status === "in arbeit" && vorgang.flow && datensatz && eintragbar.some((f) => f.nachNein && f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name])) && (
+        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachNein && f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name]))} />
+      )}
+      {/* Solange entschieden wird, nur was ohnehin nachgetragen wird: der Entscheider trägt es vor seiner Wahl ein. */}
+      {vorgang.status === "wartet" && datensatz && eintragbar.some((f) => f.nachher && f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name])) && (
+        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachher && f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name]))} />
+      )}
     </dl>
   );
 }

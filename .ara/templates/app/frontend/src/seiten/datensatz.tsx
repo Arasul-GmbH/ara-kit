@@ -389,14 +389,16 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
     { id: "notizen", titel: "Notizen", zahl: d.notizen },
   ];
 
-  const hauptText = (s: Stufe) => (s.freigabe ? "Zur Freigabe geben" : neben ? "Wieder aufnehmen" : s.name);
+  // Der Knopf nennt die Stufe, wie das Board sie nennt („An „Prüfung“ geben“), nicht „Freigabe“ (Fremdtest 11 nach K34, Runde 4).
+  const hauptText = (s: Stufe) => (s.freigabe ? `An „${s.name}“ geben` : neben ? "Wieder aufnehmen" : s.name);
+  const freigabeName = stufen.ablauf.find((s) => s.freigabe)?.name ?? "Freigabe";
 
   return (
     <>
       <Blatt
         offen={vorgang !== null}
         beiSchliessen={schliessen}
-        oben={<span>{`Nr. ${v.id}${wartet ? " · wartet auf Freigabe" : ""}`}</span>}
+        oben={<span>{`Nr. ${v.id}${wartet ? ` · wartet auf „${freigabeName}“` : ""}`}</span>}
         titel={v.titel}
         beschreibung={[d.auswahl_name, d.summe_cent ? euro(d.summe_cent) : null].filter(Boolean).join(" · ") || undefined}
         breite="breit"

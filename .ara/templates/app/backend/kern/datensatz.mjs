@@ -208,11 +208,21 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       // Nachtragen: am genehmigten Vorgang nur Angaben, und nur in Felder, die noch leer sind. Was
       // genehmigt wurde, bleibt; was erst später entsteht (ein neuer Voranschlag), kommt dazu.
       // Auch auf „angabe fehlt“: dort wartet der Vorgang genau auf diesen Nachtrag (kern/weiter.mjs, WARTET_AUF).
-      const nachtrag = inhalt && !darfAendern(vorgang) && (vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && !("auswahl" in rumpf) && !("positionen" in rumpf) && rumpf.angaben && typeof rumpf.angaben === "object";
+      // Solange eine Stufe entscheidet, gehen nur die Felder, die ohnehin nachgetragen werden (`nachher`): wer an der Weiche
+      // entscheidet, trägt die Materialkosten vor seiner Wahl ein, wie heute auf dem Laufzettel (Fremdtest 11 nach K34, Runde 4).
+      const nurNachher = (angaben) => Object.keys(angaben).length > 0 && Object.keys(angaben).every((name) => (formular.felder ?? []).some((f) => f.name === name && f.nachher));
+      const nachtrag =
+        inhalt &&
+        !darfAendern(vorgang) &&
+        !("auswahl" in rumpf) &&
+        !("positionen" in rumpf) &&
+        rumpf.angaben &&
+        typeof rumpf.angaben === "object" &&
+        (vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt" || (vorgang.status === "wartet" && nurNachher(rumpf.angaben)));
       if (nachtrag) {
         const belegt = Object.keys(rumpf.angaben).filter((name) => da.angaben?.[name] !== undefined && da.angaben?.[name] !== null && da.angaben?.[name] !== "");
         if (belegt.length) {
-          return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist genehmigt; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.join(", ")}). Nachtragen geht nur in leere Felder.` };
+          return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist ${vorgang.status === "wartet" ? "eingereicht" : "genehmigt"}; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.join(", ")}). Nachtragen geht nur in leere Felder.` };
         }
       }
       // Ein Feld, das erst nach der Freigabe entsteht (`nachher`), setzt nicht, wer einreicht: sonst setzte er die Bedingung einer Stufe selbst.
@@ -223,6 +233,11 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         const spaeter = (formular.felder ?? []).filter((f) => f.nachher && rumpf.angaben[f.name] !== undefined && rumpf.angaben[f.name] !== null && rumpf.angaben[f.name] !== "");
         if (spaeter.length) {
           return { status: 409, datensatz: null, fehler: `${spaeter.map((f) => f.bezeichnung || f.name).join(", ")} wird erst am genehmigten Vorgang nachgetragen, nicht beim Anlegen.` };
+        }
+        // Der zweite Betrag nach einem Nein (`nachNein`) entsteht erst in der Klärung: wer anlegt, setzt ihn nicht selbst.
+        const nachNein = (formular.felder ?? []).filter((f) => f.nachNein && rumpf.angaben[f.name] !== undefined && rumpf.angaben[f.name] !== null && rumpf.angaben[f.name] !== "");
+        if (nachNein.length) {
+          return { status: 409, datensatz: null, fehler: `${nachNein.map((f) => f.bezeichnung || f.name).join(", ")} wird erst nach einem Nein eingetragen, in der Klärung, nicht beim Anlegen.` };
         }
       }
       if (inhalt && !darfAendern(vorgang) && !nachtrag) {

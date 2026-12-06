@@ -47,12 +47,21 @@ One row per page. Nothing here is guessed: what was not answered stands under As
 
 ## Fields per form
 
-One row per field. Required: yes, no, "bei <value>" or "nachtragen" (only arises after the
+One row per field. Required: yes, no, "bei <value>", "nach Nein" (a second amount after a no) or "nachtragen" (only arises after the
 approval, say a new estimate). Check rule: "höchstens 12 Zeichen", "zwischen 1 und 100",
 "nicht negativ", "größer als 0"; a choice: "eins aus: A, B, C".
 
 | Form | Field | Type | Required | Example value | Check rule |
 | --- | --- | --- | --- | --- | --- |
+
+## States on the board
+
+One row per column of the board, in the order of the process: state, kind, what happens there.
+Kind: "start", "approval" (exactly one), "after", "aside" or "rejected" (exactly one). The kit
+writes the board from it.
+
+| State | Kind | What happens there |
+| --- | --- | --- |
 
 ## Buttons per role
 
@@ -79,6 +88,15 @@ is called in the house (client, project, case), who hands files to whom, and tha
 only the files handed to them and the approvals that concern them. A further role only with its
 reason in the human's words. The page where files are handed out, and the test "somebody else's
 file answers 404" with its result in staging.
+
+## Visibility per field
+
+One row per field that not everybody with access sees: who sees it, who changes it. Below, per
+role its accounts on the device ("- Accounts of the role Accounting: petersen"). "Everybody sees
+every field" is an answer.
+
+| Field | Who sees it | Who changes it |
+| --- | --- | --- |
 
 ## Connections
 

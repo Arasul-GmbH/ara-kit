@@ -171,8 +171,10 @@ export function vorgaenge({
     if (!f) return null;
     const ab = new Date(jetzt());
     if (f.minuten) return new Date(ab.getTime() + f.minuten * 60000).toISOString();
-    if (!f.arbeitstage) return null;
+    if (typeof f.arbeitstage !== "number") return null;
     const bis = new Date(ab);
+    // „Am selben Tag“ (0 Arbeitstage): bis zum Ende dieses Tages, am Wochenende bis zum Ende des Montags.
+    while (f.arbeitstage === 0 && (bis.getDay() === 0 || bis.getDay() === 6)) bis.setDate(bis.getDate() + 1);
     for (let n = 0; n < f.arbeitstage; ) {
       bis.setDate(bis.getDate() + 1);
       if (bis.getDay() !== 0 && bis.getDay() !== 6) n++;
@@ -383,6 +385,32 @@ export function vorgaenge({
     // Vorgang geht zurück in Arbeit, ohne Lauf: er lässt sich ändern und nach der Klärung neu einreichen. In jeder
     // Stufe, auch der ersten (Fremdtest 6 nach PR 141: „bei Nein klären sie eine günstigere Lösung“).
     const jetzt = vorgang.flow || flow;
+    // Nein an einer Weiche, deren einer Ausgang „Ablehnung“ heißt: das Nein ist dieser Ausgang (`BEI_NEIN` „ausgang:<kennung>“).
+    // Der Vorgang ist entschieden, mit der Begründung, und es geht weiter wie nach diesem Ausgang; sonst stünden „Ablehnen“
+    // und „Ablehnung“ als zwei Knöpfe nebeneinander (Fremdtest 13 nach K34, Runde 4).
+    const neinAusgang = /^ausgang:(.+)$/.exec(String(beiNein[stammVon(jetzt)] ?? ""))?.[1] ?? null;
+    if (stand === "abgelehnt" && vorgang.status === "wartet" && neinAusgang && !unterwegs.has(vorgang.id)) {
+      const stufe = stammVon(jetzt);
+      const wort = ausgaenge[stufe]?.[neinAusgang]?.wort ?? neinAusgang;
+      vorgang = { ...vorgang, ausgaenge: { ...(vorgang.ausgaenge ?? {}), [stufe]: neinAusgang } };
+      if (typeof ablage.ausgangMerken === "function") await ablage.ausgangMerken(vorgang.id, stufe, neinAusgang);
+      await melde(vorgang, "ausgang", freigabe.entschieden_von, { flow: stufe, ausgang: neinAusgang, wort, ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
+      unterwegs.add(vorgang.id);
+      try {
+        const weiterGelaufen = await naechsteStufe(vorgang, freigabe);
+        if (weiterGelaufen) return weiterGelaufen;
+      } finally {
+        unterwegs.delete(vorgang.id);
+      }
+      return await ablage.fortschreiben(vorgang.id, {
+        ...vorgang,
+        status: "genehmigt",
+        entschieden_von: freigabe.entschieden_von || null,
+        begruendung: freigabe.begruendung || null,
+        bemerkung: `${nameVon(stufe)}: „${wort}“${freigabe.begruendung ? `, Begründung: ${freigabe.begruendung}` : ""}.`,
+        hinweis: null,
+      });
+    }
     if (stand === "abgelehnt" && vorgang.status === "wartet" && beiNein[stammVon(jetzt)] === "klaeren" && typeof ablage.zurueckInArbeit === "function") {
       await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, es_gilt: "klaeren", ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
       // Was vor dieser Stufe genehmigt war, bleibt, und neu eingereicht geht der Vorgang wieder an genau diese Stufe
