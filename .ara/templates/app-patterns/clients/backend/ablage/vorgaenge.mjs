@@ -20,11 +20,22 @@
 import { likeMuster } from "./db.mjs";
 import { nurZugeordnete, sicht } from "./mandanten.mjs";
 
-const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, mandant, flow";
+const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, mandant, flow, ausgaenge";
+
+/** Die Ausgänge der Weichen (je Flow die Kennung) stehen als JSON in einer Spalte TEXT (Migration 006). */
+function alsAusgaenge(wert) {
+  if (!wert) return {};
+  try {
+    const gelesen = typeof wert === "string" ? JSON.parse(wert) : wert;
+    return gelesen && typeof gelesen === "object" ? gelesen : {};
+  } catch {
+    return {};
+  }
+}
 
 function alsVorgang(zeile) {
   return zeile
-    ? { ...zeile, id: Number(zeile.id), lauf: zeile.lauf ?? null, mandant: zeile.mandant === null ? null : Number(zeile.mandant) }
+    ? { ...zeile, id: Number(zeile.id), lauf: zeile.lauf ?? null, mandant: zeile.mandant === null ? null : Number(zeile.mandant), ausgaenge: alsAusgaenge(zeile.ausgaenge) }
     : null;
 }
 
@@ -140,6 +151,14 @@ export function vorgangsAblage(db, benutzer = null) {
     },
 
     /** Nach dem Ja einer Stufe die nächste, wie in der Vorlage, und nur, wenn dieser Name ihn sieht. */
+    /** Der Ausgang einer Weiche am Vorgang, je Flow (wie in der Ablage der Vorlage). */
+    async ausgangMerken(id, flow, ausgang) {
+      const jetzt = await ablage.eines(id);
+      if (!jetzt) return null;
+      await db.ausfuehren("UPDATE vorgaenge SET ausgaenge = $1 WHERE id = $2", [JSON.stringify({ ...jetzt.ausgaenge, [flow]: ausgang }), id]);
+      return ablage.eines(id);
+    },
+
     async weiterLaufen(id, { lauf, flow }) {
       await db.ausfuehren(
         `UPDATE vorgaenge

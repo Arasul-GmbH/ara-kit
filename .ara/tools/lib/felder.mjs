@@ -31,6 +31,7 @@ export const FELD_SEIT = Object.freeze({
   routen: 13,
   route_aufrufen: 13,
   abteilung: 15,
+  ausgaenge: 16,
 });
 
 /** Kennt ein Gerät mit dieser Kontraktzahl das Feld noch nicht? Ohne Zahl des Geräts wird nichts behauptet. */
@@ -437,7 +438,13 @@ export function decisionContext(entscheidung, app) {
   if (entscheidung.bedingung) teile.push(`Diese Stufe kommt ${entscheidung.nurWenn ?? `nur in diesen Fällen: ${satz(entscheidung.bedingung)}`}.`);
   if (entscheidung.grundlage) teile.push(`Worauf es sich stützt: ${satz(entscheidung.grundlage)}.`);
   teile.push(`Was im Vorgang steht, zeigt ${app} unter dieser Nummer.`);
-  teile.push("Bestätigen heißt: genehmigt; kommt danach noch eine Stufe, entscheidet sie als Nächstes.");
+  if (entscheidung.ausgaenge?.length) {
+    // Eine Weiche (Kontrakt 16): je Ausgang ein Knopf, und was danach geschieht.
+    const je = entscheidung.ausgaenge.map((a) => `„${a.wort}“${a.weiter ? ` (danach: ${satz(a.weiter)})` : ""}`);
+    teile.push(`Zu wählen ist ein Ausgang: ${je.join(" oder ")}.`);
+  } else {
+    teile.push("Bestätigen heißt: genehmigt; kommt danach noch eine Stufe, entscheidet sie als Nächstes.");
+  }
   teile.push(
     entscheidung.beiNein
       ? `Bei Nein, mit einer Begründung: ${satz(entscheidung.beiNein)}.`
@@ -473,8 +480,55 @@ export function applyDecisionText(text, stufe, entscheidung, app, { eigeneBeschr
 /** Der Name des Flows zu einer Stufe, die nur manchmal kommt: `freigabe_<stufe>`, hoechstens 31 Zeichen. */
 export function conditionalFlowName(label) {
   const stage = slug(label);
-  // `freigabe_freigabe` sagt nichts und `freigabe` waere der Flow der Vorlage selbst.
-  return kuerzen(`freigabe_${stage === "freigabe" ? "bedingt" : stage}`, 31);
+  // `freigabe_freigabe` sagt nichts und `freigabe` waere der Flow der Vorlage selbst. Heißt die Stufe schon
+  // „Freigabe Leitung“, ist `freigabe_leitung` ihr Name, nicht `freigabe_freigabe_leitung` (Fremdtest 12).
+  if (stage === "freigabe") return "freigabe_bedingt";
+  return kuerzen(stage.startsWith("freigabe_") ? stage : `freigabe_${stage}`, 31);
+}
+
+/** Der Name des Zwillings eines Flows für eilige Fälle („bei Notfall sofort“): `<flow>_eilig`, höchstens 31 Zeichen. */
+export function eilFlowName(flow) {
+  return `${kuerzen(flow, 31 - "_eilig".length)}_eilig`;
+}
+
+/**
+ * `--ausgaenge "Prüfung=Labor,Praxis|…"`: je Stufe die Ausgänge ihrer Weiche (Kontrakt 16). Zurück kommt
+ * Stufenname zu Wörtern, oder `{ error }`.
+ */
+export function parseAusgaengeArg(value) {
+  const out = {};
+  for (const teil of String(value ?? "").split("|").map((x) => x.trim()).filter(Boolean)) {
+    const at = teil.indexOf("=");
+    if (at < 0) return { error: t(`--ausgaenge: "${teil}" names no outcomes: "<stage>=<a>,<b>".`, `--ausgaenge: „${teil}“ nennt keine Ausgänge: "<Stufe>=<a>,<b>".`) };
+    const stufe = slug(teil.slice(0, at));
+    const worte = teil.slice(at + 1).split(",").map((x) => x.trim()).filter(Boolean);
+    if (worte.length < 2 || worte.length > 5) return { error: t(`--ausgaenge: a branch has two to five outcomes, "${teil}" has ${worte.length}.`, `--ausgaenge: eine Weiche hat zwei bis fünf Ausgänge, „${teil}“ hat ${worte.length}.`) };
+    if (new Set(worte.map(slug)).size !== worte.length) return { error: t(`--ausgaenge: two outcomes of "${teil}" have the same id.`, `--ausgaenge: zwei Ausgänge von „${teil}“ haben dieselbe Kennung.`) };
+    out[stufe] = worte;
+  }
+  return { ausgaenge: out };
+}
+
+/** `--zweig "Inhaber=Prüfung:Labor|…"`: an welchem Ausgang welcher Weiche eine Stufe hängt. */
+export function parseZweig(value) {
+  const out = {};
+  for (const teil of String(value ?? "").split("|").map((x) => x.trim()).filter(Boolean)) {
+    const m = teil.match(/^(.+?)=(.+?):(.+)$/);
+    if (!m) return { error: t(`--zweig: "${teil}" is not "<stage>=<branch stage>:<outcome>".`, `--zweig: „${teil}“ ist nicht "<Stufe>=<Stufe der Weiche>:<Ausgang>".`) };
+    out[slug(m[1])] = { stufe: slug(m[2]), wort: m[3].trim(), ausgang: slug(m[3]) };
+  }
+  return { zweig: out };
+}
+
+/** `--eilig "Bewertung=Notfall:60|…"`: je Stufe das Wort eiliger Fälle und ihre Frist in Minuten. */
+export function parseEilig(value) {
+  const out = {};
+  for (const teil of String(value ?? "").split("|").map((x) => x.trim()).filter(Boolean)) {
+    const m = teil.match(/^(.+?)=(.+?):(\d+)$/);
+    if (!m) return { error: t(`--eilig: "${teil}" is not "<stage>=<word>:<minutes>".`, `--eilig: „${teil}“ ist nicht "<Stufe>=<Wort>:<Minuten>".`) };
+    out[slug(m[1])] = { wort: m[2].trim(), minuten: Number(m[3]) };
+  }
+  return { eilig: out };
 }
 
 /**
@@ -513,14 +567,18 @@ export function parseBedingt(value, stufen = []) {
  * Namen, ohne Ausloeser (die App startet ihn). Im Kopf steht die Bedingung als Kommentar; `--check`
  * sucht, ob das Backend den Flow nennt, also ob jemand die Bedingung geschrieben hat.
  */
-export function conditionalFlow(scaffold, { stufe, bedingung }, { zeitpunkt = null } = {}) {
+export function conditionalFlow(scaffold, { stufe, bedingung }, { zeitpunkt = null, zweig = null } = {}) {
   const name = conditionalFlowName(stufe.bezeichnung || stufe.name);
   let out = applyFlowFields(scaffold, { stufen: [stufe] });
   out = out.replace(/^name:\s*\S+/m, `name: ${name}`);
   const note = `# Bedingung: ${bedingung.replace(/[\r\n]+/g, " ")}. Diesen Flow startet die App nur dann, im Backend.`;
   // Wann im Ablauf die Stufe kommt (Fremdtest 1 nach Fremdtest 5): nicht beim Einreichen, sondern nach dem Schritt, den das Blatt nennt.
   const wann = zeitpunkt ? `\n# Zeitpunkt: ${zeitpunkt.replace(/[\r\n]+/g, " ")}` : "";
-  return { name, text: out.replace(/^---\n/, `---\n${note}${wann}\n`) };
+  // Am Zweig einer Weiche (Kontrakt 16): nach welchem Flow, an welchem Ausgang, und welche Ausgänge es sonst gibt.
+  const amZweig = zweig
+    ? `\n# Zweig: ${zweig.nach}=${zweig.ausgang}${zweig.andere?.length ? `; andere: ${zweig.andere.join(", ")}` : ""}. Die Stufe kommt nur, wenn die Weiche dort diesen Ausgang wählt.\n# Ausgang: ${zweig.wort}`
+    : "";
+  return { name, text: out.replace(/^---\n/, `---\n${note}${wann}${amZweig}\n`) };
 }
 
 /**
@@ -1032,6 +1090,65 @@ export function flowFieldFindings(name, text) {
         t(
           `Flow ${name}, step ${stepName}: it names the stage "${stufe[1]}", and the header of the flow does not declare it under \`stufen\`.`,
           `Flow ${name}, Schritt ${stepName}: er nennt die Stufe „${stufe[1]}“, und der Kopf des Flows führt sie nicht unter \`stufen\` auf.`
+        )
+      );
+    }
+  }
+  return findings;
+}
+
+/**
+ * Die Ausgänge einer Weiche aus einem Freigabe-Schritt: `ausgaenge: ["Labor", "Praxis"]` (auch ohne
+ * Anführungszeichen). Je Schritt `{ schritt, ausgaenge }`, nur Schritte, die das Feld nennen.
+ */
+export function weichenImFlow(text) {
+  const header = String(text).split(/^---\s*$/m)[1] ?? String(text);
+  const out = [];
+  for (const step of header.split(/^ {2}- name:/m).slice(1)) {
+    const zeile = step.match(/^ {6}ausgaenge:\s*\[(.*)\]\s*$/m);
+    if (!zeile) continue;
+    const ausgaenge = zeile[1]
+      .split(",")
+      .map((x) => x.trim().replace(/^["']|["']$/g, "").trim())
+      .filter(Boolean);
+    out.push({ schritt: step.split("\n")[0].trim(), ausgaenge });
+  }
+  return out;
+}
+
+/** Die Kennung eines Ausgangs, wie das Gerät sie bildet: klein, Umlaute ausgeschrieben, sonst `_`. */
+export const ausgangKennung = (wort) => slug(wort);
+
+/**
+ * Was an einer Weiche nicht stimmt (Kontrakt 16): weniger als zwei, mehr als fünf oder zwei Ausgänge
+ * mit derselben Kennung weist das Gerät beim Einspielen ab, ein Gerät vor Kontrakt 16 kennt das Feld nicht.
+ */
+export function weicheFindings(name, text, deviceContract) {
+  const findings = [];
+  for (const { schritt, ausgaenge } of weichenImFlow(text)) {
+    if (ausgaenge.length < 2 || ausgaenge.length > 5) {
+      findings.push(
+        t(
+          `Flow ${name}, step ${schritt}: a branch has two to five outcomes, this one has ${ausgaenge.length}. The device refuses the flow.`,
+          `Flow ${name}, Schritt ${schritt}: eine Weiche hat zwei bis fünf Ausgänge, diese hat ${ausgaenge.length}. Das Gerät weist den Flow ab.`
+        )
+      );
+    }
+    const kennungen = ausgaenge.map(ausgangKennung);
+    const doppelt = kennungen.filter((k, i) => kennungen.indexOf(k) !== i);
+    if (doppelt.length) {
+      findings.push(
+        t(
+          `Flow ${name}, step ${schritt}: two outcomes have the same id (${[...new Set(doppelt)].join(", ")}). Name them so that they differ in letters, not only in case or punctuation.`,
+          `Flow ${name}, Schritt ${schritt}: zwei Ausgänge haben dieselbe Kennung (${[...new Set(doppelt)].join(", ")}). Benenne sie so, dass sie sich in Buchstaben unterscheiden, nicht nur in Groß- und Kleinschreibung oder Zeichen.`
+        )
+      );
+    }
+    if (geraetZuAlt("ausgaenge", deviceContract)) {
+      findings.push(
+        t(
+          `Flow ${name}, step ${schritt}: it is a branch (\`ausgaenge\`), and this device carries contract ${deviceContract}: branches came with contract ${FELD_SEIT.ausgaenge}. Bring the device up to date, or make the decision a yes or no.`,
+          `Flow ${name}, Schritt ${schritt}: er ist eine Weiche (\`ausgaenge\`), und dieses Gerät trägt Kontrakt ${deviceContract}: Weichen kamen mit Kontrakt ${FELD_SEIT.ausgaenge}. Das Gerät auf den neuen Stand bringen, oder die Entscheidung als Ja oder Nein bauen.`
         )
       );
     }

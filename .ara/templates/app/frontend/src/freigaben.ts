@@ -7,7 +7,7 @@
  *
  *   `GET  /api/freigabe-anfragen`                   was bei mir liegt
  *   `GET  /api/freigabe-anfragen/bei-anderen`       was ich entscheiden dürfte, das bei einem anderen liegt
- *   `POST /api/freigabe-anfragen/<id>/bestaetigen`  freigeben, mit den geänderten Feldern
+ *   `POST /api/freigabe-anfragen/<id>/bestaetigen`  freigeben, mit den geänderten Feldern; an einer Weiche mit dem Ausgang
  *   `POST /api/freigabe-anfragen/<id>/ablehnen`     ablehnen, mit Grund
  *   `POST /api/freigabe-anfragen/<id>/uebernehmen`  liegt danach bei mir
  *
@@ -27,7 +27,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import type { FreigabeEintrag, FreigabeFeld, FreigabeKorrektur, FreigabeStation } from "@marken";
+import type { FreigabeAusgang, FreigabeEintrag, FreigabeFeld, FreigabeKorrektur, FreigabeStation } from "@marken";
 import { SchnittstellenFehler, holeGeraet } from "./rahmen/schnittstelle";
 
 /** Die Kennung dieser App aus der Adresse: `/apps/<kennung>/` oder `/apps/<kennung>/test/`. */
@@ -49,6 +49,9 @@ interface Anfrage {
   liegt_bei?: string | null;
   felder?: FreigabeFeld[] | null;
   original?: string | null;
+  /** Seit Kontrakt 16: eine Weiche nennt ihre Ausgänge, je Ausgang ein Knopf. */
+  ausgaenge?: FreigabeAusgang[] | null;
+  ausgang?: string | null;
   frueher?: Array<{
     titel: string;
     stufe?: string | null;
@@ -72,6 +75,8 @@ export function alsEintrag(anfrage: Anfrage): FreigabeEintrag {
     angefragtAm: anfrage.angefragt_am,
     felder: anfrage.felder,
     original: anfrage.original,
+    ausgaenge: anfrage.ausgaenge ?? null,
+    ausgang: anfrage.ausgang ?? null,
     bisher: (anfrage.frueher ?? []).map((frueher) => ({
       titel: frueher.titel,
       stufe: frueher.stufe,
@@ -136,8 +141,12 @@ export function useUebernehmen() {
 export function useBestaetigen() {
   const speicher = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, felder }: { id: FreigabeEintrag["id"]; felder?: Record<string, string> }) =>
-      holeGeraet<{ korrekturen?: unknown[] }>(`/api/freigabe-anfragen/${id}/bestaetigen`, felder ? { felder } : {}),
+    // An einer Weiche (Kontrakt 16) geht der gewählte Ausgang mit; ohne ihn antwortet das Gerät dort 400.
+    mutationFn: ({ id, felder, ausgang }: { id: FreigabeEintrag["id"]; felder?: Record<string, string>; ausgang?: string }) =>
+      holeGeraet<{ korrekturen?: unknown[]; ausgang?: string }>(`/api/freigabe-anfragen/${id}/bestaetigen`, {
+        ...(felder ? { felder } : {}),
+        ...(ausgang ? { ausgang } : {}),
+      }),
     onSuccess: () => {
       void speicher.invalidateQueries({ queryKey: ["freigaben"] });
       void speicher.invalidateQueries({ queryKey: ["vorgaenge"] });

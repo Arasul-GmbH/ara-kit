@@ -15,6 +15,7 @@
  *   node .ara/tools/app.mjs --app beispiel --add-pattern clients,receipts [--akte "das Haus, die Häuser"]   wire patterns in
  *   node .ara/tools/app.mjs --app beispiel --akte "<der Fall, die Fälle>"   the house's word in pattern 7
  *   node .ara/tools/app.mjs --app beispiel --formular          write the form "Neu" again from the active plan
+ *   node .ara/tools/app.mjs --app beispiel --auswahl "Kunde: A; B"   the selection list of the form; --auswahl ohne empties it
  *   node .ara/tools/app.mjs --app beispiel --symbole [--prozess <sheet>]   pictures that fit; set one with --symbol <name>
  *   node .ara/tools/app.mjs --app beispiel --connections [--prozess <sheet>]   which services from outside the app uses
  *   with --new also: --symbol <name>, --abteilung <name>, --stufen "<a>|<b>", --bedingt "<stage>=<when>|…"
@@ -166,6 +167,9 @@ import {
   applyRecognition,
   contractTenFindings,
   flowFieldFindings,
+  weicheFindings,
+  weichenImFlow,
+  ausgangKennung,
   flowNameFindings,
   liefertErgebnis,
   originalProblem,
@@ -180,6 +184,10 @@ import {
   testsNameFlow,
   testsCondition,
   conditionalFlowName,
+  eilFlowName,
+  parseAusgaengeArg,
+  parseZweig,
+  parseEilig,
   contractKnowsChangeText,
   leftoverScaffoldFinding,
   parseAenderungstext,
@@ -199,7 +207,7 @@ import { contractRows, fillPath, listOf, routeRows, shareWays } from "./lib/admi
 import { kontenMitZugang, kreisHinweis, nutztFreigaben } from "./lib/kreis.mjs";
 import { addPatterns, wirablePatterns, wiringLines } from "./lib/wiring.mjs";
 import { AKTE_DATEIEN, akteAusText, akteSchreiben, nenne, parseAkte } from "./lib/akte.mjs";
-import { appFormular, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI } from "./lib/formular.mjs";
+import { appFormular, AUSWAHL_DATEI, auswahlIstBeispiel, auswahlSchreiben, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI, parseAuswahl } from "./lib/formular.mjs";
 import { beiNeinArt, checkSheet, deriveApp, findSheet, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
 import { bedingungenSchreiben, bedingungImCode, bedingungPlanen, schwelleLesen } from "./lib/bedingung.mjs";
 
@@ -233,6 +241,10 @@ if (process.argv.length <= 2) {
         '  --abteilung "<name>"     the department the app stands under in the store (Einkauf, Produktion, Vertrieb, Verwaltung or your own, at most 40 characters). With --new it goes into the new app, without it into app.json of an existing one',
         '  --stufen "<a>,<b>"       with --new: named approval stages of the flow, at most five',
         '  --bedingt "<a>=<when>|<b>=<when>"  with --new: stages that come only in some cases; each gets a flow of its own that the app starts only then',
+        '  --ausgaenge "<stage>=<a>,<b>|…"  with --new: a decision that is a branch (contract 16): two to five named outcomes instead of yes or no',
+        '  --zweig "<stage>=<branch stage>:<outcome>|…"  with --new: a stage that comes only at one outcome of a branch',
+        '  --eilig "<stage>=<word>:<minutes>|…"  with --new: urgent cases ("bei Notfall sofort") get a twin flow with a shorter deadline',
+        '  --auswahl "<title>: <a>; <b>"  the selection list of the form "Neu"; --auswahl ohne empties it (the scaffold\'s sample companies go)',
         "  --arten <a>,<b>          with --new: kinds of the flow, autonom and/or ergebnis_bestaetigen",
         `  ${FLAG_AUSLOESER} "<list>"     with --new: triggers, hand, zeitplan:<five fields>, ereignis:<name>`,
         '  --felder "<a>,<b>"       with --new: what the device reads out of a document, shown in the approval (at most ten)',
@@ -290,6 +302,10 @@ if (process.argv.length <= 2) {
         '  --abteilung "<name>"     die Abteilung, unter der die App im Store steht (Einkauf, Produktion, Vertrieb, Verwaltung oder eine eigene, höchstens 40 Zeichen). Mit --new in die neue App, ohne in die app.json einer bestehenden',
         '  --stufen "<a>,<b>"       mit --new: benannte Freigabestufen des Flows, höchstens fünf',
         '  --bedingt "<a>=<wann>|<b>=<wann>"  mit --new: Stufen, die nur in manchen Fällen kommen; jede bekommt einen eigenen Flow, den die App nur dann startet',
+        '  --ausgaenge "<Stufe>=<a>,<b>|…"  mit --new: eine Entscheidung, die eine Weiche ist (Kontrakt 16): zwei bis fünf benannte Ausgänge statt Ja oder Nein',
+        '  --zweig "<Stufe>=<Stufe der Weiche>:<Ausgang>|…"  mit --new: eine Stufe, die nur an einem Ausgang einer Weiche kommt',
+        '  --eilig "<Stufe>=<Wort>:<Minuten>|…"  mit --new: eilige Fälle („bei Notfall sofort“) bekommen einen Zwillingsflow mit kürzerer Frist',
+        '  --auswahl "<Titel>: <a>; <b>"  die Auswahlliste des Formulars „Neu“; --auswahl ohne leert sie (die Beispielfirmen der Vorlage gehen)',
         "  --arten <a>,<b>          mit --new: Arten des Flows, autonom und/oder `ergebnis_bestaetigen`",
         `  ${FLAG_AUSLOESER} "<liste>"    mit --new: Auslöser, hand, zeitplan:<fünf Felder>, ereignis:<name>`,
         '  --felder "<a>,<b>"       mit --new: was das Gerät aus einem Dokument liest und die Freigabe zeigt (höchstens zehn)',
@@ -571,6 +587,18 @@ function createApp(name) {
     if (parsed.error) fail(parsed.error);
     fields.bedingt = parsed.bedingt;
   }
+  // Kontrakt 16: Weichen mit benannten Ausgängen, Stufen an einem Zweig, und eilige Fälle mit kürzerer Frist.
+  for (const [flag, parse, key] of [
+    ["ausgaenge", parseAusgaengeArg, "ausgaenge"],
+    ["zweig", parseZweig, "zweig"],
+    ["eilig", parseEilig, "eilig"],
+  ]) {
+    if (arg[flag] === undefined) continue;
+    if (arg[flag] === true) fail(t(`--${flag} needs a value.`, `--${flag} braucht eine Angabe.`));
+    const parsed = parse(arg[flag]);
+    if (parsed.error) fail(parsed.error);
+    fields[key] = parsed[key];
+  }
   // Die Erkennung (Kontrakt 10): Felder, welche davon änderbar sind, und das Original links.
   for (const flag of ["aenderbar", "original"]) {
     if (arg[flag] !== undefined && arg.felder === undefined) {
@@ -645,6 +673,9 @@ function createApp(name) {
     const manifestFile = join(dir, "app.json");
     writeFileSync(manifestFile, `${JSON.stringify(setZeigtFreigaben(JSON.parse(readFileSync(manifestFile, "utf8"))), null, 2)}\n`);
   }
+  // In welchem Flow eine Stufe entscheidet: die Stufen, die immer kommen, in `freigabe`, jede andere in ihrem eigenen.
+  const flowDerStufe = (stufe) =>
+    (fields.stufen ?? []).some((x) => x.name === stufe) ? "freigabe" : conditionalFlowName((fields.bedingt ?? []).find((e) => e.stufe.name === stufe)?.stufe.bezeichnung || stufe);
   if (fields.arten || fields.ausloeser || fields.stufen || fields.felder || fields.bedingt) {
     const flowFile = join(dir, "flows", "freigabe.md");
     // Liefert der Flow ein Ergebnis, übergibt das Gerät es nach der letzten Stufe an die Route des Backends.
@@ -665,7 +696,12 @@ function createApp(name) {
     const bedingte = [];
     for (const eintrag of fields.bedingt ?? []) {
       const zeitpunkt = entscheidungZu(eintrag.stufe.name)?.zeitpunkt ?? null;
-      const eigener = conditionalFlow(geruest, eintrag, { zeitpunkt });
+      // Am Zweig einer Weiche: nach deren Flow, an genau diesem Ausgang (Kontrakt 16).
+      const z = fields.zweig?.[eintrag.stufe.name] ?? null;
+      const zweig = z
+        ? { nach: flowDerStufe(z.stufe), ausgang: z.ausgang, wort: z.wort, andere: (fields.ausgaenge?.[z.stufe] ?? []).map((w) => stageSlug(w)).filter((k) => k !== z.ausgang) }
+        : null;
+      const eigener = conditionalFlow(geruest, eintrag, { zeitpunkt, zweig });
       writeFileSync(join(dir, "flows", `${eigener.name}.md`), eigener.text);
       bedingte.push(eigener.name);
       // Wo die Bedingung hingehört, steht in der Datei selbst. Liest das Kit sie aus Feld und Schwelle, schreibt es
@@ -673,13 +709,16 @@ function createApp(name) {
       if (existsSync(weiterDatei)) {
         const text = readFileSync(weiterDatei, "utf8");
         const schwelle = schwelleLesen(eintrag.bedingung);
-        const zeile = `  // ${eigener.name}: kommt ${onlyWhen(eintrag.bedingung, { de: true })}${zeitpunkt ? `, ${zeitpunkt}` : ""}. Noch zu schreiben, mit Test in test/.${schwelle ? ` Das Kit schreibt sie mit --plan-aktiv selbst, sobald das Formular ein Feld vom Typ ${schwelle.euro ? "Betrag" : "Zahl"} dafür hat.` : ""} Entsteht der Wert erst nach dem Einreichen, bleibt sein Feld frei und wird am genehmigten Vorgang nachgetragen.${/euro|€|\beur\b|betrag|kosten|preis/i.test(eintrag.bedingung) ? " Beträge stehen in angaben in Cent: 5.000 Euro sind 500000." : ""}`;
+        const amZweig = zweig ? ` Am Zweig der Weiche: nach ${zweig.nach}, nur am Ausgang „${zweig.wort}“ (ausgang === "${zweig.ausgang}").` : "";
+        const zeile = `  // ${eigener.name}: kommt ${onlyWhen(eintrag.bedingung, { de: true })}${zeitpunkt ? `, ${zeitpunkt}` : ""}. Noch zu schreiben, mit Test in test/.${amZweig}${schwelle ? ` Das Kit schreibt sie mit --plan-aktiv selbst, sobald das Formular ein Feld vom Typ ${schwelle.euro ? "Betrag" : "Zahl"} dafür hat.` : ""} Entsteht der Wert erst nach dem Einreichen, bleibt sein Feld frei und wird am genehmigten Vorgang nachgetragen.${/euro|€|\beur\b|betrag|kosten|preis/i.test(eintrag.bedingung) ? " Beträge stehen in angaben in Cent: 5.000 Euro sind 500000." : ""}`;
         writeFileSync(
           weiterDatei,
           text
             .replace("  // Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier.\n", (m) => `${m}${zeile}\n`)
             .replace("export const BEI_NEIN = {\n", (m) => `${m}${neinZeile(eigener.name, entscheidungZu(eintrag.stufe.name)?.beiNein)}\n`)
         );
+        // Hängt die Stufe nur am Zweig, ohne Wert aus dem Formular, steht die Bedingung jetzt schon fest: das Kit schreibt sie mit Test.
+        if (zweig) bedingungenSchreiben({ backendDir: join(dir, "backend"), flows: { [eigener.name]: eigener.text }, felder: [] });
       }
     }
     // Was ein Nein in der Stufe heißt, die immer kommt: nur „klaeren“ ändert dort etwas (ein Ja davor gibt es nicht).
@@ -728,10 +767,14 @@ function createApp(name) {
         if (entscheidung) text = applyDecisionText(text, stufe, entscheidung, titel, { eigeneBeschreibung: file !== "freigabe.md" });
         // Die Frist aus „Wann“ des Blattes statt der 24 Stunden der Vorlage.
         if (entscheidung?.frist) text = text.replace(new RegExp(`( {6}stufe: ${stufe.name}\\n[\\s\\S]*?frist_minuten: )\\d+`), (_, kopf) => `${kopf}${entscheidung.frist.minuten}`);
+        // Eine Weiche (Kontrakt 16): der Schritt fragt nach einem Ausgang statt nach Ja oder Nein.
+        const worte = fields.ausgaenge?.[stufe.name];
+        if (worte) text = text.replace(new RegExp(`( {6}stufe: ${stufe.name}\\n(?: {6,}.*\\n)*? {6}frist_minuten: \\d+\\n)`), (block) => `${block}      ausgaenge: [${worte.map((w) => JSON.stringify(w)).join(", ")}]\n`);
       }
       writeFileSync(flowFile, text);
     }
   }
+  if (fields.ausgaenge || fields.eilig || blatt?.entscheidungen.length) weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe });
 
   // Das Aussehen kommt aus dem Spiegel, wenn einer da ist. Es ist EIN Stueck:
   // der Ordner `marken/`, das Paket der Bibliothek. Er traegt die Bausteine,
@@ -919,6 +962,67 @@ function createPlan(app, titel, sections = [], meldungen = null) {
   );
 }
 
+/**
+ * Kontrakt 16 in einer neuen App aus dem Prozessblatt: je Weiche ihre Ausgänge in `AUSGAENGE` (was danach
+ * geschieht, für den Menschen am Vorgang), je Flow der Entscheider aus dem Blatt in `ENTSCHEIDER` (Konten aus
+ * dem Plan, geschrieben mit --plan-aktiv), und je eiliger Stufe ein Zwilling mit kürzerer Frist.
+ */
+function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
+  const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
+  const serverDatei = join(dir, "backend", "server.mjs");
+  if (!existsSync(weiterDatei)) return;
+  let weiterText = readFileSync(weiterDatei, "utf8");
+  const entscheidungZu = (name) => blatt?.entscheidungen.find((e) => stageSlug(e.stufe) === name) ?? null;
+  const vorhanden = (flow) => existsSync(join(dir, "flows", `${flow}.md`));
+  // Die Ausgänge je Weiche, mit dem Schritt, mit dem es danach weitergeht.
+  const ausgaengeZeilen = Object.entries(fields.ausgaenge ?? {}).map(([stufe, worte]) => {
+    const e = entscheidungZu(stufe);
+    const je = worte.map((w) => {
+      const aus = e?.ausgaenge?.find((a) => a.kennung === stageSlug(w) || a.wort === w);
+      return `${stageSlug(w)}: { wort: ${JSON.stringify(w)}, weiter: ${aus?.weiter ? JSON.stringify(aus.weiter) : "null"} }`;
+    });
+    return `  ${flowDerStufe(stufe)}: { ${je.join(", ")} },`;
+  });
+  if (ausgaengeZeilen.length) weiterText = weiterText.replace(/^export const AUSGAENGE = \{\n/m, (m) => `${m}${ausgaengeZeilen.join("\n")}\n`);
+  // Wer je Flow entscheidet: aus dem Blatt die Person oder Rolle, die Konten aus dem Plan.
+  const flowsMitStufen = new Map();
+  for (const e of blatt?.entscheidungen ?? []) {
+    const flow = flowDerStufe(stageSlug(e.stufe));
+    if (!vorhanden(flow)) continue;
+    flowsMitStufen.set(flow, [...(flowsMitStufen.get(flow) ?? []), e]);
+  }
+  const entscheiderZeilen = [...flowsMitStufen].map(([flow, liste]) => {
+    const wer = liste.map((e) => `${e.stufe}: ${e.entscheider?.art === "rolle" ? "Rolle" : "Person"} „${String(e.wer || "im Blatt nicht gesagt").replace(/\s+/g, " ")}“`).join("; ");
+    const mehrere = liste.length > 1 ? " Mehrere Stufen in einem Lauf: die App zieht den Kreis für den ganzen Lauf, je Stufe setzt ihn der Administrator in der Verwaltung." : "";
+    return `  ${flow}: null, // ${wer}. Konten am Gerät: offen, aus dem Plan mit --plan-aktiv.${mehrere}`;
+  });
+  if (entscheiderZeilen.length) weiterText = weiterText.replace(/^export const ENTSCHEIDER = \{\n/m, (m) => `${m}${entscheiderZeilen.join("\n")}\n`);
+  // Eilige Fälle: ein Zwilling des Flows mit der kürzeren Frist, ohne Bedingung im Kopf (die App wählt ihn statt des Flows).
+  const eilZeilen = [];
+  const zwillinge = [];
+  for (const [stufe, eil] of Object.entries(fields.eilig ?? {})) {
+    const flow = flowDerStufe(stufe);
+    if (!vorhanden(flow)) continue;
+    const name = eilFlowName(flow);
+    let text = readFileSync(join(dir, "flows", `${flow}.md`), "utf8");
+    text = text
+      .replace(/^name:\s*\S+/m, `name: ${name}`)
+      .replace(/^# (?:Bedingung|Zeitpunkt|Zweig|Ausgang): .*\n/gm, "")
+      .replace(new RegExp(`( {6}stufe: ${stufe}\\n[\\s\\S]*?frist_minuten: )\\d+`), (_, kopf) => `${kopf}${eil.minuten}`)
+      .replace(/^---\n/, `---\n# Eilig: ${eil.wort}. Zwilling von ${flow} mit der Frist ${eil.minuten} Minuten: die App startet ihn statt ${flow}, wenn eine Angabe des Falls „${eil.wort}“ ist (EILIG in backend/kern/weiter.mjs).\n`)
+      .replace(/^beschreibung: (.*)$/m, (_, b) => `beschreibung: ${JSON.stringify(`${b.replace(/^"|"$/g, "").replace(/[.\s]+$/, "")}, bei ${eil.wort} mit kürzerer Frist.`)}`);
+    writeFileSync(join(dir, "flows", `${name}.md`), text);
+    eilZeilen.push(`  ${flow}: { flow: ${JSON.stringify(name)}, wort: ${JSON.stringify(eil.wort)} },`);
+    zwillinge.push(name);
+  }
+  if (eilZeilen.length) weiterText = weiterText.replace(/^export const EILIG = \{\n/m, (m) => `${m}${eilZeilen.join("\n")}\n`);
+  writeFileSync(weiterDatei, weiterText);
+  if (zwillinge.length && existsSync(serverDatei)) {
+    const text = readFileSync(serverDatei, "utf8");
+    writeFileSync(serverDatei, text.replace(/^const geraete = \{\n/m, (m) => `${m}${zwillinge.map((n) => `  ${n}: anschluss(vereinbarung, process.env, { name: NAME, flow: ${JSON.stringify(n)} }),\n`).join("")}`));
+  }
+}
+
 // Die README einer neuen App beschreibt die App, nicht die Vorlage (K17, Fremdtest 06.10.2026):
 // Rollen und Ausprobieren stehen von der ersten Minute darin, der Zweck folgt dem Plan.
 function readmeRollen(fields, blatt = null) {
@@ -1038,6 +1142,80 @@ function offeneKonten(planText) {
 }
 
 /**
+ * Die Antwort auf „Konten am Gerät“ je Stufe (Kontrakt 16, Fremdtests 11 und 12): wer im Haus entscheidet,
+ * entscheidet am Gerät unter einem Konto. `--plan-aktiv` schreibt sie in `ENTSCHEIDER` (kern/weiter.mjs),
+ * und die App nennt sie beim Start jeder Stufe dem Gerät: dann entscheidet nur, wen das Blatt nennt.
+ * Zurück kommen die Sätze für den Menschen.
+ */
+function entscheiderAnwenden(app, planText) {
+  const weiterDatei = join(app.dir, "backend", "kern", "weiter.mjs");
+  if (!existsSync(weiterDatei)) return [];
+  let text = readFileSync(weiterDatei, "utf8");
+  const zeilen = [];
+  const offen = [];
+  const jeFlow = new Map();
+  for (const m of String(planText).matchAll(/^- (?:Nach Schritt|After step) \d+, ([^:\n]+?): .*?(?:Konten am Gerät|accounts on the device): (.+?)\s*$/gim)) {
+    const stufe = m[1].trim();
+    const antwort = m[2].replace(/\.\s+(?:Frage für|Question for) \/app:.*$/i, "").replace(/\s*\((?:fragt|asks)[^)]*\)\s*$/i, "").replace(/^(?:Annahme|Assumption):\s*/i, "").replace(/[.\s]+$/, "").trim();
+    const bedingt = conditionalFlowName(stufe);
+    const flow = existsSync(join(app.dir, "flows", `${bedingt}.md`)) ? bedingt : "freigabe";
+    if (/^(?:offen|open)\b/i.test(antwort)) {
+      offen.push(stufe);
+      continue;
+    }
+    let wert;
+    if (/^(?:alle|jeder|jede|all|everybody|anyone)\b/i.test(antwort)) wert = null;
+    else if (/^(?:admin|administrator(?:en)?|die administratoren|the administrators)$/i.test(antwort)) wert = { rolle: "admin" };
+    else {
+      const konten = antwort
+        .replace(/\([^)]*\)/g, " ")
+        .split(/\s*[,;]\s*|\s+(?:und|oder|and|or)\s+/)
+        .map((x) => x.trim().replace(/^[„"']|[“"']$/g, ""))
+        .filter((x) => /^[A-Za-z0-9._@-]{1,100}$/.test(x));
+      if (!konten.length) {
+        zeilen.push(t(`${stufe}: "${antwort}" names no account; write the account names, "admin" or "alle".`, `${stufe}: „${antwort}“ nennt kein Konto; schreib die Kontonamen, „admin“ oder „alle“.`));
+        continue;
+      }
+      wert = { konten };
+    }
+    const vorher = jeFlow.get(flow);
+    // Zwei Stufen im selben Lauf: der Kreis des Laufs umfasst beide; je Stufe zieht ihn der Administrator enger.
+    if (vorher === undefined) jeFlow.set(flow, { wert, stufen: [stufe] });
+    else jeFlow.set(flow, { wert: vorher.wert?.konten && wert?.konten ? { konten: [...new Set([...vorher.wert.konten, ...wert.konten])] } : vorher.wert === null || wert === null ? null : vorher.wert, stufen: [...vorher.stufen, stufe] });
+  }
+  for (const [flow, { wert, stufen }] of jeFlow) {
+    const code = wert === null ? "null" : wert.rolle ? `{ rolle: "admin" }` : `{ konten: ${JSON.stringify(wert.konten)} }`;
+    const wer = wert === null ? t("everybody with access", "jeder mit Zugang") : wert.rolle ? t("the administrators", "die Administratoren") : wert.konten.join(", ");
+    const zeile = new RegExp(`^  ${flow}: [^\\n]*?,( // [^\\n]*)?$`, "m");
+    // Nur im Block ENTSCHEIDER: BEI_NEIN, NAMEN und AUSGAENGE tragen dieselben Flow-Namen.
+    const anfang = text.indexOf("export const ENTSCHEIDER = {");
+    const ende = anfang < 0 ? -1 : text.indexOf("\n};", anfang);
+    const block = ende < 0 ? "" : text.slice(anfang, ende);
+    if (!zeile.test(block)) {
+      zeilen.push(t(`${stufen.join(", ")}: the line of ${flow} in ENTSCHEIDER (backend/kern/weiter.mjs) is missing; write: ${flow}: ${code},`, `${stufen.join(", ")}: die Zeile von ${flow} in ENTSCHEIDER (backend/kern/weiter.mjs) fehlt; schreib: ${flow}: ${code},`));
+      continue;
+    }
+    text = text.slice(0, anfang) + block.replace(zeile, (_, kommentar = "") => `  ${flow}: ${code},${kommentar.replace(/Konten am Gerät: offen, aus dem Plan mit --plan-aktiv\./, `Konten am Gerät laut Plan: ${wer}.`)}`) + text.slice(ende);
+    zeilen.push(
+      t(
+        `Who decides ${stufen.join(", ")} (${flow}): ${wer}. The app names it to the device at every start; on the device the administrator can set it per stage as well (Administration, the app, Stages, Decider).`,
+        `Wer ${stufen.join(", ")} entscheidet (${flow}): ${wer}. Die App nennt es dem Gerät bei jedem Start; am Gerät kann der Administrator es zusätzlich je Stufe festlegen (Verwaltung, die App, Stufen, Entscheider).`
+      )
+    );
+  }
+  writeFileSync(weiterDatei, text);
+  if (offen.length) {
+    zeilen.push(
+      t(
+        `Still open, who decides on the device: ${offen.join(", ")}. Until the plan names the accounts, everybody the app is released to may decide there. Ask, write the answer into the line ("accounts on the device: <name>"), then --plan-aktiv, or --formular once the plan is active.`,
+        `Noch offen, wer am Gerät entscheidet: ${offen.join(", ")}. Bis der Plan die Konten nennt, darf dort jeder entscheiden, dem die App freigegeben ist. Frag nach, schreib die Antwort in die Zeile („Konten am Gerät: <name>“), dann --plan-aktiv, oder --formular, wenn der Plan schon aktiv ist.`
+      )
+    );
+  }
+  return zeilen;
+}
+
+/**
  * Was die Antworten auf die Kontofrage heißen. „Konto am Gerät: nein, … trägt ein“: der Text der
  * Freigabe sagt, wer im Haus einträgt, und die Meldung sagt, wem der Administrator den Flow freigibt.
  * Bis dahin verlangte `--plan-aktiv` die Antwort und benutzte sie nicht (Fremdtest A nach PR 140).
@@ -1089,8 +1267,16 @@ function formularAusDemPlan(app, file, formular) {
     return [t(`The plan names ${formular.felder.length} fields, and this app has no ${FORMULAR_DATEI} (it is older than kit 0.104.0): its form follows the plan only by hand.`, `Der Plan nennt ${formular.felder.length} Felder, und diese App hat keine ${FORMULAR_DATEI} (sie ist älter als Kit 0.104.0): ihr Formular folgt dem Plan nur von Hand.`)];
   }
   formularSchreiben(app.dir, formular, `plan ${file}`);
+  // Fragt das Formular die Auswahlliste nicht, gehen die Beispielfirmen der Vorlage nicht mit ins Paket (Fremdtests 11 und 12).
+  const ohneListe = !formular.felder.some((f) => f.typ === "liste") && auswahlIstBeispiel(app.dir) && auswahlSchreiben(app.dir, { eintraege: [] });
   // Erst das Formular, dann was daraus für die Bedingungen der Stufen folgt.
-  return [...formularZeilen(formular), ...bedingungenAusFormular(app, formular.felder)];
+  return [
+    ...formularZeilen(formular),
+    ...(ohneListe
+      ? [t(`The form asks no selection list: the scaffold's sample companies are gone from ${AUSWAHL_DATEI}.`, `Das Formular fragt keine Auswahlliste: die Beispielfirmen der Vorlage sind aus ${AUSWAHL_DATEI} entfernt.`)]
+      : []),
+    ...bedingungenAusFormular(app, formular.felder),
+  ];
 }
 
 /** Was `--plan-aktiv` und `--formular` über das geschriebene Formular sagen. */
@@ -1130,8 +1316,8 @@ function bedingungenAusFormular(app, felder) {
     if (e.geschrieben) {
       return [
         t(
-          `Condition of ${e.flow} written by the kit: ${e.zeile} (backend/kern/weiter.mjs, field "${e.feld.bezeichnung}"), with its test backend/test/bedingung_${e.flow}.test.mjs.`,
-          `Bedingung von ${e.flow} vom Kit geschrieben: ${e.zeile} (backend/kern/weiter.mjs, Feld „${e.feld.bezeichnung}“), mit Test backend/test/bedingung_${e.flow}.test.mjs.`
+          `Condition of ${e.flow} written by the kit: ${e.zeile} (backend/kern/weiter.mjs${e.feld ? `, field "${e.feld.bezeichnung}"` : ", the outcome of the branch"}), with its test backend/test/bedingung_${e.flow}.test.mjs.`,
+          `Bedingung von ${e.flow} vom Kit geschrieben: ${e.zeile} (backend/kern/weiter.mjs${e.feld ? `, Feld „${e.feld.bezeichnung}“` : ", der Ausgang der Weiche"}), mit Test backend/test/bedingung_${e.flow}.test.mjs.`
         ),
       ];
     }
@@ -1197,7 +1383,7 @@ function shiftPlan(app, file, to) {
     });
   }
   const zweck = to === "aktiv" && readmeZweck(app, file);
-  const formularZeilen = to === "aktiv" ? [...formularAusDemPlan(app, file, formular), ...kontenAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8"))] : [];
+  const formularZeilen = to === "aktiv" ? [...formularAusDemPlan(app, file, formular), ...kontenAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...entscheiderAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8"))] : [];
   console.log(
     [
       `${file}: ${moved.from} → ${moved.to}`,
@@ -1808,13 +1994,26 @@ if (!wantsDevice) {
     shiftPlan(app, arg["plan-erledigt"], "erledigt");
     process.exit(0);
   }
+  if (arg.auswahl !== undefined && !arg.new) {
+    if (!app.exists) fail(t(`The app ${name} does not exist yet. First --new.`, `Die App ${name} gibt es noch nicht. Zuerst --new.`));
+    const gewaehlt = parseAuswahl(arg.auswahl === true ? "" : arg.auswahl);
+    if (gewaehlt.error) fail(gewaehlt.error);
+    if (!auswahlSchreiben(app.dir, gewaehlt)) fail(t(`${name} has no ${AUSWAHL_DATEI}.`, `${name} hat keine ${AUSWAHL_DATEI}.`));
+    console.log(
+      gewaehlt.eintraege.length
+        ? t(`The selection list "${gewaehlt.titel}" now has ${gewaehlt.eintraege.length} entries (${AUSWAHL_DATEI}).`, `Die Auswahlliste „${gewaehlt.titel}“ hat jetzt ${gewaehlt.eintraege.length} Einträge (${AUSWAHL_DATEI}).`)
+        : t(`The selection list is empty, the sample companies are gone (${AUSWAHL_DATEI}).`, `Die Auswahlliste ist leer, die Beispielfirmen sind weg (${AUSWAHL_DATEI}).`)
+    );
+    process.exit(0);
+  }
   if (arg.formular) {
     if (!app.exists) fail(t(`The app ${name} does not exist yet. First --new.`, `Die App ${name} gibt es noch nicht. Zuerst --new.`));
     const aktiv = app.plans.aktiv[0];
     if (!aktiv) fail(t(`No plan of ${name} is active: the form follows the active plan.`, `Kein Plan von ${name} ist aktiv: das Formular folgt dem aktiven Plan.`));
     const formular = formularAusPlan(readFileSync(join(app.dir, "plans", "aktiv", aktiv.file), "utf8"));
     if (formular.fehler.length) fail(`- ${formular.fehler.join("\n- ")}`);
-    console.log(formularAusDemPlan(app, aktiv.file, formular).join("\n"));
+    const planText = readFileSync(join(app.dir, "plans", "aktiv", aktiv.file), "utf8");
+    console.log([...formularAusDemPlan(app, aktiv.file, formular), ...entscheiderAnwenden(app, planText)].join("\n"));
     process.exit(0);
   }
   if (arg.build) {
@@ -2557,6 +2756,7 @@ function flowFindings(dir, manifest, contract) {
         ...flowNameFindings(name, contract),
         ...flowFieldFindings(name, text),
         ...contractTenFindings(name, text, deviceContract),
+        ...weicheFindings(name, text, deviceContract),
         ...contractThirteenFindings(name, text, { backend: Boolean(manifest?.backend), deviceContract }),
         ...abschlussFindings(name, text, {
           backend: Boolean(manifest?.backend),

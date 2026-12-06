@@ -24,7 +24,9 @@ export interface Vorgang {
   bemerkung: string | null;
   hinweis: string | null;
   /** Nur solange er wartet: wer entscheidet, aus der Regel des Backends. `konten: null` heißt jeder mit Zugang. */
-  entscheidet?: { konten: string[] | null; ohne: string | null };
+  entscheidet?: { konten: string[] | null; rolle?: string; ohne: string | null };
+  /** Was eine Weiche gewählt hat (Kontrakt 16), je Stufe der Ausgang in Worten und wie es danach weitergeht. */
+  weichen?: Array<{ stufe: string; ausgang: string; wort: string; weiter: string | null }>;
 }
 
 /** Was das Backend über seinen Rahmen sagt: erreicht es ein Arasul, und wenn nicht, warum nicht. */
@@ -91,6 +93,7 @@ export const STAND: Record<Stand, { wort: string; art: "wartet" | "hinweis" | "e
 export function werEntscheidet(vorgang: Vorgang): string | null {
   const wer = vorgang.entscheidet;
   if (!wer) return null;
+  if (wer.rolle === "admin") return wer.ohne ? `die Administratoren außer ${wer.ohne}` : "die Administratoren";
   if (wer.konten === null) return wer.ohne ? `alle mit Zugang außer ${wer.ohne}` : "alle mit Zugang";
   const konten = wer.konten.filter((konto) => konto !== wer.ohne);
   return konten.length ? konten.join(", ") : "niemand nach der heutigen Regel";

@@ -282,3 +282,39 @@ export function formularAbweichungen(plan, app) {
 }
 
 export { EIGENE_PLAETZE };
+
+/** Die Auswahlliste einer App (`backend/kern/auswahl.mjs`). */
+export const AUSWAHL_DATEI = join("backend", "kern", "auswahl.mjs");
+
+/** Trägt die Auswahlliste noch die Beispielfirmen der Vorlage? */
+export function auswahlIstBeispiel(appDir) {
+  const datei = join(appDir, AUSWAHL_DATEI);
+  return existsSync(datei) && readFileSync(datei, "utf8").includes("Beispiel Bau GmbH");
+}
+
+/**
+ * Schreibt die Auswahlliste einer App neu: `{ titel, eintraege: ["Name", …] }`, oder leer (`eintraege: []`).
+ * Bis 0.105.0 blieben die Beispielfirmen der Vorlage stehen, auch wenn das Formular die Liste nicht fragte
+ * (Fremdtests 11 und 12). Die Kennung jedes Eintrags entsteht aus dem Namen und ändert sich danach nicht.
+ */
+export function auswahlSchreiben(appDir, { titel = null, eintraege = [] } = {}) {
+  const datei = join(appDir, AUSWAHL_DATEI);
+  if (!existsSync(datei)) return false;
+  const text = readFileSync(datei, "utf8");
+  const kopf = text.slice(0, text.indexOf("export const AUSWAHL"));
+  const zeilen = eintraege.map((name, i) => `    { wert: ${JSON.stringify(`${slug(name) || "eintrag"}-${String(i + 1).padStart(3, "0")}`)}, name: ${JSON.stringify(name)} },`);
+  const neu = `${kopf}export const AUSWAHL = {\n  titel: ${JSON.stringify(titel || "Auswahl")},\n  eintraege: [${zeilen.length ? `\n${zeilen.join("\n")}\n  ` : ""}],\n};\n`;
+  writeFileSync(datei, neu);
+  return true;
+}
+
+/** `--auswahl "Kunde: A; B; C"` oder `--auswahl ohne`: was der Mensch über die Liste sagt. */
+export function parseAuswahl(value) {
+  const text = String(value ?? "").trim();
+  if (/^(?:ohne|keine?|leer|none|empty)$/i.test(text)) return { titel: null, eintraege: [] };
+  const m = text.match(/^([^:]+):\s*(.+)$/);
+  if (!m) return { error: t('--auswahl: "<title>: <entry>; <entry>" or "ohne".', '--auswahl: "<Titel>: <Eintrag>; <Eintrag>" oder "ohne".') };
+  const eintraege = m[2].split(";").map((x) => x.trim()).filter(Boolean);
+  if (!eintraege.length) return { error: t("--auswahl names no entry.", "--auswahl nennt keinen Eintrag.") };
+  return { titel: m[1].trim(), eintraege };
+}

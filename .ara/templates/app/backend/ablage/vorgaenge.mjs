@@ -23,11 +23,22 @@
 
 import { likeMuster } from "./db.mjs";
 
-const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, flow";
+const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, flow, ausgaenge";
+
+/** Die Ausgänge der Weichen (je Flow die Kennung) stehen als JSON in einer Spalte TEXT. */
+function alsAusgaenge(wert) {
+  if (!wert) return {};
+  try {
+    const gelesen = typeof wert === "string" ? JSON.parse(wert) : wert;
+    return gelesen && typeof gelesen === "object" ? gelesen : {};
+  } catch {
+    return {};
+  }
+}
 
 /** Was die Zeile ist, wenn niemand mehr auf die Tabelle sieht. */
 function alsVorgang(zeile) {
-  return zeile ? { ...zeile, id: Number(zeile.id), lauf: zeile.lauf ?? null } : null;
+  return zeile ? { ...zeile, id: Number(zeile.id), lauf: zeile.lauf ?? null, ausgaenge: alsAusgaenge(zeile.ausgaenge) } : null;
 }
 
 /** Die Nummer eines Laufs, wie sie in der Spalte steht. */
@@ -137,6 +148,17 @@ export function vorgangsAblage(db) {
           WHERE id = $3`,
         [alsLauf(lauf), flow, id]
       );
+      return ablage.eines(id);
+    },
+
+    /**
+     * An einer Weiche (Kontrakt 16) hat der Entscheider einen Ausgang gewählt: der Vorgang behält ihn je Flow,
+     * denn `weiter` braucht ihn nach dem Ja, nach einem Nachtrag und nach einer Klärung noch einmal.
+     */
+    async ausgangMerken(id, flow, ausgang) {
+      const jetzt = await ablage.eines(id);
+      if (!jetzt) return null;
+      await db.ausfuehren("UPDATE vorgaenge SET ausgaenge = $1 WHERE id = $2", [JSON.stringify({ ...jetzt.ausgaenge, [flow]: ausgang }), id]);
       return ablage.eines(id);
     },
 

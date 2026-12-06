@@ -109,15 +109,35 @@ function inWorten(wert, euro) {
   return `${(wert / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Euro`;
 }
 
-/** Die Zeile für `weiter`: `if (nach === … && <Ausdruck>) return "<flow>";`. */
-export function codeZeile({ flow, nach, feld, schwelle }) {
-  return `  if (nach === ${nach ? JSON.stringify(nach) : "null"} && ${ausdruck(feld, schwelle)}) return ${JSON.stringify(flow)};`;
+/** Die Zeile für `weiter`: `if (nach === … [&& ausgang === …] [&& <Ausdruck>]) return "<flow>";`. */
+export function codeZeile({ flow, nach, feld = null, schwelle = null, ausgang = null }) {
+  const teile = [`nach === ${nach ? JSON.stringify(nach) : "null"}`];
+  if (ausgang) teile.push(`ausgang === ${JSON.stringify(ausgang)}`);
+  if (feld && schwelle) teile.push(ausdruck(feld, schwelle));
+  return `  if (${teile.join(" && ")}) return ${JSON.stringify(flow)};`;
 }
 
 /** Der Test zu einer geschriebenen Bedingung: knapp darüber und knapp daneben, und ohne Wert. */
-export function testText({ flow, nach, feld, schwelle, bedingung }) {
-  const { mit, ohne } = probewerte(schwelle);
+export function testText({ flow, nach, feld = null, schwelle = null, bedingung, ausgang = null, andere = [] }) {
   const n = nach ? JSON.stringify(nach) : "null";
+  const a = ausgang ? `, ausgang: ${JSON.stringify(ausgang)}` : "";
+  // Nur der Zweig einer Weiche: am gewählten Ausgang kommt die Stufe, an jedem anderen nicht.
+  if (!feld || !schwelle) {
+    return [
+      "// Geschrieben vom Ara-Kit aus dem Prozessblatt: die Stufe am Zweig der Weiche, am Ausgang und an den anderen.",
+      'import { test } from "node:test";',
+      'import assert from "node:assert/strict";',
+      'import { weiter } from "../kern/weiter.mjs";',
+      "",
+      `test(${JSON.stringify(`${flow}: ${bedingung.replace(/[.\s]+$/, "")}`)}, async () => {`,
+      "  const vorgang = { id: 1 };",
+      `  assert.equal(await weiter({ vorgang, nach: ${n}, angaben: {}${a} }), ${JSON.stringify(flow)});`,
+      ...(andere.length ? andere : ["anderer_ausgang"]).map((x) => `  assert.notEqual(await weiter({ vorgang, nach: ${n}, angaben: {}, ausgang: ${JSON.stringify(x)} }), ${JSON.stringify(flow)});`),
+      "});",
+      "",
+    ].join("\n");
+  }
+  const { mit, ohne } = probewerte(schwelle);
   return [
     "// Geschrieben vom Ara-Kit aus dem Prozessblatt: die Bedingung der Stufe, mit und ohne. Ändert sich die",
     "// Bedingung in kern/weiter.mjs, ändert sich dieser Test mit ihr.",
@@ -128,20 +148,50 @@ export function testText({ flow, nach, feld, schwelle, bedingung }) {
     `test(${JSON.stringify(`${flow}: ${bedingung.replace(/[.\s]+$/, "")}`)}, async () => {`,
     "  const vorgang = { id: 1 };",
     `  // ${feld.bezeichnung || feld.name}: ${inWorten(mit, schwelle.euro)}, die Bedingung gilt.`,
-    `  assert.equal(await weiter({ vorgang, nach: ${n}, angaben: { ${feld.name}: ${mit} } }), ${JSON.stringify(flow)});`,
+    `  assert.equal(await weiter({ vorgang, nach: ${n}, angaben: { ${feld.name}: ${mit} }${a} }), ${JSON.stringify(flow)});`,
     `  // ${feld.bezeichnung || feld.name}: ${inWorten(ohne, schwelle.euro)}, die Bedingung gilt nicht.`,
-    `  assert.notEqual(await weiter({ vorgang, nach: ${n}, angaben: { ${feld.name}: ${ohne} } }), ${JSON.stringify(flow)});`,
+    `  assert.notEqual(await weiter({ vorgang, nach: ${n}, angaben: { ${feld.name}: ${ohne} }${a} }), ${JSON.stringify(flow)});`,
     "  // Ohne Wert (noch nicht nachgetragen) kommt die Stufe nicht.",
-    `  assert.notEqual(await weiter({ vorgang, nach: ${n}, angaben: {} }), ${JSON.stringify(flow)});`,
+    `  assert.notEqual(await weiter({ vorgang, nach: ${n}, angaben: {}${a} }), ${JSON.stringify(flow)});`,
+    ...(ausgang
+      ? [
+          "  // Am anderen Zweig der Weiche kommt sie auch mit dem Wert nicht.",
+          ...(andere.length ? andere : ["anderer_ausgang"]).map((x) => `  assert.notEqual(await weiter({ vorgang, nach: ${n}, angaben: { ${feld.name}: ${mit} }, ausgang: ${JSON.stringify(x)} }), ${JSON.stringify(flow)});`),
+        ]
+      : []),
     "});",
     "",
   ].join("\n");
 }
 
-/** Wann die Stufe kommt, aus dem Kopf ihres Flows: nach dem Ja im Flow `freigabe`, sonst beim Einreichen. */
+/** Wann die Stufe kommt, aus dem Kopf ihres Flows: am Zweig einer Weiche, nach dem Ja im Flow `freigabe`, sonst beim Einreichen. */
 export function nachAusFlow(flowText) {
+  const zweig = zweigAusFlow(flowText);
+  if (zweig) return zweig.nach;
   const zeitpunkt = String(flowText).match(/^# Zeitpunkt: (.+)$/m)?.[1] ?? "";
   return /nach dem Ja|after the yes/.test(zeitpunkt) ? "freigabe" : null;
+}
+
+/**
+ * Der Zweig aus dem Kopf des Flows (`# Zweig: freigabe=labor; andere: praxis`): nach welchem Flow und an welchem
+ * Ausgang seiner Weiche die Stufe kommt, und die anderen Ausgänge (für den Test). `null` ohne Zweig.
+ */
+export function zweigAusFlow(flowText) {
+  const m = String(flowText).match(/^# Zweig: ([a-z0-9_]+)=([a-z0-9_]+)(?:; andere: ([a-z0-9_, ]+))?/m);
+  return m ? { nach: m[1], ausgang: m[2], andere: (m[3] ?? "").split(",").map((x) => x.trim()).filter(Boolean) } : null;
+}
+
+/**
+ * Ist die Bedingung nichts als der Zweig („nur bei Labor“, „bei Ausgang „Labor“ der Stufe „Prüfung““)? Dann
+ * steht sie ganz im Ausgang, und das Kit schreibt sie selbst.
+ */
+export function nurZweig(bedingung, ausgangWort) {
+  const flach = (x) => String(x ?? "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+  let rest = ` ${flach(bedingung).replace(/[„“"'.,;:()]/g, " ")} `;
+  rest = rest.replace(/ der stufe \S+/g, " ");
+  for (const w of flach(ausgangWort).split(/[^a-z0-9]+/).filter(Boolean)) rest = rest.replace(new RegExp(` ${w} `, "g"), " ");
+  rest = rest.replace(/ (?:nur|immer|bei|im|in|am|zweig|ausgang|ausgangs|fall|faellen|wenn|falls|der|die|das|dem|den|only|always|for|on|at|branch|outcome|if|when|the)(?= )/g, " ");
+  return !/[a-z0-9]{2,}/.test(rest);
 }
 
 /** Die Bedingung aus dem Kopf des Flows (`# Bedingung: …`). */
@@ -163,10 +213,18 @@ export function bedingungPlanen({ flow, flowText, felder }) {
   const bedingung = bedingungAusFlow(flowText);
   if (!bedingung) return null;
   const nach = nachAusFlow(flowText);
+  const zweig = zweigAusFlow(flowText);
+  const ausgang = zweig?.ausgang ?? null;
+  const andere = zweig?.andere ?? [];
   const schwelle = schwelleLesen(bedingung);
   const nachText = nach ? `"${nach}"` : "null";
+  const amAusgang = ausgang ? ` && ausgang === "${ausgang}"` : "";
   if (!schwelle) {
-    return { bedingung, nach, fehlt: `if (nach === ${nachText} && <Bedingung an angaben: ${bedingung}>) return "${flow}";` };
+    // Nichts als der Zweig: die Bedingung steht ganz im Ausgang der Weiche.
+    if (ausgang && nurZweig(bedingung, String(flowText).match(/^# Ausgang: (.+)$/m)?.[1] ?? ausgang)) {
+      return { bedingung, nach, ausgang, zeile: codeZeile({ flow, nach, ausgang }), test: testText({ flow, nach, bedingung, ausgang, andere }), feld: null };
+    }
+    return { bedingung, nach, ausgang, fehlt: `if (nach === ${nachText}${amAusgang} && <Bedingung an angaben: ${bedingung}>) return "${flow}";` };
   }
   const gefunden = feldFinden(bedingung, schwelle, felder);
   if (!gefunden.feld) {
@@ -179,16 +237,17 @@ export function bedingungPlanen({ flow, flowText, felder }) {
       fehlt:
         gefunden.grund === "kein-feld"
           ? `das Formular hat kein Feld vom Typ ${typWort}, an dem „${schwelle.text}“ hängt. Nimm es in den Plan unter „Felder je Formular“ (Typ ${typWort}; entsteht der Wert erst später: Pflicht „nachtragen“), dann --plan-aktiv oder --formular; das Kit schreibt die Bedingung dann selbst.`
-          : `welches Feld vom Typ ${typWort} gemeint ist, ist nicht eindeutig (${welche}). Schreib in backend/kern/weiter.mjs: if (nach === ${nachText} && typeof angaben.<feld> === "number" && angaben.<feld> ${schwelle.vergleich} ${schwelle.wert}) return "${flow}";`,
+          : `welches Feld vom Typ ${typWort} gemeint ist, ist nicht eindeutig (${welche}). Schreib in backend/kern/weiter.mjs: if (nach === ${nachText}${amAusgang} && typeof angaben.<feld> === "number" && angaben.<feld> ${schwelle.vergleich} ${schwelle.wert}) return "${flow}";`,
     };
   }
   return {
     bedingung,
     nach,
+    ausgang,
     schwelle,
     feld: gefunden.feld,
-    zeile: codeZeile({ flow, nach, feld: gefunden.feld, schwelle }),
-    test: testText({ flow, nach, feld: gefunden.feld, schwelle, bedingung }),
+    zeile: codeZeile({ flow, nach, feld: gefunden.feld, schwelle, ausgang }),
+    test: testText({ flow, nach, feld: gefunden.feld, schwelle, bedingung, ausgang, andere }),
   };
 }
 
@@ -214,7 +273,9 @@ export function bedingungenSchreiben({ backendDir, flows, felder }) {
       continue;
     }
     const platzhalter = new RegExp(`^  // ${flow}: kommt [^\\n]*Noch zu schreiben[^\\n]*\\n`, "m");
-    const kommentar = `  // ${flow}: kommt ${plan.bedingung.replace(/[.\s]+$/, "")}. Vom Kit aus Feld „${plan.feld.bezeichnung || plan.feld.name}“ und Schwelle ${inWorten(plan.schwelle.wert, plan.schwelle.euro)} geschrieben, Test in test/bedingung_${flow}.test.mjs.\n`;
+    const kommentar = plan.feld
+      ? `  // ${flow}: kommt ${plan.bedingung.replace(/[.\s]+$/, "")}. Vom Kit aus ${plan.ausgang ? `dem Ausgang „${plan.ausgang}“, ` : ""}Feld „${plan.feld.bezeichnung || plan.feld.name}“ und Schwelle ${inWorten(plan.schwelle.wert, plan.schwelle.euro)} geschrieben, Test in test/bedingung_${flow}.test.mjs.\n`
+      : `  // ${flow}: kommt ${plan.bedingung.replace(/[.\s]+$/, "")}. Vom Kit aus dem Ausgang „${plan.ausgang}“ der Weiche in ${plan.nach} geschrieben, Test in test/bedingung_${flow}.test.mjs.\n`;
     if (platzhalter.test(text)) text = text.replace(platzhalter, () => `${kommentar}${plan.zeile}\n`);
     else if (/^ {2}if \(nach === null\) return ERSTER_FLOW;$/m.test(text)) text = text.replace(/^ {2}if \(nach === null\) return ERSTER_FLOW;$/m, (m) => `${kommentar}${plan.zeile}\n${m}`);
     else {
@@ -222,7 +283,7 @@ export function bedingungenSchreiben({ backendDir, flows, felder }) {
       continue;
     }
     // Wird der Wert erst nachgetragen, wartet der Vorgang an dieser Stelle auf ihn, statt als genehmigt durchzurutschen.
-    if (plan.feld.nachher || !plan.feld.pflicht) text = wartetAufEintragen(text, plan.nach ?? "einreichen", plan.feld.name);
+    if (plan.feld && (plan.feld.nachher || !plan.feld.pflicht)) text = wartetAufEintragen(text, plan.nach ?? "einreichen", plan.feld.name);
     const testDir = join(backendDir, "test");
     mkdirSync(testDir, { recursive: true });
     const testDatei = join(testDir, `bedingung_${flow}.test.mjs`);

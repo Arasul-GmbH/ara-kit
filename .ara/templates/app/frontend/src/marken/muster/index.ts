@@ -62,6 +62,7 @@ export type {
   FreigabeProps,
   FreigabeFeld,
   FreigabeKorrektur,
+  FreigabeAusgang,
   FreigabeStation,
 } from './Freigabe';
 export { Kennzahl, Kennzahlen } from './Kennzahl';

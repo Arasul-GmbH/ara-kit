@@ -1,12 +1,20 @@
 /**
  * Was nach dem Ja einer Stufe kommt. Die eine Stelle dafür in dieser App.
  *
- * `weiter({ vorgang, nach, angaben })` gibt den Namen des Flows, der als nächster entscheidet,
+ * `weiter({ vorgang, nach, angaben, ausgang })` gibt den Namen des Flows, der als nächster entscheidet,
  * oder `null`, wenn nichts mehr zu entscheiden ist:
  *
  *   `nach`     `null` beim Einreichen (welcher Flow zuerst), sonst der Flow, der eben Ja sagte
  *   `vorgang`  der Vorgang, wie die Ablage ihn gibt
  *   `angaben`  was im Formular „Neu“ eingetragen wurde, je Feld aus `kern/formular.json`
+ *   `ausgang`  an einer Weiche der Ausgang, den der Entscheider in `nach` gewählt hat (seine Kennung,
+ *              etwa `"labor"`), sonst `null`
+ *
+ * **Eine Weiche** (Kontrakt 16) fragt nicht Ja oder Nein, sondern nach einem Ausgang („Labor oder
+ * Praxis“); ihr Flow nennt sie unter `ausgaenge`, und `AUSGAENGE` unten sagt je Ausgang, wie es weitergeht.
+ * Die Stufe, die nur an einem Zweig kommt, hängt hier am Ausgang, nicht am Ja:
+ *
+ *   if (nach === "freigabe" && ausgang === "labor" && angaben.material > 40000) return "freigabe_inhaber";
  *
  * **Eine Stufe, die nur manchmal kommt, ist ein eigener Flow** (`flows/freigabe_<stufe>.md`, aus
  * dem Prozessblatt). Ob sie kommt, steht hier, als Bedingung an den Angaben, und ihr Anschluss
@@ -59,7 +67,29 @@ export const WARTET_AUF = {
 export const NAMEN = {
 };
 
-export async function weiter({ vorgang, nach, angaben = {} }) {
+/**
+ * Je Weiche (Flow) ihre Ausgänge: Kennung zu dem Wort am Knopf und dem, womit es danach weitergeht.
+ * Was hier steht, liest ein Mensch am Vorgang; ob danach eine Stufe kommt, sagt `weiter`.
+ */
+export const AUSGAENGE = {
+};
+
+/**
+ * Wer eine Stufe entscheidet, je Flow: `{ konten: ["name"] }`, `{ rolle: "admin" }` oder `null` (jeder, dem
+ * die App freigegeben ist). Die App nennt es beim Start dem Gerät, und das Gerät lässt nur sie entscheiden.
+ * Geschrieben aus dem Plan („Konten am Gerät: …“), mit --plan-aktiv.
+ */
+export const ENTSCHEIDER = {
+};
+
+/**
+ * Fälle, die schneller entschieden werden („bei Notfall sofort“): je Flow ein Zwilling mit kürzerer Frist,
+ * den die App statt seiner startet, wenn eine Angabe des Falls das Wort trägt (`{ flow, wort }`).
+ */
+export const EILIG = {
+};
+
+export async function weiter({ vorgang, nach, angaben = {}, ausgang = null }) {
   // Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier.
   if (nach === null) return ERSTER_FLOW;
   return null;

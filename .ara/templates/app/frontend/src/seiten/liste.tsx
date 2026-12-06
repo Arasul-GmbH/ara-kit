@@ -121,6 +121,12 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
           {vorgang.begruendung ? `: ${vorgang.begruendung}` : ""}
         </Angabe>
       )}
+      {(vorgang.weichen ?? []).map((weiche) => (
+        <Angabe key={weiche.stufe} name={weiche.stufe}>
+          {weiche.wort}
+          {weiche.weiter ? `, weiter: ${weiche.weiter}` : ""}
+        </Angabe>
+      ))}
       {vorgang.bemerkung && <Angabe name="Bemerkung">{vorgang.bemerkung}</Angabe>}
       {vorgang.hinweis && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
       {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && datensatz && <Nachtragen vorgang={vorgang.id} leer={eigene.filter((f) => !wertText(f, datensatz.angaben?.[f.name]))} />}

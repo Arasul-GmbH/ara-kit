@@ -52,8 +52,12 @@ const COLUMNS = Object.freeze({
     cases: ["In which cases", "In welchen Fällen"],
     basis: ["Based on what", "Worauf es sich stützt"],
     no: ["If no", "Bei Nein"],
+    outcomes: ["Outcomes", "Ausgänge"],
   },
 });
+
+/** Spalten, die ein Blatt tragen darf und nicht muss: ohne „Ausgänge“ ist jede Entscheidung ein Ja oder Nein. */
+const OPTIONAL_COLUMNS = new Set(["outcomes"]);
 
 /** Die Schluessel der Zeilen im Abschnitt Ausloeser. */
 const TRIGGER_KEYS = Object.freeze({
@@ -220,7 +224,7 @@ function tableObjects(lines, columns) {
     const at = head.findIndex((h) => is(names, h));
     if (at >= 0) index[key] = at;
   }
-  const missing = Object.keys(columns).filter((k) => !(k in index));
+  const missing = Object.keys(columns).filter((k) => !(k in index) && !OPTIONAL_COLUMNS.has(k));
   const rows = body.map((cells) => Object.fromEntries(Object.keys(index).map((k) => [k, cells[index[k]] ?? ""])));
   return { rows, missing, head };
 }
@@ -421,8 +425,52 @@ export function checkSheet(sheet) {
           `Entscheidung ${i + 1} (${row.stage}): „${row.cases}“ sagt nicht, ob sie immer kommt oder nur in manchen Fällen. Schreib „immer“ (gern mit Erläuterung, „immer, bei jedem neuen Auftrag“) oder „nur wenn …“.`
         );
       }
+      // Kontrakt 16: eine Weiche mit benannten Ausgängen, je Ausgang der Schritt, mit dem es weitergeht.
+      if (!isNothing(row.outcomes)) {
+        const ausgaenge = parseAusgaenge(row.outcomes);
+        if (ausgaenge?.error) err(`Decision ${i + 1} (${row.stage}): ${ausgaenge.error}`, `Entscheidung ${i + 1} (${row.stage}): ${ausgaenge.error}`);
+        else if (Array.isArray(ausgaenge)) {
+          if (ausgaenge.length < 2 || ausgaenge.length > 5) {
+            err(
+              `Decision ${i + 1} (${row.stage}) has ${ausgaenge.length} outcome(s). A branch has two to five; a plain yes or no needs none ("-").`,
+              `Entscheidung ${i + 1} (${row.stage}) hat ${ausgaenge.length} Ausgang/Ausgänge. Eine Weiche hat zwei bis fünf; ein schlichtes Ja oder Nein braucht keine („-“).`
+            );
+          }
+          const kennungen = ausgaenge.map((a) => a.kennung);
+          if (new Set(kennungen).size !== kennungen.length) {
+            err(`Decision ${i + 1} (${row.stage}): two outcomes have the same name.`, `Entscheidung ${i + 1} (${row.stage}): zwei Ausgänge heißen gleich.`);
+          }
+          for (const a of ausgaenge) {
+            if (a.schritt === "ende") continue;
+            if (a.schritt > steps.rows.length || a.schritt <= after) {
+              err(
+                `Decision ${i + 1} (${row.stage}): the outcome "${a.wort}" goes on with step ${a.schritt}, and that is no step after step ${row.after}.`,
+                `Entscheidung ${i + 1} (${row.stage}): der Ausgang „${a.wort}“ geht mit Schritt ${a.schritt} weiter, und das ist kein Schritt nach Schritt ${row.after}.`
+              );
+            }
+          }
+        }
+      }
+      // Eine Stufe nach einer Weiche: an welchem Ausgang hängt sie? Zwei Ausgänge zugleich sind ein Widerspruch.
+      const zweig = zweigVon(sheet, row);
+      if (zweig?.mehrdeutig) {
+        err(
+          `Decision ${i + 1} (${row.stage}) hangs on more than one outcome (${zweig.mehrdeutig.map((z) => `${z.stufe}: ${z.ausgang.wort}`).join(", ")}). Name exactly one in "${COLUMNS.decisions.cases[0]}".`,
+          `Entscheidung ${i + 1} (${row.stage}) hängt an mehr als einem Ausgang (${zweig.mehrdeutig.map((z) => `${z.stufe}: ${z.ausgang.wort}`).join(", ")}). Nenne genau einen in „${COLUMNS.decisions.cases[1]}“.`
+        );
+      } else if (!zweig && isSometimes(row.cases)) {
+        const weiche = decisions.rows.find((w) => w !== row && Number(w.after) <= Number(row.after) && Array.isArray(parseAusgaenge(w.outcomes)));
+        if (weiche) {
+          hint(
+            `Decision ${i + 1} (${row.stage}) comes after the branch "${weiche.stage}" and names none of its outcomes. Then it comes in every branch when its condition holds. If it belongs to one branch, name the outcome in "${COLUMNS.decisions.cases[0]}" ("only for ${parseAusgaenge(weiche.outcomes)[0].wort}, if ...").`,
+            `Entscheidung ${i + 1} (${row.stage}) kommt nach der Weiche „${weiche.stage}“ und nennt keinen ihrer Ausgänge. Dann kommt sie in jedem Zweig, wenn ihre Bedingung gilt. Gehört sie zu einem Zweig, nenne den Ausgang in „${COLUMNS.decisions.cases[1]}“ („nur bei ${parseAusgaenge(weiche.outcomes)[0].wort}, wenn …“).`
+          );
+        }
+      }
       // Eine Schwelle mit Betrag: gilt sie netto oder brutto? Das Blatt soll es sagen, nicht /app raten (Fremdtest 2).
-      if (/\d/.test(row.cases) && /(?:euro|eur\b|€)/i.test(row.cases) && !/(?:netto|brutto|mwst|ust|mehrwertsteuer|net\b|gross|vat)/i.test(row.cases)) {
+      // Steht die Frage schon unter Offen, ist sie gestellt, und der Hinweis wiederholt sie nicht (Fremdtest 12).
+      const offenNetto = sheet.open.some((o) => /(?:netto|brutto|mwst|ust\b|mehrwertsteuer|\bnet\b|gross|vat)/i.test(o));
+      if (!offenNetto && /\d/.test(row.cases) && /(?:euro|eur\b|€)/i.test(row.cases) && !/(?:netto|brutto|mwst|ust|mehrwertsteuer|net\b|gross|vat)/i.test(row.cases)) {
         hint(
           `Decision ${i + 1} (${row.stage}) depends on an amount (${row.cases}). Say whether it is net or gross, in the cell or under Open.`,
           `Entscheidung ${i + 1} (${row.stage}) hängt an einem Betrag (${row.cases}). Sag, ob er netto oder brutto gilt, in der Zelle oder unter Offen.`
@@ -480,10 +528,20 @@ export function deriveApp(sheet) {
   const decided = [...sheet.decisions.rows].filter((r) => !isNothing(r.stage)).sort((a, b) => Number(a.after) - Number(b.after));
   // Eine Stufe, die nur manchmal kommt, steht nicht im Flow `freigabe` (der fragt jede Stufe in jedem
   // Lauf), sondern in einem eigenen Flow, den die App nur bei erfuellter Bedingung startet.
-  const always = decided.filter((r) => isAlways(r.cases));
-  const some = decided.filter((r) => isSometimes(r.cases));
+  // Eine Stufe am Zweig einer Weiche kommt nur dort, auch wenn sie dort immer kommt: ein eigener Flow, den die
+  // App nach diesem Ausgang startet (Kontrakt 16, Fremdtests 11 und 12).
+  const zweigVonRow = new Map(decided.map((r) => [r, ((z) => (z && !z.mehrdeutig ? z : null))(zweigVon(sheet, r))]));
+  const always = decided.filter((r) => isAlways(r.cases) && !zweigVonRow.get(r));
+  const some = decided.filter((r) => isSometimes(r.cases) || zweigVonRow.get(r));
+  const faelleVon = (r) => (isSometimes(r.cases) ? String(r.cases) : `bei Ausgang „${zweigVonRow.get(r).ausgang.wort}“ der Stufe „${zweigVonRow.get(r).stufe}“`);
   if (always.length) out.stufen = always.map((r) => r.stage).join(",");
-  if (some.length) out.bedingt = some.map((r) => `${r.stage}=${String(r.cases).replace(/[|]/g, "/")}`).join("|");
+  if (some.length) out.bedingt = some.map((r) => `${r.stage}=${faelleVon(r).replace(/[|]/g, "/")}`).join("|");
+  const weichen = decided.filter((r) => Array.isArray(parseAusgaenge(r.outcomes)));
+  if (weichen.length) out.ausgaenge = weichen.map((r) => `${r.stage}=${parseAusgaenge(r.outcomes).map((a) => a.wort).join(",")}`).join("|");
+  const zweige = decided.filter((r) => zweigVonRow.get(r));
+  if (zweige.length) out.zweig = zweige.map((r) => `${r.stage}=${zweigVonRow.get(r).stufe}:${zweigVonRow.get(r).ausgang.wort}`).join("|");
+  const eilige = decided.map((r) => [r, eilFrist(sheet, r)]).filter(([, e]) => e);
+  if (eilige.length) out.eilig = eilige.map(([r, e]) => `${r.stage}=${e.wort}:${e.minuten}`).join("|");
 
   const felder = [];
   const aenderbar = [];
@@ -574,6 +632,9 @@ export function fristAusWann(text) {
     const arbeitstage = /^(?:(?:werk|arbeits|geschäfts)tag(?:e|en|e?s)?|working days?|business days?)$/.test(m[2]);
     if (zahl && faktor) return (arbeitstage ? zahl + 2 * Math.ceil(zahl / 5) : zahl) * faktor;
   }
+  // „am selben oder nächsten Arbeitstag“ (Fremdtest 11): bis zum Ende des nächsten Arbeitstags, also ein Arbeitstag wie oben.
+  if (/\b(?:(?:nächsten|naechsten|folgenden|darauffolgenden)\s+(?:arbeits|werk|geschäfts|geschaefts)tag\w*|next (?:working|business) day)\b/.test(s)) return 3 * 1440;
+  if (/\b(?:(?:am|bis zum|zum) (?:nächsten|naechsten|folgenden) tag|next day)\b/.test(s)) return 2 * 1440;
   if (/\b(?:am (?:selben|gleichen) tag|noch am selben tag|same day|binnen eines tages)\b/.test(s)) return 1440;
   // Ein Gremium, das zu festen Zeiten tagt: die Frist reicht bis zur nächsten Sitzung (Fremdtest 7 nach PR 141, „Monatssitzung“).
   if (/(?:monatssitzung|monatlichen? (?:sitzung|besprechung|versammlung)|tagt (?:einmal )?(?:im|pro|jeden) monat|tagt monatlich|monthly (?:meeting|board meeting)|meets (?:once )?a month|meets monthly)/.test(s)) return 43200;
@@ -583,6 +644,42 @@ export function fristAusWann(text) {
   if (pro) {
     const wort = pro[1] || pro[2] || (/(monatlich)/.test(pro[0]) ? "monat" : /wöchentlich/.test(pro[0]) ? "woche" : "tag");
     return { monat: 43200, month: 43200, woche: 10080, week: 10080, tag: 1440 }[wort] ?? null;
+  }
+  return null;
+}
+
+/**
+ * „Bei Notfall sofort“: eine kürzere Frist für eine Art von Fällen, aus den Worten der Stufe. Zurück kommt
+ * `{ wort, minuten, text }` oder `null`. „sofort“, „umgehend“, „unverzüglich“ sind eine Stunde: eine Freigabe
+ * am Gerät braucht eine Frist in Minuten, und schneller als eine Stunde liest niemand sicher mit. Bis
+ * 0.105.0 änderte der Satz keine Frist, ein Notfall wartete wie jede Meldung (Fremdtest 12).
+ */
+const EIL_WORT = /\b(?:bei|im|in|für|fuer|for|in case of|on)\s+(?:einem\s+|einer\s+|an?\s+)?(notf[aä]ll(?:e|en|es)?|notfälle|eilf[aä]ll(?:e|en)?|dringende[nm]?\s+f[aä]ll(?:e|en)?|dringend\w*|emergenc(?:y|ies)|urgent(?:\s+cases?)?)\b/i;
+const SOFORT = /\b(?:sofort|umgehend|unverzüglich|unverzueglich|gleich|immediately|at once|right away)\b/i;
+export function eilFristAusText(text) {
+  const s = String(text ?? "").replace(/\s+/g, " ");
+  const m = s.match(EIL_WORT);
+  if (!m) return null;
+  const rest = s.slice(m.index + m[0].length).split(/[.;]/)[0];
+  const wort = m[1].replace(/^dringende[nm]?\s+f[aä]ll\w*$/i, "dringend").replace(/^(notf[aä]ll|eilf[aä]ll)\w*$/i, (_, w) => `${w.charAt(0).toUpperCase()}${w.slice(1)}`);
+  const minuten = SOFORT.test(rest) ? 60 : fristAusWann(rest);
+  if (!minuten) return null;
+  return { wort: /^notf/i.test(wort) ? "Notfall" : /^eilf/i.test(wort) ? "Eilfall" : wort, minuten, text: `${m[0]}${rest}`.trim() };
+}
+
+/** Die kürzere Frist einer Stufe aus dem, was das Blatt zu ihr sagt (Schritt des Entscheiders, Zeile der Entscheidung). */
+export function eilFrist(sheet, r) {
+  const wer = firstClause(stated(r.who) || "").toLowerCase();
+  const eigen = wer
+    ? sheet.steps.rows.filter((x) => {
+        const w = firstClause(String(x.who ?? "")).toLowerCase();
+        return w && (w.includes(wer) || wer.includes(w));
+      })
+    : [];
+  const davor = sheet.steps.rows.find((x) => Number(x.no) === Number(r.after));
+  for (const quelle of [...eigen.map((x) => x.when), ...eigen.map((x) => x.does), stated(r.who), r.cases, davor?.when, davor?.does]) {
+    const eil = eilFristAusText(quelle);
+    if (eil) return eil;
   }
   return null;
 }
@@ -601,7 +698,100 @@ export function beiNeinArt(text) {
   if (/\bnur (?:das|die|der) (?:vereinbarte|bereits genehmigte|vorher genehmigte|bisher vereinbarte)\b|\bdas (?:vereinbarte|genehmigte) (?:wird|bleibt) (?:gemacht|bestehen)/.test(s)) return "genehmigt";
   if (/\b(?:absage|abgelehnt|ablehnung|endgültig|endgueltig|entfällt|entfaellt|wird nicht (?:gemacht|bezahlt|gefördert|gefoerdert|bestellt)|rejected|declined|cancel\w*)\b/.test(s)) return "abgelehnt";
   if (/(?:klär|klaer|rücksprache|ruecksprache|rückfrage|rueckfrage|nachbesser|überarbeit|ueberarbeit|nachfrag|fragt nach|neu (?:einreich|vorleg|angebot)|zurück an|zurueck an|zurück zu[mr]?\b|zurueck zu[mr]?\b|günstiger|guenstiger|andere lösung|andere loesung|alternative|ändert|aendert|korrigier|noch einmal|nochmal|erneut|neu an\b|spricht\b[^.;]*\bmit\b|bespricht|besprechen|verhandel|kleinere[nrs]?\b|reduzier|clarif|rework|revise|resubmit|back to|discuss)/.test(s)) return "klaeren";
+  // „holt einen zweiten Kostenvoranschlag ein“ (Fremdtest 12): ein neues Angebot, dann geht der Fall wieder an dieselbe Stufe.
+  if (/\b(?:zweite[nrs]?|weitere[nrs]?|neue[nrs]?|andere[nrs]?|second|another|new)\s+(?:kostenvoranschl\w*|angebot\w*|offerte\w*|kostenschätzung\w*|kostenschaetzung\w*|quote|quotation|estimate|offer)\b/.test(s)) return "klaeren";
   return "abgelehnt";
+}
+
+/** Wörter klein und ohne Umlaut, zum Vergleich eines Ausgangs mit einer Zelle. */
+const flach = (x) => String(x ?? "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+
+/** Eine Zelle „Ausgänge“, die Ja und Nein meint und keine Weiche: leer, ein Strich, „Ja/Nein“. */
+const JA_NEIN = /^\s*(?:ja\s*(?:\/|oder|und)\s*nein|yes\s*(?:\/|or|and)\s*no|ja,?\s*nein)\s*$/i;
+
+/**
+ * Die Ausgänge einer Entscheidung aus der Spalte „Ausgänge“ (Kontrakt 16): „Labor: Schritt 4; Praxis:
+ * Schritt 3“. Je Ausgang das Wort, das an einem Knopf steht, seine Kennung (wie das Gerät sie bildet)
+ * und der Schritt des Blattes, mit dem es danach weitergeht (`ende`, wenn der Fall damit erledigt ist).
+ * `null` heißt Ja oder Nein; `{ error }`, wenn ein Teil nicht zu lesen ist.
+ *
+ * Bis 0.105.0 kannte das Blatt nur Ja und Nein. „Labor oder Praxis“ wurde ein Ja/Nein, der zweite Ausgang
+ * lehnte den Fall ab, und die Stufe danach hing am Ja statt am Zweig Labor (Fremdtests 11 und 12).
+ */
+export function parseAusgaenge(cell) {
+  if (isNothing(cell) || JA_NEIN.test(String(cell))) return null;
+  const teile = String(cell).split(/\s*;\s*|\s+\/\s+/).map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  for (const teil of teile) {
+    const m = teil.match(/^(.+?)\s*(?::|→|->|=>|=)\s*(.+)$/);
+    if (!m) {
+      return {
+        error: t(
+          `"${teil}": write each outcome as "word: step N", e.g. "Lab: step 4; Practice: step 3".`,
+          `„${teil}“: schreib jeden Ausgang als „Wort: Schritt N“, etwa „Labor: Schritt 4; Praxis: Schritt 3“.`
+        ),
+      };
+    }
+    const wort = m[1].replace(/^[„"'“]+|[“"'”]+$/g, "").trim();
+    const ziel = m[2].trim();
+    const nr = ziel.match(/(?:schritt|step)\s*(\d+)/i)?.[1] ?? ziel.match(/^(\d+)\b/)?.[1];
+    const ende = /\b(?:ende|erledigt|abgeschlossen|fertig|end|done|closed)\b/i.test(ziel);
+    if (!nr && !ende) {
+      return {
+        error: t(
+          `The outcome "${wort}" says no step it goes on with ("${ziel}"). Name the step of the table: "${wort}: step N", or "${wort}: end".`,
+          `Der Ausgang „${wort}“ nennt keinen Schritt, mit dem es weitergeht („${ziel}“). Nenne den Schritt der Tabelle: „${wort}: Schritt N“, oder „${wort}: Ende“.`
+        ),
+      };
+    }
+    out.push({ wort, kennung: slugAusgang(wort), schritt: nr ? Number(nr) : "ende" });
+  }
+  return out.length ? out : null;
+}
+
+/** Die Kennung eines Ausgangs, wie das Gerät sie bildet (Kontrakt 16): klein, Umlaute ausgeschrieben, sonst `_`. */
+function slugAusgang(wort) {
+  return flach(wort).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+/**
+ * Wer entscheidet, eine Person oder eine Rolle: „Frau Brückner (Qualitätsbeauftragte)“ und „der Inhaber“
+ * sind eine Person, „eine Technikerin (Frau Graf oder Frau Ilić)“ und „jede Teamleitung“ eine Rolle, die
+ * mehrere Menschen haben. Am Gerät entscheidet so oder so nur, wen der Plan mit seinem Konto nennt.
+ */
+export function entscheiderArt(who) {
+  const text = String(stated(who) || "").trim();
+  if (!text) return null;
+  const kopf = firstClause(text).replace(/\s*\([^)]*\)/g, " ").trim();
+  const rolle =
+    /^(?:eine?r?|einem|einer der|eine der|eines der|jede[rsmn]?|alle|jemand|irgendein\w*|mehrere|one of|any|anyone|someone|each|every|a|an)\b/i.test(kopf) ||
+    /\b(?:oder|or)\b/i.test(text.replace(/\bnicht\b.*$/i, "")) ||
+    /\b(?:innen|team|teams|kolleg\w*|mitarbeiter(?:innen)?|leute)\b/i.test(kopf);
+  return { art: rolle ? "rolle" : "person", wer: text };
+}
+
+/**
+ * An welchem Ausgang welcher Weiche eine Entscheidung hängt: `{ stufe, ausgang }` oder `null`. Sie hängt
+ * daran, wenn „In welchen Fällen“ das Wort des Ausgangs nennt („nur bei Labor, wenn …“), oder wenn sie
+ * nach genau dem Schritt kommt, zu dem der Ausgang führt. Nur Weichen, die vorher entscheiden.
+ */
+export function zweigVon(sheet, row) {
+  const rows = sheet.decisions.rows.filter((r) => !isNothing(r.stage));
+  const weichen = rows
+    .filter((w) => w !== row && Number(w.after) <= Number(row.after))
+    .map((w) => ({ w, ausgaenge: parseAusgaenge(w.outcomes) }))
+    .filter((x) => Array.isArray(x.ausgaenge));
+  const faelle = ` ${flach(row.cases).replace(/[^a-z0-9]+/g, " ")} `;
+  const treffer = [];
+  for (const { w, ausgaenge } of weichen) {
+    for (const a of ausgaenge) {
+      const wort = flach(a.wort).replace(/[^a-z0-9]+/g, " ").trim();
+      if ((wort && faelle.includes(` ${wort} `)) || (a.schritt !== "ende" && a.schritt === Number(row.after) && Number(w.after) < Number(row.after))) {
+        treffer.push({ stufe: w.stage.trim(), ausgang: a });
+      }
+    }
+  }
+  return treffer.length === 1 ? treffer[0] : treffer.length > 1 ? { mehrdeutig: treffer } : null;
 }
 
 export function sheetDecisions(sheet) {
@@ -620,7 +810,9 @@ export function sheetDecisions(sheet) {
     // Nicht aus „In welchen Fällen“ oder „Worauf es sich stützt“: „länger als zwei Wochen“ dort ist eine Bedingung, keine Frist.
     const quellen = [...eigen.map((x) => x.when), stated(r.who), ...eigen.map((x) => x.does)];
     for (const quelle of quellen) {
-      const minuten = quelle ? fristAusWann(quelle) : null;
+      // „bei Notfall sofort“ ist die kürzere Frist einer Art von Fällen (`eilFrist`), nicht die Frist der Stufe.
+      const eil = quelle ? eilFristAusText(quelle) : null;
+      const minuten = quelle ? fristAusWann(eil ? String(quelle).replace(/\s+/g, " ").replace(eil.text, " ") : quelle) : null;
       if (minuten) return { minuten, text: String(quelle).replace(/\s+/g, " ").trim() };
     }
     return null;
@@ -633,9 +825,12 @@ export function sheetDecisions(sheet) {
     const x = schritt(r.after);
     if (!x) return null;
     const tut = String(x.does).replace(/\s+/g, " ").trim();
-    const davor = geordnet.filter((d) => d !== r && isAlways(d.cases) && Number(d.after) <= Number(r.after)).map((d) => `„${d.stage.trim()}“`);
+    // Am Zweig einer Weiche kommt sie nach deren Ausgang, nicht nach ihrem Ja.
+    const z = ((w) => (w && !w.mehrdeutig ? w : null))(zweigVon(sheet, r));
+    const davor = geordnet.filter((d) => d !== r && isAlways(d.cases) && Number(d.after) <= Number(r.after) && !(z && d.stage.trim() === z.stufe)).map((d) => `„${d.stage.trim()}“`);
     const ja = davor.length ? t(`, after the yes at ${davor.join(" and ")}`, `, nach dem Ja bei ${davor.join(" und ")}`) : "";
-    return t(`after step ${r.after} (${x.who}: ${tut})${ja}`, `nach Schritt ${r.after} (${x.who}: ${tut})${ja}`);
+    const amAusgang = z ? t(`, at the outcome „${z.ausgang.wort}“ of „${z.stufe}“`, `, am Ausgang „${z.ausgang.wort}“ der Stufe „${z.stufe}“`) : "";
+    return t(`after step ${r.after} (${x.who}: ${tut})${ja}${amAusgang}`, `nach Schritt ${r.after} (${x.who}: ${tut})${ja}${amAusgang}`);
   };
   return geordnet
     .map((r) => ({
@@ -648,6 +843,18 @@ export function sheetDecisions(sheet) {
       nurWenn: isSometimes(r.cases) ? onlyWhen(r.cases, { de: true }) : null,
       faelle: String(r.cases ?? "").trim(),
       frist: fristVon(r),
+      // Kontrakt 16: die Ausgänge einer Weiche, der Zweig, an dem eine Stufe hängt, und wer entscheidet.
+      ausgaenge: Array.isArray(parseAusgaenge(r.outcomes))
+        ? parseAusgaenge(r.outcomes).map((a) => {
+            const x = a.schritt === "ende" ? null : schritt(a.schritt);
+            // Deutsch wie Flow, README und App: der Satz steht dort, nicht im Gespräch.
+            const weiter = a.schritt === "ende" ? "der Fall ist erledigt" : x ? `Schritt ${a.schritt}, ${firstClause(x.who)} ${String(x.does).replace(/\s+/g, " ").trim()}` : `Schritt ${a.schritt}`;
+            return { ...a, weiter };
+          })
+        : null,
+      zweig: ((z) => (z && !z.mehrdeutig ? z : null))(zweigVon(sheet, r)),
+      entscheider: entscheiderArt(r.who),
+      eilig: eilFrist(sheet, r),
     }));
 }
 
@@ -708,7 +915,23 @@ export function planSections(sheet, sheetRef) {
           `. Konto am Gerät: offen (fragt /app: bekommt ${firstClause(r.who)} ein Konto am Gerät und entscheidet dort, oder trägt jemand im Haus die Entscheidung ein?)`
         )
       : "";
-  const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`; comes ${onlyWhen(r.cases)}`, `; kommt ${onlyWhen(r.cases)}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}${konto(r)}`);
+  // Eine Weiche nennt ihre Ausgänge und wohin jeder führt (Kontrakt 16).
+  const entscheidungen = sheetDecisions(sheet);
+  const ausgaenge = (r) => {
+    const e = entscheidungen.find((x) => x.stufe === r.stage.trim());
+    return e?.ausgaenge?.length ? t(`. Outcomes: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter})`).join("; ")}`, `. Ausgänge: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter})`).join("; ")}`) : "";
+  };
+  // Wer im Haus entscheidet, entscheidet am Gerät unter einem Konto: /app fragt es, --plan-aktiv schreibt es in ENTSCHEIDER.
+  const konten = (r) => {
+    if (isOutside(r.who)) return "";
+    const art = entscheiderArt(r.who);
+    if (!art) return "";
+    return t(
+      `. Decides: ${art.art === "rolle" ? "role" : "person"}, accounts on the device: open. Question for /app: under which account does ${firstClause(r.who)} decide on the device; several with commas, admin for the administrators, alle for everybody with access`,
+      `. Entscheidet: ${art.art === "rolle" ? "Rolle" : "Person"}, Konten am Gerät: offen. Frage für /app: unter welchem Konto entscheidet ${firstClause(r.who)} am Gerät; mehrere mit Komma, admin für die Administratoren, alle für jeden mit Zugang`
+    );
+  };
+  const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`; comes ${onlyWhen(r.cases)}`, `; kommt ${onlyWhen(r.cases)}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}${ausgaenge(r)}${konto(r)}${konten(r)}`);
   const lines = (list) => list.join("\n");
   const from = t(`From the process sheet ${sheetRef}.`, `Aus dem Prozessblatt ${sheetRef}.`);
   return [
@@ -746,15 +969,29 @@ export function planSections(sheet, sheetRef) {
               )}`,
             ]
           : []),
-        // Wer in einer bedingten Stufe entscheidet, sagt die Vorlage nicht von selbst (Fremdtest 3 nach Fremdtest 5).
-        ...sheet.decisions.rows
-          .filter((r) => isSometimes(r.cases))
+        // Eilige Fälle: ein Zwilling mit kürzerer Frist, den die App an einer Angabe des Falls erkennt.
+        ...entscheidungen
+          .filter((e) => e.eilig)
           .map(
-            (r) =>
+            (e) =>
               `- ${t(
-                `Who may decide in the stage ${r.stage} (flow \`${conditionalFlowName(r.stage)}\`): by the sheet ${stated(r.who) || "not said"}. The scaffold lets everybody the app is released to decide; narrowing it to them is \`regel(vorgang, { flow })\` in backend/server.mjs.`,
-                `Wer in der Stufe ${r.stage} (Flow \`${conditionalFlowName(r.stage)}\`) entscheiden darf: laut Blatt ${stated(r.who) || "nicht gesagt"}. Die Vorlage lässt jeden entscheiden, dem die App freigegeben ist; enger auf sie ziehen ist \`regel(vorgang, { flow })\` in backend/server.mjs.`
+                `"${e.eilig.text}" at the stage ${e.stufe}: such cases run in a twin of its flow (\`_eilig\`) with \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " (\"immediately\" taken as one hour)" : ""}. The app recognises the case by a detail of the form that reads "${e.eilig.wort}" (a choice with that value, or a yes in a field of that name).`,
+                `„${e.eilig.text}“ bei der Stufe ${e.stufe}: solche Fälle laufen in einem Zwilling ihres Flows (\`_eilig\`) mit \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " („sofort“ als eine Stunde gelesen)" : ""}. Die App erkennt den Fall an einer Angabe des Formulars, die „${e.eilig.wort}“ lautet (eine Auswahl mit diesem Wert, oder ein Ja in einem Feld dieses Namens).`
               )}`
+          ),
+        // Ein Ausgang ohne Stufe danach: der Vorgang ist entschieden, und der nächste Schritt geschieht am Board.
+        ...entscheidungen
+          .filter((e) => e.ausgaenge?.length)
+          .flatMap((e) =>
+            e.ausgaenge
+              .filter((a) => !entscheidungen.some((x) => x.zweig?.stufe === e.stufe && x.zweig.ausgang.kennung === a.kennung))
+              .map(
+                (a) =>
+                  `- ${t(
+                    `Outcome "${a.wort}" of ${e.stufe}: no further approval follows; the case counts as decided, and ${a.weiter} happens on the board.`,
+                    `Ausgang „${a.wort}“ der ${e.stufe}: danach kommt keine Freigabe mehr; der Vorgang gilt als entschieden, und ${a.weiter} geschieht am Board.`
+                  )}`
+              )
           ),
         ...sheet.decisions.rows
           .filter((r) => isOutside(r.who) && !sheetDecisions(sheet).find((e) => e.stufe === r.stage.trim())?.frist)
@@ -773,7 +1010,7 @@ export function planSections(sheet, sheetRef) {
               )}`,
             ]
           : []),
-        `- ${t("The selection list of the scaffold (backend/kern/auswahl.mjs) carries sample companies; it is replaced with the house's entries or dropped.", "Die Auswahlliste der Vorlage (backend/kern/auswahl.mjs) trägt Beispielfirmen; sie wird durch die Einträge des Hauses ersetzt oder entfällt.")}`,
+        `- ${t("The selection list of the scaffold (backend/kern/auswahl.mjs) carries sample companies: --plan-aktiv empties it when the form asks no selection; otherwise it is replaced with the house's entries (--auswahl \"<title>: <a>; <b>\") or emptied (--auswahl ohne).", "Die Auswahlliste der Vorlage (backend/kern/auswahl.mjs) trägt Beispielfirmen: --plan-aktiv leert sie, wenn das Formular keine Auswahl fragt; sonst wird sie durch die Einträge des Hauses ersetzt (--auswahl \"<Titel>: <a>; <b>\") oder geleert (--auswahl ohne).")}`,
         `- ${t("The states on the board are the scaffold's (backend/kern/stufen.mjs); which ones this process needs is set there, the steps of the sheet are the draft.", "Die Stände am Board sind die der Vorlage (backend/kern/stufen.mjs); welche dieser Ablauf braucht, wird dort festgelegt, die Schritte des Blattes sind der Entwurf.")}`,
       ]),
     },
