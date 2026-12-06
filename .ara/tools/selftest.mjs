@@ -18281,6 +18281,8 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     assert(/frist_minuten: 4320/.test(sFrei) && /frist_minuten: 60\b/.test(sEilig) && /^# Eilig: Notfall\./m.test(sEilig) && /ausgaenge: \["Hausmeister", "Handwerker"\]/.test(sEilig), "der Notfall läuft nicht im Zwilling mit einer Stunde Frist");
     weiterText = readFileSync(join(sDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/freigabe: \{ flow: "freigabe_eilig", wort: "Notfall" \}/.test(weiterText) && /freigabe_leitung: "klaeren"/.test(weiterText), "EILIG oder die Klärung beim zweiten Kostenvoranschlag fehlt");
+    const sStufen = readFileSync(join(sDir, "backend", "kern", "stufen.mjs"), "utf8");
+    assert(/\{ id: "freigabe", name: "Bewertung", freigabe: true \}/.test(sStufen) && /\{ id: "freigegeben", name: "Entschieden" \}/.test(sStufen), `die Spalte der Freigabe heißt nicht wie die erste Stufe, oder nach der Weiche steht „Freigegeben“: ${sStufen}`);
     assert(/^ {2}freigabe_eilig: \{ minuten: 60 \}, \/\/ Notfall/m.test(weiterText) && /^ {2}freigabe: \{ arbeitstage: 1 \}/m.test(weiterText), `FRIST nennt den Zwilling oder den Arbeitstag nicht: ${weiterText}`);
     assert(/freigabe_eilig/.test(readFileSync(join(sDir, "backend", "server.mjs"), "utf8")), "der Zwilling ist im Backend nicht angeschlossen");
     run = planAktiv(schaden, sDir, FELDER_K34_SCHADEN, ["graf, ilic", "hoffmann"]);

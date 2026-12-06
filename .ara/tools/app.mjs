@@ -1070,6 +1070,17 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
   for (const [name, eil] of eilFristen) fristZeilen.push(`  ${name}: { minuten: ${eil.minuten} }, // ${eil.wort}${eil.text ? `: ${String(eil.text).replace(/\s+/g, " ")}` : ""}`);
   if (fristZeilen.length) weiterText = weiterText.replace(/^export const FRIST = \{\n[\s\S]*?^\};$/m, `export const FRIST = {\n${fristZeilen.join("\n")}\n};`);
   writeFileSync(weiterDatei, weiterText);
+  // Die Spalte der Freigabe am Board heißt wie die erste Stufe des Blattes („Prüfung“), und nach einer Weiche heißt
+  // die Spalte danach „Entschieden“: ein Fall am Ausgang „Ablehnung“ ist nicht freigegeben (Fremdtests 11 bis 13 nach
+  // K34, Runde 3: „Anlegen und an „Freigabe“ geben“, ein abgelehnter Schaden unter „Freigegeben“).
+  const stufenDatei = join(dir, "backend", "kern", "stufen.mjs");
+  const erste = (blatt?.entscheidungen ?? []).find((e) => flowDerStufe(stageSlug(e.stufe)) === "freigabe" && vorhanden("freigabe"));
+  if (existsSync(stufenDatei) && (erste || Object.keys(fields.ausgaenge ?? {}).length)) {
+    let text = readFileSync(stufenDatei, "utf8");
+    if (erste) text = text.replace(/\{ id: "freigabe", name: "Freigabe", freigabe: true \}/, `{ id: "freigabe", name: ${JSON.stringify(String(erste.stufe).trim())}, freigabe: true }`);
+    if (Object.keys(fields.ausgaenge ?? {}).length) text = text.replace(/\{ id: "freigegeben", name: "Freigegeben" \}/, '{ id: "freigegeben", name: "Entschieden" }');
+    writeFileSync(stufenDatei, text);
+  }
   if (zwillinge.length && existsSync(serverDatei)) {
     const text = readFileSync(serverDatei, "utf8");
     writeFileSync(serverDatei, text.replace(/^const geraete = \{\n/m, (m) => `${m}${zwillinge.map((n) => `  ${n}: anschluss(vereinbarung, process.env, { name: NAME, flow: ${JSON.stringify(n)} }),\n`).join("")}`));

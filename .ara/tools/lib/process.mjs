@@ -1104,7 +1104,7 @@ export function planSections(sheet, sheetRef) {
             ]
           : []),
         `- ${t("The selection list of the scaffold (backend/kern/auswahl.mjs) carries sample companies: --plan-aktiv empties it when the form asks no selection; otherwise it is replaced with the house's entries (--auswahl \"<title>: <a>; <b>\") or emptied (--auswahl ohne).", "Die Auswahlliste der Vorlage (backend/kern/auswahl.mjs) trägt Beispielfirmen: --plan-aktiv leert sie, wenn das Formular keine Auswahl fragt; sonst wird sie durch die Einträge des Hauses ersetzt (--auswahl \"<Titel>: <a>; <b>\") oder geleert (--auswahl ohne).")}`,
-        `- ${t("The states on the board are the scaffold's (backend/kern/stufen.mjs); which ones this process needs is set there, the steps of the sheet are the draft.", "Die Stände am Board sind die der Vorlage (backend/kern/stufen.mjs); welche dieser Ablauf braucht, wird dort festgelegt, die Schritte des Blattes sind der Entwurf.")}`,
+        `- ${t("The states on the board are the scaffold's (backend/kern/stufen.mjs), the approval column named after the first stage, after a branch \"Entschieden\" instead of \"Freigegeben\"; which further ones this process needs is set there, the steps of the sheet are the draft.", "Die Stände am Board sind die der Vorlage (backend/kern/stufen.mjs), die Spalte der Freigabe heißt wie die erste Stufe, nach einer Weiche „Entschieden“ statt „Freigegeben“; welche weiteren dieser Ablauf braucht, wird dort festgelegt, die Schritte des Blattes sind der Entwurf.")}`,
       ]),
     },
   ];
