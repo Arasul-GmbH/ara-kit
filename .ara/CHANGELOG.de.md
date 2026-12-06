@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.106.0 (2026-12-06)
+
+Contract: up to 16
+
+- **Die Weiche und der Entscheider je Stufe aus dem Prozessblatt (K34, Kontrakt 16).** (1) **Ausgänge:** die Tabelle „Entscheidungen“ hat die Spalte „Ausgänge“ („Labor: Schritt 4; Praxis: Schritt 3“, zwei bis fünf, „-“ für Ja oder Nein); `process.mjs --check` prüft Anzahl, doppelte Wörter und dass der Schritt danach kommt. `--new --prozess` schreibt sie als `parameter.ausgaenge` in den Flow der Stufe, mit dem Satz, was nach jedem Ausgang geschieht, und nach `AUSGAENGE` in `kern/weiter.mjs`. (2) **Folgestufe je Ausgang:** eine Stufe „nur bei Labor, wenn …“ wird ein bedingter Flow mit Kopfzeile `# Zweig:`; das Kit schreibt `if (nach === "freigabe" && ausgang === "labor" && …) return "freigabe_inhaber";` mit Test, auch ohne Schwelle. `weiter` bekommt `ausgang`, der Kern liest den gewählten Ausgang von `GET /freigaben`, behält ihn am Vorgang (Migration 006, Spalte `ausgaenge`) und startet den Flow danach; ein Ausgang ohne Folgestufe lässt den Vorgang entschieden, mit dem Ausgang. `WARTET_AUF` kennt `flow:ausgang`, damit am Ausgang „Hausmeister“ nicht auf einen Kostenvoranschlag gewartet wird. (3) **Wer entscheidet:** das Blatt nennt Person oder Rolle, der Plan fragt je Stufe „Konten am Gerät“, `--plan-aktiv` und `--formular` schreiben die Antwort in `ENTSCHEIDER`, und die App nennt sie dem Gerät bei jedem Start (`freigabe.entscheider`, enger gezogen mit einer Regel des Hauses). (4) **Die Seite Freigaben** zeigt an einer Weiche die Ausgänge als Knöpfe (Bibliothek 6.2.0) und schickt `{ausgang}`; die Liste zeigt je Weiche den gewählten Ausgang. `--check` meldet eine Weiche mit falscher Zahl Ausgänge, doppelter Kennung oder auf einem Gerät vor Kontrakt 16. Die kleinen Funde aus k17-echter-ablauf: „am nächsten Arbeitstag“ ist eine Frist; „holt einen zweiten Kostenvoranschlag ein“ ist eine Klärung; ein bedingter Flow heißt `freigabe_leitung`, nicht `freigabe_freigabe_leitung`; ein Formular ohne Auswahlfeld leert die Beispielliste der Vorlage, `--auswahl "Titel: A; B"` schreibt eine eigene; der Hinweis netto oder brutto entfällt, wenn „Offen“ die Frage schon nennt; „bei Notfall sofort“ kürzt die Frist: der Fall läuft im Zwilling `flows/<flow>_eilig.md` mit 60 Minuten (`EILIG` in `kern/weiter.mjs`).
+
 ## 0.105.0 (2026-12-04)
 
 Contract: up to 15

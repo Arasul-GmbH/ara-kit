@@ -36,6 +36,15 @@ heute läuft (`.ara/knowledge/process.de.md`): `node .ara/tools/process.mjs --li
   (`--bedingt`, `flows/freigabe_<stufe>.md`); seine Bedingung steht in `backend/kern/weiter.mjs`,
   nach dem Ja davor, mit einem Test mit und ohne sie: bis dahin **hält `--build` an**. Feld und
   Schwelle („über 1.000 Euro“) schreibt das Kit bei `--plan-aktiv` selbst, mit Test.
+  **Eine Weiche** (das Blatt nennt Ausgänge, Kontrakt 16): der Flow der Stufe trägt `ausgaenge`, die
+  Person am Gerät wählt einen Ausgang statt Ja, und die Stufe, die nur an einem Ausgang kommt, prüft
+  ihn in `weiter.mjs` (`ausgang === "labor"`); das Kit schreibt Zeile und Test selbst. Ein Gerät vor
+  Kontrakt 16 kennt keine Weiche: `--check` sagt es. **Wer je Stufe entscheidet:** der Plan trägt je
+  Stufe „Konten am Gerät: offen“; frag, unter welchem Konto die Person oder Rolle am Gerät entscheidet
+  (Kontonamen mit Komma, `admin` oder `alle`), schreib es in die Zeile, dann schreibt `--plan-aktiv` es
+  in `ENTSCHEIDER`. **Ein eiliger Fall** („bei Notfall sofort“) läuft in einem Zwilling
+  `flows/<flow>_eilig.md` mit kürzerer Frist. Ein Formular ohne Auswahlfeld leert die Beispielliste
+  der Vorlage; eine eigene Liste schreibt `--auswahl "Titel: A; B"`.
 - **Mit Lücken** (`process.mjs --check <kennung>`): zurück zu `/process`, nie darauf bauen.
 - **Keines, und niemand hat gesagt, wie die Arbeit läuft:** biete zuerst `/process` an, in einem Satz.
 

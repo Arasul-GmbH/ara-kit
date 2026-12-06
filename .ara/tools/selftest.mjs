@@ -18005,6 +18005,257 @@ await checkAsync("Fremdtest 6 und 7 nach PR 141: ohne Stufe immer kein freigabe,
   }
 });
 
+// K34: die Weiche und der Entscheider je Stufe aus dem Prozessblatt (Kontrakt 16), und die kleinen Funde aus k17-echter-ablauf.
+const BLATT_K34_LABOR = `---
+process: reklamationen
+title: Reklamationen
+customer: 
+created: 2026-12-06
+---
+
+# Reklamationen
+
+## Ziel
+
+Jede Reklamation einer Zahnarztpraxis wird geprüft und erledigt, keine geht unter, und keine Arbeit wird doppelt neu gemacht. Erledigt ist sie, wenn die neue Arbeit an die Praxis geliefert und nicht erneut beanstandet wurde.
+
+## Auslöser
+
+- Was es anstößt: Eine Praxis ruft an oder schickt die Arbeit mit einem Zettel zurück
+- Wie oft: etwa 20 im Monat
+- Wer es anstößt: Büro
+- Startet durch: hand
+
+## Schritte
+
+| Nr | Wer | Tut was | Mit welchem Papier | Wann |
+| --- | --- | --- | --- | --- |
+| 1 | Büro (Frau Seidel) | trägt Praxis, Patientennummer, Arbeit, Fehler und Eingangsdatum ein | Reklamation | am Tag des Eingangs |
+| 2 | Frau Brückner (Qualitätsbeauftragte) | prüft, ob der Fehler beim Labor oder bei der Abformung der Praxis liegt, und schreibt die Begründung auf | Laufzettel | am selben oder nächsten Arbeitstag |
+| 3 | Büro (Frau Seidel) | ruft die Praxis an und bietet eine Neuanfertigung gegen Rechnung an | - | nach der Prüfung |
+| 4 | Zahntechnik | fertigt die Arbeit kostenlos neu, Zirkon über die Fräszentrale | Laufzettel | nach der Prüfung |
+| 5 | Fahrer | liefert die neue Arbeit an die Praxis | - | nach der Fertigung |
+
+## Papiere
+
+| Papier | Was darauf steht | Zu lesende Felder | Änderbar | Personenbezogen | Liegt heute |
+| --- | --- | --- | --- | --- | --- |
+| Reklamation | Praxis, Patientennummer, Arbeit, Fehler, Eingangsdatum | - | keine | ja | Excel-Liste „Reklamationen“ |
+| Laufzettel | Arbeit, Ergebnis der Prüfung (Labor oder Praxis), Begründung, Materialkosten | - | keine | nein | bei der Arbeit |
+
+## Entscheidungen
+
+| Nach Schritt | Stufe | Wer entscheidet | In welchen Fällen | Worauf es sich stützt | Bei Nein | Ausgänge |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | Prüfung | Frau Brückner (Qualitätsbeauftragte) | immer, bei jeder Reklamation | Arbeit, Abformung, Laufzettel | - | Labor: Schritt 4; Praxis: Schritt 3 |
+| 2 | Inhaber | der Inhaber | nur bei Labor, wenn die kostenlose Neuanfertigung mehr als 400 Euro Material kostet | Materialkosten der Neuanfertigung | Frau Brückner prüft noch einmal mit der Praxis, ob eine Nacharbeit reicht | - |
+
+## Dienste von außen
+
+- Keine: die Fräszentrale wird von Hand im Portal bestellt, Mails schreiben nur Menschen.
+
+## Ausnahmen
+
+- Dieselbe Arbeit wurde zweimal neu gemacht, weil eine Reklamation doppelt eingetragen war.
+
+## Wer sieht was
+
+Alle im Labor sehen die Reklamationen. Kosten sehen nur Büro, Qualitätsbeauftragte und Inhaber. Patientennummern sind personenbezogen.
+
+- Die Akte heißt im Haus: -
+
+## Gehört nicht dazu
+
+Die Bestellung bei der Fräszentrale und die Rechnung an die Praxis.
+
+## Offen
+
+- Ob die 400 Euro netto oder brutto gelten.
+`;
+const BLATT_K34_SCHADEN = `---
+process: schaeden
+title: Schadensmeldungen
+customer: 
+created: 2026-12-06
+---
+
+# Schadensmeldungen
+
+## Ziel
+
+Jede Schadensmeldung aus einer Wohnung wird bewertet und behoben, und der Mieter weiß, wie weit sie ist. Erledigt ist sie, wenn der Schaden behoben ist und der Mieter es bestätigt hat.
+
+## Auslöser
+
+- Was es anstößt: Ein Mieter ruft an und meldet einen Schaden
+- Wie oft: etwa 120 im Monat
+- Wer es anstößt: Sachbearbeitung
+- Startet durch: hand
+
+## Schritte
+
+| Nr | Wer | Tut was | Mit welchem Papier | Wann |
+| --- | --- | --- | --- | --- |
+| 1 | Herr Vogt (Sachbearbeiter) | trägt Adresse, Wohnung, Schaden, Dringlichkeit und Rückrufnummer ein | Schadensmeldung | beim Anruf |
+| 2 | eine Technikerin (Frau Graf oder Frau Ilić) | bewertet, ob ein Hausmeister es beheben kann oder ein Handwerker nötig ist | Schadensmeldung | innerhalb eines Arbeitstags, bei Notfall sofort |
+| 3 | Hausmeister | bekommt den Auftrag auf Papier, behebt den Schaden und meldet zurück | Auftragszettel | nach der Bewertung |
+| 4 | Herr Vogt (Sachbearbeiter) | schreibt dem Handwerker eine Mail mit dem Auftrag und holt den Kostenvoranschlag ein | Kostenvoranschlag | nach der Bewertung |
+| 5 | Herr Vogt (Sachbearbeiter) | lässt sich vom Mieter bestätigen, dass der Schaden behoben ist | Auftragszettel | nach der Behebung |
+
+## Papiere
+
+| Papier | Was darauf steht | Zu lesende Felder | Änderbar | Personenbezogen | Liegt heute |
+| --- | --- | --- | --- | --- | --- |
+| Schadensmeldung | Adresse, Wohnung, Schaden, Dringlichkeit (Notfall oder normal), Rückrufnummer | - | keine | ja | Excel-Liste „Schäden“ |
+| Auftragszettel | Auftrag, Unterschrift des Mieters | - | keine | ja | Papier beim Hausmeister |
+| Kostenvoranschlag | Handwerker, Leistung, Betrag | - | keine | nein | Outlook |
+
+## Entscheidungen
+
+| Nach Schritt | Stufe | Wer entscheidet | In welchen Fällen | Worauf es sich stützt | Bei Nein | Ausgänge |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Bewertung | eine Technikerin (Frau Graf oder Frau Ilić) | immer, bei jeder Meldung | Schaden und Dringlichkeit | - | Hausmeister: Schritt 3; Handwerker: Schritt 4 |
+| 4 | Freigabe Leitung | Leiterin Technik | nur bei Handwerker, wenn der Kostenvoranschlag über 1.500 Euro liegt | Kostenvoranschlag | Herr Vogt holt einen zweiten Kostenvoranschlag ein | - |
+
+## Dienste von außen
+
+- Keine: Mails an Handwerker schreiben nur Menschen.
+
+## Ausnahmen
+
+- Ein Wasserschaden blieb im Sommer vier Tage liegen.
+
+## Wer sieht was
+
+Hausmeister sehen nur die Aufträge ihrer Häuser. Technik und Sachbearbeitung sehen alles. Kostenvoranschläge sehen nur Technik, Sachbearbeitung und Leitung. Rückrufnummern sind personenbezogen.
+
+- Die Akte heißt im Haus: das Haus, die Häuser
+
+## Gehört nicht dazu
+
+Die Rechnung des Handwerkers und die Abrechnung mit dem Mieter.
+
+## Offen
+
+- Ob die 1.500 Euro netto oder brutto gelten.
+`;
+const FELDER_K34_LABOR = `| Formular | Feld | Typ | Pflicht | Beispielwert | Prüfregel |
+| --- | --- | --- | --- | --- | --- |
+| Reklamation | Praxis | Text | ja | Praxis Dr. Weiß | - |
+| Reklamation | Patientennummer | Text | ja | 4711 | - |
+| Reklamation | Fehler | Langtext | ja | passt nicht | - |
+| Reklamation | Materialkosten | Betrag | nachtragen | 450 € | nicht negativ |
+`;
+const FELDER_K34_SCHADEN = `| Formular | Feld | Typ | Pflicht | Beispielwert | Prüfregel |
+| --- | --- | --- | --- | --- | --- |
+| Schadensmeldung | Wohnung | Text | ja | Lindenstraße 4 | - |
+| Schadensmeldung | Schaden | Langtext | ja | Wasser tropft | - |
+| Schadensmeldung | Dringlichkeit | Auswahl | ja | normal | eins aus: Notfall, normal |
+| Schadensmeldung | Kostenvoranschlag | Betrag | nachtragen | 1.800 € | nicht negativ |
+`;
+
+/** Ersetzt im Plan die offenen Kontofragen der Reihe nach durch Antworten. */
+function kontenEinsetzen(datei, antworten) {
+  let i = 0;
+  writeFileSync(datei, readFileSync(datei, "utf8").replace(/(Konten am Gerät|accounts on the device): (?:offen|open)\. [^\n]*/g, (_, k) => `${k}: ${antworten[i++] ?? "offen"}`));
+}
+
+await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16), Notfall kürzt die Frist, nächster Arbeitstag, zweiter Kostenvoranschlag, Flownamen, Beispielliste, netto/brutto unter Offen", async () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-k34-"));
+  const env = { ARA_LANGUAGE: "de" };
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const merker = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  const labor = "selftest-k34-labor";
+  const schaden = "selftest-k34-schaden";
+  const lDir = join(ROOT, "apps", labor);
+  const sDir = join(ROOT, "apps", schaden);
+  const ohneBau = (dir) => {
+    const pfad = join(dir, "frontend", "package.json");
+    const paket = JSON.parse(readFileSync(pfad, "utf8"));
+    delete paket.scripts.build;
+    writeFileSync(pfad, JSON.stringify(paket, null, 2));
+  };
+  const planAktiv = (name, dir, tabelle, konten) => {
+    const plan = readdirSync(join(dir, "plans", "offen"))[0];
+    beantworten(join(dir, "plans", "offen", plan));
+    felderEinsetzen(join(dir, "plans", "offen", plan), tabelle);
+    kontenEinsetzen(join(dir, "plans", "offen", plan), konten);
+    return tool("app.mjs", ["--app", name, "--plan-aktiv", plan, "--keine-fragen"], "", env);
+  };
+  try {
+    const proc = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "process.mjs")).href);
+    const felder = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "felder.mjs")).href);
+    // Die kleinen Funde: Frist, Klärung, Flownamen, Notfall.
+    assert(proc.fristAusWann("am selben oder nächsten Arbeitstag") === 4320 && proc.fristAusWann("bis zum nächsten Arbeitstag") === 4320, "der nächste Arbeitstag wird nicht als Frist gelesen");
+    assert(proc.beiNeinArt("Herr Vogt holt einen zweiten Kostenvoranschlag ein") === "klaeren" && proc.beiNeinArt("das Büro holt ein anderes Angebot ein") === "klaeren", "ein zweiter Kostenvoranschlag gilt nicht als Klärung");
+    assert(felder.conditionalFlowName("Freigabe Leitung") === "freigabe_leitung" && felder.conditionalFlowName("Inhaber") === "freigabe_inhaber" && felder.eilFlowName("freigabe") === "freigabe_eilig", "ein Flowname trägt das Präfix doppelt");
+    assert(proc.eilFristAusText("innerhalb eines Arbeitstags, bei Notfall sofort")?.minuten === 60 || proc.eilFristAusText("innerhalb eines Arbeitstags, bei Notfall sofort") === 60, `ein Notfall kürzt die Frist nicht: ${JSON.stringify(proc.eilFristAusText("innerhalb eines Arbeitstags, bei Notfall sofort"))}`);
+    assert(proc.fristAusWann("innerhalb eines Arbeitstags, bei Notfall sofort") === 4320, "die Frist des Notfalls ersetzt die gewöhnliche");
+    // Die Ausgänge einer Entscheidung.
+    assert(JSON.stringify(proc.parseAusgaenge("Labor: Schritt 4; Praxis: Schritt 3")?.map((a) => [a.wort, a.kennung, a.schritt])) === JSON.stringify([["Labor", "labor", 4], ["Praxis", "praxis", 3]]) || JSON.stringify(proc.parseAusgaenge("Labor: Schritt 4; Praxis: Schritt 3")?.map((a) => [a.wort, a.kennung, String(a.schritt)])) === JSON.stringify([["Labor", "labor", "4"], ["Praxis", "praxis", "3"]]), `die Ausgänge werden falsch gelesen: ${JSON.stringify(proc.parseAusgaenge("Labor: Schritt 4; Praxis: Schritt 3"))}`);
+    assert(proc.parseAusgaenge("-") === null && proc.parseAusgaenge("Labor").error, "eine Zelle ohne Ausgänge oder ohne Schritt wird nicht erkannt");
+    assert(proc.entscheiderArt("eine Technikerin (Frau Graf oder Frau Ilić)").art === "rolle" && proc.entscheiderArt("Frau Brückner (Qualitätsbeauftragte)").art === "person", "Person und Rolle werden verwechselt");
+    // Das Gerät vor Kontrakt 16 kennt keine Weiche, und zwei bis fünf Ausgänge mit eigener Kennung.
+    const weiche = "schritte:\n  - name: pruefen\n    werkzeug: freigabe_anfordern\n    parameter:\n      ausgaenge: [\"Labor\", \"Praxis\"]\n";
+    assert(felder.weicheFindings("freigabe", weiche, 15).some((x) => /Kontrakt 16/.test(x)) && !felder.weicheFindings("freigabe", weiche, 16).length, "eine Weiche auf einem Gerät vor Kontrakt 16 wird nicht gemeldet");
+    assert(felder.weicheFindings("freigabe", weiche.replace('["Labor", "Praxis"]', '["Labor"]'), 16).length === 1 && felder.weicheFindings("freigabe", weiche.replace('["Labor", "Praxis"]', '["Labor", "labor"]'), 16).some((x) => /dieselbe Kennung/.test(x)), "eine Weiche mit einem Ausgang oder doppelter Kennung wird nicht gemeldet");
+
+    // Profil 11, Dentallabor: Weiche Labor oder Praxis, Inhaber nur am Ausgang Labor über 400 Euro.
+    const l = join(work, "reklamationen.md");
+    writeFileSync(l, BLATT_K34_LABOR);
+    const lCheck = tool("process.mjs", ["--check", l], "", env);
+    assert(lCheck.status === 0 && !/netto oder brutto/.test(lCheck.stdout), `netto/brutto unter Offen wird nicht beachtet: ${lCheck.stdout}${lCheck.stderr}`);
+    let run = tool("app.mjs", ["--app", labor, "--new", "--prozess", l], "", env);
+    assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
+    const lFrei = readFileSync(join(lDir, "flows", "freigabe.md"), "utf8");
+    const lInhaber = readFileSync(join(lDir, "flows", "freigabe_inhaber.md"), "utf8");
+    assert(/ausgaenge: \["Labor", "Praxis"\]/.test(lFrei) && /„Labor“/.test(lFrei) && /„Praxis“/.test(lFrei), `die Weiche steht nicht im Flow der Prüfung: ${lFrei}`);
+    assert(/^# Zweig: freigabe=labor; andere: praxis\./m.test(lInhaber) && /^# Ausgang: Labor$/m.test(lInhaber), "der Flow des Inhabers nennt seinen Zweig nicht");
+    let weiterText = readFileSync(join(lDir, "backend", "kern", "weiter.mjs"), "utf8");
+    assert(/freigabe: \{ labor: \{ wort: "Labor"/.test(weiterText) && /freigabe_inhaber: "klaeren"/.test(weiterText) && /^ {2}freigabe: null, \/\/ Prüfung: Person/m.test(weiterText), `AUSGAENGE, BEI_NEIN oder ENTSCHEIDER fehlen: ${weiterText}`);
+    let plan = readFileSync(join(lDir, "plans", "offen", readdirSync(join(lDir, "plans", "offen"))[0]), "utf8");
+    assert(/Ausgänge: Labor \(Schritt 4,/.test(plan) && (plan.match(/Konten am Gerät: offen\. Frage für \/app/g) ?? []).length === 2, "der Plan nennt die Ausgänge oder die Kontofrage nicht");
+    run = planAktiv(labor, lDir, FELDER_K34_LABOR, ["brueckner", "albrecht"]);
+    assert(run.status === 0 && /if \(nach === "freigabe" && ausgang === "labor" && typeof angaben\.materialkosten === "number" && angaben\.materialkosten > 40000\) return "freigabe_inhaber";/.test(run.stdout), `die Bedingung am Zweig wird nicht geschrieben: ${run.stdout}${run.stderr}`);
+    assert(/Beispielfirmen der Vorlage sind aus backend\/kern\/auswahl\.mjs entfernt/.test(run.stdout), "die Beispielliste der Vorlage bleibt stehen");
+    weiterText = readFileSync(join(lDir, "backend", "kern", "weiter.mjs"), "utf8");
+    assert(/^ {2}freigabe: \{ konten: \["brueckner"\] \},/m.test(weiterText) && /^ {2}freigabe_inhaber: \{ konten: \["albrecht"\] \},/m.test(weiterText) && /^ {2}freigabe_inhaber: "klaeren",/m.test(weiterText), `ENTSCHEIDER trägt die Konten nicht, oder BEI_NEIN ist überschrieben: ${weiterText}`);
+    assert(/"freigabe:labor": \["materialkosten"\]/.test(weiterText), "die Materialkosten fehlen am Ausgang Labor in WARTET_AUF");
+    const lWeiter = await import(`${pathToFileURL(join(lDir, "backend", "kern", "weiter.mjs")).href}?t=${Date.now()}`);
+    assert((await lWeiter.weiter({ vorgang: {}, nach: "freigabe", angaben: { materialkosten: 45000 }, ausgang: "labor" })) === "freigabe_inhaber" && (await lWeiter.weiter({ vorgang: {}, nach: "freigabe", angaben: { materialkosten: 45000 }, ausgang: "praxis" })) === null && (await lWeiter.weiter({ vorgang: {}, nach: "freigabe", angaben: { materialkosten: 30000 }, ausgang: "labor" })) === null, "der Inhaber kommt nicht nur am Ausgang Labor über 400 Euro");
+    ohneBau(lDir);
+    run = tool("app.mjs", ["--app", labor, "--build"], "", env);
+    assert(run.status === 0 && /alle grün/.test(run.stdout), `der Bau des Labors ist nicht grün: ${run.stdout}${run.stderr}`);
+
+    // Profil 12, Genossenschaft: Hausmeister oder Handwerker, Leitung nur am Ausgang Handwerker über 1.500 Euro, Notfall sofort.
+    const s = join(work, "schaeden.md");
+    writeFileSync(s, BLATT_K34_SCHADEN);
+    run = tool("app.mjs", ["--app", schaden, "--new", "--prozess", s], "", env);
+    assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
+    assert(existsSync(join(sDir, "flows", "freigabe_leitung.md")) && !existsSync(join(sDir, "flows", "freigabe_freigabe_leitung.md")), "der Flow der Leitung trägt das Präfix doppelt");
+    const sFrei = readFileSync(join(sDir, "flows", "freigabe.md"), "utf8");
+    const sEilig = readFileSync(join(sDir, "flows", "freigabe_eilig.md"), "utf8");
+    assert(/frist_minuten: 4320/.test(sFrei) && /frist_minuten: 60\b/.test(sEilig) && /^# Eilig: Notfall\./m.test(sEilig) && /ausgaenge: \["Hausmeister", "Handwerker"\]/.test(sEilig), "der Notfall läuft nicht im Zwilling mit einer Stunde Frist");
+    weiterText = readFileSync(join(sDir, "backend", "kern", "weiter.mjs"), "utf8");
+    assert(/freigabe: \{ flow: "freigabe_eilig", wort: "Notfall" \}/.test(weiterText) && /freigabe_leitung: "klaeren"/.test(weiterText), "EILIG oder die Klärung beim zweiten Kostenvoranschlag fehlt");
+    assert(/freigabe_eilig/.test(readFileSync(join(sDir, "backend", "server.mjs"), "utf8")), "der Zwilling ist im Backend nicht angeschlossen");
+    run = planAktiv(schaden, sDir, FELDER_K34_SCHADEN, ["graf, ilic", "hoffmann"]);
+    assert(run.status === 0 && /ausgang === "handwerker" && typeof angaben\.kostenvoranschlag === "number" && angaben\.kostenvoranschlag > 150000\) return "freigabe_leitung"/.test(run.stdout), `die Bedingung der Leitung wird nicht geschrieben: ${run.stdout}${run.stderr}`);
+    weiterText = readFileSync(join(sDir, "backend", "kern", "weiter.mjs"), "utf8");
+    assert(/^ {2}freigabe: \{ konten: \["graf","ilic"\] \},/m.test(weiterText) && /"freigabe:handwerker": \["kostenvoranschlag"\]/.test(weiterText) && !/^ {2}freigabe: \["kostenvoranschlag"\]/m.test(weiterText), `Entscheider oder Warten am Ausgang stimmen nicht: ${weiterText}`);
+    ohneBau(sDir);
+    run = tool("app.mjs", ["--app", schaden, "--build"], "", env);
+    assert(run.status === 0 && /alle grün/.test(run.stdout), `der Bau der Genossenschaft ist nicht grün: ${run.stdout}${run.stderr}`);
+    return "Weiche im Flow, Zweig und Bedingung am Ausgang, Entscheider je Stufe, Notfall im Zwilling mit 60 Minuten, Warten nur am Ausgang, Arbeitstag, zweiter Kostenvoranschlag, ein Präfix, Beispielliste leer, netto/brutto unter Offen, Weiche vor Kontrakt 16 gemeldet";
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+    rmSync(lDir, { recursive: true, force: true });
+    rmSync(sDir, { recursive: true, force: true });
+    if (merker === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, merker);
+  }
+});
+
 // Der Nachweis des Ablaufs: eine Vorlagen-App trägt ihn, und was von Hand geschieht, nimmt ihn ihr.
 await checkAsync("Der Nachweis des Ablaufs: die Vorlage trägt ihn, Änderung, Kopie, rote und fehlende Tests nehmen ihn", async () => {
   const stateFile = join(ROOT, ".ara", "state.json");
