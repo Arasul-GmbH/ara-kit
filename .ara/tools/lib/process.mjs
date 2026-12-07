@@ -860,6 +860,35 @@ function slugAusgang(wort) {
   return flach(wort).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
+/** Klein, Umlaute ausgeschrieben, andere Zeichen ohne Akzent: „Ilić“ zu „ilic“, „Brückner“ zu „brueckner“. */
+export function kontoForm(text) {
+  return String(text ?? "")
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/ł/g, "l")
+    .replace(/[^a-z0-9._@-]+/g, "");
+}
+
+/**
+ * Die Nachnamen, die das Blatt in „Wer entscheidet“ nennt: „Frau Brückner (Qualitätsbeauftragte)“ zu
+ * `["Brückner"]`, „eine Technikerin (Frau Graf oder Frau Ilić)“ zu `["Graf", "Ilić"]`, „die Leiterin Technik“
+ * zu `[]`. Ohne „Frau“ oder „Herr“ davor ist ein großes Wort ein Amt, kein Name.
+ */
+export function namenAusBlatt(wer) {
+  const text = String(wer ?? "").replace(/\bnicht\b.*$/i, "");
+  const namen = [];
+  for (const m of text.matchAll(/\b(?:Frau|Herrn?|Fr\.|Hr\.|Mrs?\.?|Ms\.?)\s+((?:Dr\.\s+)?[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}][\p{L}'-]+)?)/gu)) {
+    const name = m[1].replace(/^Dr\.\s+/, "").trim().split(/\s+/).pop();
+    if (!namen.includes(name)) namen.push(name);
+  }
+  return namen;
+}
+
 /**
  * Wer entscheidet, eine Person oder eine Rolle: „Frau Brückner (Qualitätsbeauftragte)“ und „der Inhaber“
  * sind eine Person, „eine Technikerin (Frau Graf oder Frau Ilić)“ und „jede Teamleitung“ eine Rolle, die
@@ -1119,9 +1148,13 @@ export function planSections(sheet, sheetRef) {
     if (isOutside(r.who)) return "";
     const art = entscheiderArt(r.who);
     if (!art) return "";
+    // Nennt das Blatt eine Person oder Rolle, entscheiden nicht die Administratoren oder jeder: das Kit hält sonst an
+    // (K38). Die Namen aus dem Blatt sind der Vorschlag für die Frage, nicht schon die Antwort.
+    const vorschlag = namenAusBlatt(r.who).map(kontoForm).filter(Boolean).join(", ");
+    const nur = art.art === "rolle" ? t("the accounts of exactly those who have this role", "die Konten genau derer, die diese Rolle haben") : t("the account of this one person", "das Konto dieser einen Person");
     return t(
-      `. Decides: ${art.art === "rolle" ? "role" : "person"}, accounts on the device: open. Question for /app: under which account does ${firstClause(r.who)} decide on the device; several with commas, admin for the administrators, alle for everybody with access`,
-      `. Entscheidet: ${art.art === "rolle" ? "Rolle" : "Person"}, Konten am Gerät: offen. Frage für /app: unter welchem Konto entscheidet ${firstClause(r.who)} am Gerät; mehrere mit Komma, admin für die Administratoren, alle für jeden mit Zugang`
+      `. Decides: ${art.art === "rolle" ? "role" : "person"}, accounts on the device: open. Question for /app: under which account does ${firstClause(r.who)} decide on the device; ${nur}, several with commas, not admin or alle (that would be more than the sheet names)${vorschlag ? `. Proposal from the sheet: ${vorschlag}` : ""}`,
+      `. Entscheidet: ${art.art === "rolle" ? "Rolle" : "Person"}, Konten am Gerät: offen. Frage für /app: unter welchem Konto entscheidet ${firstClause(r.who)} am Gerät; ${nur}, mehrere mit Komma, nicht admin oder alle (das wären mehr, als das Blatt nennt)${vorschlag ? `. Vorschlag aus dem Blatt: ${vorschlag}` : ""}`
     );
   };
   const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`; comes ${onlyWhen(r.cases)}`, `; kommt ${onlyWhen(r.cases)}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}${ausgaenge(r)}${konto(r)}${konten(r)}`);
