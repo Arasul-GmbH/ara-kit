@@ -88,7 +88,7 @@ nichts darin wurde geraten.
    Seitenleiste führt.
 2. **Felder je Formular.** Je Formular, je Feld: die Beschriftung, wie der Mensch sie kennt, der
    Typ (Text, Langtext, Zahl, Betrag, Datum, Ja/Nein, Auswahl mit Werten, E-Mail, Telefon; eine Datei ist ein Anhang), Pflicht oder freiwillig, ein Beispielwert,
-   die Prüfregel (Bereich, Format, „Ende nicht vor Beginn"; ein Auswahlwert mit „oder“ in Anführungszeichen). Welche Felder der Freigebende sieht
+   die Prüfregel (Bereich, Format, „Ende nicht vor Beginn"; ein Auswahlwert mit „oder“ in Anführungszeichen). Ein zweiter Betrag nach einem Nein: Pflicht „nach Nein“. Welche Felder der Freigebende sieht
    und welche der Einreichende nach dem Absenden nicht mehr ändern darf. Das erste Formular wird
    bei `--plan-aktiv` das Formular „Neu“ der App; `--build` hält beide zusammen.
 3. **Buttons je Rolle.** Ein Raster aus Rolle und Seite: welcher Button da ist, was er tut, in
@@ -100,6 +100,10 @@ nichts darin wurde geraten.
    der **Prüfer** (welcher Mensch schaut hin, und was er sieht), der **Fehlerfall** (das Modell
    antwortet nicht, der Prüfer ist weg, das Ergebnis ist falsch) und die **Benachrichtigung**
    (wer, auf welchem Weg).
+
+Dazu aus dem Blatt: **Stände am Board** (eine Zeile je Spalte; `--plan-aktiv` schreibt
+`kern/stufen.mjs`) und **Sicht je Feld** (wer welches Feld sieht und einträgt, Konten je Rolle; das
+Backend filtert, `kern/sicht.mjs`). Frag es, sobald ein Betrag oder eine Gesundheitsangabe im Formular steht.
 
 ### Drei Fragen, die jede App bekommt
 

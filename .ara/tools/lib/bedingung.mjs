@@ -63,7 +63,8 @@ function stamm(text) {
  */
 export function feldFinden(zelle, schwelle, felder) {
   const typ = schwelle.euro ? "betrag" : "zahl";
-  const passend = (felder ?? []).filter((f) => f.typ === typ);
+  // Der zweite Betrag nach einem Nein (`nachNein`) ist nicht das Feld der Bedingung, er ersetzt es erst neu eingereicht.
+  const passend = (felder ?? []).filter((f) => f.typ === typ && !f.nachNein);
   if (!passend.length) return { kandidaten: [], grund: "kein-feld", typ };
   const worte = new Set(stamm(zelle));
   // Ein Betrag ist ein Betrag; eine bloße Zahl („mehr als 10“) nur an einem Feld, dessen Name zur Bedingung passt („Anzahl Paletten“).
@@ -82,8 +83,10 @@ export function feldFinden(zelle, schwelle, felder) {
 }
 
 /** Der Ausdruck an `angaben`, der die Bedingung prüft. Ein leeres Feld erfüllt keine Schwelle. */
-export function ausdruck(feld, schwelle) {
+export function ausdruck(feld, schwelle, zweit = null) {
   const a = `angaben.${feld.name}`;
+  // Nach einem Nein ein zweiter Betrag („eine kleinere Gutschrift“): neu eingereicht gilt die Schwelle an ihm, der erste bleibt, wie er war.
+  if (zweit) return `typeof ${a} === "number" && (typeof angaben.${zweit.name} === "number" ? angaben.${zweit.name} : ${a}) ${schwelle.vergleich} ${schwelle.wert}`;
   return `typeof ${a} === "number" && ${a} ${schwelle.vergleich} ${schwelle.wert}`;
 }
 
@@ -110,15 +113,15 @@ function inWorten(wert, euro) {
 }
 
 /** Die Zeile für `weiter`: `if (nach === … [&& ausgang === …] [&& <Ausdruck>]) return "<flow>";`. */
-export function codeZeile({ flow, nach, feld = null, schwelle = null, ausgang = null }) {
+export function codeZeile({ flow, nach, feld = null, schwelle = null, ausgang = null, zweit = null }) {
   const teile = [`nach === ${nach ? JSON.stringify(nach) : "null"}`];
   if (ausgang) teile.push(`ausgang === ${JSON.stringify(ausgang)}`);
-  if (feld && schwelle) teile.push(ausdruck(feld, schwelle));
+  if (feld && schwelle) teile.push(ausdruck(feld, schwelle, zweit));
   return `  if (${teile.join(" && ")}) return ${JSON.stringify(flow)};`;
 }
 
 /** Der Test zu einer geschriebenen Bedingung: knapp darüber und knapp daneben, und ohne Wert. */
-export function testText({ flow, nach, feld = null, schwelle = null, bedingung, ausgang = null, andere = [] }) {
+export function testText({ flow, nach, feld = null, schwelle = null, bedingung, ausgang = null, andere = [], zweit = null }) {
   const n = nach ? JSON.stringify(nach) : "null";
   const a = ausgang ? `, ausgang: ${JSON.stringify(ausgang)}` : "";
   // Nur der Zweig einer Weiche: am gewählten Ausgang kommt die Stufe, an jedem anderen nicht.
@@ -151,6 +154,13 @@ export function testText({ flow, nach, feld = null, schwelle = null, bedingung, 
     `  assert.equal(await weiter({ vorgang, nach: ${n}, angaben: { ${feld.name}: ${mit} }${a} }), ${JSON.stringify(flow)});`,
     `  // ${feld.bezeichnung || feld.name}: ${inWorten(ohne, schwelle.euro)}, die Bedingung gilt nicht.`,
     `  assert.notEqual(await weiter({ vorgang, nach: ${n}, angaben: { ${feld.name}: ${ohne} }${a} }), ${JSON.stringify(flow)});`,
+    ...(zweit
+      ? [
+          `  // Nach einem Nein trägt jemand ${zweit.bezeichnung || zweit.name} ein: neu eingereicht gilt die Schwelle an diesem Betrag.`,
+          `  assert.notEqual(await weiter({ vorgang, nach: ${n}, angaben: { ${feld.name}: ${mit}, ${zweit.name}: ${ohne} }${a} }), ${JSON.stringify(flow)});`,
+          `  assert.equal(await weiter({ vorgang, nach: ${n}, angaben: { ${feld.name}: ${ohne}, ${zweit.name}: ${mit} }${a} }), ${JSON.stringify(flow)});`,
+        ]
+      : []),
     "  // Ohne Wert (noch nicht nachgetragen) kommt die Stufe nicht.",
     `  assert.notEqual(await weiter({ vorgang, nach: ${n}, angaben: {}${a} }), ${JSON.stringify(flow)});`,
     ...(ausgang
@@ -240,14 +250,16 @@ export function bedingungPlanen({ flow, flowText, felder }) {
           : `welches Feld vom Typ ${typWort} gemeint ist, ist nicht eindeutig (${welche}). Schreib in backend/kern/weiter.mjs: if (nach === ${nachText}${amAusgang} && typeof angaben.<feld> === "number" && angaben.<feld> ${schwelle.vergleich} ${schwelle.wert}) return "${flow}";`,
     };
   }
+  const zweit = (felder ?? []).find((f) => f.nachNein && f.typ === gefunden.typ) ?? null;
   return {
     bedingung,
     nach,
     ausgang,
     schwelle,
     feld: gefunden.feld,
-    zeile: codeZeile({ flow, nach, feld: gefunden.feld, schwelle, ausgang }),
-    test: testText({ flow, nach, feld: gefunden.feld, schwelle, bedingung, ausgang, andere }),
+    zweit,
+    zeile: codeZeile({ flow, nach, feld: gefunden.feld, schwelle, ausgang, zweit }),
+    test: testText({ flow, nach, feld: gefunden.feld, schwelle, bedingung, ausgang, andere, zweit }),
   };
 }
 
@@ -268,7 +280,9 @@ export function bedingungenSchreiben({ backendDir, flows, felder }) {
     // geschrieben, „materialkosten_der“ heißt jetzt „materialkosten_netto“), schreibt es sie neu, samt Test und
     // Warten; sonst blieb der Bau grün, und die Stufe kam nie (Fremdtest 11 nach K34, Runde 2).
     const alt = kitZeileVon(text, flow);
-    if (alt && alt.feld && !felder.some((x) => x.name === alt.feld)) {
+    // Ebenso, wenn das Formular inzwischen einen zweiten Betrag nach einem Nein hat, den die Zeile nicht kennt (oder nicht mehr).
+    const zweitNeu = plan.zweit ? !alt?.block.includes(`angaben.${plan.zweit.name}`) : /\? angaben\.[a-z0-9_]+ :/.test(alt?.block ?? "");
+    if (alt && alt.feld && (!felder.some((x) => x.name === alt.feld) || zweitNeu)) {
       text = text.replace(alt.block, "");
       text = wartetAufEntfernen(text, alt.feld);
       const testDatei = join(backendDir, "test", `bedingung_${flow}.test.mjs`);
@@ -286,7 +300,7 @@ export function bedingungenSchreiben({ backendDir, flows, felder }) {
     }
     const platzhalter = new RegExp(`^  // ${flow}: kommt [^\\n]*Noch zu schreiben[^\\n]*\\n`, "m");
     const kommentar = plan.feld
-      ? `  // ${flow}: kommt ${plan.bedingung.replace(/[.\s]+$/, "")}. Vom Kit aus ${plan.ausgang ? `dem Ausgang „${plan.ausgang}“, ` : ""}Feld „${plan.feld.bezeichnung || plan.feld.name}“ und Schwelle ${inWorten(plan.schwelle.wert, plan.schwelle.euro)} geschrieben, Test in test/bedingung_${flow}.test.mjs.\n`
+      ? `  // ${flow}: kommt ${plan.bedingung.replace(/[.\s]+$/, "")}. Vom Kit aus ${plan.ausgang ? `dem Ausgang „${plan.ausgang}“, ` : ""}Feld „${plan.feld.bezeichnung || plan.feld.name}“${plan.zweit ? ` (nach einem Nein „${plan.zweit.bezeichnung || plan.zweit.name}“)` : ""} und Schwelle ${inWorten(plan.schwelle.wert, plan.schwelle.euro)} geschrieben, Test in test/bedingung_${flow}.test.mjs.\n`
       : `  // ${flow}: kommt ${plan.bedingung.replace(/[.\s]+$/, "")}. Vom Kit aus dem Ausgang „${plan.ausgang}“ der Weiche in ${plan.nach} geschrieben, Test in test/bedingung_${flow}.test.mjs.\n`;
     if (platzhalter.test(text)) text = text.replace(platzhalter, () => `${kommentar}${plan.zeile}\n`);
     else if (/^ {2}if \(nach === null\) return ERSTER_FLOW;$/m.test(text)) text = text.replace(/^ {2}if \(nach === null\) return ERSTER_FLOW;$/m, (m) => `${kommentar}${plan.zeile}\n${m}`);
@@ -300,7 +314,7 @@ export function bedingungenSchreiben({ backendDir, flows, felder }) {
     const testDir = join(backendDir, "test");
     mkdirSync(testDir, { recursive: true });
     const testDatei = join(testDir, `bedingung_${flow}.test.mjs`);
-    if (!existsSync(testDatei)) writeFileSync(testDatei, plan.test);
+    if (!existsSync(testDatei) || plan.zweit) writeFileSync(testDatei, plan.test);
     out.push({ flow, geschrieben: true, feld: plan.feld, schwelle: plan.schwelle, zeile: plan.zeile.trim() });
   }
   writeFileSync(weiterDatei, text);

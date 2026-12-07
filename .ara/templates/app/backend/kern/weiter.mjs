@@ -56,7 +56,11 @@
 /** Der Flow, der beim Einreichen entscheidet, wenn keine Bedingung einen anderen wählt; `null`: keiner. */
 export const ERSTER_FLOW = "freigabe";
 
-/** Was ein Nein in einem Flow heißt: "abgelehnt" (ohne Eintrag), "genehmigt" oder "klaeren". */
+/**
+ * Was ein Nein in einem Flow heißt: "abgelehnt" (ohne Eintrag), "genehmigt", "klaeren", oder an einer Weiche
+ * "ausgang:<kennung>": das Nein wählt diesen Ausgang (das Blatt nennt einen Ausgang „Ablehnung“, und der Knopf
+ * „Ablehnen“ ist er), mit der Begründung; kommt danach keine Stufe, steht der Vorgang unter Abgelehnt, der Ausgang bleibt an ihm.
+ */
 export const BEI_NEIN = {
 };
 
@@ -91,7 +95,8 @@ export const EILIG = {
 };
 
 /**
- * Die Frist je Flow, wie das Haus sie meint: `{ arbeitstage: 2 }` (Montag bis Freitag, Feiertage nicht) oder
+ * Die Frist je Flow, wie das Haus sie meint: `{ arbeitstage: 2 }` (Montag bis Freitag, Feiertage nicht; `0` heißt am
+ * selben Tag, bis zu seinem Ende) oder
  * `{ minuten: 60 }`. Beim Start einer Stufe rechnet die App daraus, bis wann entschieden sein soll; danach trägt die
  * Karte „überfällig“, auch nachdem die App die Stufe nach Ablauf neu angefragt hat. Das Gerät rechnet nur in Minuten:
  * bei Arbeitstagen ist seine Frist im Flow (`frist_minuten`) länger und lässt jedem Wochenende Platz.
@@ -107,6 +112,14 @@ export const FRIST = {
  * davor genehmigt war, bleibt („holt einen zweiten Kostenvoranschlag ein“: unter der Schwelle kommt die Stufe nicht mehr).
  */
 export const KLAEREN_AN = {
+};
+
+/**
+ * Der Zwilling einer Weiche für den Fall, der nach dem Nein einer späteren Stufe zur Klärung an sie zurückkommt: er trägt
+ * den Ausgang, den erst die Klärung bringt („ob eine Nacharbeit reicht“), der Flow selbst nicht. Je Flow der Name des
+ * Zwillings; die App startet ihn statt des Flows, wenn `KLAEREN_AN` den Fall an diese Weiche gibt.
+ */
+export const KLAERUNG = {
 };
 
 export async function weiter({ vorgang, nach, angaben = {}, ausgang = null }) {

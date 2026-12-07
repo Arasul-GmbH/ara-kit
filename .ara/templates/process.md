@@ -75,6 +75,11 @@ What goes wrong or deviates, and what people do then.
 
 - What a file is called here: <in German with article and plural, e.g. "das Objekt, die Objekte"; "-" if everybody sees everything>
 
+<One row per field not everybody sees, such as an amount; no row if everybody sees every field>
+
+| Field | Who sees it | Who changes it |
+| --- | --- | --- |
+
 ## Not part of it
 
 <What this process expressly does not cover>

@@ -139,6 +139,7 @@ export function vorgaenge({
   ausgaenge = {},
   entscheider = {},
   eilig = {},
+  klaerung = {},
   eilFall = async () => false,
   klaerenAn = {},
   frist = {},
@@ -149,7 +150,7 @@ export function vorgaenge({
    * kürzerer Frist (`EILIG` in kern/weiter.mjs) und entscheidet sonst dieselbe Stufe. `weiter`, `BEI_NEIN` und
    * die Namen kennen nur die Stufe.
    */
-  const zwillinge = Object.fromEntries(Object.entries(eilig).map(([stamm, z]) => [z.flow, stamm]));
+  const zwillinge = Object.fromEntries([...Object.entries(eilig).map(([stamm, z]) => [z.flow, stamm]), ...Object.entries(klaerung).map(([stamm, z]) => [z, stamm])]);
   const stammVon = (welcher) => zwillinge[welcher] ?? welcher;
   /** Der Ausgang, den eine Weiche an diesem Vorgang gewählt hat, oder `null`. */
   const ausgangVon = (vorgang, welcher) => (welcher ? vorgang?.ausgaenge?.[stammVon(welcher)] ?? null : null);
@@ -171,8 +172,10 @@ export function vorgaenge({
     if (!f) return null;
     const ab = new Date(jetzt());
     if (f.minuten) return new Date(ab.getTime() + f.minuten * 60000).toISOString();
-    if (!f.arbeitstage) return null;
+    if (typeof f.arbeitstage !== "number") return null;
     const bis = new Date(ab);
+    // „Am selben Tag“ (0 Arbeitstage): bis zum Ende dieses Tages, am Wochenende bis zum Ende des Montags.
+    while (f.arbeitstage === 0 && (bis.getDay() === 0 || bis.getDay() === 6)) bis.setDate(bis.getDate() + 1);
     for (let n = 0; n < f.arbeitstage; ) {
       bis.setDate(bis.getDate() + 1);
       if (bis.getDay() !== 0 && bis.getDay() !== 6) n++;
@@ -194,10 +197,11 @@ export function vorgaenge({
    * Einen Flow für einen Vorgang starten. Zurück kommt `{ lauf, fehler }` wie von `flowStarten`, oder
    * ein Satz, warum keiner startete: kein Anschluss für den Flow, oder die Regel lässt niemanden zu.
    */
-  async function starten(vorgang, gewuenscht) {
-    // Ein eiliger Fall läuft im Zwilling mit der kürzeren Frist, wenn es einen gibt.
+  async function starten(vorgang, gewuenscht, { ausKlaerung = false } = {}) {
+    // Ein eiliger Fall läuft im Zwilling mit der kürzeren Frist, wenn es einen gibt; ein Fall zurück aus der Klärung einer
+    // späteren Stufe im Zwilling mit dem Ausgang, den erst die Klärung bringt (`KLAERUNG`, Fremdtest 11 nach K35, Runde 3).
     const zwilling = eilig[gewuenscht];
-    const welcher = zwilling && (await eilFall(vorgang, zwilling.wort)) ? zwilling.flow : gewuenscht;
+    const welcher = ausKlaerung && klaerung[gewuenscht] ? klaerung[gewuenscht] : zwilling && (await eilFall(vorgang, zwilling.wort)) ? zwilling.flow : gewuenscht;
     const ziel = anschlussFuer(welcher);
     if (!ziel) {
       return { lauf: null, fehler: `Für den Flow ${welcher} hat ${name} keinen Anschluss: in backend/server.mjs fehlt er unter \`geraete\`.` };
@@ -329,6 +333,18 @@ export function vorgaenge({
       }
     }
 
+    // Ein Ausgang, den erst die Klärung nach dem Nein einer späteren Stufe bringt (`nachKlaerung` in `AUSGAENGE`), gilt erst,
+    // wenn diese Weiche schon einmal entschieden hat: beim ersten Mal gewählt, ginge die spätere Stufe nie (Fremdtest 11
+    // nach K35, Runde 2). Der Vorgang geht dann zurück in Arbeit, mit dem Satz dazu, und wird neu eingereicht.
+    if (gewaehlt && stand === "genehmigt" && ausgaenge[stammVon(vorgang.flow || flow)]?.[gewaehlt]?.nachKlaerung && !ausgangVon(vorgang, vorgang.flow || flow)) {
+      const stufe = stammVon(vorgang.flow || flow);
+      const wort = ausgaenge[stufe][gewaehlt].wort ?? gewaehlt;
+      const andere = Object.entries(ausgaenge[stufe]).filter(([, a]) => !a.nachKlaerung && !a.nein).map(([, a]) => `„${a.wort}“`);
+      const hinweis = `„${wort}“ gilt erst nach der Klärung, die ein späteres Nein anstößt. Beim ersten Mal ist ${andere.join(" oder ")} zu wählen: bitte neu einreichen.`;
+      await melde(vorgang, "ausgang zu früh", freigabe.entschieden_von, { flow: stufe, ausgang: gewaehlt });
+      return await ablage.fortschreiben(vorgang.id, { ...vorgang, status: "in arbeit", entschieden_von: freigabe.entschieden_von, hinweis });
+    }
+
     // Den Ausgang behält der Vorgang: `weiter` braucht ihn nach dem Ja, nach einem Nachtrag und nach einer Klärung.
     if (gewaehlt && stand === "genehmigt" && ausgangVon(vorgang, vorgang.flow || flow) !== gewaehlt) {
       const stufe = stammVon(vorgang.flow || flow);
@@ -362,7 +378,11 @@ export function vorgaenge({
           const neu = await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? stufe });
           return await ablage.fortschreiben(vorgang.id, {
             ...neu,
-            hinweis: `Die Frist von „${nameVon(stufe)}“ ist abgelaufen, ohne dass jemand entschieden hat. Die Stufe ist neu angefragt, der Vorgang ist überfällig.`,
+            // Nennt das Blatt für die Stufe keine Frist, ist nichts überfällig: das Gerät hat nur nach seiner Zeit neu angefragt
+            // (Fremdtest 12 nach K35: „Leitung“ ohne Frist trug nach einem Tag „überfällig“).
+            hinweis: !(frist[stufe] === null || (frist[stufe] === undefined && frist[stammVon(stufe)] === null))
+              ? `Die Frist von „${nameVon(stufe)}“ ist abgelaufen, ohne dass jemand entschieden hat. Die Stufe ist neu angefragt, der Vorgang ist überfällig.`
+              : `„${nameVon(stufe)}“ hat noch nicht entschieden; das Gerät hat die Stufe nach seiner Wartezeit neu angefragt. Eine Frist nennt das Blatt hier nicht.`,
           });
         }
       } finally {
@@ -383,6 +403,34 @@ export function vorgaenge({
     // Vorgang geht zurück in Arbeit, ohne Lauf: er lässt sich ändern und nach der Klärung neu einreichen. In jeder
     // Stufe, auch der ersten (Fremdtest 6 nach PR 141: „bei Nein klären sie eine günstigere Lösung“).
     const jetzt = vorgang.flow || flow;
+    // Nein an einer Weiche, deren einer Ausgang „Ablehnung“ heißt: das Nein ist dieser Ausgang (`BEI_NEIN` „ausgang:<kennung>“).
+    // Der Vorgang ist entschieden, mit der Begründung, und es geht weiter wie nach diesem Ausgang; sonst stünden „Ablehnen“
+    // und „Ablehnung“ als zwei Knöpfe nebeneinander (Fremdtest 13 nach K34, Runde 4).
+    const neinAusgang = /^ausgang:(.+)$/.exec(String(beiNein[stammVon(jetzt)] ?? ""))?.[1] ?? null;
+    if (stand === "abgelehnt" && vorgang.status === "wartet" && neinAusgang && !unterwegs.has(vorgang.id)) {
+      const stufe = stammVon(jetzt);
+      const wort = ausgaenge[stufe]?.[neinAusgang]?.wort ?? neinAusgang;
+      vorgang = { ...vorgang, ausgaenge: { ...(vorgang.ausgaenge ?? {}), [stufe]: neinAusgang } };
+      if (typeof ablage.ausgangMerken === "function") await ablage.ausgangMerken(vorgang.id, stufe, neinAusgang);
+      await melde(vorgang, "ausgang", freigabe.entschieden_von, { flow: stufe, ausgang: neinAusgang, wort, ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
+      unterwegs.add(vorgang.id);
+      try {
+        const weiterGelaufen = await naechsteStufe(vorgang, freigabe);
+        if (weiterGelaufen) return weiterGelaufen;
+      } finally {
+        unterwegs.delete(vorgang.id);
+      }
+      // Ohne Stufe danach ist der Vorgang abgelehnt, mit dem Ausgang am Vorgang: so steht er am Board unter der Spalte
+      // „abgelehnt“ und nicht zwischen den Vorgängen, die weitergehen (Fremdtests 13 und 14 nach K35).
+      return await ablage.fortschreiben(vorgang.id, {
+        ...vorgang,
+        status: "abgelehnt",
+        entschieden_von: freigabe.entschieden_von || null,
+        begruendung: freigabe.begruendung || null,
+        bemerkung: `${nameVon(stufe)}: „${wort}“${freigabe.begruendung ? `, Begründung: ${freigabe.begruendung}` : ""}.`,
+        hinweis: null,
+      });
+    }
     if (stand === "abgelehnt" && vorgang.status === "wartet" && beiNein[stammVon(jetzt)] === "klaeren" && typeof ablage.zurueckInArbeit === "function") {
       await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, es_gilt: "klaeren", ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
       // Was vor dieser Stufe genehmigt war, bleibt, und neu eingereicht geht der Vorgang wieder an genau diese Stufe
@@ -397,7 +445,7 @@ export function vorgaenge({
       if (ziel !== "weiter" && ziel !== stammVon(jetzt) && typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
         unterwegs.add(vorgang.id);
         try {
-          const { lauf, flow: gestartet } = await starten({ ...vorgang, flow: ziel }, ziel);
+          const { lauf, flow: gestartet } = await starten({ ...vorgang, flow: ziel }, ziel, { ausKlaerung: true });
           if (lauf !== null) {
             await melde(vorgang, "eingereicht", freigabe.entschieden_von, { lauf, flow: gestartet ?? ziel, nach_nein: jetzt });
             const neu = await mitFrist(await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? ziel }), gestartet ?? ziel);

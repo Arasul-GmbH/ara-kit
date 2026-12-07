@@ -24,6 +24,10 @@
  * wer)` reicht in derselben Sicht ein, mit der Regel, wer entscheidet. Die
  * Vorlage sieht alle und reicht über ihren Kern ein; das Muster Mandanten
  * setzt beides auf seine Sicht und seine Regel.
+ *
+ * **Wer welches Feld sieht, sagt `felder`** (`kern/sicht.mjs`, aus dem Plan):
+ * jeder Datensatz verlässt diese Wege nur mit den Angaben, die der Fragende
+ * sehen darf, und ein Feld, das er nicht ändern darf, weist `PUT` mit 403 ab.
  */
 
 function json(antwort, status, daten) {
@@ -86,10 +90,16 @@ function typ(anfrage) {
     .toLowerCase();
 }
 
-export function datensatzWege({ kern, sicht, einreichen, von }) {
+/** Wer alles sieht und ändert: ohne `felder` (eine App von vor 0.107.0) bleibt jede Angabe, wie sie ist. */
+const ALLE_FELDER = { sieht: () => true, aendert: () => true, angaben: (a) => a ?? {}, verboten: () => [], wer: () => "" };
+
+export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALLE_FELDER }) {
   return async function bedienen(anfrage, antwort, pfad) {
     const teile = pfad.split("/").filter(Boolean);
     const methode = anfrage.method;
+    // Wer welches Feld sieht (`kern/sicht.mjs`): jeder Datensatz geht nur mit den Angaben hinaus, die der Fragende sehen darf.
+    const seine = felder(anfrage) ?? ALLE_FELDER;
+    const gefiltert = (d) => (d ? { ...d, angaben: seine.angaben(d.angaben) } : d);
 
     if (pfad === "/stufen" && methode === "GET") {
       json(antwort, 200, kern.stufen);
@@ -100,14 +110,15 @@ export function datensatzWege({ kern, sicht, einreichen, von }) {
       return true;
     }
     if (pfad === "/formular" && methode === "GET") {
-      json(antwort, 200, kern.formular ?? { titel: "Neuer Vorgang", felder: [] });
+      const formular = kern.formular ?? { titel: "Neuer Vorgang", felder: [] };
+      json(antwort, 200, { ...formular, felder: (formular.felder ?? []).map((f) => ({ ...f, sieht: seine.sieht(f.name), aendert: seine.aendert(f.name) })) });
       return true;
     }
     if (teile[0] !== "datensaetze") return false;
 
     const ablage = sicht(anfrage);
     if (teile.length === 1 && methode === "GET") {
-      json(antwort, 200, { datensaetze: await kern.auflisten(await ablage.alle()), grenze_bytes: kern.grenzeBytes });
+      json(antwort, 200, { datensaetze: (await kern.auflisten(await ablage.alle())).map(gefiltert), grenze_bytes: kern.grenzeBytes });
       return true;
     }
 
@@ -120,7 +131,7 @@ export function datensatzWege({ kern, sicht, einreichen, von }) {
     const wer = von(anfrage);
 
     if (teile.length === 2 && methode === "GET") {
-      json(antwort, 200, { datensatz: await kern.holen(vorgang) });
+      json(antwort, 200, { datensatz: gefiltert(await kern.holen(vorgang)) });
       return true;
     }
     if (teile.length === 2 && methode === "PUT") {
@@ -129,8 +140,15 @@ export function datensatzWege({ kern, sicht, einreichen, von }) {
         json(antwort, 400, { fehler: "Der Datensatz war nicht lesbar." });
         return true;
       }
+      // Ein Feld eintragen, das die Person nicht ändern darf, weist das Backend ab, nicht nur die Oberfläche.
+      const verboten = rumpf.angaben && typeof rumpf.angaben === "object" ? seine.verboten(rumpf.angaben) : [];
+      if (verboten.length) {
+        const namen = verboten.map((f) => kern.formular?.felder?.find((x) => x.name === f)?.bezeichnung ?? f);
+        json(antwort, 403, { fehler: `${namen.join(", ")} ${verboten.length === 1 ? "trägt" : "tragen"} nur ein, wer dazu gehört: ${[...new Set(verboten.map((f) => seine.wer(f)))].join("; ")}.` });
+        return true;
+      }
       const { status, datensatz, fehler } = await kern.speichern(vorgang, rumpf);
-      json(antwort, status, fehler ? { fehler } : { datensatz });
+      json(antwort, status, fehler ? { fehler } : { datensatz: gefiltert(datensatz) });
       return true;
     }
     if (teile.length === 3 && teile[2] === "stufe" && methode === "POST") {
@@ -142,7 +160,7 @@ export function datensatzWege({ kern, sicht, einreichen, von }) {
       const { status, datensatz, vorgang: danach, fehler } = await kern.verschieben(vorgang, rumpf, wer, (id, wer) => einreichen(anfrage, id, wer), (id, satz) =>
         ablage.fortschreiben(id, { status: "in arbeit", hinweis: satz })
       );
-      json(antwort, status, fehler ? { fehler, vorgang: danach } : { datensatz, vorgang: danach });
+      json(antwort, status, fehler ? { fehler, vorgang: danach } : { datensatz: gefiltert(datensatz), vorgang: danach });
       return true;
     }
     if (teile.length === 3 && teile[2] === "notizen" && methode === "GET") {

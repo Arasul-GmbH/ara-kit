@@ -77,6 +77,11 @@ Was schiefgeht oder abweicht, und was die Leute dann tun.
 
 - Die Akte heißt im Haus: <mit Artikel und Mehrzahl, etwa „das Objekt, die Objekte“; „-“, wenn jeder alles sieht>
 
+<Eine Zeile je Feld, das nicht jeder sieht, etwa ein Betrag; keine Zeile, wenn jeder jedes Feld sieht>
+
+| Feld | Wer sieht es | Wer ändert es |
+| --- | --- | --- |
+
 ## Gehört nicht dazu
 
 <Was dieser Ablauf ausdrücklich nicht abdeckt>

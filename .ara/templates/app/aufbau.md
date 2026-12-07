@@ -12,7 +12,9 @@ Plan erledigt ist:
 - Gefunden werden: wer oben im Gerät in der Suche tippt, findet die Vorgänge dieser App.
 - **Die Übersicht ist ein Board** (Bibliothek ab 6.1.0): eine Spalte je Stufe, Entwurf,
   Freigabe, Freigegeben, Erledigt, daneben abgesetzt Zurückgestellt und Abgelehnt. Die
-  Stufen stehen in `backend/kern/stufen.mjs`, nicht im Manifest. Eine Karte zeigt Titel,
+  Stufen stehen in `backend/kern/stufen.mjs`, nicht im Manifest; das Kit schreibt sie aus dem
+  Abschnitt „Stände am Board“ des aktiven Plans, und `--build` hält an, solange beide
+  auseinanderliegen. Eine Karte zeigt Titel,
   Nummer und, wenn eine Frist gesetzt ist, „überfällig“, „fällig heute“ oder „fällig
   dd.mm.“. Darüber steht eine Zeile mit Kennzahlen: offen, in der Freigabe, diese Woche
   fällig, überfällig. Am Handy wird aus dem Board eine Liste mit der Stufe als
@@ -27,6 +29,10 @@ Plan erledigt ist:
   Stufenleiste und die nächste Aktion, darunter die Reiter Daten, Positionen, Anhänge
   (Bild und PDF, mit Vorschau) und Notizen (mit `@`-Erwähnung). Ab 900 Pixeln steht das
   Blatt rechts neben dem Board, darunter kommt es von unten.
+- **Wer welches Feld sieht, folgt dem Plan.** `backend/kern/sicht.mjs` (aus „Sicht je Feld“)
+  sagt je Feld, welche Rollen es sehen und eintragen, und je Rolle ihre Konten am Gerät. Das
+  Backend nimmt ein Feld aus jeder Antwort an jemanden, der es nicht sieht, und weist einen
+  Eintrag mit 403 ab; die Oberfläche zeigt nur, was ankommt.
 - **Das Formular „Neu“ folgt dem Plan.** Seine Felder stehen in `backend/kern/formular.json`,
   und die schreibt das Kit aus dem Abschnitt „Felder je Formular“ des aktiven Plans
   (`--plan-aktiv`, noch einmal mit `--formular`); `--build` hält an, solange beide nicht
@@ -245,6 +251,7 @@ Das Backend, von außen nach innen:
 | `kern/stufen.mjs`, `kern/auswahl.mjs` | Die Stufen des Boards und die Liste, aus der beim Anlegen gewählt wird |
 | `kern/formular.json`, `kern/formular.mjs` | Die Felder des Formulars „Neu“, aus dem Plan, und was ein Wert darin sein darf |
 | `kern/weiter.mjs` | Was nach dem Ja einer Stufe kommt: eine weitere Stufe, die nur manchmal kommt, oder nichts |
+| `kern/sicht.mjs` | Wer welches Feld des Formulars sieht und einträgt, aus dem Plan; das Backend filtert danach |
 | `kern/datensatz.mjs` | Was an einem Datensatz erlaubt ist: welche Stufe aus dem Stand am Gerät folgt, wohin gezogen werden darf, was im Entwurf gesperrt ist, welche Anhänge angenommen werden |
 | `ablage/datensaetze.mjs` | Das SQL der Datensätze, Notizen und Anhänge |
 | `ablage/vorgaenge.mjs` | Die eine Naht zur Datenbank. Hier steht das SQL der Vorgänge, im Dialekt von PostgreSQL. Eine Ablage je Entität, keine zweite |

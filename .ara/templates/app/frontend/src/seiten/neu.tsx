@@ -63,7 +63,8 @@ export function Neu() {
 function Formularseite_({ formular }: { formular: Formular }) {
   const anmeldung = useAnmeldung();
   // Was erst nach der Freigabe nachgetragen wird (`nachher`), steht hier nicht: wer einreicht, setzt es nicht selbst.
-  const felder = formular.felder.filter((f) => !f.nachher);
+  // Was die Person nicht eintragen darf (`kern/sicht.mjs`), steht nicht in ihrem Formular; das Backend wiese es ab.
+  const felder = formular.felder.filter((f) => !f.nachher && !f.nachNein && f.aendert !== false);
   const hat = (name: string) => felder.some((f) => f.name === name);
   const [werte, setWerte] = useState<Record<string, string>>(() => (hat("zustaendig") ? { zustaendig: anmeldung.nutzer ?? "" } : ({} as Record<string, string>)));
   const [zeilen, setZeilen] = useState<Zeile[]>([{ ...LEERE_ZEILE }, { ...LEERE_ZEILE }]);

@@ -13,6 +13,7 @@
  *   `kern/stufen.mjs`       die Stufen der Fach-App: Ablauf und Stufen daneben
  *   `kern/weiter.mjs`       was nach dem Ja einer Stufe kommt: eine weitere Stufe oder nichts
  *   `kern/formular.json`    die Felder des Formulars „Neu“, aus dem Plan (`kern/formular.mjs` prüft sie)
+ *   `kern/sicht.mjs`        wer welches Feld sieht und ändert, aus dem Plan
  *   `kern/auswahl.mjs`      die Liste, aus der man beim Anlegen wählt
  *   `kern/datensatz.mjs`    Stufe, Auswahl, Zuständig, Fälligkeit, Positionen, Notizen, Anhänge
  *   `wege/datensaetze.mjs`  die Wege dazu (`/stufen`, `/auswahl`, `/datensaetze/…`)
@@ -71,8 +72,9 @@ import { FELDLISTEN } from "./kern/feldlisten.mjs";
 import { STUFEN } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
-import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, FRIST, KLAEREN_AN, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
+import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, FRIST, KLAEREN_AN, KLAERUNG, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
+import { alleAktenKonten, feldSicht } from "./kern/sicht.mjs";
 import { datensatzWege } from "./wege/datensaetze.mjs";
 import { geraet as anschluss, vereinbarungLesen } from "./arasul.mjs";
 
@@ -161,6 +163,7 @@ const vorgangsKern = kern({
   eilig: EILIG,
   frist: FRIST,
   klaerenAn: KLAEREN_AN,
+  klaerung: KLAERUNG,
   eilFall,
   // Wer einreicht, entscheidet nie selbst: das setzt das Gerät durch, ohne Regel der App (der
   // Kontrakt sagt es unter `freigaben`). `regel` zieht den Kreis nur enger, mit `entscheider`;
@@ -179,6 +182,8 @@ const datensaetze = datensatzWege({
   sicht: () => vorgangsAblage(db),
   einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),
   von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,
+  // Wer welches Feld sieht und ändert (kern/sicht.mjs, aus dem Plan): wer es ist, sagen die Kopfzeilen des Geräts.
+  felder: (anfrage) => feldSicht(geraet.angemeldet(anfrage.headers), { entscheider: ENTSCHEIDER }),
 });
 const abschlussToken = vereinbarung.umgebung?.abschluss_token || null;
 const abschlussAnnahme = abschlussKern({

@@ -31,6 +31,12 @@ export interface Feld {
   kleinerAls?: number;
   /** Wird erst am genehmigten Vorgang nachgetragen, nicht im Formular „Neu“. */
   nachher?: boolean;
+  /** Wird erst nach einem Nein eingetragen (ein zweiter Betrag, etwa eine kleinere Gutschrift), nicht im Formular „Neu“. */
+  nachNein?: boolean;
+  /** Sieht die angemeldete Person dieses Feld? Das Backend sagt es (`kern/sicht.mjs`) und liefert den Wert sonst gar nicht. */
+  sieht?: boolean;
+  /** Darf sie es eintragen? Sonst steht es nicht in ihrem Formular, und das Backend weist es ab. */
+  aendert?: boolean;
 }
 
 /** Das erste Feld, dessen Wert die Grenzen aus der Prüfregel verletzt, mit dem Satz dazu; dieselben Sätze wie im Backend. */

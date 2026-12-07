@@ -87,7 +87,7 @@ was guessed.
    where the sidebar leads.
 2. **Fields per form.** Per form, per field: the label as the human knows it, the type (text,
    long text, number, amount, date, yes/no, choice, e-mail, phone; a file is an attachment), required or optional, an example value, the check rule
-   (range, format, "end not before start"; quote a choice value containing "or"). Which fields the approver sees, and which the
+   (range, format, "end not before start"; quote a choice value containing "or"). A second amount after a no: requirement "nach Nein". Which fields the approver sees, and which the
    submitter may no longer change after sending. The first form becomes the app's form "Neu" at
    `--plan-aktiv`; `--build` holds both together.
 3. **Buttons per role.** A grid of role by page: which button is there, what it does, what state
@@ -98,6 +98,10 @@ was guessed.
    documents, personal data named), the **result** (what it produces and where it lands), the
    **checker** (which human looks, and what they see), the **failure** (the model does not
    answer, the checker is away, the result is wrong), and the **notification** (who, by which way).
+
+Also from the sheet: **States on the board** (one row per column; `--plan-aktiv` writes
+`kern/stufen.mjs`) and **Visibility per field** (who sees and enters which field, accounts per
+role; the backend filters, `kern/sicht.mjs`). Ask it when an amount or a health detail is in the form.
 
 ### Three questions every app gets
 

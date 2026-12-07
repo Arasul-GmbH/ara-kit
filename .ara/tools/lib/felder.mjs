@@ -442,12 +442,15 @@ export function decisionContext(entscheidung, app) {
   teile.push(`Was im Vorgang steht, zeigt ${app} unter dieser Nummer.`);
   if (entscheidung.ausgaenge?.length) {
     // Eine Weiche (Kontrakt 16): je Ausgang ein Knopf, und was danach geschieht.
-    const je = entscheidung.ausgaenge.map((a) => `„${a.wort}“${a.weiter ? ` (danach: ${satz(a.weiter)})` : ""}`);
+    const je = entscheidung.ausgaenge.filter((a) => !a.nein).map((a) => `„${a.wort}“${a.weiter ? ` (danach: ${satz(a.weiter)})` : ""}`);
     teile.push(`Zu wählen ist ein Ausgang: ${je.join(" oder ")}.`);
+    // Der Ausgang gleichen Sinns wie „Ablehnen“ ist dieser Knopf, nicht ein zweiter daneben (Fremdtest 13 nach K34).
+    const nein = entscheidung.ausgaenge.find((a) => a.nein);
+    if (nein) teile.push(`„${nein.wort}“ ist der Knopf Ablehnen, mit einer Begründung${nein.weiter ? ` (danach: ${satz(nein.weiter)})` : ""}.`);
   } else {
     teile.push("Bestätigen heißt: genehmigt; kommt danach noch eine Stufe, entscheidet sie als Nächstes.");
   }
-  teile.push(
+  if (!entscheidung.ausgaenge?.some((a) => a.nein)) teile.push(
     entscheidung.beiNein
       ? `Bei Nein, mit einer Begründung: ${satz(entscheidung.beiNein)}.`
       : entscheidung.ausgaenge?.length
@@ -529,9 +532,10 @@ export function parseZweig(value) {
 export function parseEilig(value) {
   const out = {};
   for (const teil of String(value ?? "").split("|").map((x) => x.trim()).filter(Boolean)) {
-    const m = teil.match(/^(.+?)=(.+?):(\d+)$/);
-    if (!m) return { error: t(`--eilig: "${teil}" is not "<stage>=<word>:<minutes>".`, `--eilig: „${teil}“ ist nicht "<Stufe>=<Wort>:<Minuten>".`) };
-    out[slug(m[1])] = { wort: m[2].trim(), minuten: Number(m[3]) };
+    const m = teil.match(/^(.+?)=(.+?):(\d+|tagesende|end-of-day)$/i);
+    if (!m) return { error: t(`--eilig: "${teil}" is not "<stage>=<word>:<minutes>" or "<stage>=<word>:tagesende".`, `--eilig: „${teil}“ ist nicht "<Stufe>=<Wort>:<Minuten>" oder "<Stufe>=<Wort>:tagesende".`) };
+    // „tagesende“: am selben Tag, bis zum Ende dieses Arbeitstags. Das Gerät bekommt Platz für ein Wochenende (drei Tage).
+    out[slug(m[1])] = /^\d+$/.test(m[3]) ? { wort: m[2].trim(), minuten: Number(m[3]) } : { wort: m[2].trim(), minuten: 480, arbeitstage: 0 };
   }
   return { eilig: out };
 }

@@ -16340,8 +16340,10 @@ const FACH_APP_LADESATZ = {
  * manchmal kommt und welche Dienste das Haus nutzt.
  * Seit 0.105.0 19.800: der Satz, dass das Kit eine Bedingung aus Feld und Schwelle selbst schreibt,
  * kostet rund 30 Tokens, und ohne ihn schreibt der Agent sie ein zweites Mal von Hand daneben.
+ * Seit 0.107.0 20.000: Stände am Board und Sicht je Feld (K35) sind zwei Abschnitte des Plans, die das Interview
+ * fragt; ohne den Satz dazu ging die Sicht je Feld in allen drei Fremdtests nach K34 verloren.
  */
-const FACH_APP_GRENZE = 19800;
+const FACH_APP_GRENZE = 20000;
 
 check("Der Ladesatz von /app fuer eine Fach-App bleibt unter 19.000 Tokens, in beiden Sprachen", () => {
   // Bis 0.36.0 las /app fuer eine Fach-App rund 31.000 Tokens, davon ein
@@ -17587,7 +17589,7 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     assert(!schritte().includes("interview"), "der Nachweis trägt ein Interview, das nicht stattfand");
     const planText = readFileSync(join(dir, "plans", "offen", plan), "utf8");
     assert(!/Frag je Eintrag/.test(planText) && /Annahme, bis gefragt: keiner davon ist eine Verbindung der App/.test(planText), "im Plan steht eine Anweisung an Ara statt einer Annahme");
-    assert(/keine Frist: die App markiert dort nichts|Frist der Stufe/.test(planText) && /Stände am Board sind die der Vorlage/.test(planText) && /Beispielfirmen/.test(planText) && /\| freigabe \| ein Satz über die Entscheidung/.test(planText) && /\| freigabe_widerspruch \| ein Satz/.test(planText) && /schließt von jeder Freigabe aus, wer den Vorgang in der App angelegt hat\. Laut Blatt stößt ihn an: Patientin oder Patient/.test(planText), "was die Vorlage mitbringt, steht nicht als Annahme im Plan");
+    assert(/keine Frist: die App markiert dort nichts|Frist der Stufe/.test(planText) && /## Stände am Board[\s\S]*?\| [^|\n]+ \| Freigabe \|/.test(planText) && /Beispielfirmen/.test(planText) && /\| freigabe \| ein Satz über die Entscheidung/.test(planText) && /\| freigabe_widerspruch \| ein Satz/.test(planText) && /schließt von jeder Freigabe aus, wer den Vorgang in der App angelegt hat\. Laut Blatt stößt ihn an: Patientin oder Patient/.test(planText), "was die Vorlage mitbringt, steht nicht als Annahme im Plan");
     assert(/Auslöser: eine Patientin oder ein Patient gibt ein Rezept am Empfang ab; wie oft: rund 300/.test(planText), "die Zeile Auslöser im Plan hat doppelte Satzzeichen");
     beantworten(join(dir, "plans", "offen", plan));
     run = tool("app.mjs", ["--app", name, "--plan-aktiv", plan, "--keine-fragen"], "", env);
@@ -18232,7 +18234,7 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     const lCheck = tool("process.mjs", ["--check", l], "", env);
     assert(lCheck.status === 0 && !/netto oder brutto/.test(lCheck.stdout), `netto/brutto unter Offen wird nicht beachtet: ${lCheck.stdout}${lCheck.stderr}`);
     // Runde 2 nach K34: das Nein des Inhabers geht an die Weiche zurück, die „Nacharbeit“ nicht kennt.
-    assert(/Nach einem Nein von „Inhaber“ geht der Fall an die Weiche „Prüfung“ zurück/.test(lCheck.stdout) && /nur zwischen Labor, Praxis/.test(lCheck.stdout), `--check sagt nicht, dass die Klärung an eine Weiche ohne passenden Ausgang geht: ${lCheck.stdout}`);
+    assert(/Nach einem Nein von „Inhaber“ geht der Fall an die Weiche „Prüfung“ zurück/.test(lCheck.stdout) && /Das Kit nimmt dort „Nacharbeit“ als Ausgang dazu/.test(lCheck.stdout), `--check sagt nicht, dass die Klärung an eine Weiche ohne passenden Ausgang geht: ${lCheck.stdout}`);
     {
       const mitNacharbeit = join(work, "reklamationen-nacharbeit.md");
       writeFileSync(mitNacharbeit, BLATT_K34_LABOR.replace("| Labor: Schritt 4; Praxis: Schritt 3 |", "| Labor: Schritt 4; Praxis: Schritt 3; Nacharbeit: Schritt 5 |"));
@@ -18243,8 +18245,12 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
     const lFrei = readFileSync(join(lDir, "flows", "freigabe.md"), "utf8");
     const lInhaber = readFileSync(join(lDir, "flows", "freigabe_inhaber.md"), "utf8");
-    assert(/ausgaenge: \["Labor", "Praxis"\]/.test(lFrei) && /„Labor“/.test(lFrei) && /„Praxis“/.test(lFrei), `die Weiche steht nicht im Flow der Prüfung: ${lFrei}`);
-    assert(/^# Zweig: freigabe=labor; andere: praxis\./m.test(lInhaber) && /^# Ausgang: Labor$/m.test(lInhaber), "der Flow des Inhabers nennt seinen Zweig nicht");
+    assert(/ausgaenge: \["Labor", "Praxis"\]/.test(lFrei) && /„Labor“/.test(lFrei) && /„Praxis“/.test(lFrei) && !/Nacharbeit/.test(lFrei), `die Weiche steht nicht im Flow der Prüfung, oder „Nacharbeit“ steht schon bei der ersten Prüfung: ${lFrei}`);
+    // Runde 3 nach K35: „Nacharbeit“ bringt erst die Klärung nach dem Nein des Inhabers; sie steht am Zwilling, den die App dann startet.
+    const lKlaer = join(lDir, "flows", "freigabe_klaerung.md");
+    assert(existsSync(lKlaer) && /ausgaenge: \["Labor", "Praxis", "Nacharbeit"\]/.test(readFileSync(lKlaer, "utf8")) && /^name: freigabe_klaerung$/m.test(readFileSync(lKlaer, "utf8")), "der Zwilling der Klärung mit „Nacharbeit“ fehlt");
+    assert(/KLAERUNG = \{\n {2}freigabe: "freigabe_klaerung"/.test(readFileSync(join(lDir, "backend", "kern", "weiter.mjs"), "utf8")) && /freigabe_klaerung: anschluss\(/.test(readFileSync(join(lDir, "backend", "server.mjs"), "utf8")), "KLAERUNG oder der Anschluss des Zwillings fehlt");
+    assert(/^# Zweig: freigabe=labor; andere: praxis, nacharbeit\./m.test(lInhaber) && /^# Ausgang: Labor$/m.test(lInhaber), "der Flow des Inhabers nennt seinen Zweig nicht");
     let weiterText = readFileSync(join(lDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/freigabe: \{ labor: \{ wort: "Labor"/.test(weiterText) && /freigabe_inhaber: "klaeren"/.test(weiterText) && /^ {2}freigabe: null, \/\/ Prüfung: Person/m.test(weiterText), `AUSGAENGE, BEI_NEIN oder ENTSCHEIDER fehlen: ${weiterText}`);
     // Runde 2 nach K34: Arbeitstage zählt die App, das Gerät bekommt eine Frist, die jedem Wochenende Platz lässt.
@@ -18298,6 +18304,13 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     weiterText = readFileSync(join(sDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/^ {2}freigabe: \{ konten: \["graf","ilic"\] \},/m.test(weiterText) && /"freigabe:handwerker": \["kostenvoranschlag"\]/.test(weiterText) && !/^ {2}freigabe: \["kostenvoranschlag"\]/m.test(weiterText), `Entscheider oder Warten am Ausgang stimmen nicht: ${weiterText}`);
     ohneBau(sDir);
+    // Das Blatt nennt das Haus als Akte: ohne Muster 7 hält der Bau an (K35). Muster 7 misst K35, hier geht es um die Weiche.
+    {
+      const aktivPlan = join(sDir, "plans", "aktiv", readdirSync(join(sDir, "plans", "aktiv"))[0]);
+      run = tool("app.mjs", ["--app", schaden, "--build"], "", env);
+      assert(run.status !== 0 && /Muster 7 ist nicht eingehängt/.test(`${run.stdout}${run.stderr}`), `ohne Muster 7 baut die App, obwohl der Plan eine Akte nennt: ${run.stdout}${run.stderr}`);
+      writeFileSync(aktivPlan, readFileSync(aktivPlan, "utf8").replace(/(Die Akte heißt im Haus:) [^\n]*/, "$1 -"));
+    }
     run = tool("app.mjs", ["--app", schaden, "--build"], "", env);
     assert(run.status === 0 && /alle grün/.test(run.stdout), `der Bau der Genossenschaft ist nicht grün: ${run.stdout}${run.stderr}`);
     return "Weiche im Flow, Zweig und Bedingung am Ausgang, Entscheider je Stufe, Notfall im Zwilling mit 60 Minuten, Warten nur am Ausgang, Arbeitstag, zweiter Kostenvoranschlag, ein Präfix, Beispielliste leer, netto/brutto unter Offen, Weiche vor Kontrakt 16 gemeldet";
@@ -18305,6 +18318,193 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     rmSync(work, { recursive: true, force: true });
     rmSync(lDir, { recursive: true, force: true });
     rmSync(sDir, { recursive: true, force: true });
+    if (merker === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, merker);
+  }
+});
+
+const BLATT_K35 = `---
+process: transportschaeden
+title: Transportschäden
+customer: 
+created: 2026-12-06
+---
+
+# Transportschäden
+
+## Ziel
+
+Ein gemeldeter Transportschaden wird bis zur Erledigung geführt: die Versicherung hat gezahlt, die Gutschrift ist gebucht oder der Brief mit der Ablehnung ist raus. Disposition, Schadenssachbearbeitung und Buchhaltung sehen jederzeit, wo ein Schaden steht, damit Kunden eine Antwort bekommen. Kommt es zu spät, läuft die Frist der Versicherung ab, wie im Herbst, als eine Meldung zwei Wochen im Postfach lag.
+
+## Auslöser
+
+- Was es anstößt: Der Fahrer oder der Kunde meldet einen Schaden.
+- Wie oft: etwa 35 im Monat
+- Wer es anstößt: Disponentin oder Disponent
+- Startet durch: hand
+
+## Schritte
+
+| Nr | Wer | Tut was | Mit welchem Papier | Wann |
+| --- | --- | --- | --- | --- |
+| 1 | Disponentin | trägt Auftragsnummer, Kunde, Ware, Art des Schadens, geschätzten Schadenswert und ob es Kühlware ist ein und legt Fotos und den Frachtbrief dazu | Excel-Liste „Schäden“, Fotos, Frachtbrief | wenn die Meldung kommt |
+| 2 | Schadenssachbearbeitung | füllt das Schadensformular der Versicherung aus und schickt es per Mail mit Fotos und Frachtbrief | Schadensformular der Versicherung, Fotos, Frachtbrief | nicht gesagt, siehe Offen |
+| 3 | Buchhaltung | schreibt dem Kunden eine Gutschrift | Gutschrift | nicht gesagt, siehe Offen |
+| 4 | Schadenssachbearbeitung | schreibt dem Kunden einen Brief mit der Begründung der Ablehnung | Ablehnungsbrief | nicht gesagt, siehe Offen |
+| 5 | Prokuristin | spricht noch einmal mit dem Kunden über eine kleinere Gutschrift | - | nicht gesagt, siehe Offen |
+
+## Papiere
+
+| Papier | Was darauf steht | Zu lesende Felder | Änderbar | Personenbezogen | Liegt heute |
+| --- | --- | --- | --- | --- | --- |
+| Excel-Liste „Schäden“ | Auftragsnummer, Kunde, Ware, Art des Schadens, geschätzter Schadenswert, Kühlware ja oder nein | - | keine | ja, Namen der Ansprechpartner der Kunden | Excel-Datei |
+| Fotos | Bilder des Schadens | - | keine | nein | bei der Excel-Liste |
+| Frachtbrief | Auftrag, Absender, Empfänger, Ware | - | keine | ja, Namen der Ansprechpartner der Kunden | Papier, bei der Excel-Liste |
+| Schadensformular der Versicherung | Angaben zum Schaden für die Versicherung | - | keine | ja, Namen der Ansprechpartner der Kunden | Postfach in Outlook |
+| Gutschrift | Kunde, Betrag | - | keine | ja, Namen der Ansprechpartner der Kunden | Buchhaltung |
+| Ablehnungsbrief | Kunde, Begründung der Ablehnung | - | keine | ja, Namen der Ansprechpartner der Kunden | Postausgang |
+
+## Entscheidungen
+
+| Nach Schritt | Stufe | Wer entscheidet | In welchen Fällen | Worauf es sich stützt | Frist | Bei Nein | Ausgänge |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Schadensprüfung | Herr Kowalczyk | immer, bei jedem gemeldeten Schaden | Eintrag, Fotos und Frachtbrief | innerhalb von zwei Arbeitstagen, bei Kühlware am selben Tag | - | Versicherung: Schritt 2; Kulanz: Schritt 3; Ablehnung: Schritt 4 |
+| 1 | Geschäftsführung | Herr Albers senior | nur bei Kulanz, wenn der Schadenswert über 500 Euro liegt | Eintrag, Fotos und Schadenswert | - | Frau Albers spricht mit dem Kunden über eine kleinere Gutschrift (Schritt 5) | - |
+
+## Dienste von außen
+
+- Keine. Mails an die Versicherung schreiben nur Menschen.
+
+## Ausnahmen
+
+- Eine Meldung bleibt im Postfach liegen und die Frist der Versicherung läuft ab, so im Herbst nach zwei Wochen.
+- Kunden fragen nach, weil niemand weiß, ob der Schaden schon bearbeitet wird.
+
+## Wer sieht was
+
+Disposition und Schadenssachbearbeitung sehen alle Schäden. Schadenswerte und Gutschriften sehen nur Schadenssachbearbeitung, Prokuristin, Geschäftsführer und Buchhaltung. Fahrer sehen nichts in der App. Namen von Ansprechpartnern der Kunden sind personenbezogen.
+
+| Feld | Wer sieht es | Wer ändert es |
+| --- | --- | --- |
+| Schadenswert | Schadenssachbearbeitung, Prokuristin, Geschäftsführer, Buchhaltung | Disposition, Schadenssachbearbeitung |
+| Gutschrift | Schadenssachbearbeitung, Prokuristin, Geschäftsführer, Buchhaltung | Prokuristin |
+
+- Die Akte heißt im Haus: -
+
+## Gehört nicht dazu
+
+Das Ausfüllen und Versenden der Mail an die Versicherung, die Buchung der Gutschrift in der Buchhaltung, das Telematik-Portal der Lkw und die Fahrer.
+
+## Offen
+
+- Wie schnell die Schritte 2 bis 5 nach der Entscheidung geschehen, sagt niemand fest.
+- Wer einträgt, dass die Versicherung gezahlt hat.
+- Ob die kleinere Gutschrift nach dem Gespräch mit Frau Albers noch einmal an den Geschäftsführer geht.
+- Bis wann der Geschäftsführer über eine Gutschrift über 500 Euro entscheiden muss: keine Frist genannt.
+- Ob die Grenze von 500 Euro beim Schadenswert netto oder brutto gilt: nicht gesagt.
+`;
+
+const FELDER_K35 = `| Formular | Feld | Typ | Pflicht | Beispielwert | Prüfregel |
+| --- | --- | --- | --- | --- | --- |
+| Neuer Schaden | Auftragsnummer | Text | ja | 24-1187 | höchstens 20 Zeichen |
+| Neuer Schaden | Kunde | Text | ja | Frischmarkt Nord | höchstens 80 Zeichen |
+| Neuer Schaden | Ware | Text | ja | Joghurt, 2 Paletten | höchstens 120 Zeichen |
+| Neuer Schaden | Geschätzter Schadenswert | Betrag | ja | 1.240,00 | nicht negativ |
+| Neuer Schaden | Kühlware | Ja/Nein | ja | ja | - |
+| Neuer Schaden | Gutschrift | Betrag | nach Nein | 400,00 | nicht negativ |
+| Neuer Schaden | Beschreibung | Langtext | nein | Zwei Paletten warm angekommen | - |
+`;
+
+// K35: Sicht je Feld und Board-Stände aus dem Plan, das Nein an der Weiche ist ein Ausgang, „am selben Tag“ bis Tagesende,
+// ein zweiter Betrag nach dem Nein, und die Gruppe, die in Muster 7 jede Meldung entscheidet.
+await checkAsync("K35: Sicht je Feld und Board aus dem Plan, Nein als Ausgang an der Weiche, am selben Tag bis Tagesende, Gutschrift nach Nein, Muster 7 mit Gruppe", async () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-k35-"));
+  const env = { ARA_LANGUAGE: "de" };
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const merker = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  const name = "selftest-k35-schaden";
+  const dir = join(ROOT, "apps", name);
+  try {
+    const proc = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "process.mjs")).href);
+    const felder = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "felder.mjs")).href);
+    assert(proc.arbeitstageAusWann("am selben Tag") === 0 && proc.eilFristAusText("innerhalb von zwei Arbeitstagen, bei Kühlware am selben Tag", { frei: true })?.arbeitstage === 0, "„am selben Tag“ ist keine Frist bis Tagesende");
+    assert(felder.parseEilig("freigabe=Kühlware:tagesende")?.freigabe?.arbeitstage === 0 || JSON.stringify(felder.parseEilig("freigabe=Kühlware:tagesende")).includes('"arbeitstage":0'), `--eilig mit tagesende wird nicht gelesen: ${JSON.stringify(felder.parseEilig("freigabe=Kühlware:tagesende"))}`);
+    const ausgaenge = proc.parseAusgaenge("Versicherung: Schritt 2; Kulanz: Schritt 3; Ablehnung: Schritt 4");
+    assert(ausgaenge.filter((a) => a.nein).map((a) => a.kennung).join() === "ablehnung" && !proc.parseAusgaenge("Labor: Schritt 4; Ablehnung: Schritt 3").some((a) => a.nein), `der Ausgang mit der Bedeutung Ablehnen wird nicht erkannt, oder auch bei nur zwei Ausgängen: ${JSON.stringify(ausgaenge)}`);
+    // Runde 2: was ein Nein tut, braucht seine Spalte; eine Spalte, in die nichts führt, fällt weg; ein Auswahlwert in Anführungszeichen bleibt ohne sie.
+    const pteile = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "planteile.mjs")).href);
+    const plan2 = "## Stände am Board\n\n| Stand | Art | Was dort geschieht |\n|---|---|---|\n| Entwurf | Anfang | neu |\n| Prüfung | Freigabe | prüft |\n| Entschieden | danach | weiter |\n| Erledigt | danach | fertig |\n| Abgelehnt | abgelehnt | nein |\n";
+    const nurKlaeren = pteile.staendeAusPlan(plan2, { wege: { klaeren: true, ablehnen: false } });
+    assert(!nurKlaeren.fehler.length && nurKlaeren.staende.aus.map((x) => x.name).join() === "In Klärung", `ohne Spalte daneben kommt keine Klärung dazu, oder Abgelehnt bleibt ohne Weg dorthin: ${JSON.stringify(nurKlaeren)}`);
+    const mitAblehnen = pteile.staendeAusPlan(plan2, { wege: { klaeren: false, ablehnen: true } });
+    assert(!mitAblehnen.fehler.length && mitAblehnen.staende.aus.map((x) => x.name).join() === "Abgelehnt", `ein ablehnendes Nein verliert seine Spalte: ${JSON.stringify(mitAblehnen)}`);
+    const fw = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "formular.mjs")).href);
+    assert(fw.werteVon('eins aus: "Bruch oder Druck", Nässe, Fehlmenge')?.[0] === "Bruch oder Druck", `ein Wert in Anführungszeichen behält eines: ${JSON.stringify(fw.werteVon('eins aus: "Bruch oder Druck", Nässe, Fehlmenge'))}`);
+
+    const blatt = join(work, "transportschaeden.md");
+    writeFileSync(blatt, BLATT_K35);
+    let run = tool("app.mjs", ["--app", name, "--new", "--prozess", blatt], "", env);
+    assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
+    const frei = readFileSync(join(dir, "flows", "freigabe.md"), "utf8");
+    assert(/ausgaenge: \["Versicherung", "Kulanz"\]/.test(frei), `neben dem Knopf Ablehnen steht ein Ausgang gleicher Bedeutung: ${frei.match(/ausgaenge:.*/)?.[0]}`);
+    let weiterText = readFileSync(join(dir, "backend", "kern", "weiter.mjs"), "utf8");
+    assert(/^ {2}freigabe: "ausgang:ablehnung"/m.test(weiterText) && /ablehnung: \{ wort: "Ablehnung"[^\n]*nein: true/.test(weiterText), `das Nein wählt nicht den Ausgang Ablehnung: ${weiterText}`);
+    assert(/^ {2}freigabe_eilig: \{ arbeitstage: 0 \}/m.test(weiterText) && /frist_minuten: 480\b/.test(readFileSync(join(dir, "flows", "freigabe_eilig.md"), "utf8")), `„am selben Tag“ steht nicht als Tagesende in FRIST: ${weiterText.match(/FRIST = \{[\s\S]*?\};/)?.[0]}`);
+    const offen = join(dir, "plans", "offen", readdirSync(join(dir, "plans", "offen"))[0]);
+    let plan = readFileSync(offen, "utf8");
+    assert(/## Stände am Board[\s\S]*\| Schadensprüfung \| Freigabe \|[\s\S]*\| Abgelehnt \| abgelehnt \|/.test(plan) && !/Stände am Board sind die der Vorlage/.test(plan), "der Plan nennt die Stände nicht aus dem Blatt");
+    assert(/## Sicht je Feld[\s\S]*\| Schadenswert \| Schadenssachbearbeitung, Prokuristin, Geschäftsführer, Buchhaltung \| Disposition, Schadenssachbearbeitung \|/.test(plan) && /- Konten der Rolle Buchhaltung: offen/.test(plan), "der Plan übernimmt die Sicht je Feld aus dem Blatt nicht");
+
+    beantworten(offen);
+    felderEinsetzen(offen, FELDER_K35);
+    kontenEinsetzen(offen, ["kowalczyk", "albers.senior"]);
+    const konten = { Schadenssachbearbeitung: "kowalczyk", Prokuristin: "j.albers", Geschäftsführer: "albers.senior", Buchhaltung: "petersen", Disposition: "dispo1, dispo2" };
+    writeFileSync(offen, readFileSync(offen, "utf8").replace(/- Konten der Rolle (\S+): offen[^\n]*/g, (_, r) => `- Konten der Rolle ${r}: ${konten[r] ?? "offen"}`));
+    run = tool("app.mjs", ["--app", name, "--plan-aktiv", basename(offen), "--keine-fragen"], "", env);
+    assert(run.status === 0, `--plan-aktiv scheitert: ${run.stdout}${run.stderr}`);
+    weiterText = readFileSync(join(dir, "backend", "kern", "weiter.mjs"), "utf8");
+    assert(/typeof angaben\.gutschrift === "number" \? angaben\.gutschrift : angaben\.geschaetzter_schadenswert\) > 50000/.test(weiterText), `nach dem Nein zählt die Gutschrift nicht als zweiter Betrag: ${weiterText.match(/if \(nach[^\n]*/g)}`);
+    const stufen = readFileSync(join(dir, "backend", "kern", "stufen.mjs"), "utf8");
+    assert(/name: "Schadensprüfung", freigabe: true/.test(stufen) && /id: "freigegeben", name: "Entschieden"/.test(stufen) && !/Freigegeben/.test(stufen), `das Board folgt nicht dem Plan: ${stufen}`);
+    const sicht = await import(`${pathToFileURL(join(dir, "backend", "kern", "sicht.mjs")).href}?t=${Date.now()}`);
+    const { ENTSCHEIDER } = await import(`${pathToFileURL(join(dir, "backend", "kern", "weiter.mjs")).href}?t=${Date.now()}`);
+    const angaben = { kunde: "Frischmarkt", geschaetzter_schadenswert: 124000, gutschrift: 40000 };
+    const als = (benutzer) => sicht.feldSicht({ benutzer }, { entscheider: ENTSCHEIDER });
+    assert(JSON.stringify(als("dispo1").angaben(angaben)) === '{"kunde":"Frischmarkt"}' && als("dispo1").aendert("geschaetzter_schadenswert") && JSON.stringify(als("dispo1").verboten({ gutschrift: 1 })) === '["gutschrift"]', `die Disposition sieht den Betrag oder darf die Gutschrift eintragen: ${JSON.stringify(sicht.SICHT)}`);
+    assert(JSON.stringify(als("petersen").angaben(angaben)) === JSON.stringify(angaben) && als("j.albers").aendert("gutschrift") && !als("petersen").aendert("gutschrift"), `Buchhaltung oder Prokuristin sehen und ändern nicht, was der Plan sagt: ${JSON.stringify(sicht.ROLLEN)}`);
+    assert(/felder: \(anfrage\) => feldSicht\(geraet\.angemeldet\(anfrage\.headers\)/.test(readFileSync(join(dir, "backend", "server.mjs"), "utf8")), "das Backend filtert nicht nach der Anmeldung des Geräts");
+
+    // Der Plan ist die Quelle: eine andere Spalte im Plan hält den Bau an, bis --formular sie schreibt.
+    const aktiv = join(dir, "plans", "aktiv", readdirSync(join(dir, "plans", "aktiv"))[0]);
+    writeFileSync(aktiv, readFileSync(aktiv, "utf8").replace("| Erledigt | danach |", "| Gemeldet | danach | Versicherung gemeldet oder Gutschrift gebucht |\n| Erledigt | danach |"));
+    const pfad = join(dir, "frontend", "package.json");
+    const paket = JSON.parse(readFileSync(pfad, "utf8"));
+    delete paket.scripts.build;
+    writeFileSync(pfad, JSON.stringify(paket, null, 2));
+    run = tool("app.mjs", ["--app", name, "--build"], "", env);
+    assert(run.status !== 0 && /folgen nicht dem aktiven Plan/.test(`${run.stdout}${run.stderr}`), `der Bau geht durch, obwohl das Board nicht dem Plan folgt: ${run.stdout}${run.stderr}`);
+    run = tool("app.mjs", ["--app", name, "--formular"], "", env);
+    assert(run.status === 0 && /name: "Gemeldet"/.test(readFileSync(join(dir, "backend", "kern", "stufen.mjs"), "utf8")), `--formular schreibt das Board nicht aus dem Plan: ${run.stdout}${run.stderr}`);
+    run = tool("app.mjs", ["--app", name, "--build"], "", env);
+    assert(run.status === 0 && /alle grün/.test(run.stdout), `der Bau ist nicht grün: ${run.stdout}${run.stderr}`);
+
+    // Muster 7: nennt eine Stufe Konten, entscheiden und sehen sie in jeder Akte (Fremdtest 12 nach K34).
+    const { mandanten } = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app-patterns", "clients", "backend", "kern", "mandanten.mjs")).href);
+    const m = mandanten({ ablage: { entscheider: async () => [] }, verwaltung: "admin", ueberall: ["graf", "ilic"] });
+    const regel = await m.regel({ von: "hausmeister1", mandant: 3 }, { konten: ["graf", "ilic"] });
+    assert(m.sicht({ benutzer: "graf" }).alle && !m.sicht({ benutzer: "hausmeister1" }).alle && JSON.stringify(regel?.entscheider) === '{"konten":["graf","ilic"]}' && (await m.zustaendig({ von: "graf", mandant: 3 }, "ilic", { konten: ["graf", "ilic"] })) && !(await m.zustaendig({ von: "graf", mandant: 3 }, "graf", { konten: ["graf", "ilic"] })), `die Gruppe entscheidet nicht jede Akte: ${JSON.stringify(regel)}`);
+    // „Technik und Sachbearbeitung sehen alles“: Rollen, die in Muster 7 jede Akte sehen, ohne zu entscheiden (Fremdtest 12 nach K35).
+    const teile = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "planteile.mjs")).href);
+    assert(JSON.stringify(teile.alleAusText("Technik und Sachbearbeitung sehen alles. Hausmeister sehen nur ihre Häuser.")) === '["Technik","Sachbearbeitung"]', "wer alles sieht, wird aus dem Blatt nicht gelesen");
+    const nurAlle = teile.sichtAusPlan("## Sicht je Feld\n\n| Feld | Wer sieht es | Wer ändert es |\n| --- | --- | --- |\n\n- Alle Akten sehen: Sachbearbeitung\n- Konten der Rolle Sachbearbeitung: vogt\n\n## Verbindungen\n", []);
+    assert(JSON.stringify(nurAlle?.alleAkten) === '["Sachbearbeitung"]' && JSON.stringify(nurAlle?.rollen?.Sachbearbeitung) === '{"konten":["vogt"]}', `die Zeile „Alle Akten sehen“ wird nicht gelesen: ${JSON.stringify(nurAlle)}`);
+    const vorlageSicht = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "kern", "sicht.mjs")).href);
+    assert(JSON.stringify(vorlageSicht.alleAktenKonten({ freigabe: { konten: ["graf"] } }, { alleAkten: ["Sachbearbeitung", "Technik"], rollen: { Sachbearbeitung: { konten: ["vogt"] }, Technik: { stufe: "freigabe" } } })) === '["vogt","graf"]', "die Konten, die alle Akten sehen, werden nicht aufgelöst");
+    assert(/alleAktenKonten/.test(readFileSync(join(ROOT, ".ara", "templates", "app-patterns", "clients", "wiring.json"), "utf8")), "Muster 7 nimmt nicht, wer alle Akten sieht");
+    return "Sicht je Feld im Backend, Board aus dem Plan und Bau hält bei Abweichung, Ablehnung als Knopf statt als Ausgang, Tagesende, Gutschrift nach Nein, Gruppe in Muster 7, wer alle Akten sieht";
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
     if (merker === null) rmSync(stateFile, { force: true });
     else writeFileSync(stateFile, merker);
   }

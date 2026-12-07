@@ -90,12 +90,13 @@ const STUFEN = {
   ],
 };
 
-test("die Stufen der App sind gültig: genau eine Freigabe im Ablauf, genau eine Ablehnung daneben, jede Kennung einmal", () => {
+test("die Stufen der App sind gültig: genau eine Freigabe im Ablauf, höchstens eine Ablehnung daneben, jede Kennung einmal", () => {
   const ablauf = STUFEN_DER_APP.ablauf ?? [];
   const aus = STUFEN_DER_APP.aus ?? [];
   assert.equal(ablauf.filter((s) => s.freigabe).length, 1, "genau eine Stufe des Ablaufs trägt freigabe");
   assert.ok(ablauf.findIndex((s) => s.freigabe) < ablauf.length - 1, "nach der Freigabe kommt noch eine Stufe, in die eine genehmigte Karte rückt");
-  assert.equal(aus.filter((s) => s.abgelehnt).length, 1, "genau eine Stufe daneben trägt abgelehnt");
+  // Lehnt kein Nein der App ab, lässt das Kit die Spalte weg (Fremdtest 11 und 12 nach K35, Runde 2).
+  assert.ok(aus.filter((s) => s.abgelehnt).length <= 1, "höchstens eine Stufe daneben trägt abgelehnt");
   const ids = [...ablauf, ...aus].map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length, "jede Kennung steht einmal");
   for (const s of [...ablauf, ...aus]) {
@@ -175,7 +176,14 @@ test("der Stand des Geräts setzt die Stufe: genehmigt rückt weiter, abgelehnt 
   const [abgelehnt] = await kern.auflisten([{ id: 4, status: "abgelehnt", begruendung: "zu teuer" }]);
   assert.equal(abgelehnt.stufe, "abgelehnt");
   assert.equal(abgelehnt.grund, "zu teuer");
-  assert.deepEqual(abgelehnt.darf.nach, []);
+  // Abgelehnt und dann abgeschlossen („erledigt, sobald der Brief raus ist“): in die letzte Spalte, und von dort zurück.
+  assert.deepEqual(abgelehnt.darf.nach, ["erledigt"]);
+  const zu = await kern.verschieben({ id: 4, status: "abgelehnt", begruendung: "zu teuer" }, { stufe: "erledigt" }, "anna");
+  assert.equal(zu.status, 200);
+  assert.equal(zu.datensatz.stufe, "erledigt");
+  assert.equal(zu.datensatz.grund, "zu teuer");
+  assert.deepEqual(zu.datensatz.darf.nach, ["abgelehnt"]);
+  assert.equal((await kern.verschieben({ id: 4, status: "abgelehnt", begruendung: "zu teuer" }, { stufe: "abgelehnt" }, "anna")).status, 200);
 });
 
 test("Auswahl und Positionen nur in Arbeit, Fälligkeit jederzeit und als Datum", async () => {
@@ -557,6 +565,15 @@ test("eine abgelaufene Frist ist kein Nein: dieselbe Stufe wird neu angefragt, u
   const [x] = await k2.auflisten();
   assert.equal(x.status, "in arbeit");
   assert.match(x.hinweis, /Frist von „Prüfung“ ist abgelaufen/);
+  // Nennt das Blatt keine Frist (FRIST mit null), ist nach der Wartezeit des Geräts nichts überfällig.
+  const keine = mitWeiche();
+  const k3 = vorgaenge({ ablage: keine.ablage, geraet: keine.anschluss("freigabe"), name: "Probe", namen: { freigabe: "Leitung" }, frist: { freigabe: null } });
+  await k3.anlegen({ titel: "Dach", text: "", von: "vogt" });
+  await k3.einreichen(1);
+  keine.stand.set("1", "abgelaufen");
+  const [y] = await k3.auflisten();
+  assert.equal(y.status, "wartet");
+  assert.doesNotMatch(y.hinweis, /überfällig/);
 });
 
 test("die Frist der Stufe zählt Arbeitstage ohne Wochenende bis zum Abend und bleibt nach dem Ablauf am neu angefragten Vorgang", async () => {
@@ -644,4 +661,99 @@ test("nach der Klärung ohne Stufe im Blatt entscheidet die Regel neu, unter der
     assert.equal(antwort.vorgang.status, erwartet, `zweiter Kostenvoranschlag ${betrag}`);
     assert.notEqual(w.ablage.zeilen.get(1).flow, "weiter:freigabe");
   }
+});
+
+test("an einer Weiche ist das Nein ein Ausgang, wenn BEI_NEIN es sagt: der Ausgang steht am Vorgang, und ohne Stufe danach ist er abgelehnt", async () => {
+  const w = mitWeiche();
+  const ausgaenge = { freigabe: { versicherung: { wort: "Versicherung", weiter: "Schritt 2" }, kulanz: { wort: "Kulanz", weiter: "Schritt 3" }, ablehnung: { wort: "Ablehnung", weiter: "Schritt 4", nein: true } } };
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", weiter: ({ nach }) => (nach === null ? "freigabe" : null), ausgaenge, beiNein: { freigabe: "ausgang:ablehnung" } });
+  await kern.anlegen({ titel: "Joghurt", text: "", von: "dispo1" });
+  await kern.einreichen(1);
+  w.stand.set("1", "abgelehnt");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "abgelehnt", "ohne Stufe danach steht der Vorgang unter Abgelehnt");
+  assert.equal(w.ablage.zeilen.get(1).ausgaenge?.freigabe, "ablehnung", "der Ausgang Ablehnung steht am Vorgang");
+});
+
+test("eine Frist „am selben Tag“ (0 Arbeitstage) reicht bis zum Ende dieses Tages, am Wochenende bis Montag abend", async () => {
+  for (const [uhr, erwartet] of [[new Date(2026, 11, 4, 10, 0), [5, 4, 23]], [new Date(2026, 11, 5, 10, 0), [1, 7, 23]]]) {
+    const w = mitWeiche();
+    w.ablage.fristSetzen = async (id, bis) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), frist_bis: bis }), w.ablage.zeilen.get(id));
+    const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", frist: { freigabe: { arbeitstage: 0 } }, jetzt: () => uhr });
+    await kern.anlegen({ titel: "Kühlware", text: "", von: "dispo1" });
+    await kern.einreichen(1);
+    const bis = new Date(w.ablage.zeilen.get(1).frist_bis);
+    assert.deepEqual([bis.getDay(), bis.getDate(), bis.getHours()], erwartet, `ab ${uhr.toString()}`);
+  }
+});
+
+import { feldSicht } from "../kern/sicht.mjs";
+
+test("die Sicht je Feld: wer nicht dazugehört, bekommt das Feld nicht, ändern kann enger oder weiter sein, ohne Namen nur Felder ohne Einschränkung", () => {
+  const sicht = { schadenswert: { sehen: ["Buchhaltung", "Schadensprüfung"], aendern: ["Disposition", "Buchhaltung"] }, gutschrift: { sehen: ["Buchhaltung"] } };
+  const rollen = { Buchhaltung: { konten: ["petersen"] }, Disposition: { konten: ["dispo1"] }, Schadensprüfung: { stufe: "freigabe" } };
+  const entscheider = { freigabe: { konten: ["kowalczyk"] } };
+  const angaben = { kunde: "Frischmarkt", schadenswert: 124000, gutschrift: 40000 };
+  const dispo = feldSicht({ benutzer: "dispo1" }, { entscheider, sicht, rollen });
+  assert.deepEqual(dispo.angaben(angaben), { kunde: "Frischmarkt" });
+  assert.equal(dispo.aendert("schadenswert"), true, "die Disposition trägt den Schadenswert ein, ohne ihn danach zu sehen");
+  assert.deepEqual(dispo.verboten({ gutschrift: 1, kunde: "x" }), ["gutschrift"]);
+  assert.deepEqual(feldSicht({ benutzer: "kowalczyk" }, { entscheider, sicht, rollen }).angaben(angaben), { kunde: "Frischmarkt", schadenswert: 124000 }, "wer die Stufe entscheidet, gehört zu ihr");
+  assert.deepEqual(feldSicht({ benutzer: "petersen" }, { entscheider, sicht, rollen }).angaben(angaben), angaben);
+  assert.deepEqual(feldSicht({ benutzer: null }, { entscheider, sicht, rollen }).angaben(angaben), { kunde: "Frischmarkt" });
+  assert.deepEqual(feldSicht({ benutzer: "dispo1" }, { entscheider, sicht, rollen: { ...rollen, Buchhaltung: null } }).verboten({ gutschrift: 1 }), ["gutschrift"], "eine offene Rolle lässt niemanden hinein");
+});
+
+test("zurück zur Klärung steht ein Vorgang daneben, mit dem Satz dazu, nicht im Entwurf; ein neuer bleibt im Entwurf", async () => {
+  const { kern } = gespielt();
+  const [klaerung] = await kern.auflisten([{ id: 5, status: "in arbeit", flow: "freigabe_leitung", hinweis: "Die Stufe „Leitung“ hat abgelehnt." }]);
+  assert.equal(klaerung.stufe, "zurueckgestellt");
+  assert.equal(klaerung.grund, "Die Stufe „Leitung“ hat abgelehnt.");
+  assert.ok(klaerung.darf.nach.includes("freigabe"), "neu einreichen geht von dort");
+  const [neu] = await kern.auflisten([{ id: 6, status: "in arbeit", flow: null, hinweis: null }]);
+  assert.equal(neu.stufe, "entwurf");
+  // Gespeichert ist oft noch die Spalte der Freigabe (beim Einreichen geschrieben): auch dann daneben (Fremdtest 14 nach K35, Runde 2).
+  await kern.verschieben({ id: 7, status: "in arbeit" }, { stufe: "freigabe" }, "anna");
+  const [zurueck] = await kern.auflisten([{ id: 7, status: "in arbeit", flow: "freigabe", hinweis: "Die Stufe „Prüfung“ hat abgelehnt." }]);
+  assert.equal(zurueck.stufe, "zurueckgestellt");
+});
+
+test("zurück aus der Klärung einer späteren Stufe startet die Weiche als Zwilling mit dem Ausgang der Klärung", async () => {
+  const w = mitWeiche();
+  w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber"), freigabe_klaerung: w.anschluss("freigabe_klaerung") }, name: "Probe", ...WEICHE, klaerung: { freigabe: "freigabe_klaerung" }, beiNein: { freigabe_inhaber: "klaeren" }, klaerenAn: { freigabe_inhaber: "freigabe" }, namen: { freigabe: "Prüfung", freigabe_inhaber: "Inhaber" } });
+  await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern.einreichen(1);
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "labor");
+  await kern.auflisten();
+  w.stand.set("2", "abgelehnt");
+  const [v] = await kern.auflisten();
+  assert.deepEqual(w.gestartet, ["freigabe", "freigabe_inhaber", "freigabe_klaerung"]);
+  assert.equal(v.status, "wartet");
+  assert.match(v.hinweis, /zur Klärung wieder bei „Prüfung“/);
+});
+
+test("ein Ausgang erst nach der Klärung gilt beim ersten Mal an der Weiche nicht, beim zweiten Mal schon", async () => {
+  const w = mitWeiche();
+  w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
+  const ausgaenge = { freigabe: { ...WEICHE.ausgaenge.freigabe, nacharbeit: { wort: "Nacharbeit", weiter: null, nachKlaerung: true } } };
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber") }, name: "Probe", ...WEICHE, ausgaenge, beiNein: { freigabe_inhaber: "klaeren" }, klaerenAn: { freigabe_inhaber: "freigabe" }, namen: { freigabe: "Prüfung", freigabe_inhaber: "Inhaber" } });
+  await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern.einreichen(1);
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "nacharbeit");
+  const [zuFrueh] = await kern.auflisten();
+  assert.equal(zuFrueh.status, "in arbeit", "beim ersten Mal ginge der Inhaber nie: zurück, neu einreichen");
+  assert.match(zuFrueh.hinweis, /„Nacharbeit“ gilt erst nach der Klärung.*„Labor“ oder „Praxis“/);
+  await kern.einreichen(1);
+  w.stand.set("2", "genehmigt");
+  w.ausgang.set("2", "labor");
+  await kern.auflisten();
+  w.stand.set("3", "abgelehnt");
+  await kern.auflisten();
+  w.stand.set("4", "genehmigt");
+  w.ausgang.set("4", "nacharbeit");
+  const [danach] = await kern.auflisten();
+  assert.equal(danach.status, "genehmigt", "nach dem Nein des Inhabers gilt „Nacharbeit“");
 });

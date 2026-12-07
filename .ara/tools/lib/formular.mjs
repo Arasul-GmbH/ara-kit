@@ -50,8 +50,15 @@ export function typVon(wort) {
 /** Wird das Feld erst nach der Freigabe nachgetragen? „nachtragen“, „später“, „nach der Freigabe“ in der Spalte Pflicht. */
 const NACHHER = /\b(?:nachtragen|nachgetragen|später|spaeter|nach der freigabe|erst nach|nur büro|nur buero|filled in later|later|after approval)\b/i;
 
+/**
+ * Wird das Feld erst nach einem Nein eingetragen? „nach Nein“, „nach einem Nein“ in der Spalte Pflicht: ein zweiter Betrag,
+ * etwa die kleinere Gutschrift, über die nach dem Nein des Geschäftsführers gesprochen wird (Fremdtest 13 nach K34).
+ */
+const NACH_NEIN = /\b(?:nach (?:einem |dem )?nein|bei nein|after (?:a |the )?no|on no)\b/i;
+
 /** Pflicht? „ja“, „x“, „Pflicht“ sind ja; alles andere nein. „Pflicht bei Härtefall“ ist `pflichtWenn`. */
 function pflichtVon(zelle) {
+  if (NACH_NEIN.test(String(zelle ?? ""))) return false;
   if (bedingtePflicht(zelle) || NACHHER.test(String(zelle ?? ""))) return false;
   return /^\s*(?:ja|yes|x|✓|✔|pflicht|required|muss|immer)\b/i.test(String(zelle ?? ""));
 }
@@ -102,7 +109,7 @@ export function werteVon(...zellen) {
     // Fremdtest 13 nach K34, Runde 3).
     const glieder = text.split(/\s*(?:,|;|\/)\s*/);
     const werte = (glieder.length > 1 ? [...glieder.slice(0, -1), ...glieder.at(-1).split(/\s+(?:oder|or)\s+/i)] : text.split(/\s*(?:\boder\b|\bor\b)\s*/i))
-      .map((w) => w.replace(/^[„"'«]+|[“"'»]+$/g, "").replace(/[.]+$/, "").trim())
+      .map((w) => w.trim().replace(/^[„"'«]+|[“"'»]+$/g, "").replace(/[.]+$/, "").trim())
       .filter(Boolean);
     if (werte.length >= 2 && werte.every((w) => w.length <= 60)) return [...new Set(werte)];
   }
@@ -172,7 +179,9 @@ export function formularAusPlan(planText) {
     if (!leer(regel)) eintrag.regel = String(regel).trim();
     // „Pflicht bei Härtefall“ in der Spalte Pflicht oder in der Prüfregel.
     const pflichtInRegel = String(regel ?? "").match(/\b(?:pflicht|required)\b[^.;]*/i)?.[0] ?? null;
-    const wenn = NACHHER.test(String(pflicht ?? "")) ? null : (bedingtePflicht(pflicht) ?? (pflichtInRegel ? bedingtePflicht(pflichtInRegel) : null));
+    const nachNein = NACH_NEIN.test(String(pflicht ?? ""));
+    if (nachNein) eintrag.nachNein = true;
+    const wenn = NACHHER.test(String(pflicht ?? "")) || nachNein ? null : (bedingtePflicht(pflicht) ?? (pflichtInRegel ? bedingtePflicht(pflichtInRegel) : null));
     // Ein Feld, das erst nach der Freigabe entsteht (der neue Voranschlag, ob das Budget reicht), steht nicht im Formular „Neu“:
     // wer einreicht, könnte sonst selbst die Bedingung einer Stufe setzen (Fremdtest D nach PR 140).
     if (NACHHER.test(String(pflicht ?? ""))) eintrag.nachher = true;

@@ -47,12 +47,21 @@ Eine Zeile je Seite. Nichts hier ist geraten: was nicht beantwortet wurde, steht
 
 ## Felder je Formular
 
-Eine Zeile je Feld. Pflicht: ja, nein, „bei <Wert>“ oder „nachtragen“ (entsteht erst nach der
+Eine Zeile je Feld. Pflicht: ja, nein, „bei <Wert>“, „nach Nein“ (ein zweiter Betrag nach einem Nein) oder „nachtragen“ (entsteht erst nach der
 Freigabe, etwa ein neuer Voranschlag). Prüfregel: „höchstens 12 Zeichen“, „zwischen 1 und 100“,
 „nicht negativ“, „größer als 0“; eine Auswahl: „eins aus: A, B, C“.
 
 | Formular | Feld | Typ | Pflicht | Beispielwert | Prüfregel |
 | --- | --- | --- | --- | --- | --- |
+
+## Stände am Board
+
+Eine Zeile je Spalte des Boards, in der Reihenfolge des Ablaufs: Stand, Art, was dort geschieht.
+Art: „Anfang“, „Freigabe“ (genau eine), „danach“, „daneben“ oder „abgelehnt“ (genau eine). Das Kit
+schreibt daraus das Board.
+
+| Stand | Art | Was dort geschieht |
+| --- | --- | --- |
 
 ## Buttons je Rolle
 
@@ -79,6 +88,15 @@ Immer ausgefüllt. Vorgabe: ein Admin und Mitarbeiter. Wer Admin ist, wie die �
 Akten und die Freigaben sieht, die ihn betreffen. Eine weitere Rolle nur mit ihrem Grund in den
 Worten des Menschen. Die Seite, auf der Akten zugewiesen werden, und der Test „eine fremde Akte
 gibt 404" mit seinem Ergebnis im Teststand.
+
+## Sicht je Feld
+
+Eine Zeile je Feld, das nicht jeder mit Zugang sieht: wer es sieht, wer es ändert. Darunter je Rolle
+ihre Konten am Gerät („- Konten der Rolle Buchhaltung: petersen“), mit Muster 7 auch „- Alle Akten
+sehen: <Rollen>“. „Jeder sieht jedes Feld“ ist eine Antwort.
+
+| Feld | Wer sieht es | Wer ändert es |
+| --- | --- | --- |
 
 ## Verbindungen
 
