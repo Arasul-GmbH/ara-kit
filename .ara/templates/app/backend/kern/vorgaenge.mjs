@@ -331,7 +331,7 @@ export function vorgaenge({
       }
     }
 
-    // Ein Ausgang, den erst die Klärung nach dem Nein einer späteren Stufe bringt (`nachKlaerung` in AUSGAENGE), gilt erst,
+    // Ein Ausgang, den erst die Klärung nach dem Nein einer späteren Stufe bringt (`nachKlaerung` in `AUSGAENGE`), gilt erst,
     // wenn diese Weiche schon einmal entschieden hat: beim ersten Mal gewählt, ginge die spätere Stufe nie (Fremdtest 11
     // nach K35, Runde 2). Der Vorgang geht dann zurück in Arbeit, mit dem Satz dazu, und wird neu eingereicht.
     if (gewaehlt && stand === "genehmigt" && ausgaenge[stammVon(vorgang.flow || flow)]?.[gewaehlt]?.nachKlaerung && !ausgangVon(vorgang, vorgang.flow || flow)) {
