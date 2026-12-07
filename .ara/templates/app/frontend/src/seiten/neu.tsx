@@ -33,7 +33,7 @@ import { AsyncBoundary } from "../rahmen/async-boundary";
 import { Feldgruppe, Formularseite, Hauptkapsel, Icon, Input, Kopf, Label, Meldung, Suchauswahl, Textarea, Werkzeug } from "@marken";
 import { useAnmeldung } from "../rahmen/anmeldung";
 import { useEinreichen } from "../vorgaenge";
-import { useAuswahl, useDatensaetze, useSpeichern, useStufen, useVerschieben } from "../datensaetze";
+import { anhangHochladen, useAuswahl, useDatensaetze, useSpeichern, useStufen, useVerschieben } from "../datensaetze";
 import { EIGENE_PLAETZE, erstesFalsches, erstesLeeres, gruppiert, istPflicht, titelAus, useFormular, type Feld, type Formular } from "../formular";
 import { AuswahlFeld, LEERE_ZEILE, PositionenEingabe, positionenAus, type Zeile } from "./datensatz";
 
@@ -71,6 +71,12 @@ function Formularseite_({ formular }: { formular: Formular }) {
   const [fehlt, setFehlt] = useState<string | null>(null);
   const [warum, setWarum] = useState<string | null>(null);
   const [zeilenFehler, setZeilenFehler] = useState<string | null>(null);
+  // Die Dateien je Anhang des Plans (Fotos, Frachtbrief), und welcher Pflichtanhang fehlt (Fremdtests 13 und 14 nach K35:
+  // „Neu“ hatte keinen Anhang, und eingereicht ließ sich keiner mehr anhängen).
+  const planAnhaenge = formular.anhaenge ?? [];
+  const [dateien, setDateien] = useState<Record<string, File[]>>({});
+  const [anhangFehlt, setAnhangFehlt] = useState<string | null>(null);
+  const [hochladen, setHochladen] = useState<string | null>(null);
   const feldRefs = useRef<Record<string, HTMLElement | null>>({});
   const einreichen = useEinreichen();
   const daten = useSpeichern();
@@ -82,7 +88,7 @@ function Formularseite_({ formular }: { formular: Formular }) {
   const auswahl = useAuswahl();
   const bisher = useDatensaetze();
   const weiter = useNavigate();
-  const laeuft = einreichen.isPending || daten.isPending || verschieben.isPending;
+  const laeuft = einreichen.isPending || daten.isPending || verschieben.isPending || hochladen !== null;
   const zuletzt = [...(bisher.data ?? [])]
     .sort((a, b) => b.vorgang - a.vorgang)
     .map((d) => d.auswahl)
@@ -107,6 +113,13 @@ function Formularseite_({ formular }: { formular: Formular }) {
     }
     setFehlt(null);
     setWarum(null);
+    // Ein Pflichtanhang hält nur das Weitergeben an, nicht das Anlegen: angelegt lässt er sich im Datensatz nachreichen.
+    const ohne = gleich.current ? planAnhaenge.find((a) => a.pflicht && !(dateien[a.name]?.length)) : undefined;
+    setAnhangFehlt(ohne?.name ?? null);
+    if (ohne) {
+      feldRefs.current[`anhang-${ohne.name}`]?.focus();
+      return;
+    }
     const { positionen, fehler } = hat("positionen") ? positionenAus(zeilen) : { positionen: [], fehler: null };
     setZeilenFehler(fehler);
     if (fehler) return;
@@ -125,10 +138,26 @@ function Formularseite_({ formular }: { formular: Formular }) {
           },
           // Auch wenn der Datensatz nicht ankam: der Vorgang ist da, und im Blatt lässt er sich nachtragen.
           {
-            onSettled: () =>
-              gleich.current && freigabeStufe
-                ? verschieben.mutate({ vorgang: vorgang.id, stufe: freigabeStufe.id }, { onSettled: () => weiter(`/?nr=${vorgang.id}`) })
-                : weiter(`/?nr=${vorgang.id}`),
+            onSettled: async () => {
+              // Erst die Anhänge, dann weitergeben: wer entscheidet, sieht Fotos und Frachtbrief schon in der Freigabe.
+              const fehlgeschlagen: string[] = [];
+              for (const a of planAnhaenge) {
+                for (const datei of dateien[a.name] ?? []) {
+                  setHochladen(`${a.bezeichnung}: ${datei.name}`);
+                  try {
+                    await anhangHochladen(vorgang.id, datei, a.name);
+                  } catch {
+                    fehlgeschlagen.push(datei.name);
+                  }
+                }
+              }
+              setHochladen(null);
+              if (gleich.current && freigabeStufe && !fehlgeschlagen.length) {
+                verschieben.mutate({ vorgang: vorgang.id, stufe: freigabeStufe.id }, { onSettled: () => weiter(`/?nr=${vorgang.id}`) });
+              } else {
+                weiter(`/?nr=${vorgang.id}`);
+              }
+            },
           }
         ),
     });
@@ -238,6 +267,47 @@ function Formularseite_({ formular }: { formular: Formular }) {
               </div>
             </Feldgruppe>
           ))}
+
+          {planAnhaenge.length > 0 && (
+            <Feldgruppe titel="Anhänge" beschreibung="Bild oder PDF bis 2 MB. Was erst später da ist, kommt im Datensatz unter „Anhänge“ dazu, auch während entschieden wird.">
+              <div className="flex flex-col gap-4">
+                {planAnhaenge.map((a) => {
+                  const id = `anhang-${a.name}`;
+                  const falsch = anhangFehlt === a.name;
+                  return (
+                    <div key={a.name} className="flex flex-col gap-2">
+                      <Label htmlFor={id}>
+                        {a.bezeichnung} <Pflicht muss={Boolean(a.pflicht)} />
+                      </Label>
+                      <Input
+                        id={id}
+                        ref={(el: HTMLElement | null) => {
+                          feldRefs.current[id] = el;
+                        }}
+                        type="file"
+                        accept="image/*,application/pdf"
+                        multiple
+                        aria-invalid={falsch || undefined}
+                        aria-describedby={falsch ? `${id}-fehlt` : undefined}
+                        onChange={(e) => {
+                          const liste = Array.from(e.target.files ?? []);
+                          setDateien((alt) => ({ ...alt, [a.name]: liste }));
+                        }}
+                      />
+                      {a.beispiel && <p className="text-ui-xs text-muted-foreground">{`Zum Beispiel: ${a.beispiel}`}</p>}
+                      {falsch && (
+                        <p id={`${id}-fehlt`} className="flex items-center gap-1.5 text-ui-sm text-foreground">
+                          <Icon symbol={CircleAlert} className="text-destructive" />
+                          {`${a.bezeichnung} fehlt noch. Ohne diesen Anhang geht der Vorgang nicht an „${freigabeStufe?.name ?? "die Freigabe"}“; „Anlegen“ legt ihn im Entwurf an.`}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </Feldgruppe>
+          )}
+          {hochladen && <Meldung art="hinweis">{`Wird angehängt: ${hochladen}`}</Meldung>}
 
           <div className="flex justify-end gap-3">
             <Hauptkapsel typ="absenden" kennzeichen="einreichen" gesperrt={laeuft} onKlick={() => (gleich.current = false)}>

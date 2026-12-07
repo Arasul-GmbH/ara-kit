@@ -210,7 +210,7 @@ import { addPatterns, wirablePatterns, wiringLines } from "./lib/wiring.mjs";
 import { AKTE_DATEIEN, akteAusText, akteSchreiben, nenne, parseAkte } from "./lib/akte.mjs";
 import { appSicht, appStaende, SICHT_DATEI, SICHT_KOPF, sichtAbweichungen, sichtAusPlan, sichtSchreiben, STAENDE_KOPF, staendeAbweichungen, staendeAusPlan, staendeSchreiben, STUFEN_DATEI, neinWege } from "./lib/planteile.mjs";
 import { appFormular, AUSWAHL_DATEI, auswahlIstBeispiel, auswahlSchreiben, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI, parseAuswahl } from "./lib/formular.mjs";
-import { beiNeinArt, checkSheet, deriveApp, findSheet, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
+import { beiNeinArt, checkSheet, deriveApp, findSheet, firstClause, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
 import { bedingungenSchreiben, bedingungImCode, bedingungPlanen, schwelleLesen } from "./lib/bedingung.mjs";
 
 helpOnly(import.meta.url);
@@ -719,18 +719,21 @@ function createApp(name) {
     const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
     const serverDatei = join(dir, "backend", "server.mjs");
     const entscheidungZu = (name) => blatt?.entscheidungen.find((e) => stageSlug(e.stufe) === name) ?? null;
-    // An einer Weiche ist „Ablehnen“ kein Weg: es gibt den Fall zurück, sonst stünde er neben dem Weg „Ablehnung“
-    // endgültig unter Abgelehnt (Fremdtest 13 nach K34).
-    const weicheOhneNein = (e) => Boolean(e?.ausgaenge?.length) && !String(e?.beiNein ?? "").trim();
-    // Heißt ein Ausgang wie „Ablehnen“, ist das Nein dieser Ausgang (`nein` aus dem Blatt): „ausgang:<kennung>“.
+    // An einer Weiche gibt es seit Kontrakt 17 keinen Knopf „Ablehnen“, wenn keiner ihrer Ausgänge ein Nein ist (J65): ihr
+    // Nein ist „ohne“, es führt nirgends hin, und das Board bekommt dafür keine Spalte (Fremdtest 12 nach K35: „Ablehnen“
+    // neben „Hausmeister“ und „Handwerker“, und die Karte stand danach in einer Klärung, die etwas anderes meinte).
+    const weicheOhneNein = (e) => Boolean(e?.ausgaenge?.length) && !e.ausgaenge.some((a) => a.nein);
+    // Heißt ein Ausgang wie „Ablehnen“, ist er ein Knopf wie die anderen und gilt als Nein (`nein` aus dem Blatt): „ausgang:<kennung>“.
     const neinAusgang = (e) => e?.ausgaenge?.find((a) => a.nein) ?? null;
-    const artVon = (e) => (neinAusgang(e) ? `ausgang:${neinAusgang(e).kennung}` : weicheOhneNein(e) ? "klaeren" : beiNeinArt(e?.beiNein));
+    const artVon = (e) => (neinAusgang(e) ? `ausgang:${neinAusgang(e).kennung}` : weicheOhneNein(e) ? "ohne" : beiNeinArt(e?.beiNein));
     const neinZeile = (flow, beiNein, e = null) => {
       const art = e ? artVon(e) : beiNeinArt(beiNein);
       const satz = neinAusgang(e)
-        ? `der Ausgang „${neinAusgang(e).wort}“ ist der Knopf Ablehnen, mit Begründung, danach ${neinAusgang(e).weiter}`
-        : String(beiNein ?? "").replace(/\s+/g, " ").trim() || (weicheOhneNein(e) ? "nicht gesagt; an einer Weiche gibt Ablehnen den Fall zurück" : "nicht gesagt");
-      return `  ${flow}: "${art}", // Bei Nein laut Blatt: ${satz}. "abgelehnt": der Vorgang ist abgelehnt; "klaeren": er geht zurück in Arbeit und wird neu eingereicht; "genehmigt": das Ja davor gilt weiter; "ausgang:<kennung>": das Nein wählt diesen Ausgang.`;
+        ? `der Ausgang „${neinAusgang(e).wort}“ ist ein Knopf wie die anderen und gilt als Nein, danach ${neinAusgang(e).weiter}`
+        : weicheOhneNein(e)
+          ? `${String(beiNein ?? "").replace(/\s+/g, " ").trim() || "nicht gesagt"}; an dieser Weiche gibt es keinen Knopf Ablehnen, nur ihre Ausgänge`
+          : String(beiNein ?? "").replace(/\s+/g, " ").trim() || "nicht gesagt";
+      return `  ${flow}: "${art}", // Bei Nein laut Blatt: ${satz}. "abgelehnt": der Vorgang ist abgelehnt; "klaeren": er geht zurück in Arbeit und wird neu eingereicht; "genehmigt": das Ja davor gilt weiter; "ausgang:<kennung>": das Nein wählt diesen Ausgang; "ohne": es gibt kein Nein.`;
     };
     const bedingte = [];
     for (const eintrag of fields.bedingt ?? []) {
@@ -762,7 +765,7 @@ function createApp(name) {
     }
     // Was ein Nein in der Stufe heißt, die immer kommt: nur „klaeren“ ändert dort etwas (ein Ja davor gibt es nicht).
     const immer = (fields.stufen ?? []).map((x) => entscheidungZu(x.name)).filter(Boolean);
-    if (immer.length === 1 && neinAusgang(immer[0]) && existsSync(weiterDatei)) {
+    if (immer.length === 1 && (neinAusgang(immer[0]) || weicheOhneNein(immer[0])) && existsSync(weiterDatei)) {
       const text = readFileSync(weiterDatei, "utf8");
       writeFileSync(weiterDatei, text.replace("export const BEI_NEIN = {\n", (m) => `${m}${neinZeile("freigabe", immer[0].beiNein, immer[0])}\n`));
     } else if (immer.length && immer.every((e) => artVon(e) === "klaeren") && existsSync(weiterDatei)) {
@@ -1023,10 +1026,9 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
       const aus = e?.ausgaenge?.find((a) => a.kennung === stageSlug(w) || a.wort === w);
       // Ein Ausgang, den erst die Klärung nach dem Nein einer späteren Stufe bringt („ob eine Nacharbeit reicht“), gilt erst
       // beim zweiten Mal an dieser Weiche: sonst ließe sich die spätere Stufe umgehen (Fremdtest 11 nach K35, Runde 2).
-      return `${stageSlug(w)}: { wort: ${JSON.stringify(w)}, weiter: ${aus?.weiter ? JSON.stringify(aus.weiter) : "null"}${aus?.ergaenzt ? ", nachKlaerung: true" : ""} }`;
+      // Ein ablehnender Ausgang („Zurückweisung“) ist seit Kontrakt 17 ein Knopf wie die anderen; die App behandelt ihn wie ein Nein.
+      return `${stageSlug(w)}: { wort: ${JSON.stringify(w)}, weiter: ${aus?.weiter ? JSON.stringify(aus.weiter) : "null"}${aus?.ergaenzt ? ", nachKlaerung: true" : ""}${aus?.nein ? ", nein: true" : ""} }`;
     });
-    // Der Ausgang, den das Nein trägt, steht nicht am Flow (dort wäre er ein zweiter Knopf neben „Ablehnen“), aber hier: der Vorgang nennt ihn.
-    for (const a of e?.ausgaenge?.filter((x) => x.nein) ?? []) je.push(`${a.kennung}: { wort: ${JSON.stringify(a.wort)}, weiter: ${a.weiter ? JSON.stringify(a.weiter) : "null"}, nein: true }`);
     return `  ${flowDerStufe(stufe)}: { ${je.join(", ")} },`;
   });
   if (ausgaengeZeilen.length) weiterText = weiterText.replace(/^export const AUSGAENGE = \{\n/m, (m) => `${m}${ausgaengeZeilen.join("\n")}\n`);
@@ -1158,7 +1160,7 @@ function readmeRollen(fields, blatt = null) {
   }
   if (fields.stufen) {
     const dazu = (fields.bedingt ?? []).map((e) => `${e.stufe.bezeichnung} (${onlyWhen(e.bedingung, { de: true })})`);
-    zeilen.push(`- **Stufen der Freigabe**, in dieser Reihenfolge: ${[...fields.stufen.map((x) => x.bezeichnung), ...dazu].join(", ")}. Am Board steht jede in der Spalte der Freigabe, bis die letzte entschieden hat.`);
+    zeilen.push(`- **Stufen der Freigabe**, in dieser Reihenfolge: ${[...fields.stufen.map((x) => x.bezeichnung), ...dazu].join(", ")}. Am Board hat jede Stufe nach der ersten ihre Spalte: die Karte steht dort, solange diese Stufe entscheidet.`);
   }
   return zeilen.join("\n");
 }
@@ -1168,8 +1170,13 @@ function readmeAusprobieren(name, fields, blatt = null) {
   // Die Spalte der Freigabe heißt am Board wie die erste Stufe, die immer kommt; die Knöpfe einer Weiche heißen wie ihre Ausgänge (Fremdtest 11 nach K34, Runde 4).
   const erste = (blatt?.entscheidungen ?? []).find((e) => (fields.stufen ?? []).some((x) => x.name === stageSlug(e.stufe)));
   const spalte = erste ? String(erste.stufe).trim() : "Freigabe";
-  const wege = (erste?.ausgaenge ?? []).filter((a) => !a.nein).map((a) => `„${a.wort}“`);
-  const neinWeg = (erste?.ausgaenge ?? []).find((a) => a.nein);
+  // Die Knöpfe beim ersten Mal: ohne den Ausgang, den erst die Klärung bringt („Nacharbeit“ nach dem Nein des Inhabers,
+  // Fremdtest 11 nach K35: die README nannte ihn gleich, und wer probierte, fand ihn nicht).
+  const wege = (erste?.ausgaenge ?? []).filter((a) => !a.ergaenzt).map((a) => `„${a.wort}“`);
+  const spaeterWeg = (erste?.ausgaenge ?? []).find((a) => a.ergaenzt);
+  // Eine Klammer im Namen wird zum Komma: „(Qualitätsleitung (Frau Nowak …))“ las sich doppelt (Fremdtest 14 nach K36).
+  const wer = erste?.wer ? firstClause(erste.wer).replace(/[.\s]+$/, "").replace(/\s*\(([^()]*)\)/g, ", $1") : null;
+  const alsWer = wer ? `Als ${/^(?:der|die|das|ein|eine|jede[rs]?)\b/i.test(wer) ? wer : `die Person, die „${spalte}“ entscheidet (${wer})`}` : "Als zweites Konto";
   // Die Schritte der Vorlage, wie sie sind: „Neu“ legt im Entwurf an, eingereicht wird auf dem Board (Fremdtest 3 nach Fremdtest 5).
   return [
     "1. Als Administrator die App einem oder zwei Konten freigeben (Verwaltung des Geräts).",
@@ -1179,12 +1186,12 @@ function readmeAusprobieren(name, fields, blatt = null) {
       ? `4. Ein Dokument anhängen und die Karte auf dem Board in „${spalte}“ ziehen (oder im Blatt „An „${spalte}“ geben“): das reicht ihn ein. Die Freigabe zeigt links das Original, rechts die erkannten Felder.`
       : `4. Die Karte auf dem Board in „${spalte}“ ziehen (oder im Blatt „An „${spalte}“ geben“): das reicht ihn ein.`,
     wege.length
-      ? `5. Als zweites Konto unter „Freigaben“ einen der Knöpfe ${wege.join(", ")} wählen${neinWeg ? `, oder „Ablehnen“ mit Begründung: das ist der Weg „${neinWeg.wort}“` : ", oder „Ablehnen“ mit Begründung"}. Wer einreicht, sieht ihn dort nicht.`
-      : "5. Als zweites Konto unter „Freigaben“ den Vorgang bestätigen oder mit Begründung ablehnen. Wer einreicht, sieht ihn dort nicht.",
-    "6. Den Vorgang in der Liste öffnen: Stand, Entscheider und Begründung stehen daran; nach dem Ja rückt die Karte in die Stufe nach der Freigabe.",
+      ? `5. ${alsWer} unter „Freigaben“ einen der Knöpfe ${wege.join(", ")} wählen und eine Begründung dazuschreiben (sie ist freiwillig, aber wer als Nächstes entscheidet, liest sie; fehlt sie, fragt die Seite einmal nach). Einen Knopf „Ablehnen“ gibt es an dieser Entscheidung nicht, nur ihre Ausgänge${spaeterWeg ? `; „${spaeterWeg.wort}“ kommt erst dazu, wenn der Fall nach einem späteren Nein zur Klärung zurückkommt` : ""}. Wer einreicht, sieht die Freigabe dort nicht.`
+      : `5. ${alsWer} unter „Freigaben“ den Vorgang bestätigen oder mit Begründung ablehnen. Wer einreicht, sieht ihn dort nicht.`,
+    "6. Den Vorgang öffnen: Stand und Entscheider stehen daran, die Begründung unter „Notizen“; nach der letzten Entscheidung rückt die Karte in die Spalte nach den Stufen.",
     ...bedingt.map(
       (e, i) =>
-        `${7 + i}. Die Stufe „${e.stufe}“ kommt ${onlyWhen(e.bedingung, { de: true })}. Einen solchen Fall anlegen und sehen, dass sie danach kommt (die Karte bleibt in „${spalte}“), und einen anderen, bei dem sie nicht kommt. Entsteht der Wert erst später, ihn am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird.`
+        `${7 + i}. Die Stufe „${e.stufe}“ kommt ${onlyWhen(e.bedingung, { de: true })}. Einen solchen Fall anlegen und sehen, dass sie danach kommt (die Karte rückt in die Spalte „${e.stufe}“), und einen anderen, bei dem sie nicht kommt. Entsteht der Wert erst später, ihn am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird.`
     ),
     "",
     "Ohne Gerät, nur Formular und Board: in `backend/` `PORT=8080 node server.mjs`, in `frontend/` `npm install` und `npm run dev`. Ohne Gerät gibt es keine Anmeldung und keine Freigabe: ein Vorgang, den man in die Freigabe zieht, bleibt im Entwurf, und der Satz daran sagt warum. Mit Muster 7 legt ohne Gerät niemand eine Akte an, also auch keinen Vorgang.",
@@ -1392,15 +1399,282 @@ function formularAusDemPlan(app, file, formular) {
   ];
 }
 
+/** Ein Block `export const <NAME> = {…};` aus backend/kern/weiter.mjs der App, als Objekt, oder `{}`. */
+function weiterBlock(dir, name) {
+  const datei = join(dir, "backend", "kern", "weiter.mjs");
+  if (!existsSync(datei)) return {};
+  const m = readFileSync(datei, "utf8").match(new RegExp(`^export const ${name} = (\\{[\\s\\S]*?^\\});`, "m"));
+  if (!m) return {};
+  try {
+    // Die eigene Datei der App, Objekte aus Zeichenketten, Zahlen und Wahrheitswerten.
+    return new Function(`return (${m[1]});`)() ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Der Abschnitt „Wer was sieht“ der README, aus dem, was die App wirklich tut: wer welche Vorgänge sieht (Muster 7 oder
+ * jeder), wer welches Feld sieht und einträgt (kern/sicht.mjs), die Spalten des Boards mit „Wer zieht hierher“ und „Erst
+ * wenn eingetragen“ (kern/stufen.mjs), und wo die Begründung einer Entscheidung steht. Bis 0.107.0 schrieb ihn nur
+ * `--add-pattern clients`, einmal, und er sagte „jede Person sieht nur, was ihr zugeordnet ist“, auch wo der Plan später
+ * „Technik und Sachbearbeitung sehen alles“ sagte (Fremdtest 12 nach K35). Jetzt schreiben ihn `--plan-aktiv`, `--formular`
+ * und das Muster neu, jedes Mal ganz.
+ */
+function readmeSichtSchreiben(app) {
+  const datei = join(app.dir, "README.md");
+  if (!existsSync(datei)) return false;
+  const server = existsSync(join(app.dir, "backend", "server.mjs")) ? readFileSync(join(app.dir, "backend", "server.mjs"), "utf8") : "";
+  const mitAkten = /mandantenFall/.test(server);
+  const sicht = appSicht(app.dir);
+  const staende = appStaende(app.dir);
+  const entscheider = weiterBlock(app.dir, "ENTSCHEIDER");
+  const namen = weiterBlock(app.dir, "NAMEN");
+  const formular = appFormular(app.dir);
+  const konten = (rolle) => {
+    const w = sicht?.rollen?.[rolle];
+    if (!w) return `${rolle} (Konten noch offen: bis der Plan sie nennt, gehört niemand dazu)`;
+    if (w.alle) return `${rolle} (jeder mit Zugang)`;
+    if (w.rolle) return `${rolle} (die Administratoren)`;
+    if (w.stufe) return `${rolle} (wer „${namen[w.stufe] ?? w.stufe}“ entscheidet${entscheider[w.stufe]?.konten ? `: ${entscheider[w.stufe].konten.join(", ")}` : ""})`;
+    return `${rolle} (${(w.konten ?? []).join(", ")})`;
+  };
+  const wort = (() => {
+    // Der aktive Plan, auch wenn `app.plans` ihn noch nicht kennt (das Muster kommt vor `--plan-aktiv`); `parseAkte` gibt
+    // `{ wort }` (Fremdtest 12 nach K36: „undefined“ statt „Häuser“).
+    const ordner = join(app.dir, "plans", "aktiv");
+    const datei = app.plans?.aktiv?.[0]?.file ?? (existsSync(ordner) ? readdirSync(ordner).filter((f) => f.endsWith(".md")).sort()[0] : null);
+    const roh = datei ? akteAusText(readFileSync(join(ordner, datei), "utf8")) : null;
+    const w = roh && roh !== "-" ? parseAkte(roh) : null;
+    if (w?.wort) return w.wort;
+    // Sonst das Wort, das die App schon trägt (frontend/src/akte.ts, `WORT`), und erst zuletzt „Akten“.
+    const akte = join(app.dir, "frontend", "src", "akte.ts");
+    const getragen = existsSync(akte) ? readFileSync(akte, "utf8").match(/export const WORT[^=]*=\s*(\{[^\n]*\});/)?.[1] : null;
+    try {
+      if (getragen) return JSON.parse(getragen);
+    } catch {}
+    return { mehrzahl: "Akten", dativ: "Akte" };
+  })();
+  const stufenKonten = [...new Set(Object.values(entscheider).flatMap((e) => e?.konten ?? []))];
+  const zeilen = [];
+  if (mitAkten) {
+    const alle = (sicht?.alleAkten ?? []).map(konten);
+    zeilen.push(
+      `- **Welche Vorgänge**: jede Person sieht die ${wort.mehrzahl}, denen sie zugeordnet ist, und deren Vorgänge; die Verwaltung ordnet unter „${wort.mehrzahl}“ zu.` +
+        (/alleSehen:\s*true/.test(server) ? " Die Verwaltung (wer die Rolle des Administrators hat) sieht alle." : "") +
+        (stufenKonten.length ? ` Wer laut Plan eine Stufe entscheidet (${stufenKonten.join(", ")}), sieht jede.` : "") +
+        (alle.length ? ` Ebenso sehen jede, ohne zugeordnet zu sein: ${alle.join("; ")}.` : "")
+    );
+  } else {
+    zeilen.push("- **Welche Vorgänge**: jede Person, der der Administrator die App freigegeben hat, sieht jeden Vorgang.");
+  }
+  const regeln = Object.entries(sicht?.sicht ?? {});
+  if (regeln.length) {
+    for (const [name, r] of regeln) {
+      const bez = formular?.felder?.find((f) => f.name === name)?.bezeichnung ?? name;
+      const aendern = r.aendern?.length ? r.aendern : r.sehen;
+      zeilen.push(`- **${bez}** sehen nur: ${r.sehen.map(konten).join("; ") || "niemand"}. Eintragen: ${aendern.map(konten).join("; ") || "niemand"}. Wer es nicht sieht, bekommt es vom Backend gar nicht erst.`);
+    }
+    // Was nicht eingeschränkt ist, beim Namen: sonst glaubt man ein personenbezogenes Feld geschützt (Fremdtest 11 nach K36).
+    const frei = (formular?.felder ?? []).filter((f) => !regeln.some(([name]) => name === f.name)).map((f) => `„${f.bezeichnung || f.name}“`);
+    if (frei.length) zeilen.push(`- **Alle übrigen Felder** (${frei.join(", ")}) sieht jeder, der den Vorgang sieht.`);
+  } else {
+    zeilen.push("- **Felder**: jedes Feld sieht und trägt ein, wer den Vorgang sieht.");
+  }
+  if (staende) {
+    const spalten = staende.ablauf.map((s) => s.name);
+    const freigabeIndex = staende.ablauf.findIndex((s) => s.freigabe);
+    const erste = staende.ablauf[freigabeIndex]?.name;
+    const spaeter = Object.entries(namen).filter(([flow, n]) => n !== erste && !/_eilig$|_klaerung$/.test(flow)).map(([, n]) => n);
+    if (spaeter.length && freigabeIndex >= 0) spalten.splice(freigabeIndex + 1, 0, ...spaeter);
+    // Nach der Entscheidung geht eine Karte Spalte für Spalte vorwärts, eine Spalte eines anderen Ausgangs lässt sie aus.
+    zeilen.push(`- **Board**: ${spalten.map((s) => `„${s}“`).join(", ")}${staende.aus.length ? `, daneben ${staende.aus.map((s) => `„${s.name}“`).join(", ")}` : ""}.${spaeter.length ? ` Entscheidet nach „${erste}“ noch ${spaeter.map((s) => `„${s}“`).join(" oder ")}, steht die Karte in deren Spalte, solange dort entschieden wird.` : ""} Nach der Entscheidung zieht man eine Karte Spalte für Spalte weiter (zurück in jede frühere); eine Spalte, die einen anderen Ausgang nennt, lässt sie aus.`);
+    for (const s of [...staende.ablauf, ...staende.aus]) {
+      const teile = [];
+      if (s.ziehenBei && Object.keys(s.ziehenBei).length) {
+        teile.push(`dorthin zieht ${Object.entries(s.ziehenBei).map(([weg, rollen]) => `bei „${weg}“ nur ${rollen.map(konten).join("; ")}`).join(", ")}${s.ziehen?.some((r) => !Object.values(s.ziehenBei).flat().includes(r)) ? `, sonst ${s.ziehen.filter((r) => !Object.values(s.ziehenBei).flat().includes(r)).map(konten).join("; ")}` : ""}`);
+      } else if (s.ziehen?.length) teile.push(`dorthin zieht nur ${s.ziehen.map(konten).join("; ")}`);
+      if (s.erstWenn?.length) teile.push(`erst, wenn eingetragen ist: ${s.erstWenn.map((n) => formular?.felder?.find((f) => f.name === n)?.bezeichnung ?? n).join(", ")}`);
+      if (s.klaerung) teile.push("dort steht ein Fall nach einem Nein, mit dem Satz dazu, auch während die frühere Stufe noch einmal entscheidet");
+      // Ein abgelehnter Fall lässt sich abschließen; das sagt die README, sonst sucht man den Schritt (Fremdtest 13 nach K36).
+      if (s.abgelehnt && staende.ablauf.length) teile.push(`von dort zieht man einen Fall nach „${staende.ablauf.at(-1).name}“, wenn getan ist, was nach der Ablehnung noch zu tun ist`);
+      if (teile.length) zeilen.push(`  - „${s.name}“: ${teile.join("; ")}.`);
+    }
+  }
+  if ((formular?.anhaenge ?? []).length) {
+    zeilen.push(`- **Anhänge**: ${formular.anhaenge.map((a) => `${a.bezeichnung}${a.pflicht ? " (Pflicht, bevor der Vorgang weitergeht)" : ""}`).join(", ")}. „Neu“ fragt danach, im Datensatz kommen sie unter „Anhänge“ dazu, auch während entschieden wird.`);
+  }
+  zeilen.push("- **Begründung**: was jemand zu seiner Entscheidung schreibt, steht danach am Vorgang unter „Notizen“; dort liest es, wer als Nächstes entscheidet.");
+  zeilen.push("  Die Begründung lesen alle, die den Vorgang sehen, auch wer ein eingeschränktes Feld nicht sieht: einen solchen Betrag nicht in die Begründung schreiben.");
+  const abschnitt = `## Wer was sieht\n\n${zeilen.join("\n")}\n`;
+  // „Wer entscheidet“ unter „Wer was darf“: je Stufe, wer am Gerät wirklich entscheidet (ENTSCHEIDER), nicht nur die Person aus dem
+  // Blatt (Fremdtest 13 nach K36: beide Stufen bei den Administratoren, die README nannte nur die Personen).
+  const amGeraet = (flow) => {
+    const e = entscheider[flow];
+    if (e === undefined) return null;
+    return e === null ? "jeder mit Zugang" : e.rolle ? "die Administratoren" : (e.konten ?? []).join(", ");
+  };
+  const darfText = (vorlage) => {
+    let neu = vorlage.replace(/ Am Gerät entscheidet[^.]*\./g, "");
+    for (const [flow, n] of Object.entries(namen ?? {})) {
+      if (/_eilig$|_klaerung$/.test(flow) || !amGeraet(flow)) continue;
+      neu = neu.replace(new RegExp(`^(  - ${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: [^\n]*)$`, "m"), (z) => `${z} Am Gerät entscheidet: ${amGeraet(flow)}${entscheider[flow] === null ? " (bis der Plan die Konten nennt)" : ""}.`);
+    }
+    return neu;
+  };
+  const planKonten = [...new Set([...stufenKonten, ...Object.values(sicht?.rollen ?? {}).flatMap((w) => w?.konten ?? [])])];
+  const text = ausprobierenNachziehen(darfText(readFileSync(datei, "utf8")), { mitAkten, wort, formular, staende, namen, beiNein: weiterBlock(app.dir, "BEI_NEIN"), wartetAuf: weiterBlock(app.dir, "WARTET_AUF"), klaerenAn: weiterBlock(app.dir, "KLAEREN_AN"), konten: planKonten, alleSehen: (sicht?.alleAkten ?? []).flatMap((r) => sicht?.rollen?.[r]?.konten ?? []).concat(stufenKonten).filter((k, i, a) => a.indexOf(k) === i) });
+  const neu = /^## Wer was sieht$/m.test(text)
+    ? text.replace(/^## Wer was sieht\n[\s\S]*?(?=^## |(?![\s\S]))/m, `${abschnitt}\n`)
+    : text.replace(/^## So probieren Sie sie aus$/m, `${abschnitt}\n## So probieren Sie sie aus`);
+  writeFileSync(datei, neu.replace(/\n{3,}/g, "\n\n"));
+  return true;
+}
+
+/**
+ * Die Schritte unter „So probieren Sie sie aus“, nachgezogen auf das, was der Plan gebracht hat (Fremdtests 12 bis 14 nach
+ * K36): mit Muster 7 zuerst eine Akte zuordnen; ein Wert, der erst nachgetragen wird, beim Namen; und je späterer Stufe,
+ * was ihr Nein tut. Jedes Mal ganz, die eigenen Zeilen erkennt es am Anfang „Nein bei“.
+ */
+function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen, beiNein = {}, wartetAuf = {}, klaerenAn = {}, konten = [], alleSehen = [] }) {
+  const m = text.match(/^## So probieren Sie sie aus\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
+  if (!m) return text;
+  let teil = m[1];
+  // Schritt 1 jedes Mal neu: das Wort der Akte kann erst mit dem Plan feststehen (Fremdtest 14 nach K36: „Akten“ statt „Objekte“),
+  // und wer welche Konten braucht, sagt der Plan (Fremdtest 12 nach K36: „einem oder zwei Konten“ reichte nicht bis zur Zustimmung).
+  // Der Satz steht am Ende von Schritt 1: bis zum Zeilenende weg, auch in jeder älteren Fassung (Fremdtests 12 und 14 nach K36, Runde 4: doppelt).
+  teil = teil.replace(/ Dann unter „[^“]+“ einen Eintrag anlegen[^\n]*/g, "");
+  if (konten.length) teil = teil.replace(/einem oder zwei Konten freigeben|den Konten freigeben, die der Plan nennt \([^)]*\)/, `den Konten freigeben, die der Plan nennt (${konten.join(", ")})`);
+  const zuordnen = alleSehen.length
+    ? ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn den Konten zuordnen, die nur ihre eigenen sehen: ohne Zuordnung legen sie keinen Vorgang an (${alleSehen.join(", ")} sehen jede, ohne zugeordnet zu sein).`
+    : ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn dem ersten Konto zuordnen: ohne Zuordnung legt es keinen Vorgang an.`;
+  if (mitAkten) teil = teil.replace(/^(1\. .*?)$/m, (z) => `${z}${zuordnen}`);
+  // Nur was eine Entscheidung braucht (WARTET_AUF), nicht was erst zum Erledigen gehört („Erst wenn eingetragen“).
+  const danach = new Set([...(staende?.ablauf ?? []), ...(staende?.aus ?? [])].flatMap((s) => s.erstWenn ?? []));
+  const gewartet = new Set(Object.values(wartetAuf ?? {}).flat());
+  // Ohne `WARTET_AUF` entscheidet kein Nachtrag, ob eine Stufe kommt: dann kein Satz dazu (Fremdtest 13 nach K36 nannte die
+  // Gutschrift, die erst nach der Entscheidung gebucht wird, und die Bedingung las den Schadenswert).
+  const spaeter = (formular?.felder ?? []).filter((f) => gewartet.has(f.name) && !danach.has(f.name)).map((f) => `„${f.bezeichnung || f.name}“`);
+  const alt = " Entsteht der Wert erst später, ihn am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird.";
+  const neuSatz = spaeter.length
+    ? ` ${spaeter.join(", ")} ${spaeter.length > 1 ? "stehen" : "steht"} nicht in „Neu“: den Fall ohne diese Angabe anlegen und einreichen, dann am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird; erst damit entscheidet sich, ob die Stufe kommt.`
+    : "";
+  teil = teil.split(alt).join(neuSatz).replace(/ „[^“]+“(?:, „[^“]+“)* (?:steht|stehen) nicht in „Neu“: [^\n]*?ob die Stufe kommt\./g, neuSatz);
+  if (spaeter.length) teil = teil.replace(/Einen solchen Fall anlegen und sehen/g, "Einen solchen Fall durchspielen und sehen");
+  // Stand der Satz nie da (die Vorlage schrieb ihn nur bei einem Feld „nachher“), kommt er an die Zeile der späteren Stufe
+  // (Fremdtest 14 nach K36, Runde 3: ohne geschätzten Betrag blieb „Gutschrift“ auf „Angabe fehlt“, und die README schwieg).
+  if (spaeter.length && !teil.includes(neuSatz.trim())) teil = teil.replace(/^(\d+\. Die Stufe „[^\n]*?)$/m, (z) => `${z}${neuSatz}`);
+  // Je spätere Stufe ihr Nein (BEI_NEIN): sonst probiert niemand die Klärung (Fremdtests 12 und 14 nach K36).
+  const klaerung = [...(staende?.ablauf ?? []), ...(staende?.aus ?? [])].find((s) => s.klaerung)?.name;
+  const abgelehnt = (staende?.aus ?? []).find((s) => s.abgelehnt)?.name ?? "Abgelehnt";
+  const nachNein = (formular?.felder ?? []).filter((f) => f.nachNein).map((f) => `„${f.bezeichnung || f.name}“`);
+  const erste = staende?.ablauf?.find((s) => s.freigabe)?.name;
+  const zeilen = teil.split("\n").filter((z) => !/^\d+\. Nein bei „/.test(z));
+  let nummer = Math.max(0, ...zeilen.map((z) => Number(z.match(/^(\d+)\. /)?.[1] ?? 0)));
+  const neinZeilen = [];
+  for (const [flow, n] of Object.entries(namen ?? {})) {
+    if (n === erste || /_eilig$|_klaerung$/.test(flow) || flow === "freigabe") continue;
+    const art = String(beiNein[flow] ?? "abgelehnt");
+    const was =
+      art === "klaeren" && klaerenAn[flow] && klaerenAn[flow] !== "weiter" && klaerenAn[flow] !== flow && namen?.[klaerenAn[flow]]
+        ? // Klärt eine frühere Stufe, geht der Fall gleich an sie, ohne neu einzureichen (Fremdtest 11 nach K36).
+          `der Fall steht danach${klaerung ? ` in der Spalte „${klaerung}“` : ""} und geht gleich wieder an „${namen[klaerenAn[flow]]}“, die dort neu entscheidet, mit dem Grund an der Karte und der Begründung unter „Notizen“; ändern und neu einreichen muss niemand`
+        : art === "klaeren"
+        ? `der Fall steht danach${klaerung ? ` in der Spalte „${klaerung}“` : " wieder in Arbeit"}, die Begründung unter „Notizen“${nachNein.length ? `; dort ${nachNein.join(", ")} eintragen und neu einreichen` : "; dort ändern und neu einreichen"}`
+        : art === "genehmigt"
+          ? "das Ja davor bleibt stehen, die Karte rückt weiter"
+          : art.startsWith("ausgang:") || art === "ohne"
+            ? null
+            : `der Fall steht unter „${abgelehnt}“, mit der Begründung`;
+    if (was) neinZeilen.push(`${++nummer}. Nein bei „${n}“: als die Person, die dort entscheidet, unter „Freigaben“ mit Begründung ablehnen; ${was}.`);
+  }
+  if (neinZeilen.length) {
+    const letzte = zeilen.reduce((i, z, j) => (/^\d+\. /.test(z) ? j : i), -1);
+    zeilen.splice(letzte + 1, 0, ...neinZeilen);
+  }
+  return text.replace(m[0], `## So probieren Sie sie aus\n${zeilen.join("\n")}`);
+}
+
 /**
  * Die Stände am Board und die Sicht je Feld aus dem aktiven Plan in die App schreiben (`lib/planteile.mjs`, K35), und
  * sagen, was geschah. `pruefen` gibt nur die Fehler, ohne zu schreiben: `--plan-aktiv` hält damit an, bevor es verschiebt.
  */
 function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
-  const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir) });
   const formular = appFormular(app.dir);
-  const sicht = sichtAusPlan(planText, formular?.felder ?? formularAusPlan(planText).felder ?? []);
+  // Die Felder des Plans gehen vor: in einer frischen App steht noch das Formular der Vorlage, und „Erst wenn eingetragen“
+  // nennt ein Feld, das erst dieser Plan bringt (Fremdtests 11 und 12 nach K36). Nennt der Plan keine, das der App.
+  const ausPlan = formularAusPlan(planText).felder ?? [];
+  const felderDesPlans = ausPlan.length ? [...ausPlan, ...(formular?.felder ?? []).filter((f) => !ausPlan.some((p) => p.name === f.name))] : formular?.felder ?? [];
+  const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir), felder: felderDesPlans });
+  const sicht = sichtAusPlan(planText, felderDesPlans);
   const fehler = [...staende.fehler.map((f) => `${t(STAENDE_KOPF.en, STAENDE_KOPF.de)}: ${f}`), ...(sicht?.fehler ?? []).map((f) => `${t(SICHT_KOPF.en, SICHT_KOPF.de)}: ${f}`)];
+  // Ein Pflichtfeld in „Neu“, das nur Rollen ohne Konten eintragen: dann legt niemand einen Vorgang an (Fremdtest 13 nach K36).
+  // „nachtragen bei <Ausgang>“ nennt einen Ausgang einer Weiche; sonst nähme die App das Feld nie an.
+  const worte = Object.values(weiterBlock(app.dir, "AUSGAENGE")).flatMap((je) => Object.values(je ?? {}).map((a) => a?.wort)).filter(Boolean);
+  for (const f of felderDesPlans.filter((x) => x.nurWeg)) {
+    if (worte.length && !worte.some((w) => w.toLowerCase() === f.nurWeg.toLowerCase())) {
+      fehler.push(
+        t(
+          `"${f.bezeichnung}": "nachtragen bei ${f.nurWeg}" names no outcome of a switch (${worte.join(", ")}). Write the outcome as the switch names it.`,
+          `„${f.bezeichnung}“: „nachtragen bei ${f.nurWeg}“ nennt keinen Ausgang einer Weiche (${worte.join(", ")}). Schreib den Ausgang so, wie die Weiche ihn nennt.`
+        )
+      );
+    }
+  }
+  const offenRolle = (rolle) => (sicht?.offen ?? []).includes(rolle) || (sicht?.rollen && !(rolle in sicht.rollen));
+  for (const [name, r] of Object.entries(sicht?.regeln ?? {})) {
+    const feld = felderDesPlans.find((f) => f.name === name);
+    if (!feld) continue;
+    const wer = r.aendern?.length ? r.aendern : r.sehen ?? [];
+    if (!wer.length || !wer.every((rolle) => (sicht.offen ?? []).includes(rolle))) continue;
+    if (feld.pflicht && !feld.nachher && !feld.nachNein) {
+      fehler.push(
+        t(
+          `${SICHT_KOPF.en}: "${feld.bezeichnung || name}" is required in "New", but only ${wer.join(", ")} may enter it, and no account belongs to them yet: nobody could create a case. Ask under which accounts they work and write "- Accounts of the role <role>: <names>" (or "alle", as an assumption in the plan).`,
+          `${SICHT_KOPF.de}: „${feld.bezeichnung || name}“ ist in „Neu“ Pflicht, eintragen dürfen es aber nur ${wer.join(", ")}, und zu ihnen gehört noch kein Konto: niemand könnte einen Vorgang anlegen. Frag, unter welchen Konten sie arbeiten, und schreib „- Konten der Rolle <Rolle>: <Namen>“ (oder „alle“, als Annahme im Plan).`
+        )
+      );
+    } else if (feld.nachher || feld.nachNein) {
+      // Ein Feld, das erst später nachgetragen wird, ebenso: sonst bliebe der Fall nach dem Nein oder vor „Erledigt“ hängen (Fremdtest 13 nach K36).
+      fehler.push(
+        t(
+          `${SICHT_KOPF.en}: "${feld.bezeichnung || name}" is entered later, but only ${wer.join(", ")} may enter it, and no account belongs to them yet: the case would get stuck there. Ask under which accounts they work and write "- Accounts of the role <role>: <names>" (or "alle", as an assumption in the plan).`,
+          `${SICHT_KOPF.de}: „${feld.bezeichnung || name}“ wird später nachgetragen, eintragen dürfen es aber nur ${wer.join(", ")}, und zu ihnen gehört noch kein Konto: der Fall bliebe dort hängen. Frag, unter welchen Konten sie arbeiten, und schreib „- Konten der Rolle <Rolle>: <Namen>“ (oder „alle“, als Annahme im Plan).`
+        )
+      );
+    }
+  }
+  // „Wer zieht hierher“ mit Rollen ohne Konten schließt die Spalte für alle; mit einer Rolle „alle“ öffnet sie sie für jeden, und die
+  // Grenze aus dem Blatt gilt nicht (Fremdtests 13 und 14 nach K36: niemand kam nach „Erledigt“, oder jeder).
+  for (const s of [...(staende.staende?.ablauf ?? []), ...(staende.staende?.aus ?? [])]) {
+    if (!s.ziehen?.length || !sicht?.rollen) continue;
+    const jeWeg = Object.entries(s.ziehenBei ?? {}).filter(([, rollen]) => rollen.length && rollen.every(offenRolle));
+    for (const [weg, rollen] of jeWeg) {
+      fehler.push(
+        t(
+          `${STAENDE_KOPF.en}: on the way "${weg}" only ${rollen.join(", ")} may pull into "${s.name}", and no account belongs to them yet: such a case would never get there. Write "- Accounts of the role <role>: <names>" under "${SICHT_KOPF.en}".`,
+          `${STAENDE_KOPF.de}: auf dem Weg „${weg}“ ziehen nach „${s.name}“ nur ${rollen.join(", ")}, und zu ihnen gehört noch kein Konto: ein solcher Fall käme nie dorthin. Schreib unter „${SICHT_KOPF.de}“ „- Konten der Rolle <Rolle>: <Namen>“.`
+        )
+      );
+    }
+    if (s.ziehen.every(offenRolle)) {
+      fehler.push(
+        t(
+          `${STAENDE_KOPF.en}: only ${s.ziehen.join(", ")} may pull into "${s.name}", and no account belongs to them yet: no case would ever get there. Write "- Accounts of the role <role>: <names>" under "${SICHT_KOPF.en}".`,
+          `${STAENDE_KOPF.de}: nach „${s.name}“ ziehen nur ${s.ziehen.join(", ")}, und zu ihnen gehört noch kein Konto: kein Fall käme je dorthin. Schreib unter „${SICHT_KOPF.de}“ „- Konten der Rolle <Rolle>: <Namen>“.`
+        )
+      );
+    }
+    const offenFuerAlle = s.ziehen.filter((rolle) => sicht.rollen[rolle]?.alle);
+    if (offenFuerAlle.length) {
+      fehler.push(
+        t(
+          `${STAENDE_KOPF.en}: "${s.name}" may be pulled into only by ${s.ziehen.join(", ")}, but ${offenFuerAlle.join(", ")} is "alle": so everybody with access may, and the limit is void. Name the accounts of ${offenFuerAlle.join(", ")}, or write "-" under "who pulls here" if everybody may.`,
+          `${STAENDE_KOPF.de}: nach „${s.name}“ ziehen nur ${s.ziehen.join(", ")}, aber ${offenFuerAlle.join(", ")} ist „alle“: damit darf es jeder mit Zugang, und die Grenze gilt nicht. Nenn die Konten von ${offenFuerAlle.join(", ")}, oder schreib unter „Wer zieht hierher“ „-“, wenn es jeder darf.`
+        )
+      );
+    }
+  }
   if (pruefen) return fehler;
   const zeilen = [];
   if (staende.staende && !staende.fehler.length && staendeSchreiben(app.dir, staende.staende, file)) {
@@ -1468,6 +1742,8 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   } else if (sicht) {
     zeilen.push(t(`The plan restricts fields, and this app has no ${SICHT_DATEI} (older than kit 0.107.0): the restriction is code of the app.`, `Der Plan schränkt Felder ein, und diese App hat keine ${SICHT_DATEI} (älter als Kit 0.107.0): die Einschränkung ist Code der App.`));
   }
+  // Die README sagt danach, wer was sieht, aus dem, was gerade geschrieben ist (Fremdtest 12 nach K35).
+  readmeSichtSchreiben(app);
   return zeilen;
 }
 
@@ -1581,6 +1857,8 @@ function shiftPlan(app, file, to) {
   }
   const zweck = to === "aktiv" && readmeZweck(app, file);
   const formularZeilen = to === "aktiv" ? [...formularAusDemPlan(app, file, formular), ...planteileAnwenden(app, file, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kontenAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...entscheiderAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8"))] : [];
+  // Die README zuletzt, wenn auch Entscheider und WARTET_AUF stehen (Fremdtests 13 und 14 nach K36).
+  if (to === "aktiv" && existsSync(join(app.dir, "README.md"))) readmeSichtSchreiben(app);
   console.log(
     [
       `${file}: ${moved.from} → ${moved.to}`,
@@ -1937,7 +2215,7 @@ function planteileVomPlan(app) {
   const aktiv = app.plans.aktiv[0];
   if (!aktiv) return [];
   const planText = readFileSync(join(app.dir, "plans", "aktiv", aktiv.file), "utf8");
-  const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir) });
+  const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir), felder: appFormular(app.dir)?.felder ?? null });
   const funde = staende.fehler.length ? staende.fehler : staendeAbweichungen(staende.staende, appStaende(app.dir));
   const sicht = sichtAusPlan(planText, appFormular(app.dir)?.felder ?? []);
   if (sicht && existsSync(join(app.dir, SICHT_DATEI))) funde.push(...(sicht.fehler.length ? sicht.fehler : sichtAbweichungen(sicht, appSicht(app.dir))));
@@ -2190,15 +2468,8 @@ if (!wantsDevice) {
       const w = akte?.wort ?? { einzahl: "Mandant", mehrzahl: "Mandanten", dativ: "Mandanten", mehrzahlDativ: "Mandanten", genus: "m" };
       // Die README sagt danach, wer was sieht und wer entscheidet: mit Muster 7 die Zuordnung, nicht nur die Liste am Gerät.
       const readmeDatei = join(app.dir, "README.md");
-      if (existsSync(readmeDatei) && !/^## Wer was sieht$/m.test(readFileSync(readmeDatei, "utf8"))) {
-        const art = { m: "einem", f: "einer", n: "einem" }[w.genus];
-        appendFileSync(
-          readmeDatei,
-          `\n## Wer was sieht\n\n${siehtAlle ? `Die Verwaltung sieht alle ${w.mehrzahl}; jede andere Person` : "Jede Person"} sieht nur die ${w.mehrzahl}, denen sie zugeordnet ist, und deren Vorgänge; die Verwaltung ordnet unter „${w.mehrzahl}“ zu. ` +
-            `Nennt der Plan für eine Stufe Konten (\`ENTSCHEIDER\` in backend/kern/weiter.mjs), entscheiden diese für alle ${w.mehrzahl} und sehen sie alle; sonst entscheidet, wer ${art} ${w.dativ} als „entscheidet“ zugeordnet ist, nie wer eingereicht hat. ` +
-            "Welche Felder wer sieht, steht in backend/kern/sicht.mjs (aus dem Plan, „Sicht je Feld“).\n"
-        );
-      }
+      // Den Abschnitt schreibt `readmeSichtSchreiben` aus dem, was die App tut, jedes Mal ganz (auch nach --plan-aktiv).
+      if (existsSync(readmeDatei)) readmeSichtSchreiben(app);
       // Ein Feld des Formulars, das die Akte selbst ist („Klient“), fragt sie ein zweites Mal (Fremdtest D nach PR 140).
       const doppelt = (appFormular(app.dir)?.felder ?? []).filter((f) => [w.einzahl, w.mehrzahl].some((x) => x.toLowerCase() === String(f.bezeichnung).toLowerCase()));
       for (const f of doppelt) {
@@ -2263,7 +2534,10 @@ if (!wantsDevice) {
     const teileFehler = planteileAnwenden(app, aktiv.file, planText, { pruefen: true });
     if (teileFehler.length) fail(`- ${teileFehler.join("\n- ")}`);
     const formularText = formularAusDemPlan(app, aktiv.file, formular);
-    console.log([...formularText, ...planteileAnwenden(app, aktiv.file, planText), ...entscheiderAnwenden(app, planText)].join("\n"));
+    const formularAusgabe = [...formularText, ...planteileAnwenden(app, aktiv.file, planText), ...entscheiderAnwenden(app, planText)];
+    // Die README zuletzt, wenn auch Entscheider und WARTET_AUF stehen (Fremdtests 13 und 14 nach K36).
+    if (existsSync(join(app.dir, "README.md"))) readmeSichtSchreiben(app);
+    console.log(formularAusgabe.join("\n"));
     process.exit(0);
   }
   if (arg.build) {

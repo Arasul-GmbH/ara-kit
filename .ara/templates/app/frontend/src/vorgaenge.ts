@@ -29,6 +29,8 @@ export interface Vorgang {
   weichen?: Array<{ stufe: string; ausgang: string; wort: string; weiter: string | null }>;
   /** Der Flow, an dem der Vorgang steht; nach einem Nein zur Klärung die Stufe, an die er neu eingereicht geht. */
   flow?: string | null;
+  /** Mit Muster 7: der Name der Akte, zu der der Vorgang gehört (ein Haus, ein Objekt). */
+  akte_name?: string | null;
 }
 
 /** Was das Backend über seinen Rahmen sagt: erreicht es ein Arasul, und wenn nicht, warum nicht. */

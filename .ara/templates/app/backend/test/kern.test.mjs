@@ -598,6 +598,21 @@ test("die Frist der Stufe zählt Arbeitstage ohne Wochenende bis zum Abend und b
   assert.equal(new Date(w.ablage.zeilen.get(1).frist_bis).getDate(), 9, "neu eingereicht beginnt die Frist neu");
 });
 
+test("am selben Tag: fragt das Gerät nach seinen Minuten neu an, ist der Vorgang erst nach Tagesende überfällig", async () => {
+  const w = mitWeiche();
+  w.ablage.fristSetzen = async (id, bis) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), frist_bis: bis }), w.ablage.zeilen.get(id));
+  let uhr = new Date(2026, 11, 7, 8, 0); // Montag, 8 Uhr
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", namen: { freigabe: "Prüfung" }, frist: { freigabe: { arbeitstage: 0 } }, jetzt: () => uhr });
+  await kern.anlegen({ titel: "Kühlware", text: "", von: "anna" });
+  await kern.einreichen(1);
+  uhr = new Date(2026, 11, 7, 16, 0);
+  w.stand.set("1", "abgelaufen");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "wartet");
+  assert.doesNotMatch(v.hinweis, /überfällig/, "um 16 Uhr läuft der Tag noch");
+  assert.match(v.hinweis, /Frist läuft noch/);
+});
+
 test("nach einem Nein mit Klärung geht der Fall an die Stufe, die das Blatt als klärend nennt, und ein Weg mit fehlender Angabe nennt den gewählten Ausgang", async () => {
   const w = mitWeiche();
   w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
@@ -756,4 +771,165 @@ test("ein Ausgang erst nach der Klärung gilt beim ersten Mal an der Weiche nich
   w.ausgang.set("4", "nacharbeit");
   const [danach] = await kern.auflisten();
   assert.equal(danach.status, "genehmigt", "nach dem Nein des Inhabers gilt „Nacharbeit“");
+});
+
+test("Kontrakt 17: ein ablehnender Ausgang ist ein Knopf wie die anderen; gewählt gilt er als Nein, mit der Begründung als Notiz", async () => {
+  const w = mitWeiche();
+  const gemeldet = [];
+  const ausgaenge = { freigabe: { nachreinigung: { wort: "Nachreinigung", weiter: "Schritt 2" }, gutschrift: { wort: "Gutschrift", weiter: "Schritt 3" }, zurueckweisung: { wort: "Zurückweisung", weiter: "Schritt 5", nein: true } } };
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", weiter: ({ nach }) => (nach === null ? "freigabe" : null), ausgaenge, beiNein: { freigabe: "ausgang:zurueckweisung" }, namen: { freigabe: "Qualitätsleitung" }, melden: async (e) => gemeldet.push(e) });
+  await kern.anlegen({ titel: "Flur", text: "", von: "nowak" });
+  await kern.einreichen(1);
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "zurueckweisung");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "abgelehnt", "die Zurückweisung legt den Fall unter Abgelehnt, auch wenn das Gerät sie als Ausgang meldet");
+  assert.equal(w.ablage.zeilen.get(1).ausgaenge?.freigabe, "zurueckweisung");
+  // Ein gewöhnlicher Ausgang meldet seine Begründung mit: der Mitschreiber in server.mjs legt sie als Notiz an.
+  const n = mitWeiche();
+  const notiert = [];
+  const kern2 = vorgaenge({ ablage: n.ablage, geraet: { ...n.anschluss("freigabe"), freigaben: async () => ({ eintraege: [{ lauf: "1", status: "genehmigt", entschieden_von: "brueckner", ausgang: "labor", begruendung: "Passung am Stumpf falsch" }], fehler: null }) }, name: "Probe", ...WEICHE, namen: { freigabe: "Prüfung" }, melden: async (e) => notiert.push(e) });
+  await kern2.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern2.einreichen(1);
+  await kern2.auflisten();
+  const ausgang = notiert.find((e) => e.was === "ausgang");
+  assert.equal(ausgang?.angaben?.begruendung, "Passung am Stumpf falsch");
+  assert.equal(ausgang?.angaben?.name, "Prüfung");
+});
+
+import { jeStufe } from "../kern/stufen.mjs";
+
+test("je Stufe nach der ersten eine Spalte: die Karte steht dort, solange diese Stufe entscheidet, ein Zwilling in der Spalte seines Flows", async () => {
+  const board = jeStufe(STUFEN, { namen: { freigabe: "Bewertung", freigabe_leitung: "Leitung", freigabe_eilig: "Bewertung" }, erster: "freigabe", zwillinge: { freigabe_eilig: "freigabe", freigabe_leitung_eilig: "freigabe_leitung" } });
+  assert.deepEqual(board.ablauf.map((s) => s.id), ["entwurf", "freigabe", "freigabe_leitung", "freigegeben", "erledigt"]);
+  assert.deepEqual(board.ablauf[2].wartet, ["freigabe_leitung", "freigabe_leitung_eilig"]);
+  const kern = datensatz({ ablage: gespielt().ablage, stufen: board, auswahl: AUSWAHL });
+  const [erste, leitung, eilig, genehmigt] = await kern.auflisten([
+    { id: 1, status: "wartet", flow: "freigabe" },
+    { id: 2, status: "wartet", flow: "freigabe_leitung" },
+    { id: 3, status: "wartet", flow: "freigabe_leitung_eilig" },
+    { id: 4, status: "genehmigt", flow: "freigabe_leitung" },
+  ]);
+  assert.equal(erste.stufe, "freigabe");
+  assert.equal(leitung.stufe, "freigabe_leitung", "während die Leitung entscheidet, steht die Karte unter „Leitung“");
+  assert.equal(eilig.stufe, "freigabe_leitung");
+  assert.equal(genehmigt.stufe, "freigegeben", "nach der letzten Entscheidung rückt die Karte hinter alle Spalten der Stufen");
+  assert.deepEqual(genehmigt.darf.nach, ["erledigt", "zurueckgestellt"], "in die Spalte einer Stufe zieht niemand von Hand");
+  const zurueck = await kern.verschieben({ id: 4, status: "genehmigt" }, { stufe: "freigabe_leitung" }, "anna", async () => ({}));
+  assert.equal(zurueck.status, 409);
+});
+
+test("zurück zur Klärung nach dem Nein einer späteren Stufe steht die Karte unter „In Klärung“, auch während die frühere noch einmal entscheidet", async () => {
+  const stufen = { ...STUFEN, aus: [{ id: "in_klaerung", name: "In Klärung", klaerung: true }, ...STUFEN.aus] };
+  const kern = datensatz({ ablage: gespielt().ablage, stufen, auswahl: AUSWAHL, klaerungsFlows: ["freigabe_klaerung"] });
+  const [zwilling, erneut, neu] = await kern.auflisten([
+    { id: 1, status: "wartet", flow: "freigabe_klaerung", hinweis: "Die Stufe „Inhaber“ hat abgelehnt." },
+    { id: 2, status: "wartet", flow: "freigabe", hinweis: "Die Stufe „Inhaber“ hat abgelehnt: zu teuer. Der Vorgang liegt zur Klärung wieder bei „Prüfung“." },
+    { id: 3, status: "wartet", flow: "freigabe", hinweis: null },
+  ]);
+  assert.equal(zwilling.stufe, "in_klaerung");
+  assert.equal(zwilling.grund, "Die Stufe „Inhaber“ hat abgelehnt.");
+  assert.equal(erneut.stufe, "in_klaerung");
+  assert.equal(neu.stufe, "freigabe");
+});
+
+test("„Erst wenn eingetragen“: nach Erledigt erst mit der Angabe, und die Angabe nicht schon, solange entschieden wird", async () => {
+  const stufen = { ...STUFEN, ablauf: STUFEN.ablauf.map((s) => (s.id === "erledigt" ? { ...s, erstWenn: ["bestaetigung"] } : s)) };
+  const formular = { titel: "Meldung", felder: [{ name: "bestaetigung", bezeichnung: "Bestätigung des Mieters", typ: "text", nachher: true }], angabenLesen: (roh) => ({ angaben: roh }), vollstaendig: () => true };
+  const { ablage } = gespielt();
+  const kern = datensatz({ ablage, stufen, auswahl: AUSWAHL, formular });
+  const [ohne] = await kern.auflisten([{ id: 1, status: "genehmigt" }]);
+  assert.ok(!ohne.darf.nach.includes("erledigt"), "ohne Bestätigung steht Erledigt nicht offen");
+  const versuch = await kern.verschieben({ id: 1, status: "genehmigt" }, { stufe: "erledigt" }, "meier", async () => ({}));
+  assert.equal(versuch.status, 409);
+  assert.match(versuch.fehler, /Bestätigung des Mieters/);
+  const frueh = await kern.speichern({ id: 1, status: "wartet", flow: "freigabe" }, { angaben: { bestaetigung: "Anruf" } });
+  assert.equal(frueh.status, 409, "die Bestätigung kommt nicht, solange noch entschieden wird");
+  const spaeter = await kern.speichern({ id: 1, status: "genehmigt" }, { angaben: { bestaetigung: "Anruf" } });
+  assert.equal(spaeter.status, 200);
+  const fertig = await kern.verschieben({ id: 1, status: "genehmigt" }, { stufe: "erledigt" }, "meier", async () => ({}));
+  assert.equal(fertig.status, 200);
+  // Wartet eine Entscheidung auf dasselbe Feld (WARTET_AUF), geht der Nachtrag auch vorher: sonst hinge der Fall (Fremdtest 11 nach K36).
+  const beides = datensatz({ ablage: gespielt().ablage, stufen, auswahl: AUSWAHL, formular, wartetAuf: ["bestaetigung"] });
+  assert.equal((await beides.speichern({ id: 1, status: "angabe fehlt", flow: "freigabe" }, { angaben: { bestaetigung: "Anruf" } })).status, 200);
+});
+
+test("„Wer zieht hierher“: die Rolle aus dem Plan, sonst nicht", () => {
+  const rollen = { Buchhaltung: { konten: ["petersen"] } };
+  assert.equal(feldSicht({ benutzer: "petersen" }, { rollen }).inRolle(["Buchhaltung"]), true);
+  assert.equal(feldSicht({ benutzer: "dispo1" }, { rollen }).inRolle(["Buchhaltung"]), false);
+});
+
+import { formular as formularAus, anhangArt } from "../kern/formular.mjs";
+
+test("Anhänge aus dem Plan: ein Pflichtanhang hält das Einreichen an, bis eine Datei seiner Art da ist; anhängen geht auch, während entschieden wird", async () => {
+  const f = formularAus({ titel: "Schaden", felder: [], anhaenge: [{ name: "fotos", bezeichnung: "Fotos", pflicht: true }, { name: "frachtbrief", bezeichnung: "Frachtbrief", pflicht: true }] });
+  assert.match(f.vollstaendig({}, []), /Fotos \(Anhang\), Frachtbrief \(Anhang\)/);
+  assert.match(f.vollstaendig({}, [{ name: "Fotos: palette.jpg" }, { name: "lieferschein.pdf" }]), /Frachtbrief \(Anhang\)/, "eine Datei ohne Art zählt nicht als Frachtbrief");
+  assert.equal(f.vollstaendig({}, [{ name: "Fotos: palette.jpg" }, { name: "Frachtbrief: fb.pdf" }]), true);
+  assert.equal(anhangArt("frachtbrief: x.pdf", f.anhaenge)?.name, "frachtbrief");
+  const { ablage } = gespielt();
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular: f });
+  const waehrend = await kern.anhaengen({ id: 1, status: "wartet" }, { name: "fb.pdf", typ: "application/pdf", inhalt: Buffer.from("x"), art: "frachtbrief" }, "dispo1");
+  assert.equal(waehrend.status, 201, "nennt der Plan Anhänge, kommen sie auch während der Entscheidung dazu");
+  assert.equal(waehrend.anhang.name, "Frachtbrief: fb.pdf");
+  const fremd = await kern.anhaengen({ id: 1, status: "in arbeit" }, { name: "a.pdf", typ: "application/pdf", inhalt: Buffer.from("x"), art: "rechnung" }, "dispo1");
+  assert.equal(fremd.status, 400);
+  const ohnePlan = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL });
+  assert.equal((await ohnePlan.anhaengen({ id: 1, status: "wartet" }, { name: "a.pdf", typ: "application/pdf", inhalt: Buffer.from("x") }, "x")).status, 409, "ohne Anhänge im Plan bleibt es wie bisher");
+});
+
+test("Eine Spalte, die einen Ausgang nennt, nimmt nur Fälle mit diesem Ausgang; ein Feld nach der Entscheidung nicht, solange entschieden wird", async () => {
+  // Fremdtest 13 nach K36: ein Kulanzfall ließ sich nach „Bei der Versicherung“ ziehen, und die Gutschrift ging, während noch geprüft wurde.
+  const stufen = { ...STUFEN, ablauf: [...STUFEN.ablauf.filter((s) => s.id !== "erledigt"), { id: "versicherung", name: "Bei der Versicherung" }, ...STUFEN.ablauf.filter((s) => s.id === "erledigt")] };
+  const ausgaenge = { freigabe: { versicherung: { wort: "Versicherung" }, kulanz: { wort: "Kulanz" } } };
+  const formular = { titel: "Schaden", felder: [{ name: "gutschrift", bezeichnung: "Gutschrift", typ: "betrag", nachher: true }, { name: "schaetzung", bezeichnung: "Schätzung", typ: "betrag", nachher: true }], angabenLesen: (roh) => ({ angaben: roh }), vollstaendig: () => true };
+  const kern = datensatz({ ablage: gespielt().ablage, stufen, auswahl: AUSWAHL, formular, ausgaenge, wartetAuf: ["schaetzung"] });
+  const kulanz = await kern.verschieben({ id: 1, status: "genehmigt", ausgaenge: { freigabe: "kulanz" } }, { stufe: "versicherung" }, "kowalczyk", async () => ({}));
+  assert.equal(kulanz.status, 409);
+  assert.match(kulanz.fehler, /gehört zu „Versicherung“; Vorgang 1 ist auf „Kulanz“ entschieden/);
+  const passt = await kern.verschieben({ id: 2, status: "genehmigt", ausgaenge: { freigabe: "versicherung" } }, { stufe: "versicherung" }, "kowalczyk", async () => ({}));
+  assert.equal(passt.status, 200);
+  const frueh = await kern.speichern({ id: 3, status: "wartet", flow: "freigabe" }, { angaben: { gutschrift: 640 } });
+  assert.notEqual(frueh.status, 200, "die Gutschrift kommt erst nach der Entscheidung");
+  const fuerEntscheidung = await kern.speichern({ id: 3, status: "wartet", flow: "freigabe" }, { angaben: { schaetzung: 400 } });
+  assert.equal(fuerEntscheidung.status, 200, "was die Entscheidung braucht, geht auch während sie läuft");
+});
+
+test("Nach der Entscheidung Spalte für Spalte; ein Feld nur auf seinem Weg; genehmigt nicht mehr „In Klärung“", async () => {
+  // Fremdtests 11, 13 und 14 nach K36, Runde 3.
+  const stufen = {
+    ablauf: [
+      { id: "entwurf", name: "Entwurf" },
+      { id: "freigabe", name: "Prüfung", freigabe: true },
+      { id: "entschieden", name: "Entschieden" },
+      { id: "versicherung", name: "Bei der Versicherung" },
+      { id: "geliefert", name: "Geliefert" },
+      { id: "erledigt", name: "Erledigt", erstWenn: ["gutschrift"] },
+    ],
+    aus: [{ id: "in_klaerung", name: "In Klärung", klaerung: true }],
+  };
+  const ausgaenge = { freigabe: { versicherung: { wort: "Versicherung" }, kulanz: { wort: "Kulanz" } } };
+  const formular = { titel: "Schaden", felder: [{ name: "gutschrift", bezeichnung: "Gutschrift", typ: "betrag", nachher: true, nurWeg: "Kulanz" }], angabenLesen: (roh) => ({ angaben: roh }), vollstaendig: () => true };
+  const { ablage } = gespielt();
+  const kern = datensatz({ ablage, stufen, auswahl: AUSWAHL, formular, ausgaenge, wartetAuf: [] });
+  const kulanz = { id: 1, status: "genehmigt", ausgaenge: { freigabe: "kulanz" } };
+  const [k] = await kern.auflisten([kulanz]);
+  assert.deepEqual(k.darf.nach, ["geliefert"], "von „Entschieden“ nur in die nächste Spalte auf dem Weg, nicht gleich nach „Erledigt“");
+  assert.deepEqual(k.darf.nachtragen, ["gutschrift"]);
+  assert.deepEqual(k.wege, ["Kulanz"]);
+  const versicherung = { id: 2, status: "genehmigt", ausgaenge: { freigabe: "versicherung" } };
+  const [v] = await kern.auflisten([versicherung]);
+  assert.deepEqual(v.darf.nach, ["versicherung"]);
+  assert.deepEqual(v.darf.nachtragen, [], "die Gutschrift gibt es auf dem Weg Versicherung nicht");
+  const falsch = await kern.speichern(versicherung, { angaben: { gutschrift: 200 } });
+  assert.equal(falsch.status, 409);
+  assert.match(falsch.fehler, /gehört zum Weg „Kulanz“/);
+  // Auf dem Weg Versicherung verlangt „Erledigt“ keine Gutschrift.
+  await ablage.schreiben({ vorgang: 2, stufe: "geliefert", positionen: [], angaben: {} });
+  assert.equal((await kern.verschieben(versicherung, { stufe: "erledigt" }, "x", async () => ({}))).status, 200);
+  // Genehmigt nach dem neuen Einreichen, die Spalte stand noch auf „In Klärung“: wieder im Ablauf.
+  await ablage.schreiben({ vorgang: 3, stufe: "in_klaerung", grund: "Nein", positionen: [], angaben: {} });
+  const [g] = await kern.auflisten([{ id: 3, status: "genehmigt", ausgaenge: { freigabe: "kulanz" } }]);
+  assert.equal(g.stufe, "entschieden");
 });

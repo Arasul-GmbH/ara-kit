@@ -6872,6 +6872,9 @@ await checkAsync("Das Muster Belege trennt Dokumente und Auslesungen je Mandant,
     const bericht = addPatterns(wurzel, ["documents", "extract", "clients", "receipts"], { id: "probe", name: "Probe" });
     assert(!bericht.missing.length && !bericht.hand.length, `das Einhängen braucht Handarbeit: ${JSON.stringify(bericht)}`);
     const server = join(paket, "server.mjs");
+    // Jede Naht trifft die frische Vorlage, auch die freiwilligen (K36: der Nachtrag lief mit Muster 7 ins Leere).
+    assert(!bericht.next.some((z) => z.startsWith("backend/server.mjs")), `eine Naht trifft die Vorlage nicht: ${bericht.next.join(" | ")}`);
+    assert(!/vorgangsKern\.nachgetragen\(/.test(readFileSync(server, "utf8")), "der Nachtrag fragt mit Muster 7 den Kern ohne Sicht");
     writeFileSync(join(paket, ARRANGEMENT_FILE), arrangementFile(appArrangement(kontrakt, { device: "selbsttest", date: today() })));
 
     app = spawn("node", [server], {
@@ -18213,8 +18216,8 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     assert(proc.entscheiderArt("eine Technikerin (Frau Graf oder Frau Ilić)").art === "rolle" && proc.entscheiderArt("Frau Brückner (Qualitätsbeauftragte)").art === "person", "Person und Rolle werden verwechselt");
     // Das Gerät vor Kontrakt 16 kennt keine Weiche, und zwei bis fünf Ausgänge mit eigener Kennung.
     const weiche = "schritte:\n  - name: pruefen\n    werkzeug: freigabe_anfordern\n    parameter:\n      ausgaenge: [\"Labor\", \"Praxis\"]\n";
-    assert(felder.weicheFindings("freigabe", weiche, 15).some((x) => /Kontrakt 16/.test(x)) && !felder.weicheFindings("freigabe", weiche, 16).length, "eine Weiche auf einem Gerät vor Kontrakt 16 wird nicht gemeldet");
-    assert(felder.weicheFindings("freigabe", weiche.replace('["Labor", "Praxis"]', '["Labor"]'), 16).length === 1 && felder.weicheFindings("freigabe", weiche.replace('["Labor", "Praxis"]', '["Labor", "labor"]'), 16).some((x) => /dieselbe Kennung/.test(x)), "eine Weiche mit einem Ausgang oder doppelter Kennung wird nicht gemeldet");
+    assert(felder.weicheFindings("freigabe", weiche, 15).some((x) => /Kontrakt 16/.test(x)) && felder.weicheFindings("freigabe", weiche, 16).some((x) => /Kontrakt 17/.test(x)) && !felder.weicheFindings("freigabe", weiche, 17).length, "eine Weiche auf einem Gerät vor Kontrakt 16 (oder vor 17, ohne Begründung zum Ausgang) wird nicht gemeldet");
+    assert(felder.weicheFindings("freigabe", weiche.replace('["Labor", "Praxis"]', '["Labor"]'), 17).length === 1 && felder.weicheFindings("freigabe", weiche.replace('["Labor", "Praxis"]', '["Labor", "labor"]'), 17).some((x) => /dieselbe Kennung/.test(x)), "eine Weiche mit einem Ausgang oder doppelter Kennung wird nicht gemeldet");
 
     // Die Spalte „Frist“: wer entscheidet, hat oft keinen eigenen Schritt (Fremdtests 11 und 12 nach K34).
     const mitFrist = join(work, "frist.md");
@@ -18275,7 +18278,7 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     weiterText = readFileSync(join(lDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/^ {2}freigabe: \{ konten: \["brueckner"\] \},/m.test(weiterText) && /^ {2}freigabe_inhaber: \{ konten: \["albrecht"\] \},/m.test(weiterText) && /^ {2}freigabe_inhaber: "klaeren",/m.test(weiterText), `ENTSCHEIDER trägt die Konten nicht, oder BEI_NEIN ist überschrieben: ${weiterText}`);
     assert(/"freigabe:labor": \["materialkosten"\]/.test(weiterText), "die Materialkosten fehlen am Ausgang Labor in WARTET_AUF");
-    assert(/^ {2}freigabe_inhaber: "freigabe", \/\/ Bei Nein laut Blatt: Frau Brückner/m.test(weiterText) && /^ {2}freigabe: "klaeren", \/\/ Bei Nein laut Blatt: nicht gesagt; an einer Weiche/m.test(weiterText), `nach dem Nein des Inhabers geht der Fall nicht an Frau Brückner, oder Ablehnen an der Weiche lehnt ab: ${weiterText}`);
+    assert(/^ {2}freigabe_inhaber: "freigabe", \/\/ Bei Nein laut Blatt: Frau Brückner/m.test(weiterText) && /^ {2}freigabe: "ohne", \/\/ Bei Nein laut Blatt: nicht gesagt; an dieser Weiche gibt es keinen Knopf Ablehnen/m.test(weiterText), `nach dem Nein des Inhabers geht der Fall nicht an Frau Brückner, oder die Weiche ohne Nein hat ein Nein (Kontrakt 17): ${weiterText}`);
     const lWeiter = await import(`${pathToFileURL(join(lDir, "backend", "kern", "weiter.mjs")).href}?t=${Date.now()}`);
     assert((await lWeiter.weiter({ vorgang: {}, nach: "freigabe", angaben: { materialkosten: 45000 }, ausgang: "labor" })) === "freigabe_inhaber" && (await lWeiter.weiter({ vorgang: {}, nach: "freigabe", angaben: { materialkosten: 45000 }, ausgang: "praxis" })) === null && (await lWeiter.weiter({ vorgang: {}, nach: "freigabe", angaben: { materialkosten: 30000 }, ausgang: "labor" })) === null, "der Inhaber kommt nicht nur am Ausgang Labor über 400 Euro");
     const nachAktiv = tool("app.mjs", ["--app", labor, "--new", "--prozess", l, "--erneuern"], "", env);
@@ -18430,7 +18433,8 @@ await checkAsync("K35: Sicht je Feld und Board aus dem Plan, Nein als Ausgang an
     assert(proc.arbeitstageAusWann("am selben Tag") === 0 && proc.eilFristAusText("innerhalb von zwei Arbeitstagen, bei Kühlware am selben Tag", { frei: true })?.arbeitstage === 0, "„am selben Tag“ ist keine Frist bis Tagesende");
     assert(felder.parseEilig("freigabe=Kühlware:tagesende")?.freigabe?.arbeitstage === 0 || JSON.stringify(felder.parseEilig("freigabe=Kühlware:tagesende")).includes('"arbeitstage":0'), `--eilig mit tagesende wird nicht gelesen: ${JSON.stringify(felder.parseEilig("freigabe=Kühlware:tagesende"))}`);
     const ausgaenge = proc.parseAusgaenge("Versicherung: Schritt 2; Kulanz: Schritt 3; Ablehnung: Schritt 4");
-    assert(ausgaenge.filter((a) => a.nein).map((a) => a.kennung).join() === "ablehnung" && !proc.parseAusgaenge("Labor: Schritt 4; Ablehnung: Schritt 3").some((a) => a.nein), `der Ausgang mit der Bedeutung Ablehnen wird nicht erkannt, oder auch bei nur zwei Ausgängen: ${JSON.stringify(ausgaenge)}`);
+    // Seit Kontrakt 17 (K36) ist er ein Knopf wie die anderen und gilt als Nein, auch neben nur einem anderen Ausgang.
+    assert(ausgaenge.filter((a) => a.nein).map((a) => a.kennung).join() === "ablehnung" && proc.parseAusgaenge("Labor: Schritt 4; Ablehnung: Schritt 3").some((a) => a.nein), `der Ausgang mit der Bedeutung Ablehnen wird nicht erkannt, auch bei nur zwei Ausgängen: ${JSON.stringify(ausgaenge)}`);
     // Runde 2: was ein Nein tut, braucht seine Spalte; eine Spalte, in die nichts führt, fällt weg; ein Auswahlwert in Anführungszeichen bleibt ohne sie.
     const pteile = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "planteile.mjs")).href);
     const plan2 = "## Stände am Board\n\n| Stand | Art | Was dort geschieht |\n|---|---|---|\n| Entwurf | Anfang | neu |\n| Prüfung | Freigabe | prüft |\n| Entschieden | danach | weiter |\n| Erledigt | danach | fertig |\n| Abgelehnt | abgelehnt | nein |\n";
@@ -18446,7 +18450,8 @@ await checkAsync("K35: Sicht je Feld und Board aus dem Plan, Nein als Ausgang an
     let run = tool("app.mjs", ["--app", name, "--new", "--prozess", blatt], "", env);
     assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
     const frei = readFileSync(join(dir, "flows", "freigabe.md"), "utf8");
-    assert(/ausgaenge: \["Versicherung", "Kulanz"\]/.test(frei), `neben dem Knopf Ablehnen steht ein Ausgang gleicher Bedeutung: ${frei.match(/ausgaenge:.*/)?.[0]}`);
+    // Seit Kontrakt 17 (K36) ist der ablehnende Ausgang ein Knopf wie die anderen: eine Weiche ohne Nein zeigt kein „Ablehnen“.
+    assert(/ausgaenge: \["Versicherung", "Kulanz", "Ablehnung"\]/.test(frei), `der ablehnende Ausgang fehlt an der Weiche: ${frei.match(/ausgaenge:.*/)?.[0]}`);
     let weiterText = readFileSync(join(dir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/^ {2}freigabe: "ausgang:ablehnung"/m.test(weiterText) && /ablehnung: \{ wort: "Ablehnung"[^\n]*nein: true/.test(weiterText), `das Nein wählt nicht den Ausgang Ablehnung: ${weiterText}`);
     assert(/^ {2}freigabe_eilig: \{ arbeitstage: 0 \}/m.test(weiterText) && /frist_minuten: 480\b/.test(readFileSync(join(dir, "flows", "freigabe_eilig.md"), "utf8")), `„am selben Tag“ steht nicht als Tagesende in FRIST: ${weiterText.match(/FRIST = \{[\s\S]*?\};/)?.[0]}`);
@@ -18501,13 +18506,43 @@ await checkAsync("K35: Sicht je Feld und Board aus dem Plan, Nein als Ausgang an
     const vorlageSicht = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "kern", "sicht.mjs")).href);
     assert(JSON.stringify(vorlageSicht.alleAktenKonten({ freigabe: { konten: ["graf"] } }, { alleAkten: ["Sachbearbeitung", "Technik"], rollen: { Sachbearbeitung: { konten: ["vogt"] }, Technik: { stufe: "freigabe" } } })) === '["vogt","graf"]', "die Konten, die alle Akten sehen, werden nicht aufgelöst");
     assert(/alleAktenKonten/.test(readFileSync(join(ROOT, ".ara", "templates", "app-patterns", "clients", "wiring.json"), "utf8")), "Muster 7 nimmt nicht, wer alle Akten sieht");
-    return "Sicht je Feld im Backend, Board aus dem Plan und Bau hält bei Abweichung, Ablehnung als Knopf statt als Ausgang, Tagesende, Gutschrift nach Nein, Gruppe in Muster 7, wer alle Akten sieht";
+    // K36: die README sagt, wer was sieht, aus der App; der Plan fragt, wer in eine Spalte zieht.
+    const readme = readFileSync(join(dir, "README.md"), "utf8");
+    assert(/^## Wer was sieht$/m.test(readme) && /Geschätzter Schadenswert\*\* sehen nur/.test(readme) && /unter „Notizen“/.test(readme), `die README sagt nicht, wer was sieht: ${readme.match(/## Wer was sieht[\s\S]*?(?=\n## )/)?.[0]}`);
+    assert(/\| Stand \| Art \| Was dort geschieht \| Wer zieht hierher \| Erst wenn eingetragen \|/.test(readFileSync(join(dir, "plans", "aktiv", readdirSync(join(dir, "plans", "aktiv"))[0]), "utf8")), "der Plan fragt nicht, wer in eine Spalte zieht");
+    return "Sicht je Feld im Backend, Board aus dem Plan und Bau hält bei Abweichung, Ablehnung als Ausgang, der als Nein gilt, Tagesende, Gutschrift nach Nein, Gruppe in Muster 7, wer alle Akten sieht, README aus der App";
   } finally {
     rmSync(work, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
     if (merker === null) rmSync(stateFile, { force: true });
     else writeFileSync(stateFile, merker);
   }
+});
+
+// K36: Kontrakt 17 (Begründung zum Ausgang, keine Weiche mit „Ablehnen“ ohne Nein), Spalte je Stufe, Anhänge aus dem Plan,
+// wer in eine Spalte zieht und was vorher eingetragen sein muss (Restfunde aus den Fremdtests nach K35).
+await checkAsync("K36: Kontrakt 17, Begründung zum Ausgang, Anhänge mit Pflicht aus dem Plan, Wer zieht hierher und Erst wenn eingetragen", async () => {
+  const { KIT_CONTRACT_VERSION: kv } = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "contract.mjs")).href);
+  assert(kv >= 17, `das Kit versteht Kontrakt 17 nicht: ${kv}`);
+  const felderLib = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "felder.mjs")).href);
+  const text = felderLib.decisionContext({ stufe: "Bewertung", wer: "eine Technikerin", ausgaenge: [{ wort: "Hausmeister", weiter: "Schritt 2" }, { wort: "Handwerker", weiter: "Schritt 3" }] }, "Meldungen");
+  assert(!/Ablehnen/.test(text) && /Begründung/.test(text), `eine Weiche ohne Nein nennt „Ablehnen“ oder keine Begründung: ${text}`);
+  const form = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "formular.mjs")).href);
+  const plan = "## Felder je Formular\n\n| Formular | Feld | Typ | Pflicht | Beispiel | Regel |\n| --- | --- | --- | --- | --- | --- |\n| Schaden | Kunde | Text | ja | - | - |\n| Schaden | Bestätigung des Mieters | Text | nachtragen | - | - |\n| Schaden | Fotos | Anhang | ja | palette.jpg | - |\n| Schaden | Frachtbrief | Anhang | nein | - | - |\n";
+  const aus = form.formularAusPlan(plan);
+  assert(JSON.stringify(aus.anhaenge.map((a) => [a.name, a.pflicht])) === '[["fotos",true],["frachtbrief",false]]', `die Anhänge des Plans fehlen im Formular: ${JSON.stringify(aus.anhaenge)}`);
+  const teile = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "planteile.mjs")).href);
+  const staende = "## Stände am Board\n\n| Stand | Art | Was dort geschieht | Wer zieht hierher | Erst wenn eingetragen |\n|---|---|---|---|---|\n| Entwurf | Anfang | neu | - | - |\n| Bewertung | Freigabe | prüft | - | - |\n| Entschieden | danach | weiter | - | - |\n| Erledigt | danach | fertig | Sachbearbeitung | Bestätigung des Mieters |\n| Abgelehnt | abgelehnt | nein | - | - |\n";
+  const s = teile.staendeAusPlan(staende, { felder: aus.felder });
+  const erledigt = s.staende?.ablauf.find((x) => x.name === "Erledigt");
+  assert(!s.fehler.length && JSON.stringify(erledigt?.ziehen) === '["Sachbearbeitung"]' && JSON.stringify(erledigt?.erstWenn) === '["bestaetigung_des_mieters"]', `Wer zieht hierher oder Erst wenn eingetragen wird nicht gelesen: ${JSON.stringify(s)}`);
+  assert(teile.staendeAusPlan(staende.replace("Bestätigung des Mieters", "Unterschrift"), { felder: aus.felder }).fehler.some((f) => /Unterschrift/.test(f)), "ein unbekanntes Feld unter „Erst wenn eingetragen“ wird nicht gemeldet");
+  const sicht = teile.sichtAusPlan(`${staende}\n## Sicht je Feld\n\n- Konten der Rolle Sachbearbeitung: vogt\n`, aus.felder);
+  assert(JSON.stringify(sicht?.zieher) === '["Sachbearbeitung"]' && !sicht.offen.length, `die Rolle, die zieht, braucht ihre Konten nicht: ${JSON.stringify(sicht)}`);
+  const { jeStufe } = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "kern", "stufen.mjs")).href);
+  const board = jeStufe(s.staende, { namen: { freigabe: "Bewertung", freigabe_leitung: "Leitung" }, erster: "freigabe" });
+  assert(board.ablauf.map((x) => x.name).join() === "Entwurf,Bewertung,Leitung,Entschieden,Erledigt", `die Stufe danach hat keine eigene Spalte: ${board.ablauf.map((x) => x.name)}`);
+  return "Kontrakt 17, Weiche ohne Ablehnen mit Begründung, Anhänge mit Pflicht, Wer zieht hierher, Erst wenn eingetragen, Spalte je Stufe";
 });
 
 // Der Nachweis des Ablaufs: eine Vorlagen-App trägt ihn, und was von Hand geschieht, nimmt ihn ihr.

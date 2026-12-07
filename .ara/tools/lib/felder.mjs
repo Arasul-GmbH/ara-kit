@@ -32,6 +32,8 @@ export const FELD_SEIT = Object.freeze({
   route_aufrufen: 13,
   abteilung: 15,
   ausgaenge: 16,
+  // Begründung zu jedem Ausgang, und eine Weiche ohne Nein ohne Knopf „Ablehnen“ (J65).
+  ausgang_begruendung: 17,
 });
 
 /** Kennt ein Gerät mit dieser Kontraktzahl das Feld noch nicht? Ohne Zahl des Geräts wird nichts behauptet. */
@@ -441,22 +443,22 @@ export function decisionContext(entscheidung, app) {
   if (entscheidung.grundlage) teile.push(`Worauf es sich stützt: ${satz(entscheidung.grundlage)}.`);
   teile.push(`Was im Vorgang steht, zeigt ${app} unter dieser Nummer.`);
   if (entscheidung.ausgaenge?.length) {
-    // Eine Weiche (Kontrakt 16): je Ausgang ein Knopf, und was danach geschieht.
-    const je = entscheidung.ausgaenge.filter((a) => !a.nein).map((a) => `„${a.wort}“${a.weiter ? ` (danach: ${satz(a.weiter)})` : ""}`);
+    // Eine Weiche (Kontrakt 16): je Ausgang ein Knopf, und was danach geschieht. Seit Kontrakt 17 ist auch ein ablehnender
+    // Ausgang („Zurückweisung“) ein Knopf wie die anderen, und ohne ihn zeigt das Gerät keinen Knopf „Ablehnen“ (J65).
+    const je = entscheidung.ausgaenge.map((a) => `„${a.wort}“${a.weiter ? ` (danach: ${satz(a.weiter)})` : ""}`);
     teile.push(`Zu wählen ist ein Ausgang: ${je.join(" oder ")}.`);
-    // Der Ausgang gleichen Sinns wie „Ablehnen“ ist dieser Knopf, nicht ein zweiter daneben (Fremdtest 13 nach K34).
-    const nein = entscheidung.ausgaenge.find((a) => a.nein);
-    if (nein) teile.push(`„${nein.wort}“ ist der Knopf Ablehnen, mit einer Begründung${nein.weiter ? ` (danach: ${satz(nein.weiter)})` : ""}.`);
+    teile.push("Zu jedem Ausgang lässt sich eine Begründung mitgeben; sie steht danach am Vorgang.");
   } else {
     teile.push("Bestätigen heißt: genehmigt; kommt danach noch eine Stufe, entscheidet sie als Nächstes.");
-  }
-  if (!entscheidung.ausgaenge?.some((a) => a.nein)) teile.push(
-    entscheidung.beiNein
-      ? `Bei Nein, mit einer Begründung: ${satz(entscheidung.beiNein)}.`
-      : entscheidung.ausgaenge?.length
-        ? "Passt keiner der Wege, Ablehnen mit einer Begründung: der Fall geht dann zurück in Arbeit und wird neu eingereicht."
+    teile.push(
+      entscheidung.beiNein
+        ? `Bei Nein, mit einer Begründung: ${satz(entscheidung.beiNein)}.`
         : "Ablehnen, mit einer Begründung, wenn es so nicht weitergehen kann."
-  );
+    );
+  }
+  // Eine Stufe nach einer anderen: deren Begründung legt die App als Notiz an den Vorgang (Fremdtest 11 nach K35: der Inhaber
+  // sollte sich auf die Begründung von Frau Brückner stützen und sah sie nirgends).
+  if (entscheidung.bedingung) teile.push(`Die Begründung der Stufe davor steht in ${app} am Vorgang unter „Notizen“.`);
   return teile.join(" ").replace(/[\r\n]+/g, " ");
 }
 
@@ -477,7 +479,9 @@ export function applyDecisionText(text, stufe, entscheidung, app, { eigeneBeschr
   let out = text.replace(at, (_, head, key) => `${head}${titel}\n${key}${lines.map((l) => `        ${l}`).join("\n")}\n`);
   // Ein Flow mit genau einer Stufe sagt in seiner Beschreibung, welche: zwei Flows mit demselben Satz verwechselt man.
   if (eigeneBeschreibung) {
-    const wer = entscheidung.wer ? ` (${entscheidung.wer.replace(/[.\s]+$/, "")})` : "";
+    // Eine Klammer im Namen wird ein Komma: „Marco Albrecht (Inhaber)“ in Klammern gab „(Marco Albrecht (Inhaber))“ (Fremdtest 11 nach K35).
+    const werText = entscheidung.wer ? entscheidung.wer.replace(/[.\s]+$/, "").replace(/\s*\(([^()]*)\)/g, ", $1") : "";
+    const wer = werText ? ` (${werText})` : "";
     const wann = entscheidung.nurWenn ? `, ${entscheidung.nurWenn.replace(/^nur, wenn/, "nur wenn")}` : "";
     out = out.replace(/^beschreibung: .*$/m, () => `beschreibung: ${quote(`Holt zu einem Vorgang von ${app} die Entscheidung „${entscheidung.stufe}“${wer} ein${wann}, und schreibt sie in einem Satz auf.`)}`);
   }
@@ -1158,6 +1162,16 @@ export function weicheFindings(name, text, deviceContract) {
         t(
           `Flow ${name}, step ${schritt}: it is a branch (\`ausgaenge\`), and this device carries contract ${deviceContract}: branches came with contract ${FELD_SEIT.ausgaenge}. Bring the device up to date, or make the decision a yes or no.`,
           `Flow ${name}, Schritt ${schritt}: er ist eine Weiche, und dieses Gerät trägt Kontrakt ${deviceContract}: Weichen kamen mit Kontrakt ${FELD_SEIT.ausgaenge}. Das Gerät auf den neuen Stand bringen, oder die Entscheidung als Ja oder Nein bauen.`
+        )
+      );
+    }
+    // Vor Kontrakt 17 zeigt das Gerät neben jedem Ausgang „Ablehnen“, auch neben „Zurückweisung“, und nimmt zum Ausgang keine
+    // Begründung: zwei Knöpfe gleichen Sinns, und wer entscheidet, kann nicht sagen, warum (Fremdtests 11 und 12 nach K35).
+    else if (geraetZuAlt("ausgang_begruendung", deviceContract)) {
+      findings.push(
+        t(
+          `Flow ${name}, step ${schritt}: it is a branch, and this device carries contract ${deviceContract}: a reason with each outcome, and a branch without "Reject" when none of its outcomes is a no, came with contract ${FELD_SEIT.ausgang_begruendung}. Bring the device up to date.`,
+          `Flow ${name}, Schritt ${schritt}: er ist eine Weiche, und dieses Gerät trägt Kontrakt ${deviceContract}: die Begründung zu jedem Ausgang, und eine Weiche ohne „Ablehnen“, wenn keiner ihrer Ausgänge ein Nein ist, kamen mit Kontrakt ${FELD_SEIT.ausgang_begruendung}. Das Gerät auf den neuen Stand bringen.`
         )
       );
     }

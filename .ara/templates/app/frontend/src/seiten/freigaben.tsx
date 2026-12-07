@@ -18,7 +18,9 @@
  * Liste mit einem kurzen Hinweis.
  *
  * **Eine Weiche fragt nach einem Ausgang** (Kontrakt 16): statt „Bestätigen“ steht je Ausgang ein
- * Knopf („Labor“, „Praxis“), und der gewählte geht mit an das Gerät. Ablehnen bleibt daneben.
+ * Knopf („Labor“, „Praxis“), und der gewählte geht mit an das Gerät, mit der Begründung, wenn jemand eine schreibt
+ * (Kontrakt 17). „Ablehnen“ steht nur daneben, wenn einer der Ausgänge ein Nein ist: wo es kein Nein gibt, gibt es
+ * nichts abzulehnen (Marken 6.3.0). Ein ablehnender Ausgang wie „Zurückweisung“ ist ein Knopf wie die anderen.
  *
  * **Was bei einem anderen liegt, steht darunter.** Hat der Administrator eine
  * Standardperson gesetzt, entscheidet nur sie; wer im Kreis ist, sieht die
@@ -94,8 +96,18 @@ export function Freigaben() {
             // Eine Adresse, die auf eine längst entschiedene Freigabe zeigt, führt zur Liste.
             gewaehlt={eintraege.some((eintrag) => String(eintrag.id) === gewaehlt) ? gewaehlt : null}
             beiWahl={waehlen}
-            beiBestaetigen={async (eintrag, geaendert, ausgang) => {
+            beiBestaetigen={async (eintrag, geaendert, ausgang, begruendung) => {
               setzeMeldung(null);
+              // An einer Weiche ist die Begründung freiwillig (Kontrakt 17), aber wer als Nächstes entscheidet, stützt sich darauf: ohne sie
+              // fragt die Seite einmal nach, ein zweiter Klick auf denselben Knopf entscheidet ohne (Fremdtests 11 nach K36, Runden 2 und 3).
+              const ohneGrund = `ohne-grund:${eintrag.id}:${ausgang}`;
+              if (ausgang && !String(begruendung ?? "").trim() && gesehen !== ohneGrund) {
+                const wort = eintrag.ausgaenge?.find((a) => a.name === ausgang)?.bezeichnung ?? ausgang;
+                const satz = `„${wort}“ ohne Begründung? Sie steht danach am Vorgang unter „Notizen“, und wer als Nächstes entscheidet, stützt sich darauf. Schreiben Sie sie dazu, oder klicken Sie noch einmal auf „${wort}“, um ohne zu entscheiden.`;
+                setzeMeldung({ art: "warnung", text: satz });
+                setzeGesehen(ohneGrund);
+                throw new Error(satz);
+              }
               const geprueft = pruefen(eintrag, geaendert, listen, gesehen);
               if (!geprueft.ok) {
                 // Werfen hält das Feld offen und den Text stehen; der Satz steht oben.
@@ -105,7 +117,7 @@ export function Freigaben() {
               }
               setzeGesehen(null);
               try {
-                await bestaetigen.mutateAsync({ id: eintrag.id, felder: geaendert, ausgang });
+                await bestaetigen.mutateAsync({ id: eintrag.id, felder: geaendert, ausgang, begruendung });
                 const anzahl = geaendert ? Object.keys(geaendert).length : 0;
                 const wort = ausgang ? (eintrag.ausgaenge?.find((a) => a.name === ausgang)?.bezeichnung ?? ausgang) : null;
                 setzeMeldung({

@@ -145,16 +145,22 @@ export function formularAusPlan(planText) {
   if (!formulare.length) return leerErgebnis;
   const titel = formulare[0];
   const felder = [];
+  const anhaenge = [];
   const fehler = [];
   const hinweise = [];
   for (let [formular, feld, typWort, pflicht, beispiel, regel] of reihen) {
     if (formular !== titel || leer(feld)) continue;
     const bezeichnung = feld.replace(/\*\*/g, "").trim();
+    // Eine Datei ist kein Feld, aber ein Anhang des Formulars: „Neu“ fragt je Anhang nach Dateien, mit Pflicht, wie der Plan
+    // sagt, und vor dem Einreichen prüft die App, dass ein Pflichtanhang da ist. Er kommt auch dazu, während entschieden wird
+    // (Fremdtests 13 und 14 nach K35: Fotos und Frachtbrief mit Pflicht „ja“ konnten fehlen und kamen erst nach der Entscheidung).
     if (ANHANG.test(String(typWort ?? "").trim().toLowerCase())) {
+      const name = slug(bezeichnung) || `anhang_${anhaenge.length + 1}`;
+      if (!anhaenge.some((a) => a.name === name)) anhaenge.push({ name, bezeichnung, pflicht: pflichtVon(pflicht), ...(leer(beispiel) ? {} : { beispiel: String(beispiel).trim() }) });
       hinweise.push(
         t(
-          `"${bezeichnung}" is a file: it is not a field of the form, it comes in the record under "Anhänge" (attachments).`,
-          `„${bezeichnung}“ ist eine Datei: kein Feld des Formulars, sie kommt im Datensatz unter „Anhänge“ dazu.`
+          `"${bezeichnung}" is a file: the form "Neu" asks for it as an attachment${pflichtVon(pflicht) ? ", required before the case is submitted" : ""}, and it can also be added while the stage decides.`,
+          `„${bezeichnung}“ ist eine Datei: das Formular „Neu“ fragt sie als Anhang${pflichtVon(pflicht) ? ", Pflicht, bevor der Vorgang eingereicht wird" : ""}, und sie kommt auch dazu, während die Stufe entscheidet.`
         )
       );
       continue;
@@ -185,6 +191,10 @@ export function formularAusPlan(planText) {
     // Ein Feld, das erst nach der Freigabe entsteht (der neue Voranschlag, ob das Budget reicht), steht nicht im Formular „Neu“:
     // wer einreicht, könnte sonst selbst die Bedingung einer Stufe setzen (Fremdtest D nach PR 140).
     if (NACHHER.test(String(pflicht ?? ""))) eintrag.nachher = true;
+    // „nachtragen bei Kulanz“: das Feld gibt es nur auf diesem Weg (dem Ausgang einer Weiche), etwa die Gutschrift; auf einem anderen
+    // nimmt die App es nicht an, und „Erst wenn eingetragen“ verlangt es dort nicht (Fremdtest 13 nach K36).
+    const weg = eintrag.nachher ? String(pflicht ?? "").match(/\b(?:bei|nur bei|for|only for)\s+[„"]?([^,;„“"]+?)[“"]?\s*$/i)?.[1]?.trim() : null;
+    if (weg) eintrag.nurWeg = weg;
     if (pflichtInRegel && wenn) regel = String(regel).replace(pflichtInRegel, "").replace(/^[\s,;.]+|[\s,;]+$/g, "") || "-";
     if (wenn) eintrag.pflichtWenn = { wert: wenn };
     // Grenzen aus der Prüfregel prüft die App; was sie nicht lesen kann, sagt das Kit, statt es still als Hilfe stehen zu lassen.
@@ -238,7 +248,7 @@ export function formularAusPlan(planText) {
     const quelle = felder.find((f) => f.pflicht && f.typ === "text") ?? felder.find((f) => f.typ === "text") ?? felder.find((f) => !["positionen", "janein"].includes(f.typ));
     if (quelle) quelle.titel = true;
   }
-  return { felder, titel, weitere: formulare.slice(1), fehler, hinweise };
+  return { felder, anhaenge, titel, weitere: formulare.slice(1), fehler, hinweise };
 }
 
 /** Das Formular, wie es in der App liegt, oder `null`. */
@@ -253,8 +263,8 @@ export function appFormular(dir) {
 }
 
 /** `formular.json` aus dem Plan schreiben. `quelle` nennt den Plan. */
-export function formularSchreiben(dir, { felder, titel }, quelle) {
-  writeFileSync(join(dir, FORMULAR_DATEI), `${JSON.stringify({ quelle, titel, felder }, null, 2)}\n`);
+export function formularSchreiben(dir, { felder, titel, anhaenge = [] }, quelle) {
+  writeFileSync(join(dir, FORMULAR_DATEI), `${JSON.stringify({ quelle, titel, felder, ...(anhaenge?.length ? { anhaenge } : {}) }, null, 2)}\n`);
 }
 
 const gleicheWerte = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -291,6 +301,10 @@ export function formularAbweichungen(plan, app) {
   }
   for (const a of app.felder) {
     if (!imPlan.has(a.name)) funde.push(t(`"${a.bezeichnung || a.name}" is in the form and not in the plan.`, `„${a.bezeichnung || a.name}“ steht im Formular und nicht im Plan.`));
+  }
+  const anh = (x) => JSON.stringify((x ?? []).map((a) => [a.name, Boolean(a.pflicht)]));
+  if (anh(plan.anhaenge) !== anh(app.anhaenge)) {
+    funde.push(t(`The attachments of the form (${(app.anhaenge ?? []).map((a) => a.bezeichnung).join(", ") || "none"}) differ from the plan (${(plan.anhaenge ?? []).map((a) => `${a.bezeichnung}${a.pflicht ? ", required" : ""}`).join("; ") || "none"}).`, `Die Anhänge des Formulars (${(app.anhaenge ?? []).map((a) => a.bezeichnung).join(", ") || "keine"}) weichen vom Plan ab (${(plan.anhaenge ?? []).map((a) => `${a.bezeichnung}${a.pflicht ? ", Pflicht" : ""}`).join("; ") || "keine"}).`));
   }
   return funde;
 }

@@ -362,5 +362,10 @@
  * `beiBestaetigen` und steht nach der Entscheidung statt „Freigegeben“ da
  * (`ausgang`). Keine neue Hauptzahl: eine Freigabe ohne `ausgaenge` sieht aus
  * und verhält sich wie in 6.1.0.
+ *
+ * 6.3.0: zu jedem gewählten Ausgang eine freiwillige Begründung (viertes
+ * Argument von `beiBestaetigen`), und eine Weiche ohne Ausgang `nein`,
+ * `ablehnen` oder `abgelehnt` zeigt keinen Knopf „Ablehnen“ (`kenntNein`):
+ * wo es kein Nein gibt, gibt es nichts abzulehnen. Ja/Nein bleibt unverändert.
  */
-export const FASSUNG = '6.2.0';
+export const FASSUNG = '6.3.0';

@@ -21,6 +21,9 @@ import { likeMuster } from "./db.mjs";
 import { nurZugeordnete, sicht } from "./mandanten.mjs";
 
 const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, mandant, flow, ausgaenge, frist_bis";
+// Gelesen kommt der Name der Akte dazu: die Karte am Board nennt sie („Lindenstraße 12“), sonst fände niemand die Meldung über die
+// Adresse (Fremdtest 12 nach K36).
+const LESEN = `${FELDER}, (SELECT name FROM mandanten WHERE mandanten.id = vorgaenge.mandant) AS akte_name`;
 
 /** Die Ausgänge der Weichen (je Flow die Kennung) stehen als JSON in einer Spalte TEXT (Migration 006). */
 function alsAusgaenge(wert) {
@@ -71,7 +74,7 @@ export function vorgangsAblage(db, benutzer = null) {
     /** Alle, die dieser Name sieht, das Neueste oben. */
     async alle() {
       return (
-        await db.abfrage(`SELECT ${FELDER} FROM vorgaenge WHERE ${filter("mandant", "$1")} ORDER BY id DESC`, [wer])
+        await db.abfrage(`SELECT ${LESEN} FROM vorgaenge WHERE ${filter("mandant", "$1")} ORDER BY id DESC`, [wer])
       ).map(alsVorgang);
     },
 
@@ -82,7 +85,7 @@ export function vorgangsAblage(db, benutzer = null) {
     async wartende() {
       return (
         await db.abfrage(
-          `SELECT ${FELDER} FROM vorgaenge
+          `SELECT ${LESEN} FROM vorgaenge
             WHERE lauf IS NOT NULL AND (status = 'wartet' OR (status = 'genehmigt' AND bemerkung IS NULL))
               AND ${filter("mandant", "$1")}
             ORDER BY id DESC`,
@@ -99,7 +102,7 @@ export function vorgangsAblage(db, benutzer = null) {
     async suchen(begriff, grenze) {
       return (
         await db.abfrage(
-          `SELECT ${FELDER} FROM vorgaenge
+          `SELECT ${LESEN} FROM vorgaenge
             WHERE (LOWER(titel) LIKE $1 ESCAPE '\\' OR LOWER(COALESCE(text, '')) LIKE $1 ESCAPE '\\')
               AND ${filter("mandant", "$2")}
             ORDER BY id DESC LIMIT $3`,
@@ -111,7 +114,7 @@ export function vorgangsAblage(db, benutzer = null) {
     /** Genau einer, oder `null`, auch wenn es ihn für einen anderen Mandanten gibt. */
     async eines(id) {
       return alsVorgang(
-        await db.eine(`SELECT ${FELDER} FROM vorgaenge WHERE id = $1 AND ${filter("mandant", "$2")}`, [id, wer])
+        await db.eine(`SELECT ${LESEN} FROM vorgaenge WHERE id = $1 AND ${filter("mandant", "$2")}`, [id, wer])
       );
     },
 

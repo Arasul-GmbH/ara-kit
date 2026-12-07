@@ -111,6 +111,19 @@ export interface FreigabeAusgang {
   bezeichnung?: string | null;
 }
 
+/** Die Kennungen, die eine Weiche zu einem Nein machen (6.3.0). */
+const NEIN_AUSGAENGE = ['nein', 'ablehnen', 'abgelehnt'];
+
+/**
+ * Kennt diese Freigabe ein Nein? Ja/Nein und alte Freigaben (ohne Ausgänge):
+ * ja. Eine Weiche nur, wenn einer ihrer Ausgänge `nein`, `ablehnen` oder
+ * `abgelehnt` heißt; sonst gibt es nichts abzulehnen, nur zu wählen (6.3.0).
+ */
+export function kenntNein(e: Pick<FreigabeEintrag, 'ausgaenge'>): boolean {
+  if ((e.ausgaenge?.length ?? 0) < 2) return true;
+  return e.ausgaenge!.some(a => NEIN_AUSGAENGE.includes(a.name));
+}
+
 export interface FreigabeEintrag {
   id: string | number;
   titel: string;
@@ -132,7 +145,7 @@ export interface FreigabeEintrag {
   entschiedenVon?: string | null;
   /** ISO-Zeitpunkt der Entscheidung. */
   entschiedenAm?: string | null;
-  /** Der Grund einer Ablehnung. */
+  /** Der Grund einer Ablehnung, oder die Begründung zum gewählten Ausgang (6.3.0). */
   begruendung?: string | null;
   /** Die erkannten Felder (5.4.0). Ohne sie ist es eine Freigabe ohne Felder. */
   felder?: FreigabeFeld[] | null;
@@ -146,7 +159,8 @@ export interface FreigabeEintrag {
   fuss?: ReactNode;
   /**
    * Eine Weiche (6.2.0): zwei bis fünf benannte Ausgänge statt Bestätigen.
-   * Jeder Ausgang ist ein Knopf; Ablehnen bleibt daneben.
+   * Jeder Ausgang ist ein Knopf. Ablehnen bleibt daneben, wenn die Weiche ein
+   * Nein kennt (`kenntNein`); sonst fehlt der Knopf (6.3.0).
    */
   ausgaenge?: FreigabeAusgang[] | null;
   /** Der gewählte Ausgang (Kennung), nach der Entscheidung. */
@@ -159,12 +173,14 @@ export interface FreigabeProps {
    * Bestätigen. Darf ein Versprechen geben; solange es läuft, sind die Knöpfe
    * gesperrt. Trägt die Freigabe Felder und hat jemand eines geändert, kommen
    * die geänderten Werte als zweites Argument (Name → neuer Wert). Bei einer
-   * Weiche kommt der gewählte Ausgang (Kennung) als drittes.
+   * Weiche kommt der gewählte Ausgang (Kennung) als drittes, und die freiwillige
+   * Begründung dazu (6.3.0) als viertes.
    */
   beiBestaetigen: (
     eintrag: FreigabeEintrag,
     geaendert?: Record<string, string>,
-    ausgang?: string
+    ausgang?: string,
+    begruendung?: string
   ) => void | Promise<unknown>;
   /** Ablehnen, mit dem Grund (nie leer). */
   beiAblehnen: (eintrag: FreigabeEintrag, grund: string) => void | Promise<unknown>;
@@ -242,7 +258,7 @@ function Entscheidung({ e }: { e: FreigabeEintrag }) {
         {e.entschiedenVon ? ` von ${e.entschiedenVon}` : ''}
         {istZahl(e.entschiedenAm) ? `, ${DATUM(e.entschiedenAm)}` : ''}
       </p>
-      {!bestaetigt && e.begruendung && (
+      {e.begruendung && (
         <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{`Grund: ${e.begruendung}`}</p>
       )}
     </div>
@@ -473,6 +489,8 @@ function FreigabeKarte({
 }: KarteProps) {
   const [ablehnenOffen, setAblehnenOffen] = useState(false);
   const [grund, setGrund] = useState('');
+  // Die freiwillige Begründung zum gewählten Ausgang (6.3.0).
+  const [ausgangGrund, setAusgangGrund] = useState('');
   const [laeuft, setLaeuft] = useState(false);
   // Was der Mensch an den Feldern geändert hat, Name → Wert. Nur die
   // geänderten gehen beim Bestätigen mit.
@@ -496,6 +514,7 @@ function FreigabeKarte({
 
   const offen = (e.status ?? 'offen') === 'offen';
   const weiche = (e.ausgaenge?.length ?? 0) >= 2;
+  const zeigtAblehnen = kenntNein(e);
   const knapp = istZahl(e.frist) && istKnapp(e.frist, jetzt);
 
   // Jede Karte sperrt nur sich selbst: wer drei Freigaben hat, soll bei der
@@ -692,26 +711,44 @@ function FreigabeKarte({
               {weiche ? (
                 // Eine Weiche: je Ausgang ein Knopf, gleich gewichtet. Keiner
                 // ist der „richtige“, deshalb keiner hervorgehoben.
-                <div
-                  className="flex flex-wrap gap-2"
-                  role="group"
-                  aria-label={`Ausgang wählen: ${e.titel}`}
-                  data-testid={`freigabe-${e.id}-ausgaenge`}
-                >
-                  {e.ausgaenge!.map(a => (
-                    <Button
-                      key={a.name}
-                      variant="solid"
-                      disabled={laeuft}
-                      onClick={() => {
-                        const neu = geaendert();
-                        void ausfuehren(() => beiBestaetigen(e, neu, a.name), beiEntschieden);
-                      }}
-                      data-testid={`freigabe-${e.id}-ausgang-${a.name}`}
-                    >
-                      {a.bezeichnung || a.name}
-                    </Button>
-                  ))}
+                <div className="flex w-full flex-col gap-2">
+                  <Textarea
+                    rows={2}
+                    maxLength={2000}
+                    value={ausgangGrund}
+                    onChange={ev => setAusgangGrund(ev.target.value)}
+                    placeholder="Begründung (freiwillig): sie steht danach dabei."
+                    aria-label={`Begründung zur Wahl bei ${e.titel}`}
+                    data-testid={`freigabe-${e.id}-ausgang-begruendung`}
+                  />
+                  <div
+                    className="flex flex-wrap gap-2"
+                    role="group"
+                    aria-label={`Ausgang wählen: ${e.titel}`}
+                    data-testid={`freigabe-${e.id}-ausgaenge`}
+                  >
+                    {e.ausgaenge!.map(a => (
+                      <Button
+                        key={a.name}
+                        variant="solid"
+                        disabled={laeuft}
+                        onClick={() => {
+                          const neu = geaendert();
+                          const text = ausgangGrund.trim();
+                          void ausfuehren(
+                            () =>
+                              text
+                                ? beiBestaetigen(e, neu, a.name, text)
+                                : beiBestaetigen(e, neu, a.name),
+                            beiEntschieden
+                          );
+                        }}
+                        data-testid={`freigabe-${e.id}-ausgang-${a.name}`}
+                      >
+                        {a.bezeichnung || a.name}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 <Button
@@ -729,14 +766,16 @@ function FreigabeKarte({
                   {laeuft ? 'Einen Moment …' : 'Bestätigen'}
                 </Button>
               )}
-              <Button
-                variant="destructive"
-                disabled={laeuft}
-                onClick={() => setAblehnenOffen(true)}
-                data-testid={`freigabe-${e.id}-ablehnen`}
-              >
-                Ablehnen
-              </Button>
+              {zeigtAblehnen && (
+                <Button
+                  variant="destructive"
+                  disabled={laeuft}
+                  onClick={() => setAblehnenOffen(true)}
+                  data-testid={`freigabe-${e.id}-ablehnen`}
+                >
+                  Ablehnen
+                </Button>
+              )}
             </div>
           )}
         </div>

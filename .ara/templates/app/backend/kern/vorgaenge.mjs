@@ -184,6 +184,8 @@ export function vorgaenge({
     bis.setHours(23, 59, 0, 0);
     return bis.toISOString();
   }
+  /** Ob die Frist der App am Vorgang (`frist_bis`) noch läuft. */
+  const fristLaeuft = (vorgang) => Boolean(vorgang?.frist_bis) && new Date(vorgang.frist_bis).getTime() > new Date(jetzt()).getTime();
   /** Der Vorgang, der eben an `welcher` zu warten begann, mit der Frist dieser Stufe. */
   async function mitFrist(vorgang, welcher) {
     if (!vorgang || typeof ablage.fristSetzen !== "function") return vorgang;
@@ -311,7 +313,7 @@ export function vorgaenge({
       .map((eintrag) => eintrag.ausgang)
       .find((a) => typeof a === "string" && a && a !== "ja" && a !== "nein");
 
-    const stand = STATUS[freigabe.status];
+    let stand = STATUS[freigabe.status];
     if (!stand) {
       return await ablage.fortschreiben(vorgang.id, {
         ...vorgang,
@@ -333,6 +335,11 @@ export function vorgaenge({
       }
     }
 
+    // Ein ablehnender Ausgang („Zurückweisung“, `nein: true` in `AUSGAENGE`) ist seit Kontrakt 17 ein Knopf wie die anderen: das
+    // Gerät meldet ihn als Ja mit diesem Ausgang. Für die App ist er das Nein, das diesen Ausgang wählt (unten, `neinAusgang`).
+    const alsNein = Boolean(gewaehlt && stand === "genehmigt" && ausgaenge[stammVon(vorgang.flow || flow)]?.[gewaehlt]?.nein);
+    if (alsNein) stand = "abgelehnt";
+
     // Ein Ausgang, den erst die Klärung nach dem Nein einer späteren Stufe bringt (`nachKlaerung` in `AUSGAENGE`), gilt erst,
     // wenn diese Weiche schon einmal entschieden hat: beim ersten Mal gewählt, ginge die spätere Stufe nie (Fremdtest 11
     // nach K35, Runde 2). Der Vorgang geht dann zurück in Arbeit, mit dem Satz dazu, und wird neu eingereicht.
@@ -350,7 +357,8 @@ export function vorgaenge({
       const stufe = stammVon(vorgang.flow || flow);
       vorgang = { ...vorgang, ausgaenge: { ...(vorgang.ausgaenge ?? {}), [stufe]: gewaehlt } };
       if (typeof ablage.ausgangMerken === "function") await ablage.ausgangMerken(vorgang.id, stufe, gewaehlt);
-      await melde(vorgang, "ausgang", freigabe.entschieden_von, { flow: stufe, ausgang: gewaehlt, wort: ausgaenge[stufe]?.[gewaehlt]?.wort ?? gewaehlt });
+      // Die Begründung zum Ausgang (Kontrakt 17) geht mit: die App legt sie als Notiz an den Vorgang, dort liest sie die nächste Stufe.
+      await melde(vorgang, "ausgang", freigabe.entschieden_von, { flow: stufe, ausgang: gewaehlt, wort: ausgaenge[stufe]?.[gewaehlt]?.wort ?? gewaehlt, name: nameVon(stufe), ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
     }
 
     // Ja in dieser Stufe, und es kommt noch eine: der Vorgang wartet weiter, mit dem Lauf der nächsten.
@@ -380,9 +388,13 @@ export function vorgaenge({
             ...neu,
             // Nennt das Blatt für die Stufe keine Frist, ist nichts überfällig: das Gerät hat nur nach seiner Zeit neu angefragt
             // (Fremdtest 12 nach K35: „Leitung“ ohne Frist trug nach einem Tag „überfällig“).
-            hinweis: !(frist[stufe] === null || (frist[stufe] === undefined && frist[stammVon(stufe)] === null))
+            // Läuft die Frist der App noch (`frist_bis`, „am selben Tag“ bis Tagesende), hat nur das Gerät nach seinen Minuten neu
+            // angefragt: der Vorgang ist noch nicht überfällig (Fremdtest 13 nach K36: Kühlware um 16 Uhr „überfällig“).
+            hinweis: !(frist[stufe] === null || (frist[stufe] === undefined && frist[stammVon(stufe)] === null)) && !(fristLaeuft(vorgang))
               ? `Die Frist von „${nameVon(stufe)}“ ist abgelaufen, ohne dass jemand entschieden hat. Die Stufe ist neu angefragt, der Vorgang ist überfällig.`
-              : `„${nameVon(stufe)}“ hat noch nicht entschieden; das Gerät hat die Stufe nach seiner Wartezeit neu angefragt. Eine Frist nennt das Blatt hier nicht.`,
+              : fristLaeuft(vorgang)
+                ? `„${nameVon(stufe)}“ hat noch nicht entschieden; das Gerät hat die Stufe nach seiner Wartezeit neu angefragt. Die Frist läuft noch bis ${new Date(vorgang.frist_bis).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}.`
+                : `„${nameVon(stufe)}“ hat noch nicht entschieden; das Gerät hat die Stufe nach seiner Wartezeit neu angefragt. Eine Frist nennt das Blatt hier nicht.`,
           });
         }
       } finally {
@@ -406,13 +418,13 @@ export function vorgaenge({
     // Nein an einer Weiche, deren einer Ausgang „Ablehnung“ heißt: das Nein ist dieser Ausgang (`BEI_NEIN` „ausgang:<kennung>“).
     // Der Vorgang ist entschieden, mit der Begründung, und es geht weiter wie nach diesem Ausgang; sonst stünden „Ablehnen“
     // und „Ablehnung“ als zwei Knöpfe nebeneinander (Fremdtest 13 nach K34, Runde 4).
-    const neinAusgang = /^ausgang:(.+)$/.exec(String(beiNein[stammVon(jetzt)] ?? ""))?.[1] ?? null;
+    const neinAusgang = alsNein ? gewaehlt : /^ausgang:(.+)$/.exec(String(beiNein[stammVon(jetzt)] ?? ""))?.[1] ?? null;
     if (stand === "abgelehnt" && vorgang.status === "wartet" && neinAusgang && !unterwegs.has(vorgang.id)) {
       const stufe = stammVon(jetzt);
       const wort = ausgaenge[stufe]?.[neinAusgang]?.wort ?? neinAusgang;
       vorgang = { ...vorgang, ausgaenge: { ...(vorgang.ausgaenge ?? {}), [stufe]: neinAusgang } };
       if (typeof ablage.ausgangMerken === "function") await ablage.ausgangMerken(vorgang.id, stufe, neinAusgang);
-      await melde(vorgang, "ausgang", freigabe.entschieden_von, { flow: stufe, ausgang: neinAusgang, wort, ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
+      await melde(vorgang, "ausgang", freigabe.entschieden_von, { flow: stufe, ausgang: neinAusgang, wort, name: nameVon(stufe), ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
       unterwegs.add(vorgang.id);
       try {
         const weiterGelaufen = await naechsteStufe(vorgang, freigabe);
@@ -427,12 +439,12 @@ export function vorgaenge({
         status: "abgelehnt",
         entschieden_von: freigabe.entschieden_von || null,
         begruendung: freigabe.begruendung || null,
-        bemerkung: `${nameVon(stufe)}: „${wort}“${freigabe.begruendung ? `, Begründung: ${freigabe.begruendung}` : ""}.`,
+        bemerkung: `${nameVon(stufe)}: „${wort}“${freigabe.begruendung ? `, Begründung: ${String(freigabe.begruendung).trim().replace(/[.!?]+$/, "")}` : ""}.`,
         hinweis: null,
       });
     }
     if (stand === "abgelehnt" && vorgang.status === "wartet" && beiNein[stammVon(jetzt)] === "klaeren" && typeof ablage.zurueckInArbeit === "function") {
-      await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, es_gilt: "klaeren", ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
+      await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, name: nameVon(jetzt), es_gilt: "klaeren", ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
       // Was vor dieser Stufe genehmigt war, bleibt, und neu eingereicht geht der Vorgang wieder an genau diese Stufe
       // („die Reklamation geht dann neu an den Geschäftsführer“), auch wenn ihre Bedingung nach der Änderung nicht
       // mehr gilt: wer Nein gesagt hat, sieht die Änderung (Fremdtest 10 nach PR 141, 7.900 statt 14.800 Euro).
@@ -472,7 +484,7 @@ export function vorgaenge({
 
     // Nein in einer späteren Stufe, nach der das Ja davor stehen bleibt (`BEI_NEIN` in kern/weiter.mjs).
     if (stand === "abgelehnt" && vorgang.status === "wartet" && stammVon(jetzt) !== flow && beiNein[stammVon(jetzt)] === "genehmigt") {
-      await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, es_gilt: "genehmigt" });
+      await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, name: nameVon(jetzt), es_gilt: "genehmigt", ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
       return await ablage.fortschreiben(vorgang.id, {
         status: "genehmigt",
         entschieden_von: freigabe.entschieden_von || null,
@@ -484,7 +496,7 @@ export function vorgaenge({
 
     if (stand !== vorgang.status && stand !== "wartet") {
       const angaben = {
-        ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}),
+        ...(freigabe.begruendung ? { begruendung: freigabe.begruendung, name: nameVon(jetzt) } : {}),
         ...(freigabe.entschieden_am ? { entschieden_am: freigabe.entschieden_am } : {}),
       };
       await melde(vorgang, stand, freigabe.entschieden_von, Object.keys(angaben).length ? angaben : null);

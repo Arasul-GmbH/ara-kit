@@ -17,6 +17,8 @@ export interface Stufe {
   name: string;
   /** Die Stufe der Freigabe: hierher ziehen heißt einreichen. */
   freigabe?: boolean;
+  /** Die Spalte einer Stufe, die nach der ersten entscheidet: ihre Flows (`jeStufe` in backend/kern/stufen.mjs). */
+  wartet?: string[];
   /** Die Stufe daneben, in die das Gerät einen abgelehnten Vorgang legt. */
   abgelehnt?: boolean;
   /** Die Stufe daneben, in die ein Nein einen Fall zur Klärung legt; von Hand zieht niemand hinein. */
@@ -56,7 +58,8 @@ export interface Datensatz {
   notizen: number;
   anhaenge: number;
   /** Was dieser Mensch mit dem Datensatz darf, nach der Regel des Backends. */
-  darf: { aendern: boolean; nach: string[] };
+  /** `nachtragen`: die Felder, die sich jetzt nachtragen lassen (ab Kit 0.108.0); fehlt es, entscheidet die Oberfläche selbst. */
+  darf: { aendern: boolean; nach: string[]; nachtragen?: string[] };
 }
 
 export interface Notiz {
@@ -157,18 +160,24 @@ export function anhangAdresse(vorgang: number, anhang: number): string {
  * Einen Anhang hochladen: die Bytes als Rumpf, der Name URL-kodiert in einer Kopfzeile, damit
  * Umlaute ankommen. Kein JSON und kein Base64: ein Foto vom Handy wäre damit ein Drittel größer.
  */
+/**
+ * Eine Datei an einen Vorgang hängen. `art` ist ein Anhang des Plans (`name` aus `formular.anhaenge`): das Backend setzt seine
+ * Bezeichnung vorn in den Namen („Frachtbrief: scan.pdf“), und daran erkennt es einen Pflichtanhang.
+ */
+export async function anhangHochladen(vorgang: number, datei: File, art?: string): Promise<Anhang | undefined> {
+  // Durch `hole` wie jeder Aufruf; die eigenen Kopfzeilen ersetzen die für JSON.
+  const daten = await hole<{ anhang?: Anhang }>(`api/datensaetze/${vorgang}/anhaenge`, {
+    method: "POST",
+    headers: { "content-type": datei.type || "application/octet-stream", "x-dateiname": encodeURIComponent(datei.name), ...(art ? { "x-anhang-art": art } : {}) },
+    body: datei,
+  });
+  return daten?.anhang;
+}
+
 export function useAnhaengen(vorgang: number) {
   const speicher = useQueryClient();
   return useMutation({
-    mutationFn: async (datei: File) => {
-      // Durch `hole` wie jeder Aufruf; die eigenen Kopfzeilen ersetzen die für JSON.
-      const daten = await hole<{ anhang?: Anhang }>(`api/datensaetze/${vorgang}/anhaenge`, {
-        method: "POST",
-        headers: { "content-type": datei.type || "application/octet-stream", "x-dateiname": encodeURIComponent(datei.name) },
-        body: datei,
-      });
-      return daten?.anhang;
-    },
+    mutationFn: async ({ datei, art }: { datei: File; art?: string }) => anhangHochladen(vorgang, datei, art),
     onSuccess: () =>
       Promise.all([speicher.invalidateQueries({ queryKey: ["anhaenge", vorgang] }), speicher.invalidateQueries({ queryKey: ["datensaetze"] })]),
   });

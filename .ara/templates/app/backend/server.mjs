@@ -69,10 +69,10 @@ import { AUSWAHL } from "./kern/auswahl.mjs";
 import { datensatz as datensatzKern } from "./kern/datensatz.mjs";
 import { blatt } from "./kern/blatt.mjs";
 import { FELDLISTEN } from "./kern/feldlisten.mjs";
-import { STUFEN } from "./kern/stufen.mjs";
+import { STUFEN, jeStufe } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
-import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, FRIST, KLAEREN_AN, KLAERUNG, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
+import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, ERSTER_FLOW, FRIST, KLAEREN_AN, KLAERUNG, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
 import { alleAktenKonten, feldSicht } from "./kern/sicht.mjs";
 import { datensatzWege } from "./wege/datensaetze.mjs";
@@ -120,6 +120,23 @@ const { db, angewandt, stand } = await oeffnen({ adresse, datei: join(DATEN, "{{
 // seine Liste. Die Vorlage sieht alle Vorgänge, also findet jeder alle. Ein Muster mit eigener Liste
 // hängt seine Quelle an (`suchquellen.push`); eines, das die Liste enger zieht, ersetzt diese Zeile.
 const suchquellen = [vorgangsQuelle(() => vorgangsAblage(db))];
+// Das Board: die Stände aus dem Plan (kern/stufen.mjs), und je Stufe, die nach der ersten entscheidet, eine Spalte gleich
+// hinter der Freigabe. Ein Zwilling (eilig, nach der Klärung) steht in der Spalte seines Flows.
+const ZWILLINGE = Object.fromEntries([
+  ...Object.entries(EILIG ?? {}).map(([flow, e]) => [e.flow, flow]),
+  ...Object.entries(KLAERUNG ?? {}).map(([flow, zwilling]) => [zwilling, flow]),
+]);
+const BOARD = jeStufe(STUFEN, { namen: NAMEN, erster: ERSTER_FLOW, zwillinge: ZWILLINGE });
+// Die Begründung zu einem Ausgang (Kontrakt 17) steht danach am Vorgang, als Notiz dessen, der entschieden hat: dort liest
+// sie, wer in der nächsten Stufe entscheidet (Fremdtest 11 nach K35: „Worauf es sich stützt: die Begründung von Frau Brückner“).
+// Ebenso die Begründung eines Neins, an jeder Stufe: wer klärt oder nachverhandelt, liest sie unter „Notizen“ (Fremdtests
+// 11, 12 und 14 nach K36: das Nein der späteren Stufe stand nur als Grund an der Karte und war nach dem Nachtrag weg).
+mitschreiber.push(async ({ vorgang, was, wer, angaben }) => {
+  if (!["ausgang", "abgelehnt"].includes(was) || !angaben?.begruendung || !vorgang?.id) return;
+  const wort = was === "ausgang" ? `„${angaben.wort ?? angaben.ausgang}“` : "Nein";
+  const text = `${angaben.name ? `${angaben.name}: ` : ""}${wort}. Begründung: ${angaben.begruendung}`.slice(0, 2000);
+  await datensatzAblage(db).notieren({ vorgang: vorgang.id, von: wer || "unbekannt", text });
+});
 // Was nach dem Ja einer Stufe kommt (kern/weiter.mjs), mit den Angaben aus dem Formular „Neu“, und
 // ob jedes Pflichtfeld des Formulars einen Wert hat, bevor ein Vorgang in die Freigabe geht.
 const angabenVon = async (vorgang) => (await datensatzAblage(db).eines(vorgang.id))?.angaben ?? {};
@@ -128,15 +145,19 @@ const weiterNachJa = async ({ vorgang, nach, ausgang = null }) => weiter({ vorga
 // als Wert einer Auswahl („Notfall“) oder als Ja an einem Feld, das so heißt.
 // Ein Ja/Nein-Feld steht als "ja" in den Angaben, und Feldnamen sind ASCII: ein Wort mit Umlaut trifft so auch seinen Feldnamen (Fremdtest 13 nach K34).
 const alsKennung = (text) => String(text).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+// Das Wort des Blattes steht oft in der Mehrzahl oder gebeugt („bei Hygienebereichen“), das Feld in der Grundform
+// („hygienebereich“): beide treffen sich, wenn das eine mit dem anderen beginnt und nur eine Endung fehlt (Fremdtest 14 nach K36).
+const gleichesWort = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)) && Math.abs(a.length - b.length) <= 3);
+const trifft = (feld, kennung) => feld.includes(kennung) || gleichesWort(feld, kennung);
 const eilFall = async (vorgang, wort) => {
   const kennung = alsKennung(wort);
   return Object.entries(await angabenVon(vorgang)).some(
     ([feld, wert]) =>
-      (typeof wert === "string" && alsKennung(wert) === kennung) ||
-      ((wert === true || (typeof wert === "string" && /^(ja|yes|true)$/i.test(wert.trim()))) && alsKennung(feld).includes(kennung))
+      (typeof wert === "string" && gleichesWort(alsKennung(wert), kennung)) ||
+      ((wert === true || (typeof wert === "string" && /^(ja|yes|true)$/i.test(wert.trim()))) && trifft(alsKennung(feld), kennung))
   );
 };
-const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensatzAblage(db).eines(vorgang.id)) ?? {});
+const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensatzAblage(db).eines(vorgang.id)) ?? {}, await datensatzAblage(db).anhaenge(vorgang.id));
 // Welche Werte noch fehlen, bevor `weiter` an dieser Stelle entscheiden kann (WARTET_AUF in kern/weiter.mjs), mit ihrer Bezeichnung.
 const wartetAufAngaben = async (vorgang, nach) => {
   const angaben = await angabenVon(vorgang);
@@ -178,7 +199,7 @@ const vorgangsKern = kern({
 // Freigabe ziehen heißt einreichen, über den Kern der Vorgänge. `sicht` gibt die Vorgänge, die der
 // Fragende sieht; die Vorlage sieht alle, ein Muster mit eigener Sicht setzt sie hier ein.
 const datensaetze = datensatzWege({
-  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: STUFEN, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id) }),
+  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: BOARD, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id), klaerungsFlows: Object.values(KLAERUNG ?? {}), wartetAuf: Object.values(WARTET_AUF ?? {}).flat(), ausgaenge: AUSGAENGE }),
   sicht: () => vorgangsAblage(db),
   einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),
   von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,

@@ -92,6 +92,8 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
   // Ein Feld, das die Person nicht sehen darf, kommt vom Backend ohne Wert (`kern/sicht.mjs`); es steht hier gar nicht.
   const eigene = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name) && f.sieht !== false);
   const eintragbar = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name) && f.aendert !== false);
+  // Was sich jetzt nachtragen lässt, sagt das Backend (`darf.nachtragen`); eine ältere App ohne diese Angabe bietet alles an.
+  const jetzt = (f: Feld) => !datensatz?.darf?.nachtragen || datensatz.darf.nachtragen.includes(f.name);
   // Zuständig und Fälligkeit nur, wenn das Formular sie fragt oder ein Wert da ist: ein Plan ohne sie zeigt sie nicht.
   const fragt = (name: string) => !felder || felder.some((f) => f.name === name);
   return (
@@ -133,15 +135,15 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
       ))}
       {vorgang.bemerkung && <Angabe name="Bemerkung">{vorgang.bemerkung}</Angabe>}
       {vorgang.hinweis && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
-      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name]))} />}
+      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => jetzt(f) && f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name]))} />}
       {/* Nach einem Nein zur Klärung: der zweite Betrag (etwa die kleinere Gutschrift), bevor der Vorgang neu eingereicht wird. */}
       {/* Auch wenn er schon steht: nach einem zweiten Nein wird er noch einmal geändert (Fremdtest 13 nach K35, Runde 2). */}
-      {vorgang.status === "in arbeit" && vorgang.flow && datensatz && eintragbar.some((f) => f.nachNein && f.sieht !== false) && (
-        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachNein && f.sieht !== false)} />
+      {vorgang.status === "in arbeit" && vorgang.flow && datensatz && eintragbar.some((f) => f.nachNein && jetzt(f) && f.sieht !== false) && (
+        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachNein && jetzt(f) && f.sieht !== false)} />
       )}
       {/* Solange entschieden wird, nur was ohnehin nachgetragen wird: der Entscheider trägt es vor seiner Wahl ein oder berichtigt es. */}
-      {vorgang.status === "wartet" && datensatz && eintragbar.some((f) => f.nachher && f.sieht !== false) && (
-        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachher && f.sieht !== false)} />
+      {vorgang.status === "wartet" && datensatz && eintragbar.some((f) => f.nachher && jetzt(f) && f.sieht !== false) && (
+        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachher && jetzt(f) && f.sieht !== false)} />
       )}
     </dl>
   );
@@ -189,7 +191,8 @@ function Nachtragen({ vorgang, leer }: { vorgang: number; leer: Feld[] }) {
 /** Die Kennzahlen der Übersicht: offen, in der Freigabe, diese Woche fällig, überfällig. */
 function Kennzahlen({ datensaetze, stufen }: { datensaetze: Datensatz[]; stufen: Stufen }) {
   const ende = new Set([stufen.ablauf.at(-1)?.id, ...stufen.aus.filter((s) => s.abgelehnt).map((s) => s.id)]);
-  const freigabe = stufen.ablauf.find((s) => s.freigabe)?.id;
+  // Die Freigabe und die Spalten der Stufen danach: überall dort wird entschieden.
+  const entscheidend = new Set(stufen.ablauf.filter((s) => s.freigabe || s.wartet?.length).map((s) => s.id));
   const offen = datensaetze.filter((d) => !ende.has(d.stufe));
   const ueberfaellig = offen.filter((d) => kartenFrist(d) === "ueberfaellig").length;
   return (
@@ -197,7 +200,7 @@ function Kennzahlen({ datensaetze, stufen }: { datensaetze: Datensatz[]; stufen:
       kennzeichen="kennzahlen"
       eintraege={[
         { zahl: offen.length, text: "offen" },
-        { zahl: datensaetze.filter((d) => d.stufe === freigabe).length, text: "in der Freigabe" },
+        { zahl: datensaetze.filter((d) => entscheidend.has(d.stufe)).length, text: "in der Freigabe" },
         { zahl: offen.filter((d) => ["heute", "woche"].includes(kartenFrist(d) ?? "")).length, text: "diese Woche fällig" },
         { zahl: ueberfaellig, text: "überfällig", warnung: ueberfaellig > 0 },
       ]}
@@ -288,7 +291,10 @@ export function Vorgaenge() {
                   // Bei wem ein wartender Fall liegt, sagt die Karte: die Spalte ist die der Freigabe, auch wenn schon eine spätere Stufe
                   // entscheidet (Fremdtest 13 und 14 nach K35, Runde 2).
                   const bei = vorgang.status === "wartet" ? werEntscheidet(vorgang) : null;
-                  const etikett = [bei ? `bei ${bei}` : "", kartenEtikett(d)].filter(Boolean).join(" · ");
+                  // Wartet die Entscheidung auf einen Nachtrag, sagt es die Karte: sonst sähe der Fall aus, als läge er noch bei der Stufe
+                  // (Fremdtest 12 nach K36). Mit Muster 7 nennt sie die Akte, über die man den Fall sucht („Lindenstraße 12“).
+                  const nachtrag = vorgang.status === "angabe fehlt" ? "wartet auf Nachtrag" : "";
+                  const etikett = [vorgang.akte_name ?? "", bei ? `bei ${bei}` : "", nachtrag, kartenEtikett(d)].filter(Boolean).join(" · ");
                   return { id: String(vorgang.id), stufe: d.stufe, titel: vorgang.titel, nummer: `Nr. ${vorgang.id}`, etikett: etikett || undefined };
                 });
               return (

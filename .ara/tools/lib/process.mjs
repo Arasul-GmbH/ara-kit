@@ -592,9 +592,11 @@ export function deriveApp(sheet) {
   if (always.length) out.stufen = always.map((r) => r.stage).join(",");
   if (some.length) out.bedingt = some.map((r) => `${r.stage}=${faelleVon(r).replace(/[|]/g, "/")}`).join("|");
   const weichen = decided.filter((r) => Array.isArray(parseAusgaenge(r.outcomes)));
-  // Der Ausgang gleichen Sinns wie „Ablehnen“ ist kein eigener Knopf: ihn trägt das Nein (`nein` in parseAusgaenge).
+  // Der Ausgang gleichen Sinns wie „Ablehnen“ ist seit Kontrakt 17 ein Knopf wie jeder andere: eine Weiche ohne Ausgang
+  // `nein` zeigt keinen Knopf „Ablehnen“ mehr, und zu jedem Ausgang geht eine Begründung mit (J65). Die App behandelt ihn
+  // wie ein Nein, das diesen Ausgang wählt (`nein: true` in AUSGAENGE).
   const klaerung = klaerungsAusgaenge(sheet);
-  if (weichen.length) out.weiche = weichen.map((r) => `${r.stage}=${[...parseAusgaenge(r.outcomes).filter((a) => !a.nein).map((a) => a.wort), ...(klaerung.has(r) ? [klaerung.get(r).wort] : [])].join(",")}`).join("|");
+  if (weichen.length) out.weiche = weichen.map((r) => `${r.stage}=${[...parseAusgaenge(r.outcomes).map((a) => a.wort), ...(klaerung.has(r) ? [klaerung.get(r).wort] : [])].join(",")}`).join("|");
   const zweige = decided.filter((r) => zweigVonRow.get(r));
   if (zweige.length) out.zweig = zweige.map((r) => `${r.stage}=${zweigVonRow.get(r).stufe}:${zweigVonRow.get(r).ausgang.wort}`).join("|");
   const eilige = decided.map((r) => [r, eilFrist(sheet, r)]).filter(([, e]) => e);
@@ -843,8 +845,10 @@ export function parseAusgaenge(cell) {
   // Ein Ausgang, der „ablehnen“ heißt, wäre ein zweiter Knopf neben „Ablehnen“, das jede Freigabe hat (Fremdtest 13 nach K34,
   // Runde 4: „Ablehnung“ und „Ablehnen“ nebeneinander, das eine entschied, das andere gab zurück). Bleiben ohne ihn zwei
   // Ausgänge, ist „Ablehnen“ dieser Weg: mit Begründung, und danach geht es weiter wie an seinem Schritt.
+  // Seit Kontrakt 17 bleibt er ein Knopf wie die anderen (eine Weiche ohne Nein zeigt kein „Ablehnen“); `nein` sagt nur noch,
+  // dass der Fall danach als abgelehnt gilt, wenn keine Stufe mehr kommt. Darum auch bei nur zwei Ausgängen.
   const nein = out.filter((a) => ABLEHN_WORT.test(flach(a.wort).trim()));
-  if (nein.length === 1 && out.length - 1 >= 2) nein[0].nein = true;
+  if (nein.length === 1) nein[0].nein = true;
   return out;
 }
 
@@ -888,7 +892,7 @@ export function klaerungsAusgaenge(sheet, rows = sheet.decisions.rows.filter((r)
     const nachOb = String(r.no ?? "").split(/\bob\b|\bwhether\b/i).slice(1).join(" ");
     const wort = nachOb.match(/(?<![\p{L}])(?!(?:Ein|Eine|Einen|Der|Die|Das)\b)([A-ZÄÖÜ][\p{L}-]{2,})/u)?.[1];
     if (!wort || parseAusgaenge(w.outcomes).some((a) => flach(a.wort) === flach(wort))) continue;
-    ergaenzt.set(w, { wort, kennung: slugAusgang(wort), schritt: "ende", ergaenzt: true, weiter: `erst nach der Klärung, die „${r.stage.trim()}“ mit ihrem Nein anstößt; dann kommt keine Stufe mehr` });
+    ergaenzt.set(w, { wort, kennung: slugAusgang(wort), schritt: "ende", ergaenzt: true, weiter: `der Fall ist nach dem Nein von „${r.stage.trim()}“ so geklärt, ohne weitere Stufe; es geht am Board weiter; diesen Knopf gibt es nur in dieser Klärung` });
   }
   return ergaenzt;
 }
@@ -1075,7 +1079,8 @@ function staendeEntwurfAusBlatt(sheet, entscheidungen) {
     danach,
     erledigt: erledigt ? t(`when ${erledigt}`, `wenn ${erledigt}`) : null,
     // Geht ein Nein zur Klärung zurück, heißt die Spalte daneben so, nicht „Zurückgestellt“ (Fremdtest 12 und 13 nach K35, Runde 3).
-    klaeren: entscheidungen.some((e) => e.klaerenAn || (e.ausgaenge?.length && !e.ausgaenge.some((a) => a.nein)) || /kl[äa]r|noch einmal|nochmal|again|clarif/i.test(String(e.beiNein ?? ""))),
+    // Eine Weiche ohne Nein hat seit Kontrakt 17 keinen Knopf „Ablehnen“ mehr, also auch keine Klärung danach.
+    klaeren: entscheidungen.some((e) => e.klaerenAn || (!e.ausgaenge?.length && /kl[äa]r|noch einmal|nochmal|again|clarif/i.test(String(e.beiNein ?? "")))),
   });
 }
 
@@ -1104,8 +1109,8 @@ export function planSections(sheet, sheetRef) {
     const e = entscheidungen.find((x) => x.stufe === r.stage.trim());
     return e?.ausgaenge?.length
       ? t(
-          `. Outcomes: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter}${a.nein ? `; the button "Reject", with a reason` : ""})`).join("; ")}`,
-          `. Ausgänge: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter}${a.nein ? `; der Knopf „Ablehnen“, mit Begründung` : ""})`).join("; ")}`
+          `. Outcomes: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter}${a.nein ? `; counts as rejected afterwards` : ""})`).join("; ")}; with each a reason can go along`,
+          `. Ausgänge: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter}${a.nein ? `; der Fall gilt danach als abgelehnt` : ""})`).join("; ")}; zu jedem lässt sich eine Begründung mitgeben`
         )
       : "";
   };
@@ -1192,8 +1197,8 @@ export function planSections(sheet, sheetRef) {
           .map(
             ([r, m]) =>
               `- ${t(
-                `If no at ${r.stage.trim()}, the sheet names a second amount ("${m[0]}"): in the form a field of type amount with required "nach Nein" (e.g. "${m[1]} | Betrag | nach Nein"). It is entered in the clarification, the first amount stays as it was, and submitted again the threshold (${schwelleLesen(r.cases).text}) holds at the second one.`,
-                `Bei Nein der ${r.stage.trim()} nennt das Blatt einen zweiten Betrag („${m[0]}“): im Formular ein Feld vom Typ Betrag mit Pflicht „nach Nein“ (etwa „${m[1]} | Betrag | nach Nein“). Es wird in der Klärung eingetragen, der erste Betrag bleibt, wie er war, und neu eingereicht gilt die Schwelle (${schwelleLesen(r.cases).text}) am zweiten.`
+                `If no at ${r.stage.trim()}, the sheet names a second amount ("${m[0]}"): in the form a field of type amount with required "nach Nein" (e.g. "${m[0].charAt(0).toUpperCase()}${m[0].slice(1)} | Betrag | nach Nein"), a field of its own beside the first amount, never the field the regular way fills (Fremdtest 13 nach K36). It is entered in the clarification, the first amount stays as it was, and submitted again the threshold (${schwelleLesen(r.cases).text}) holds at the second one.`,
+                `Bei Nein der ${r.stage.trim()} nennt das Blatt einen zweiten Betrag („${m[0]}“): im Formular ein Feld vom Typ Betrag mit Pflicht „nach Nein“ (etwa „${m[0].charAt(0).toUpperCase()}${m[0].slice(1)} | Betrag | nach Nein“), ein eigenes Feld neben dem ersten Betrag, nie das Feld, das der gewöhnliche Weg füllt (Fremdtest 13 nach K36). Es wird in der Klärung eingetragen, der erste Betrag bleibt, wie er war, und neu eingereicht gilt die Schwelle (${schwelleLesen(r.cases).text}) am zweiten.`
               )}`
           ),
         // Ein Ausgang ohne Stufe danach: der Vorgang ist entschieden, und der nächste Schritt geschieht am Board.
@@ -1202,12 +1207,18 @@ export function planSections(sheet, sheetRef) {
           .flatMap((e) =>
             e.ausgaenge
               .filter((a) => !entscheidungen.some((x) => x.zweig?.stufe === e.stufe && x.zweig.ausgang.kennung === a.kennung))
-              .map(
-                (a) =>
-                  `- ${t(
-                    `Outcome "${a.wort}" of ${e.stufe}: no further approval follows; the case counts as decided, and ${a.weiter} happens on the board.`,
-                    `Ausgang „${a.wort}“ der ${e.stufe}: danach kommt keine Freigabe mehr; der Vorgang gilt als entschieden, und ${a.weiter} geschieht am Board.`
-                  )}`
+              .map((a) =>
+                // Der Ausgang, den erst die Klärung bringt, hat keinen Schritt danach: ein eigener Satz, sonst zerbrach er
+                // („… dann kommt keine Stufe mehr geschieht am Board“, Fremdtest 11 nach K35, Runde 4).
+                a.ergaenzt
+                  ? `- ${t(
+                      `Outcome "${a.wort}" of ${e.stufe}: only ${a.weiter.replace(/^erst /, "")}. Then no further approval follows, and the case counts as decided.`,
+                      `Ausgang „${a.wort}“ der ${e.stufe}: gilt ${a.weiter}. Danach kommt keine Freigabe mehr, und der Vorgang gilt als entschieden.`
+                    )}`
+                  : `- ${t(
+                      `Outcome "${a.wort}" of ${e.stufe}: no further approval follows; the case counts as decided${a.nein ? " and stands under rejected" : ""}, and ${a.weiter} happens on the board.`,
+                      `Ausgang „${a.wort}“ der ${e.stufe}: danach kommt keine Freigabe mehr; der Vorgang gilt als entschieden${a.nein ? " und steht unter Abgelehnt" : ""}, und ${a.weiter} geschieht am Board.`
+                    )}`
               )
           ),
         ...sheet.decisions.rows
