@@ -1186,7 +1186,7 @@ function readmeAusprobieren(name, fields, blatt = null) {
       ? `4. Ein Dokument anhängen und die Karte auf dem Board in „${spalte}“ ziehen (oder im Blatt „An „${spalte}“ geben“): das reicht ihn ein. Die Freigabe zeigt links das Original, rechts die erkannten Felder.`
       : `4. Die Karte auf dem Board in „${spalte}“ ziehen (oder im Blatt „An „${spalte}“ geben“): das reicht ihn ein.`,
     wege.length
-      ? `5. ${alsWer} unter „Freigaben“ einen der Knöpfe ${wege.join(", ")} wählen und eine Begründung dazuschreiben. Einen Knopf „Ablehnen“ gibt es an dieser Entscheidung nicht, nur ihre Ausgänge${spaeterWeg ? `; „${spaeterWeg.wort}“ kommt erst dazu, wenn der Fall nach einem späteren Nein zur Klärung zurückkommt` : ""}. Wer einreicht, sieht die Freigabe dort nicht.`
+      ? `5. ${alsWer} unter „Freigaben“ einen der Knöpfe ${wege.join(", ")} wählen und eine Begründung dazuschreiben (ohne sie nimmt die App die Wahl nicht an, auch wenn das Feld „freiwillig“ sagt). Einen Knopf „Ablehnen“ gibt es an dieser Entscheidung nicht, nur ihre Ausgänge${spaeterWeg ? `; „${spaeterWeg.wort}“ kommt erst dazu, wenn der Fall nach einem späteren Nein zur Klärung zurückkommt` : ""}. Wer einreicht, sieht die Freigabe dort nicht.`
       : `5. ${alsWer} unter „Freigaben“ den Vorgang bestätigen oder mit Begründung ablehnen. Wer einreicht, sieht ihn dort nicht.`,
     "6. Den Vorgang öffnen: Stand und Entscheider stehen daran, die Begründung unter „Notizen“; nach der letzten Entscheidung rückt die Karte in die Spalte nach den Stufen.",
     ...bedingt.map(
@@ -1468,6 +1468,9 @@ function readmeSichtSchreiben(app) {
       const aendern = r.aendern?.length ? r.aendern : r.sehen;
       zeilen.push(`- **${bez}** sehen nur: ${r.sehen.map(konten).join("; ") || "niemand"}. Eintragen: ${aendern.map(konten).join("; ") || "niemand"}. Wer es nicht sieht, bekommt es vom Backend gar nicht erst.`);
     }
+    // Was nicht eingeschränkt ist, beim Namen: sonst glaubt man ein personenbezogenes Feld geschützt (Fremdtest 11 nach K36).
+    const frei = (formular?.felder ?? []).filter((f) => !regeln.some(([name]) => name === f.name)).map((f) => `„${f.bezeichnung || f.name}“`);
+    if (frei.length) zeilen.push(`- **Alle übrigen Felder** (${frei.join(", ")}) sieht jeder, der den Vorgang sieht.`);
   } else {
     zeilen.push("- **Felder**: jedes Feld sieht und trägt ein, wer den Vorgang sieht.");
   }
@@ -1492,7 +1495,7 @@ function readmeSichtSchreiben(app) {
   zeilen.push("- **Begründung**: was jemand zu seiner Entscheidung schreibt, steht danach am Vorgang unter „Notizen“; dort liest es, wer als Nächstes entscheidet.");
   zeilen.push("  Die Begründung lesen alle, die den Vorgang sehen, auch wer ein eingeschränktes Feld nicht sieht: einen solchen Betrag nicht in die Begründung schreiben.");
   const abschnitt = `## Wer was sieht\n\n${zeilen.join("\n")}\n`;
-  const text = ausprobierenNachziehen(readFileSync(datei, "utf8"), { mitAkten, wort, formular, staende, namen, beiNein: weiterBlock(app.dir, "BEI_NEIN"), wartetAuf: weiterBlock(app.dir, "WARTET_AUF") });
+  const text = ausprobierenNachziehen(readFileSync(datei, "utf8"), { mitAkten, wort, formular, staende, namen, beiNein: weiterBlock(app.dir, "BEI_NEIN"), wartetAuf: weiterBlock(app.dir, "WARTET_AUF"), klaerenAn: weiterBlock(app.dir, "KLAEREN_AN") });
   const neu = /^## Wer was sieht$/m.test(text)
     ? text.replace(/^## Wer was sieht\n[\s\S]*?(?=^## |(?![\s\S]))/m, `${abschnitt}\n`)
     : text.replace(/^## So probieren Sie sie aus$/m, `${abschnitt}\n## So probieren Sie sie aus`);
@@ -1505,7 +1508,7 @@ function readmeSichtSchreiben(app) {
  * K36): mit Muster 7 zuerst eine Akte zuordnen; ein Wert, der erst nachgetragen wird, beim Namen; und je späterer Stufe,
  * was ihr Nein tut. Jedes Mal ganz, die eigenen Zeilen erkennt es am Anfang „Nein bei“.
  */
-function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen, beiNein = {}, wartetAuf = {} }) {
+function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen, beiNein = {}, wartetAuf = {}, klaerenAn = {} }) {
   const m = text.match(/^## So probieren Sie sie aus\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
   if (!m) return text;
   let teil = m[1];
@@ -1514,10 +1517,12 @@ function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen
   // Nur was eine Entscheidung braucht (WARTET_AUF), nicht was erst zum Erledigen gehört („Erst wenn eingetragen“).
   const danach = new Set([...(staende?.ablauf ?? []), ...(staende?.aus ?? [])].flatMap((s) => s.erstWenn ?? []));
   const gewartet = new Set(Object.values(wartetAuf ?? {}).flat());
-  const spaeter = (formular?.felder ?? []).filter((f) => (gewartet.size ? gewartet.has(f.name) : f.nachher && !danach.has(f.name))).map((f) => `„${f.bezeichnung || f.name}“`);
+  // Ohne `WARTET_AUF` entscheidet kein Nachtrag, ob eine Stufe kommt: dann kein Satz dazu (Fremdtest 13 nach K36 nannte die
+  // Gutschrift, die erst nach der Entscheidung gebucht wird, und die Bedingung las den Schadenswert).
+  const spaeter = (formular?.felder ?? []).filter((f) => gewartet.has(f.name) && !danach.has(f.name)).map((f) => `„${f.bezeichnung || f.name}“`);
   const alt = " Entsteht der Wert erst später, ihn am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird.";
   const neuSatz = spaeter.length
-    ? ` ${spaeter.join(", ")} ${spaeter.length > 1 ? "stehen" : "steht"} nicht in „Neu“: den Fall ohne anlegen und einreichen, dann am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird; erst damit entscheidet sich, ob die Stufe kommt.`
+    ? ` ${spaeter.join(", ")} ${spaeter.length > 1 ? "stehen" : "steht"} nicht in „Neu“: den Fall ohne diese Angabe anlegen und einreichen, dann am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird; erst damit entscheidet sich, ob die Stufe kommt.`
     : "";
   teil = teil.split(alt).join(neuSatz).replace(/ „[^“]+“(?:, „[^“]+“)* (?:steht|stehen) nicht in „Neu“: [^\n]*?ob die Stufe kommt\./g, neuSatz);
   if (spaeter.length) teil = teil.replace(/Einen solchen Fall anlegen und sehen/g, "Einen solchen Fall durchspielen und sehen");
@@ -1533,7 +1538,10 @@ function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen
     if (n === erste || /_eilig$|_klaerung$/.test(flow) || flow === "freigabe") continue;
     const art = String(beiNein[flow] ?? "abgelehnt");
     const was =
-      art === "klaeren"
+      art === "klaeren" && klaerenAn[flow] && klaerenAn[flow] !== "weiter" && klaerenAn[flow] !== flow && namen?.[klaerenAn[flow]]
+        ? // Klärt eine frühere Stufe, geht der Fall gleich an sie, ohne neu einzureichen (Fremdtest 11 nach K36).
+          `der Fall geht gleich wieder an „${namen[klaerenAn[flow]]}“ und steht dort mit dem Grund an der Karte, die Begründung unter „Notizen“; ändern und neu einreichen muss niemand`
+        : art === "klaeren"
         ? `der Fall steht danach${klaerung ? ` in der Spalte „${klaerung}“` : " wieder in Arbeit"}, die Begründung unter „Notizen“${nachNein.length ? `; dort ${nachNein.join(", ")} eintragen und neu einreichen` : "; dort ändern und neu einreichen"}`
         : art === "genehmigt"
           ? "das Ja davor bleibt stehen, die Karte rückt weiter"
@@ -1563,15 +1571,47 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   const sicht = sichtAusPlan(planText, felderDesPlans);
   const fehler = [...staende.fehler.map((f) => `${t(STAENDE_KOPF.en, STAENDE_KOPF.de)}: ${f}`), ...(sicht?.fehler ?? []).map((f) => `${t(SICHT_KOPF.en, SICHT_KOPF.de)}: ${f}`)];
   // Ein Pflichtfeld in „Neu“, das nur Rollen ohne Konten eintragen: dann legt niemand einen Vorgang an (Fremdtest 13 nach K36).
+  const offenRolle = (rolle) => (sicht?.offen ?? []).includes(rolle) || (sicht?.rollen && !(rolle in sicht.rollen));
   for (const [name, r] of Object.entries(sicht?.regeln ?? {})) {
     const feld = felderDesPlans.find((f) => f.name === name);
-    if (!feld?.pflicht || feld.nachher || feld.nachNein) continue;
+    if (!feld) continue;
     const wer = r.aendern?.length ? r.aendern : r.sehen ?? [];
-    if (wer.length && wer.every((rolle) => (sicht.offen ?? []).includes(rolle))) {
+    if (!wer.length || !wer.every((rolle) => (sicht.offen ?? []).includes(rolle))) continue;
+    if (feld.pflicht && !feld.nachher && !feld.nachNein) {
       fehler.push(
         t(
           `${SICHT_KOPF.en}: "${feld.bezeichnung || name}" is required in "New", but only ${wer.join(", ")} may enter it, and no account belongs to them yet: nobody could create a case. Ask under which accounts they work and write "- Accounts of the role <role>: <names>" (or "alle", as an assumption in the plan).`,
           `${SICHT_KOPF.de}: „${feld.bezeichnung || name}“ ist in „Neu“ Pflicht, eintragen dürfen es aber nur ${wer.join(", ")}, und zu ihnen gehört noch kein Konto: niemand könnte einen Vorgang anlegen. Frag, unter welchen Konten sie arbeiten, und schreib „- Konten der Rolle <Rolle>: <Namen>“ (oder „alle“, als Annahme im Plan).`
+        )
+      );
+    } else if (feld.nachher || feld.nachNein) {
+      // Ein Feld, das erst später nachgetragen wird, ebenso: sonst bliebe der Fall nach dem Nein oder vor „Erledigt“ hängen (Fremdtest 13 nach K36).
+      fehler.push(
+        t(
+          `${SICHT_KOPF.en}: "${feld.bezeichnung || name}" is entered later, but only ${wer.join(", ")} may enter it, and no account belongs to them yet: the case would get stuck there. Ask under which accounts they work and write "- Accounts of the role <role>: <names>" (or "alle", as an assumption in the plan).`,
+          `${SICHT_KOPF.de}: „${feld.bezeichnung || name}“ wird später nachgetragen, eintragen dürfen es aber nur ${wer.join(", ")}, und zu ihnen gehört noch kein Konto: der Fall bliebe dort hängen. Frag, unter welchen Konten sie arbeiten, und schreib „- Konten der Rolle <Rolle>: <Namen>“ (oder „alle“, als Annahme im Plan).`
+        )
+      );
+    }
+  }
+  // „Wer zieht hierher“ mit Rollen ohne Konten schließt die Spalte für alle; mit einer Rolle „alle“ öffnet sie sie für jeden, und die
+  // Grenze aus dem Blatt gilt nicht (Fremdtests 13 und 14 nach K36: niemand kam nach „Erledigt“, oder jeder).
+  for (const s of [...(staende.staende?.ablauf ?? []), ...(staende.staende?.aus ?? [])]) {
+    if (!s.ziehen?.length || !sicht?.rollen) continue;
+    if (s.ziehen.every(offenRolle)) {
+      fehler.push(
+        t(
+          `${STAENDE_KOPF.en}: only ${s.ziehen.join(", ")} may pull into "${s.name}", and no account belongs to them yet: no case would ever get there. Write "- Accounts of the role <role>: <names>" under "${SICHT_KOPF.en}".`,
+          `${STAENDE_KOPF.de}: nach „${s.name}“ ziehen nur ${s.ziehen.join(", ")}, und zu ihnen gehört noch kein Konto: kein Fall käme je dorthin. Schreib unter „${SICHT_KOPF.de}“ „- Konten der Rolle <Rolle>: <Namen>“.`
+        )
+      );
+    }
+    const offenFuerAlle = s.ziehen.filter((rolle) => sicht.rollen[rolle]?.alle);
+    if (offenFuerAlle.length) {
+      fehler.push(
+        t(
+          `${STAENDE_KOPF.en}: "${s.name}" may be pulled into only by ${s.ziehen.join(", ")}, but ${offenFuerAlle.join(", ")} is "alle": so everybody with access may, and the limit is void. Name the accounts of ${offenFuerAlle.join(", ")}, or write "-" under "who pulls here" if everybody may.`,
+          `${STAENDE_KOPF.de}: nach „${s.name}“ ziehen nur ${s.ziehen.join(", ")}, aber ${offenFuerAlle.join(", ")} ist „alle“: damit darf es jeder mit Zugang, und die Grenze gilt nicht. Nenn die Konten von ${offenFuerAlle.join(", ")}, oder schreib unter „Wer zieht hierher“ „-“, wenn es jeder darf.`
         )
       );
     }

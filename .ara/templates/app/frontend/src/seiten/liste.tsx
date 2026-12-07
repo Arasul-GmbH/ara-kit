@@ -289,7 +289,10 @@ export function Vorgaenge() {
                   // Bei wem ein wartender Fall liegt, sagt die Karte: die Spalte ist die der Freigabe, auch wenn schon eine spätere Stufe
                   // entscheidet (Fremdtest 13 und 14 nach K35, Runde 2).
                   const bei = vorgang.status === "wartet" ? werEntscheidet(vorgang) : null;
-                  const etikett = [bei ? `bei ${bei}` : "", kartenEtikett(d)].filter(Boolean).join(" · ");
+                  // Wartet die Entscheidung auf einen Nachtrag, sagt es die Karte: sonst sähe der Fall aus, als läge er noch bei der Stufe
+                  // (Fremdtest 12 nach K36). Mit Muster 7 nennt sie die Akte, über die man den Fall sucht („Lindenstraße 12“).
+                  const nachtrag = vorgang.status === "angabe fehlt" ? "wartet auf Nachtrag" : "";
+                  const etikett = [vorgang.akte_name ?? "", bei ? `bei ${bei}` : "", nachtrag, kartenEtikett(d)].filter(Boolean).join(" · ");
                   return { id: String(vorgang.id), stufe: d.stufe, titel: vorgang.titel, nummer: `Nr. ${vorgang.id}`, etikett: etikett || undefined };
                 });
               return (

@@ -878,3 +878,20 @@ test("Anhänge aus dem Plan: ein Pflichtanhang hält das Einreichen an, bis eine
   const ohnePlan = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL });
   assert.equal((await ohnePlan.anhaengen({ id: 1, status: "wartet" }, { name: "a.pdf", typ: "application/pdf", inhalt: Buffer.from("x") }, "x")).status, 409, "ohne Anhänge im Plan bleibt es wie bisher");
 });
+
+test("Eine Spalte, die einen Ausgang nennt, nimmt nur Fälle mit diesem Ausgang; ein Feld nach der Entscheidung nicht, solange entschieden wird", async () => {
+  // Fremdtest 13 nach K36: ein Kulanzfall ließ sich nach „Bei der Versicherung“ ziehen, und die Gutschrift ging, während noch geprüft wurde.
+  const stufen = { ...STUFEN, ablauf: [...STUFEN.ablauf.filter((s) => s.id !== "erledigt"), { id: "versicherung", name: "Bei der Versicherung" }, ...STUFEN.ablauf.filter((s) => s.id === "erledigt")] };
+  const ausgaenge = { freigabe: { versicherung: { wort: "Versicherung" }, kulanz: { wort: "Kulanz" } } };
+  const formular = { titel: "Schaden", felder: [{ name: "gutschrift", bezeichnung: "Gutschrift", typ: "betrag", nachher: true }, { name: "schaetzung", bezeichnung: "Schätzung", typ: "betrag", nachher: true }], angabenLesen: (roh) => ({ angaben: roh }), vollstaendig: () => true };
+  const kern = datensatz({ ablage: gespielt().ablage, stufen, auswahl: AUSWAHL, formular, ausgaenge, wartetAuf: ["schaetzung"] });
+  const kulanz = await kern.verschieben({ id: 1, status: "genehmigt", ausgaenge: { freigabe: "kulanz" } }, { stufe: "versicherung" }, "kowalczyk", async () => ({}));
+  assert.equal(kulanz.status, 409);
+  assert.match(kulanz.fehler, /gehört zu „Versicherung“; Vorgang 1 ist auf „Kulanz“ entschieden/);
+  const passt = await kern.verschieben({ id: 2, status: "genehmigt", ausgaenge: { freigabe: "versicherung" } }, { stufe: "versicherung" }, "kowalczyk", async () => ({}));
+  assert.equal(passt.status, 200);
+  const frueh = await kern.speichern({ id: 3, status: "wartet", flow: "freigabe" }, { angaben: { gutschrift: 640 } });
+  assert.notEqual(frueh.status, 200, "die Gutschrift kommt erst nach der Entscheidung");
+  const fuerEntscheidung = await kern.speichern({ id: 3, status: "wartet", flow: "freigabe" }, { angaben: { schaetzung: 400 } });
+  assert.equal(fuerEntscheidung.status, 200, "was die Entscheidung braucht, geht auch während sie läuft");
+});

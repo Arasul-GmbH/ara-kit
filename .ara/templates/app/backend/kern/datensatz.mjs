@@ -78,7 +78,7 @@ export function positionenLesen(roh) {
 /** Ohne Formular (eine App von vor 0.104.0): keine Angaben, und vollständig ist jeder Vorgang. */
 const OHNE_FORMULAR = { titel: "Neuer Vorgang", felder: [], angabenLesen: () => ({ angaben: {} }), vollstaendig: () => true };
 
-export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {}, klaerungsFlows = [], wartetAuf = [], sicht = null }) {
+export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {}, klaerungsFlows = [], wartetAuf = null, ausgaenge = {}, sicht = null }) {
   const ablauf = stufen.ablauf;
   const freigabeIndex = ablauf.findIndex((stufe) => stufe.freigabe);
   const freigabe = ablauf[freigabeIndex];
@@ -93,8 +93,19 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
   const fehltFuer = (stufe, gespeichert) => (stufe?.erstWenn ?? []).filter((name) => leerWert(gespeichert?.angaben?.[name]));
   // Ein Feld, auf das eine Entscheidung wartet (`WARTET_AUF` in kern/weiter.mjs), gehört nicht dazu: es wird gerade für die
   // Entscheidung nachgetragen, sonst hinge der Fall auf „Angabe fehlt“ für immer (Fremdtest 11 nach K36).
-  const fuerEntscheidung = new Set(wartetAuf);
+  const fuerEntscheidung = new Set(wartetAuf ?? []);
   const erstNachEntscheidung = new Set(ablauf.slice(letzteFreigabe + 1).flatMap((s) => s.erstWenn ?? []).filter((name) => !fuerEntscheidung.has(name)));
+  // Eine Spalte, deren Name den Ausgang einer Weiche nennt („Bei der Versicherung“ zum Ausgang „Versicherung“), nimmt nur Fälle
+  // mit diesem Ausgang (Fremdtest 13 nach K36: ein Kulanzfall ließ sich nach „Bei der Versicherung“ ziehen). `{ flow, kennungen, worte }` oder null.
+  const flachWort = (x) => ` ${String(x ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ")} `;
+  const ausgangDerSpalte = (stufe) => {
+    if (!stufe) return null;
+    for (const [flow, je] of Object.entries(ausgaenge ?? {})) {
+      const treffer = Object.entries(je ?? {}).filter(([, a]) => a?.wort && flachWort(stufe.name).includes(flachWort(a.wort)));
+      if (treffer.length) return { flow, kennungen: treffer.map(([k]) => k), worte: treffer.map(([, a]) => a.wort) };
+    }
+    return null;
+  };
   const bezeichnungVon = (name) => (formular.felder ?? []).find((f) => f.name === name)?.bezeichnung ?? name;
   // Ein solches Feld steht nicht im Formular „Neu“ und wird erst nach der Entscheidung nachgetragen, wie ein Feld mit `nachher`.
   if (erstNachEntscheidung.size) formular = { ...formular, felder: (formular.felder ?? []).map((f) => (erstNachEntscheidung.has(f.name) ? { ...f, nachher: true } : f)) };
@@ -263,7 +274,11 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       // Auch auf „angabe fehlt“: dort wartet der Vorgang genau auf diesen Nachtrag (kern/weiter.mjs, WARTET_AUF).
       // Solange eine Stufe entscheidet, gehen nur die Felder, die ohnehin nachgetragen werden (`nachher`): wer an der Weiche
       // entscheidet, trägt die Materialkosten vor seiner Wahl ein, wie heute auf dem Laufzettel (Fremdtest 11 nach K34, Runde 4).
-      const nurNachher = (angaben) => Object.keys(angaben).length > 0 && Object.keys(angaben).every((name) => (formular.felder ?? []).some((f) => f.name === name && f.nachher));
+      // Kennt die App ihre Felder für die Entscheidung (`WARTET_AUF`), gehen während der Entscheidung nur diese: ein Feld, das erst
+      // nach der Entscheidung entsteht („die Buchhaltung bucht die Gutschrift“), trägt niemand ein, solange noch geprüft wird
+      // (Fremdtest 13 nach K36: die Gutschrift ging, während der Geschäftsführer noch zustimmen sollte).
+      const waehrendEntscheidung = (name) => wartetAuf === null || fuerEntscheidung.has(name);
+      const nurNachher = (angaben) => Object.keys(angaben).length > 0 && Object.keys(angaben).every((name) => (formular.felder ?? []).some((f) => f.name === name && f.nachher) && waehrendEntscheidung(name));
       const nachtrag =
         inhalt &&
         !darfAendern(vorgang) &&
@@ -362,6 +377,12 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       const { stufe: aktuell } = stufeVon(vorgang, da);
       if (ziel === aktuell) return { status: 200, datensatz: await kern.holen(vorgang), vorgang, fehler: null };
       if (index(ziel) < 0 && !nebenAblauf.has(ziel)) return { status: 400, datensatz: null, vorgang, fehler: `Eine Stufe „${ziel}“ hat diese App nicht.` };
+      const gebunden = ausgangDerSpalte([...ablauf, ...stufen.aus].find((s) => s.id === ziel && !s.freigabe && !s.abgelehnt && !s.klaerung));
+      const gewaehlt = gebunden ? vorgang.ausgaenge?.[gebunden.flow] : null;
+      if (gebunden && gewaehlt && !gebunden.kennungen.includes(gewaehlt)) {
+        const wort = ausgaenge[gebunden.flow]?.[gewaehlt]?.wort ?? gewaehlt;
+        return { status: 409, datensatz: null, vorgang, fehler: `„${nameVon(ziel)}“ gehört zu ${gebunden.worte.map((w) => `„${w}“`).join(" oder ")}; Vorgang ${vorgang.id} ist auf „${wort}“ entschieden.` };
+      }
       const fehlt = fehltFuer([...ablauf, ...stufen.aus].find((s) => s.id === ziel), da);
       if (fehlt.length && erlaubteZiele(vorgang, aktuell, da, { angabenPruefen: false }).includes(ziel)) {
         return { status: 409, datensatz: null, vorgang, fehler: `Nach „${nameVon(ziel)}“ erst, wenn eingetragen ist: ${fehlt.map(bezeichnungVon).join(", ")}.` };

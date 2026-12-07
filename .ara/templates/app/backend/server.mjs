@@ -129,9 +129,12 @@ const ZWILLINGE = Object.fromEntries([
 const BOARD = jeStufe(STUFEN, { namen: NAMEN, erster: ERSTER_FLOW, zwillinge: ZWILLINGE });
 // Die Begründung zu einem Ausgang (Kontrakt 17) steht danach am Vorgang, als Notiz dessen, der entschieden hat: dort liest
 // sie, wer in der nächsten Stufe entscheidet (Fremdtest 11 nach K35: „Worauf es sich stützt: die Begründung von Frau Brückner“).
+// Ebenso die Begründung eines Neins, an jeder Stufe: wer klärt oder nachverhandelt, liest sie unter „Notizen“ (Fremdtests
+// 11, 12 und 14 nach K36: das Nein der späteren Stufe stand nur als Grund an der Karte und war nach dem Nachtrag weg).
 mitschreiber.push(async ({ vorgang, was, wer, angaben }) => {
-  if (was !== "ausgang" || !angaben?.begruendung || !vorgang?.id) return;
-  const text = `${angaben.name ? `${angaben.name}: ` : ""}„${angaben.wort ?? angaben.ausgang}“. Begründung: ${angaben.begruendung}`.slice(0, 2000);
+  if (!["ausgang", "abgelehnt"].includes(was) || !angaben?.begruendung || !vorgang?.id) return;
+  const wort = was === "ausgang" ? `„${angaben.wort ?? angaben.ausgang}“` : "Nein";
+  const text = `${angaben.name ? `${angaben.name}: ` : ""}${wort}. Begründung: ${angaben.begruendung}`.slice(0, 2000);
   await datensatzAblage(db).notieren({ vorgang: vorgang.id, von: wer || "unbekannt", text });
 });
 // Was nach dem Ja einer Stufe kommt (kern/weiter.mjs), mit den Angaben aus dem Formular „Neu“, und
@@ -142,12 +145,16 @@ const weiterNachJa = async ({ vorgang, nach, ausgang = null }) => weiter({ vorga
 // als Wert einer Auswahl („Notfall“) oder als Ja an einem Feld, das so heißt.
 // Ein Ja/Nein-Feld steht als "ja" in den Angaben, und Feldnamen sind ASCII: ein Wort mit Umlaut trifft so auch seinen Feldnamen (Fremdtest 13 nach K34).
 const alsKennung = (text) => String(text).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+// Das Wort des Blattes steht oft in der Mehrzahl oder gebeugt („bei Hygienebereichen“), das Feld in der Grundform
+// („hygienebereich“): beide treffen sich, wenn das eine mit dem anderen beginnt und nur eine Endung fehlt (Fremdtest 14 nach K36).
+const gleichesWort = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)) && Math.abs(a.length - b.length) <= 3);
+const trifft = (feld, kennung) => feld.includes(kennung) || gleichesWort(feld, kennung);
 const eilFall = async (vorgang, wort) => {
   const kennung = alsKennung(wort);
   return Object.entries(await angabenVon(vorgang)).some(
     ([feld, wert]) =>
-      (typeof wert === "string" && alsKennung(wert) === kennung) ||
-      ((wert === true || (typeof wert === "string" && /^(ja|yes|true)$/i.test(wert.trim()))) && alsKennung(feld).includes(kennung))
+      (typeof wert === "string" && gleichesWort(alsKennung(wert), kennung)) ||
+      ((wert === true || (typeof wert === "string" && /^(ja|yes|true)$/i.test(wert.trim()))) && trifft(alsKennung(feld), kennung))
   );
 };
 const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensatzAblage(db).eines(vorgang.id)) ?? {}, await datensatzAblage(db).anhaenge(vorgang.id));
@@ -192,7 +199,7 @@ const vorgangsKern = kern({
 // Freigabe ziehen heißt einreichen, über den Kern der Vorgänge. `sicht` gibt die Vorgänge, die der
 // Fragende sieht; die Vorlage sieht alle, ein Muster mit eigener Sicht setzt sie hier ein.
 const datensaetze = datensatzWege({
-  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: BOARD, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id), klaerungsFlows: Object.values(KLAERUNG ?? {}), wartetAuf: Object.values(WARTET_AUF ?? {}).flat() }),
+  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: BOARD, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id), klaerungsFlows: Object.values(KLAERUNG ?? {}), wartetAuf: Object.values(WARTET_AUF ?? {}).flat(), ausgaenge: AUSGAENGE }),
   sicht: () => vorgangsAblage(db),
   einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),
   von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,

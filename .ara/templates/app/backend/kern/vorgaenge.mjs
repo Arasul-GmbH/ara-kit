@@ -444,7 +444,7 @@ export function vorgaenge({
       });
     }
     if (stand === "abgelehnt" && vorgang.status === "wartet" && beiNein[stammVon(jetzt)] === "klaeren" && typeof ablage.zurueckInArbeit === "function") {
-      await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, es_gilt: "klaeren", ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
+      await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, name: nameVon(jetzt), es_gilt: "klaeren", ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
       // Was vor dieser Stufe genehmigt war, bleibt, und neu eingereicht geht der Vorgang wieder an genau diese Stufe
       // („die Reklamation geht dann neu an den Geschäftsführer“), auch wenn ihre Bedingung nach der Änderung nicht
       // mehr gilt: wer Nein gesagt hat, sieht die Änderung (Fremdtest 10 nach PR 141, 7.900 statt 14.800 Euro).
@@ -484,7 +484,7 @@ export function vorgaenge({
 
     // Nein in einer späteren Stufe, nach der das Ja davor stehen bleibt (`BEI_NEIN` in kern/weiter.mjs).
     if (stand === "abgelehnt" && vorgang.status === "wartet" && stammVon(jetzt) !== flow && beiNein[stammVon(jetzt)] === "genehmigt") {
-      await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, es_gilt: "genehmigt" });
+      await melde(vorgang, "abgelehnt", freigabe.entschieden_von, { flow: jetzt, name: nameVon(jetzt), es_gilt: "genehmigt", ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
       return await ablage.fortschreiben(vorgang.id, {
         status: "genehmigt",
         entschieden_von: freigabe.entschieden_von || null,
@@ -496,7 +496,7 @@ export function vorgaenge({
 
     if (stand !== vorgang.status && stand !== "wartet") {
       const angaben = {
-        ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}),
+        ...(freigabe.begruendung ? { begruendung: freigabe.begruendung, name: nameVon(jetzt) } : {}),
         ...(freigabe.entschieden_am ? { entschieden_am: freigabe.entschieden_am } : {}),
       };
       await melde(vorgang, stand, freigabe.entschieden_von, Object.keys(angaben).length ? angaben : null);
