@@ -174,14 +174,20 @@ const istNein = (wert) => wert === false || (typeof wert === "string" && /^(nein
 const eilFall = async (vorgang, wort) => {
   const kennung = alsKennung(wort);
   const kern = ohneVerneinung(kennung);
-  return Object.entries(await angabenVon(vorgang)).some(([feld, wert]) => {
+  const angaben = Object.entries(await angabenVon(vorgang));
+  // Gibt es ein Feld für das Merkmal selbst („Hygienebereich: ja/nein“), entscheidet seine Antwort; ein Text, der zufällig so
+  // heißt („Bereich: Hygienebereich“), zählt nur ohne ein solches Feld (Fremdtest 14 nach K38, Runde 3: „Hygienebereich: nein“
+  // und der Bereich hieß so, und der Fall wurde eilig).
+  const antworten = angaben.flatMap(([feld, wert]) => {
+    if (wert === undefined || wert === null || wert === "") return [];
     const name = alsKennung(feld);
-    if (typeof wert === "string" && gleichesWort(alsKennung(wert), kennung)) return true;
-    if (trifft(name, kennung)) return istJa(wert);
+    if (trifft(name, kennung)) return [istJa(wert)];
     // Dasselbe Merkmal, die Aussage umgekehrt: dann gilt das Nein.
-    if (kern && kern !== kennung && ohneVerneinung(name) === kern && verneint(name) !== verneint(kennung)) return istNein(wert);
-    return false;
+    if (kern && kern !== kennung && ohneVerneinung(name) === kern && verneint(name) !== verneint(kennung)) return [istNein(wert)];
+    return [];
   });
+  if (antworten.length) return antworten.some(Boolean);
+  return angaben.some(([, wert]) => typeof wert === "string" && gleichesWort(alsKennung(wert), kennung));
 };
 const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensatzAblage(db).eines(vorgang.id)) ?? {}, await datensatzAblage(db).anhaenge(vorgang.id));
 // Welche Werte noch fehlen, bevor `weiter` an dieser Stelle entscheiden kann (WARTET_AUF in kern/weiter.mjs), mit ihrer Bezeichnung.

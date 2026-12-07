@@ -752,6 +752,34 @@ test("zurück aus der Klärung einer späteren Stufe startet die Weiche als Zwil
   assert.match(v.hinweis, /zur Klärung wieder bei „Prüfung“/);
 });
 
+test("K38: neu angefragt bleibt der Zwilling nach der Klärung der Zwilling, nach Ablauf und nach einem nicht genannten Konto", async () => {
+  // Fremdtest 11 nach K38, Runde 3: die neue Anfrage startete die gewöhnliche Prüfung, „Nacharbeit“ fehlte, und der Fall trug
+  // eine Frist, die die Klärung nicht hat.
+  const w = mitWeiche();
+  w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber"), freigabe_klaerung: w.anschluss("freigabe_klaerung") }, name: "Probe", ...WEICHE, klaerung: { freigabe: "freigabe_klaerung" }, beiNein: { freigabe_inhaber: "klaeren" }, klaerenAn: { freigabe_inhaber: "freigabe" }, entscheider: { freigabe: { konten: ["brueckner"] }, freigabe_inhaber: { konten: ["inhaber"] } }, namen: { freigabe: "Prüfung", freigabe_inhaber: "Inhaber" } });
+  await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern.einreichen(1);
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "labor");
+  w.wer.set("1", "brueckner");
+  await kern.auflisten();
+  w.stand.set("2", "abgelehnt");
+  w.wer.set("2", "inhaber");
+  const [klaerung] = await kern.auflisten();
+  assert.equal(klaerung.flow, "freigabe_klaerung");
+  w.stand.set("3", "abgelaufen");
+  const [abgelaufen] = await kern.auflisten();
+  assert.equal(abgelaufen.flow, "freigabe_klaerung", "nach Ablauf wieder der Zwilling");
+  assert.doesNotMatch(abgelaufen.hinweis, /überfällig/, "die Klärung hat keine Frist");
+  w.stand.set(String(abgelaufen.lauf), "genehmigt");
+  w.ausgang.set(String(abgelaufen.lauf), "labor");
+  w.wer.set(String(abgelaufen.lauf), "graf");
+  const [fremd] = await kern.auflisten();
+  assert.equal(fremd.flow, "freigabe_klaerung", "nach einem nicht genannten Konto wieder der Zwilling");
+  assert.deepEqual(w.gestartet, ["freigabe", "freigabe_inhaber", "freigabe_klaerung", "freigabe_klaerung", "freigabe_klaerung"]);
+});
+
 test("ein Ausgang erst nach der Klärung gilt beim ersten Mal an der Weiche nicht, beim zweiten Mal schon", async () => {
   const w = mitWeiche();
   w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
