@@ -48,7 +48,7 @@ One row per page. Nothing here is guessed: what was not answered stands under As
 ## Fields per form
 
 One row per field. Required: yes, no, "bei <value>", "nach Nein" (a second amount after a no) or "nachtragen" (only arises after the
-approval, say a new estimate). Check rule: "höchstens 12 Zeichen", "zwischen 1 und 100",
+approval, say a new estimate); "nachtragen bei <outcome>" when the field exists on one way only (say the credit note bei Kulanz). Check rule: "höchstens 12 Zeichen", "zwischen 1 und 100",
 "nicht negativ", "größer als 0"; a choice: "eins aus: A, B, C".
 
 | Form | Field | Type | Required | Example value | Check rule |

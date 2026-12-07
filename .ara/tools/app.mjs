@@ -1186,7 +1186,7 @@ function readmeAusprobieren(name, fields, blatt = null) {
       ? `4. Ein Dokument anhängen und die Karte auf dem Board in „${spalte}“ ziehen (oder im Blatt „An „${spalte}“ geben“): das reicht ihn ein. Die Freigabe zeigt links das Original, rechts die erkannten Felder.`
       : `4. Die Karte auf dem Board in „${spalte}“ ziehen (oder im Blatt „An „${spalte}“ geben“): das reicht ihn ein.`,
     wege.length
-      ? `5. ${alsWer} unter „Freigaben“ einen der Knöpfe ${wege.join(", ")} wählen und eine Begründung dazuschreiben (ohne sie nimmt die App die Wahl nicht an, auch wenn das Feld „freiwillig“ sagt). Einen Knopf „Ablehnen“ gibt es an dieser Entscheidung nicht, nur ihre Ausgänge${spaeterWeg ? `; „${spaeterWeg.wort}“ kommt erst dazu, wenn der Fall nach einem späteren Nein zur Klärung zurückkommt` : ""}. Wer einreicht, sieht die Freigabe dort nicht.`
+      ? `5. ${alsWer} unter „Freigaben“ einen der Knöpfe ${wege.join(", ")} wählen und eine Begründung dazuschreiben (sie ist freiwillig, aber wer als Nächstes entscheidet, liest sie; fehlt sie, fragt die Seite einmal nach). Einen Knopf „Ablehnen“ gibt es an dieser Entscheidung nicht, nur ihre Ausgänge${spaeterWeg ? `; „${spaeterWeg.wort}“ kommt erst dazu, wenn der Fall nach einem späteren Nein zur Klärung zurückkommt` : ""}. Wer einreicht, sieht die Freigabe dort nicht.`
       : `5. ${alsWer} unter „Freigaben“ den Vorgang bestätigen oder mit Begründung ablehnen. Wer einreicht, sieht ihn dort nicht.`,
     "6. Den Vorgang öffnen: Stand und Entscheider stehen daran, die Begründung unter „Notizen“; nach der letzten Entscheidung rückt die Karte in die Spalte nach den Stufen.",
     ...bedingt.map(
@@ -1446,7 +1446,14 @@ function readmeSichtSchreiben(app) {
     const datei = app.plans?.aktiv?.[0]?.file ?? (existsSync(ordner) ? readdirSync(ordner).filter((f) => f.endsWith(".md")).sort()[0] : null);
     const roh = datei ? akteAusText(readFileSync(join(ordner, datei), "utf8")) : null;
     const w = roh && roh !== "-" ? parseAkte(roh) : null;
-    return w?.wort ?? { mehrzahl: "Akten", dativ: "Akte" };
+    if (w?.wort) return w.wort;
+    // Sonst das Wort, das die App schon trägt (frontend/src/akte.ts, `WORT`), und erst zuletzt „Akten“.
+    const akte = join(app.dir, "frontend", "src", "akte.ts");
+    const getragen = existsSync(akte) ? readFileSync(akte, "utf8").match(/export const WORT[^=]*=\s*(\{[^\n]*\});/)?.[1] : null;
+    try {
+      if (getragen) return JSON.parse(getragen);
+    } catch {}
+    return { mehrzahl: "Akten", dativ: "Akte" };
   })();
   const stufenKonten = [...new Set(Object.values(entscheider).flatMap((e) => e?.konten ?? []))];
   const zeilen = [];
@@ -1480,12 +1487,17 @@ function readmeSichtSchreiben(app) {
     const erste = staende.ablauf[freigabeIndex]?.name;
     const spaeter = Object.entries(namen).filter(([flow, n]) => n !== erste && !/_eilig$|_klaerung$/.test(flow)).map(([, n]) => n);
     if (spaeter.length && freigabeIndex >= 0) spalten.splice(freigabeIndex + 1, 0, ...spaeter);
-    zeilen.push(`- **Board**: ${spalten.map((s) => `„${s}“`).join(", ")}${staende.aus.length ? `, daneben ${staende.aus.map((s) => `„${s.name}“`).join(", ")}` : ""}.${spaeter.length ? ` Entscheidet nach „${erste}“ noch ${spaeter.map((s) => `„${s}“`).join(" oder ")}, steht die Karte in deren Spalte, solange dort entschieden wird.` : ""}`);
+    // Nach der Entscheidung geht eine Karte Spalte für Spalte vorwärts, eine Spalte eines anderen Ausgangs lässt sie aus.
+    zeilen.push(`- **Board**: ${spalten.map((s) => `„${s}“`).join(", ")}${staende.aus.length ? `, daneben ${staende.aus.map((s) => `„${s.name}“`).join(", ")}` : ""}.${spaeter.length ? ` Entscheidet nach „${erste}“ noch ${spaeter.map((s) => `„${s}“`).join(" oder ")}, steht die Karte in deren Spalte, solange dort entschieden wird.` : ""} Nach der Entscheidung zieht man eine Karte Spalte für Spalte weiter (zurück in jede frühere); eine Spalte, die einen anderen Ausgang nennt, lässt sie aus.`);
     for (const s of [...staende.ablauf, ...staende.aus]) {
       const teile = [];
-      if (s.ziehen?.length) teile.push(`dorthin zieht nur ${s.ziehen.map(konten).join("; ")}`);
+      if (s.ziehenBei && Object.keys(s.ziehenBei).length) {
+        teile.push(`dorthin zieht ${Object.entries(s.ziehenBei).map(([weg, rollen]) => `bei „${weg}“ nur ${rollen.map(konten).join("; ")}`).join(", ")}${s.ziehen?.some((r) => !Object.values(s.ziehenBei).flat().includes(r)) ? `, sonst ${s.ziehen.filter((r) => !Object.values(s.ziehenBei).flat().includes(r)).map(konten).join("; ")}` : ""}`);
+      } else if (s.ziehen?.length) teile.push(`dorthin zieht nur ${s.ziehen.map(konten).join("; ")}`);
       if (s.erstWenn?.length) teile.push(`erst, wenn eingetragen ist: ${s.erstWenn.map((n) => formular?.felder?.find((f) => f.name === n)?.bezeichnung ?? n).join(", ")}`);
       if (s.klaerung) teile.push("dort steht ein Fall nach einem Nein, mit dem Satz dazu, auch während die frühere Stufe noch einmal entscheidet");
+      // Ein abgelehnter Fall lässt sich abschließen; das sagt die README, sonst sucht man den Schritt (Fremdtest 13 nach K36).
+      if (s.abgelehnt && staende.ablauf.length) teile.push(`von dort zieht man einen Fall nach „${staende.ablauf.at(-1).name}“, wenn getan ist, was nach der Ablehnung noch zu tun ist`);
       if (teile.length) zeilen.push(`  - „${s.name}“: ${teile.join("; ")}.`);
     }
   }
@@ -1495,7 +1507,23 @@ function readmeSichtSchreiben(app) {
   zeilen.push("- **Begründung**: was jemand zu seiner Entscheidung schreibt, steht danach am Vorgang unter „Notizen“; dort liest es, wer als Nächstes entscheidet.");
   zeilen.push("  Die Begründung lesen alle, die den Vorgang sehen, auch wer ein eingeschränktes Feld nicht sieht: einen solchen Betrag nicht in die Begründung schreiben.");
   const abschnitt = `## Wer was sieht\n\n${zeilen.join("\n")}\n`;
-  const text = ausprobierenNachziehen(readFileSync(datei, "utf8"), { mitAkten, wort, formular, staende, namen, beiNein: weiterBlock(app.dir, "BEI_NEIN"), wartetAuf: weiterBlock(app.dir, "WARTET_AUF"), klaerenAn: weiterBlock(app.dir, "KLAEREN_AN") });
+  // „Wer entscheidet“ unter „Wer was darf“: je Stufe, wer am Gerät wirklich entscheidet (ENTSCHEIDER), nicht nur die Person aus dem
+  // Blatt (Fremdtest 13 nach K36: beide Stufen bei den Administratoren, die README nannte nur die Personen).
+  const amGeraet = (flow) => {
+    const e = entscheider[flow];
+    if (e === undefined) return null;
+    return e === null ? "jeder mit Zugang" : e.rolle ? "die Administratoren" : (e.konten ?? []).join(", ");
+  };
+  const darfText = (vorlage) => {
+    let neu = vorlage.replace(/ Am Gerät entscheidet[^.]*\./g, "");
+    for (const [flow, n] of Object.entries(namen ?? {})) {
+      if (/_eilig$|_klaerung$/.test(flow) || !amGeraet(flow)) continue;
+      neu = neu.replace(new RegExp(`^(  - ${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: [^\n]*)$`, "m"), (z) => `${z} Am Gerät entscheidet: ${amGeraet(flow)}${entscheider[flow] === null ? " (bis der Plan die Konten nennt)" : ""}.`);
+    }
+    return neu;
+  };
+  const planKonten = [...new Set([...stufenKonten, ...Object.values(sicht?.rollen ?? {}).flatMap((w) => w?.konten ?? [])])];
+  const text = ausprobierenNachziehen(darfText(readFileSync(datei, "utf8")), { mitAkten, wort, formular, staende, namen, beiNein: weiterBlock(app.dir, "BEI_NEIN"), wartetAuf: weiterBlock(app.dir, "WARTET_AUF"), klaerenAn: weiterBlock(app.dir, "KLAEREN_AN"), konten: planKonten, alleSehen: (sicht?.alleAkten ?? []).flatMap((r) => sicht?.rollen?.[r]?.konten ?? []).concat(stufenKonten).filter((k, i, a) => a.indexOf(k) === i) });
   const neu = /^## Wer was sieht$/m.test(text)
     ? text.replace(/^## Wer was sieht\n[\s\S]*?(?=^## |(?![\s\S]))/m, `${abschnitt}\n`)
     : text.replace(/^## So probieren Sie sie aus$/m, `${abschnitt}\n## So probieren Sie sie aus`);
@@ -1508,12 +1536,18 @@ function readmeSichtSchreiben(app) {
  * K36): mit Muster 7 zuerst eine Akte zuordnen; ein Wert, der erst nachgetragen wird, beim Namen; und je späterer Stufe,
  * was ihr Nein tut. Jedes Mal ganz, die eigenen Zeilen erkennt es am Anfang „Nein bei“.
  */
-function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen, beiNein = {}, wartetAuf = {}, klaerenAn = {} }) {
+function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen, beiNein = {}, wartetAuf = {}, klaerenAn = {}, konten = [], alleSehen = [] }) {
   const m = text.match(/^## So probieren Sie sie aus\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
   if (!m) return text;
   let teil = m[1];
-  const zuordnen = ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn dem ersten Konto zuordnen: ohne Zuordnung legt es keinen Vorgang an.`;
-  if (mitAkten && !teil.includes("dem ersten Konto zuordnen")) teil = teil.replace(/^(1\. .*?)$/m, (z) => `${z}${zuordnen}`);
+  // Schritt 1 jedes Mal neu: das Wort der Akte kann erst mit dem Plan feststehen (Fremdtest 14 nach K36: „Akten“ statt „Objekte“),
+  // und wer welche Konten braucht, sagt der Plan (Fremdtest 12 nach K36: „einem oder zwei Konten“ reichte nicht bis zur Zustimmung).
+  teil = teil.replace(/ Dann unter „[^“]+“ einen Eintrag anlegen und ihn [^\n]*?(?:keinen Vorgang an|zuordnen)\./, "");
+  if (konten.length) teil = teil.replace(/einem oder zwei Konten freigeben|den Konten freigeben, die der Plan nennt \([^)]*\)/, `den Konten freigeben, die der Plan nennt (${konten.join(", ")})`);
+  const zuordnen = alleSehen.length
+    ? ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn den Konten zuordnen, die nur ihre eigenen sehen: ohne Zuordnung legen sie keinen Vorgang an (${alleSehen.join(", ")} sehen jede, ohne zugeordnet zu sein).`
+    : ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn dem ersten Konto zuordnen: ohne Zuordnung legt es keinen Vorgang an.`;
+  if (mitAkten) teil = teil.replace(/^(1\. .*?)$/m, (z) => `${z}${zuordnen}`);
   // Nur was eine Entscheidung braucht (WARTET_AUF), nicht was erst zum Erledigen gehört („Erst wenn eingetragen“).
   const danach = new Set([...(staende?.ablauf ?? []), ...(staende?.aus ?? [])].flatMap((s) => s.erstWenn ?? []));
   const gewartet = new Set(Object.values(wartetAuf ?? {}).flat());
@@ -1540,7 +1574,7 @@ function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen
     const was =
       art === "klaeren" && klaerenAn[flow] && klaerenAn[flow] !== "weiter" && klaerenAn[flow] !== flow && namen?.[klaerenAn[flow]]
         ? // Klärt eine frühere Stufe, geht der Fall gleich an sie, ohne neu einzureichen (Fremdtest 11 nach K36).
-          `der Fall geht gleich wieder an „${namen[klaerenAn[flow]]}“ und steht dort mit dem Grund an der Karte, die Begründung unter „Notizen“; ändern und neu einreichen muss niemand`
+          `der Fall steht danach${klaerung ? ` in der Spalte „${klaerung}“` : ""} und geht gleich wieder an „${namen[klaerenAn[flow]]}“, die dort neu entscheidet, mit dem Grund an der Karte und der Begründung unter „Notizen“; ändern und neu einreichen muss niemand`
         : art === "klaeren"
         ? `der Fall steht danach${klaerung ? ` in der Spalte „${klaerung}“` : " wieder in Arbeit"}, die Begründung unter „Notizen“${nachNein.length ? `; dort ${nachNein.join(", ")} eintragen und neu einreichen` : "; dort ändern und neu einreichen"}`
         : art === "genehmigt"
@@ -1571,6 +1605,18 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   const sicht = sichtAusPlan(planText, felderDesPlans);
   const fehler = [...staende.fehler.map((f) => `${t(STAENDE_KOPF.en, STAENDE_KOPF.de)}: ${f}`), ...(sicht?.fehler ?? []).map((f) => `${t(SICHT_KOPF.en, SICHT_KOPF.de)}: ${f}`)];
   // Ein Pflichtfeld in „Neu“, das nur Rollen ohne Konten eintragen: dann legt niemand einen Vorgang an (Fremdtest 13 nach K36).
+  // „nachtragen bei <Ausgang>“ nennt einen Ausgang einer Weiche; sonst nähme die App das Feld nie an.
+  const worte = Object.values(weiterBlock(app.dir, "AUSGAENGE")).flatMap((je) => Object.values(je ?? {}).map((a) => a?.wort)).filter(Boolean);
+  for (const f of felderDesPlans.filter((x) => x.nurWeg)) {
+    if (worte.length && !worte.some((w) => w.toLowerCase() === f.nurWeg.toLowerCase())) {
+      fehler.push(
+        t(
+          `"${f.bezeichnung}": "nachtragen bei ${f.nurWeg}" names no outcome of a switch (${worte.join(", ")}). Write the outcome as the switch names it.`,
+          `„${f.bezeichnung}“: „nachtragen bei ${f.nurWeg}“ nennt keinen Ausgang einer Weiche (${worte.join(", ")}). Schreib den Ausgang so, wie die Weiche ihn nennt.`
+        )
+      );
+    }
+  }
   const offenRolle = (rolle) => (sicht?.offen ?? []).includes(rolle) || (sicht?.rollen && !(rolle in sicht.rollen));
   for (const [name, r] of Object.entries(sicht?.regeln ?? {})) {
     const feld = felderDesPlans.find((f) => f.name === name);
@@ -1798,6 +1844,8 @@ function shiftPlan(app, file, to) {
   }
   const zweck = to === "aktiv" && readmeZweck(app, file);
   const formularZeilen = to === "aktiv" ? [...formularAusDemPlan(app, file, formular), ...planteileAnwenden(app, file, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kontenAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...entscheiderAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8"))] : [];
+  // Die README zuletzt, wenn auch Entscheider und WARTET_AUF stehen (Fremdtests 13 und 14 nach K36).
+  if (to === "aktiv" && existsSync(join(app.dir, "README.md"))) readmeSichtSchreiben(app);
   console.log(
     [
       `${file}: ${moved.from} → ${moved.to}`,
@@ -2473,7 +2521,10 @@ if (!wantsDevice) {
     const teileFehler = planteileAnwenden(app, aktiv.file, planText, { pruefen: true });
     if (teileFehler.length) fail(`- ${teileFehler.join("\n- ")}`);
     const formularText = formularAusDemPlan(app, aktiv.file, formular);
-    console.log([...formularText, ...planteileAnwenden(app, aktiv.file, planText), ...entscheiderAnwenden(app, planText)].join("\n"));
+    const formularAusgabe = [...formularText, ...planteileAnwenden(app, aktiv.file, planText), ...entscheiderAnwenden(app, planText)];
+    // Die README zuletzt, wenn auch Entscheider und WARTET_AUF stehen (Fremdtests 13 und 14 nach K36).
+    if (existsSync(join(app.dir, "README.md"))) readmeSichtSchreiben(app);
+    console.log(formularAusgabe.join("\n"));
     process.exit(0);
   }
   if (arg.build) {

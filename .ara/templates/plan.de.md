@@ -48,7 +48,7 @@ Eine Zeile je Seite. Nichts hier ist geraten: was nicht beantwortet wurde, steht
 ## Felder je Formular
 
 Eine Zeile je Feld. Pflicht: ja, nein, „bei <Wert>“, „nach Nein“ (ein zweiter Betrag nach einem Nein) oder „nachtragen“ (entsteht erst nach der
-Freigabe, etwa ein neuer Voranschlag). Prüfregel: „höchstens 12 Zeichen“, „zwischen 1 und 100“,
+Freigabe, etwa ein neuer Voranschlag); „nachtragen bei <Ausgang>“, wenn es das Feld nur auf einem Weg gibt (etwa die Gutschrift bei Kulanz). Prüfregel: „höchstens 12 Zeichen“, „zwischen 1 und 100“,
 „nicht negativ“, „größer als 0“; eine Auswahl: „eins aus: A, B, C“.
 
 | Formular | Feld | Typ | Pflicht | Beispielwert | Prüfregel |

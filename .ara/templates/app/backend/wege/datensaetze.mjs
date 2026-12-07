@@ -102,11 +102,18 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
     // Wer in eine Spalte ziehen darf, sagt der Plan (`ziehen` je Stand, „Wer zieht hierher“): eine Spalte ohne die Rolle des
     // Fragenden steht für ihn nicht unter `darf.nach`, und Ziehen dorthin weist der Weg mit 403 ab (Fremdtest 13 nach K35).
     const stufeVon = (id) => [...(kern.stufen?.ablauf ?? []), ...(kern.stufen?.aus ?? [])].find((s) => s.id === id) ?? null;
-    const darfZiehen = (id) => {
-      const s = stufeVon(id);
-      return !s?.ziehen?.length || (typeof seine.inRolle === "function" ? seine.inRolle(s.ziehen) : true);
+    // Je Weg ein anderer Mensch (`ziehenBei`, „Objektleitung bei Nachreinigung; Buchhaltung bei Gutschrift“): hat der Fall einen
+    // dieser Wege, ziehen nur dessen Rollen (Fremdtest 14 nach K36).
+    const flachWort = (x) => String(x ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const rollenFuer = (s, wege = []) => {
+      const je = Object.entries(s?.ziehenBei ?? {}).filter(([weg]) => (wege ?? []).some((w) => flachWort(w) === flachWort(weg)));
+      return je.length ? [...new Set(je.flatMap(([, rollen]) => rollen))] : s?.ziehen ?? [];
     };
-    const gefiltert = (d) => (d ? { ...d, angaben: seine.angaben(d.angaben), ...(d.darf ? { darf: { ...d.darf, nach: (d.darf.nach ?? []).filter(darfZiehen) } } : {}) } : d);
+    const darfZiehen = (id, wege = []) => {
+      const rollen = rollenFuer(stufeVon(id), wege);
+      return !rollen.length || (typeof seine.inRolle === "function" ? seine.inRolle(rollen) : true);
+    };
+    const gefiltert = (d) => (d ? { ...d, angaben: seine.angaben(d.angaben), ...(d.darf ? { darf: { ...d.darf, nach: (d.darf.nach ?? []).filter((id) => darfZiehen(id, d.wege)) } } : {}) } : d);
 
     if (pfad === "/stufen" && methode === "GET") {
       json(antwort, 200, kern.stufen);
@@ -164,9 +171,10 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
         json(antwort, 400, { fehler: "Welche Stufe, stand nicht in der Anfrage." });
         return true;
       }
-      if (!darfZiehen(rumpf.stufe)) {
+      const wege = (await kern.holen(vorgang))?.wege ?? [];
+      if (!darfZiehen(rumpf.stufe, wege)) {
         const s = stufeVon(rumpf.stufe);
-        json(antwort, 403, { fehler: `Nach „${s.name}“ zieht nur, wer dazu gehört: ${s.ziehen.join(", ")}.` });
+        json(antwort, 403, { fehler: `Nach „${s.name}“ zieht ${wege.length && rollenFuer(s, wege) !== s.ziehen ? `bei „${wege.join(", ")}“ ` : ""}nur, wer dazu gehört: ${rollenFuer(s, wege).join(", ")}.` });
         return true;
       }
       const { status, datensatz, vorgang: danach, fehler } = await kern.verschieben(vorgang, rumpf, wer, (id, wer) => einreichen(anfrage, id, wer), (id, satz) =>

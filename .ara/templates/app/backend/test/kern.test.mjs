@@ -895,3 +895,41 @@ test("Eine Spalte, die einen Ausgang nennt, nimmt nur Fälle mit diesem Ausgang;
   const fuerEntscheidung = await kern.speichern({ id: 3, status: "wartet", flow: "freigabe" }, { angaben: { schaetzung: 400 } });
   assert.equal(fuerEntscheidung.status, 200, "was die Entscheidung braucht, geht auch während sie läuft");
 });
+
+test("Nach der Entscheidung Spalte für Spalte; ein Feld nur auf seinem Weg; genehmigt nicht mehr „In Klärung“", async () => {
+  // Fremdtests 11, 13 und 14 nach K36, Runde 3.
+  const stufen = {
+    ablauf: [
+      { id: "entwurf", name: "Entwurf" },
+      { id: "freigabe", name: "Prüfung", freigabe: true },
+      { id: "entschieden", name: "Entschieden" },
+      { id: "versicherung", name: "Bei der Versicherung" },
+      { id: "geliefert", name: "Geliefert" },
+      { id: "erledigt", name: "Erledigt", erstWenn: ["gutschrift"] },
+    ],
+    aus: [{ id: "in_klaerung", name: "In Klärung", klaerung: true }],
+  };
+  const ausgaenge = { freigabe: { versicherung: { wort: "Versicherung" }, kulanz: { wort: "Kulanz" } } };
+  const formular = { titel: "Schaden", felder: [{ name: "gutschrift", bezeichnung: "Gutschrift", typ: "betrag", nachher: true, nurWeg: "Kulanz" }], angabenLesen: (roh) => ({ angaben: roh }), vollstaendig: () => true };
+  const { ablage } = gespielt();
+  const kern = datensatz({ ablage, stufen, auswahl: AUSWAHL, formular, ausgaenge, wartetAuf: [] });
+  const kulanz = { id: 1, status: "genehmigt", ausgaenge: { freigabe: "kulanz" } };
+  const [k] = await kern.auflisten([kulanz]);
+  assert.deepEqual(k.darf.nach, ["geliefert"], "von „Entschieden“ nur in die nächste Spalte auf dem Weg, nicht gleich nach „Erledigt“");
+  assert.deepEqual(k.darf.nachtragen, ["gutschrift"]);
+  assert.deepEqual(k.wege, ["Kulanz"]);
+  const versicherung = { id: 2, status: "genehmigt", ausgaenge: { freigabe: "versicherung" } };
+  const [v] = await kern.auflisten([versicherung]);
+  assert.deepEqual(v.darf.nach, ["versicherung"]);
+  assert.deepEqual(v.darf.nachtragen, [], "die Gutschrift gibt es auf dem Weg Versicherung nicht");
+  const falsch = await kern.speichern(versicherung, { angaben: { gutschrift: 200 } });
+  assert.equal(falsch.status, 409);
+  assert.match(falsch.fehler, /gehört zum Weg „Kulanz“/);
+  // Auf dem Weg Versicherung verlangt „Erledigt“ keine Gutschrift.
+  await ablage.schreiben({ vorgang: 2, stufe: "geliefert", positionen: [], angaben: {} });
+  assert.equal((await kern.verschieben(versicherung, { stufe: "erledigt" }, "x", async () => ({}))).status, 200);
+  // Genehmigt nach dem neuen Einreichen, die Spalte stand noch auf „In Klärung“: wieder im Ablauf.
+  await ablage.schreiben({ vorgang: 3, stufe: "in_klaerung", grund: "Nein", positionen: [], angaben: {} });
+  const [g] = await kern.auflisten([{ id: 3, status: "genehmigt", ausgaenge: { freigabe: "kulanz" } }]);
+  assert.equal(g.stufe, "entschieden");
+});

@@ -92,6 +92,8 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
   // Ein Feld, das die Person nicht sehen darf, kommt vom Backend ohne Wert (`kern/sicht.mjs`); es steht hier gar nicht.
   const eigene = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name) && f.sieht !== false);
   const eintragbar = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name) && f.aendert !== false);
+  // Was sich jetzt nachtragen lässt, sagt das Backend (`darf.nachtragen`); eine ältere App ohne diese Angabe bietet alles an.
+  const jetzt = (f: Feld) => !datensatz?.darf?.nachtragen || datensatz.darf.nachtragen.includes(f.name);
   // Zuständig und Fälligkeit nur, wenn das Formular sie fragt oder ein Wert da ist: ein Plan ohne sie zeigt sie nicht.
   const fragt = (name: string) => !felder || felder.some((f) => f.name === name);
   return (
@@ -133,15 +135,15 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
       ))}
       {vorgang.bemerkung && <Angabe name="Bemerkung">{vorgang.bemerkung}</Angabe>}
       {vorgang.hinweis && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
-      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name]))} />}
+      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => jetzt(f) && f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name]))} />}
       {/* Nach einem Nein zur Klärung: der zweite Betrag (etwa die kleinere Gutschrift), bevor der Vorgang neu eingereicht wird. */}
       {/* Auch wenn er schon steht: nach einem zweiten Nein wird er noch einmal geändert (Fremdtest 13 nach K35, Runde 2). */}
-      {vorgang.status === "in arbeit" && vorgang.flow && datensatz && eintragbar.some((f) => f.nachNein && f.sieht !== false) && (
-        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachNein && f.sieht !== false)} />
+      {vorgang.status === "in arbeit" && vorgang.flow && datensatz && eintragbar.some((f) => f.nachNein && jetzt(f) && f.sieht !== false) && (
+        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachNein && jetzt(f) && f.sieht !== false)} />
       )}
       {/* Solange entschieden wird, nur was ohnehin nachgetragen wird: der Entscheider trägt es vor seiner Wahl ein oder berichtigt es. */}
-      {vorgang.status === "wartet" && datensatz && eintragbar.some((f) => f.nachher && f.sieht !== false) && (
-        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachher && f.sieht !== false)} />
+      {vorgang.status === "wartet" && datensatz && eintragbar.some((f) => f.nachher && jetzt(f) && f.sieht !== false) && (
+        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachher && jetzt(f) && f.sieht !== false)} />
       )}
     </dl>
   );

@@ -191,6 +191,10 @@ export function formularAusPlan(planText) {
     // Ein Feld, das erst nach der Freigabe entsteht (der neue Voranschlag, ob das Budget reicht), steht nicht im Formular „Neu“:
     // wer einreicht, könnte sonst selbst die Bedingung einer Stufe setzen (Fremdtest D nach PR 140).
     if (NACHHER.test(String(pflicht ?? ""))) eintrag.nachher = true;
+    // „nachtragen bei Kulanz“: das Feld gibt es nur auf diesem Weg (dem Ausgang einer Weiche), etwa die Gutschrift; auf einem anderen
+    // nimmt die App es nicht an, und „Erst wenn eingetragen“ verlangt es dort nicht (Fremdtest 13 nach K36).
+    const weg = eintrag.nachher ? String(pflicht ?? "").match(/\b(?:bei|nur bei|for|only for)\s+[„"]?([^,;„“"]+?)[“"]?\s*$/i)?.[1]?.trim() : null;
+    if (weg) eintrag.nurWeg = weg;
     if (pflichtInRegel && wenn) regel = String(regel).replace(pflichtInRegel, "").replace(/^[\s,;.]+|[\s,;]+$/g, "") || "-";
     if (wenn) eintrag.pflichtWenn = { wert: wenn };
     // Grenzen aus der Prüfregel prüft die App; was sie nicht lesen kann, sagt das Kit, statt es still als Hilfe stehen zu lassen.

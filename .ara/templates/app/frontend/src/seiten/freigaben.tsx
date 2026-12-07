@@ -98,12 +98,14 @@ export function Freigaben() {
             beiWahl={waehlen}
             beiBestaetigen={async (eintrag, geaendert, ausgang, begruendung) => {
               setzeMeldung(null);
-              // An einer Weiche gehört zur Wahl die Begründung: sie steht danach am Vorgang unter „Notizen“, und wer als Nächstes
-              // entscheidet, stützt sich darauf (Fremdtest 11 nach K36: „Labor“ ging ohne Begründung, der Inhaber fand nichts).
-              if (ausgang && !String(begruendung ?? "").trim()) {
+              // An einer Weiche ist die Begründung freiwillig (Kontrakt 17), aber wer als Nächstes entscheidet, stützt sich darauf: ohne sie
+              // fragt die Seite einmal nach, ein zweiter Klick auf denselben Knopf entscheidet ohne (Fremdtests 11 nach K36, Runden 2 und 3).
+              const ohneGrund = `ohne-grund:${eintrag.id}:${ausgang}`;
+              if (ausgang && !String(begruendung ?? "").trim() && gesehen !== ohneGrund) {
                 const wort = eintrag.ausgaenge?.find((a) => a.name === ausgang)?.bezeichnung ?? ausgang;
-                const satz = `Zu „${wort}“ fehlt die Begründung: bitte dazuschreiben, warum. Sie steht danach am Vorgang unter „Notizen“, und wer als Nächstes entscheidet, stützt sich darauf.`;
-                setzeMeldung({ art: "fehler", text: satz });
+                const satz = `„${wort}“ ohne Begründung? Sie steht danach am Vorgang unter „Notizen“, und wer als Nächstes entscheidet, stützt sich darauf. Schreiben Sie sie dazu, oder klicken Sie noch einmal auf „${wort}“, um ohne zu entscheiden.`;
+                setzeMeldung({ art: "warnung", text: satz });
+                setzeGesehen(ohneGrund);
                 throw new Error(satz);
               }
               const geprueft = pruefen(eintrag, geaendert, listen, gesehen);

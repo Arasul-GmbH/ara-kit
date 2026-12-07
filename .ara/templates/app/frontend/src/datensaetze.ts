@@ -58,7 +58,8 @@ export interface Datensatz {
   notizen: number;
   anhaenge: number;
   /** Was dieser Mensch mit dem Datensatz darf, nach der Regel des Backends. */
-  darf: { aendern: boolean; nach: string[] };
+  /** `nachtragen`: die Felder, die sich jetzt nachtragen lassen (ab Kit 0.108.0); fehlt es, entscheidet die Oberfläche selbst. */
+  darf: { aendern: boolean; nach: string[]; nachtragen?: string[] };
 }
 
 export interface Notiz {
