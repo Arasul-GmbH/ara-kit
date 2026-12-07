@@ -235,11 +235,22 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
     const felder = (formular.felder ?? []).filter((f) => aufWeg(f.name, vorgang));
     // Ein Wert, über den schon entschieden wurde, bleibt, sobald eine spätere Stufe fragt (Fremdtest 14 nach K36, Runde 4).
     const offen = (f) => ersteStufeEntscheidet(vorgang) || leerWert(gespeichert?.angaben?.[f.name]);
-    if (vorgang.status === "wartet") return felder.filter((f) => f.nachher && (wartetAuf === null || fuerEntscheidung.has(f.name)) && offen(f)).map((f) => f.name);
+    if (vorgang.status === "wartet") return felder.filter((f) => (f.nachher && (wartetAuf === null || fuerEntscheidung.has(f.name)) && offen(f)) || vorErsterEntscheidung(f.name, vorgang)).map((f) => f.name);
     if (vorgang.status === "angabe fehlt") return felder.filter((f) => !f.nachNein && !erstNachEntscheidung.has(f.name)).map((f) => f.name);
     if (vorgang.status === "genehmigt") return felder.filter((f) => !f.nachNein).map((f) => f.name);
     if (vorgang.status === "in arbeit" && vorgang.flow) return klaerbar(vorgang);
     return [];
+  }
+
+  /**
+   * Ein Betrag, an dem die Bedingung einer späteren Stufe hängt, lässt sich berichtigen, solange die erste Stufe noch
+   * entscheidet: wer prüft, sieht ihn und entscheidet mit dem richtigen Wert; danach zählt, was dann stand. Sonst stünde eine
+   * Schätzung vom Anlegen (0 Euro) fest, und die Zustimmung käme nie (Fremdtest 11 nach K37, Runde 2).
+   */
+  function vorErsterEntscheidung(name, vorgang) {
+    if (vorgang.status !== "wartet" || !ersteStufeEntscheidet(vorgang)) return false;
+    const feld = (formular.felder ?? []).find((f) => f.name === name);
+    return Boolean(feld && !feld.nachNein && !erstNachEntscheidung.has(name) && (bezug?.bedingungsFelder ?? []).includes(name));
   }
 
   /**
@@ -387,7 +398,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       // nach der Entscheidung entsteht („die Buchhaltung bucht die Gutschrift“), trägt niemand ein, solange noch geprüft wird
       // (Fremdtest 13 nach K36: die Gutschrift ging, während der Geschäftsführer noch zustimmen sollte).
       const waehrendEntscheidung = (name) => wartetAuf === null || fuerEntscheidung.has(name);
-      const nurNachher = (angaben) => Object.keys(angaben).length > 0 && Object.keys(angaben).every((name) => (formular.felder ?? []).some((f) => f.name === name && f.nachher) && waehrendEntscheidung(name));
+      const nurNachher = (angaben) => Object.keys(angaben).length > 0 && Object.keys(angaben).every((name) => ((formular.felder ?? []).some((f) => f.name === name && f.nachher) && waehrendEntscheidung(name)) || vorErsterEntscheidung(name, vorgang));
       const nachtrag =
         inhalt &&
         !darfAendern(vorgang) &&
@@ -418,7 +429,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         // nach K35, Runde 2); nach der Entscheidung bleibt, was entschieden wurde.
         // Nur solange die erste Stufe entscheidet: hat sie entschieden und fragt eine spätere, gilt der Betrag, über den sie
         // entschied (Fremdtest 14 nach K35, Runde 3: der Betrag ging von 450 auf 200, während die Geschäftsführerin entschied).
-        const berichtigen = (name) => vorgang.status === "wartet" && ersteStufeEntscheidet(vorgang) && (formular.felder ?? []).some((f) => f.name === name && f.nachher);
+        const berichtigen = (name) => (vorgang.status === "wartet" && ersteStufeEntscheidet(vorgang) && (formular.felder ?? []).some((f) => f.name === name && f.nachher)) || vorErsterEntscheidung(name, vorgang);
         const belegt = Object.keys(rumpf.angaben).filter((name) => !berichtigen(name) && da.angaben?.[name] !== undefined && da.angaben?.[name] !== null && da.angaben?.[name] !== "");
         if (belegt.length) {
           const wie = vorgang.status === "wartet" ? "eingereicht" : vorgang.status === "genehmigt" ? "genehmigt" : "in der Freigabe";

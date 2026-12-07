@@ -346,7 +346,7 @@ export function vorgaenge({
     }
 
     // Vier Augen (Fremdtest 11 nach K37, Runde 1): wer an diesem Vorgang schon eine andere Stufe entschieden hat, entscheidet
-    // diese nicht. „Frau Brückner wählt Labor“ und „der Inhaber stimmt zu“ sind zwei Menschen, auch wenn beide Administratoren
+    // diese nicht; ebenso, wer in der Klärung den Wert nach dem Nein eintrug (`klaerung`, wege/datensaetze.mjs). „Frau Brückner wählt Labor“ und „der Inhaber stimmt zu“ sind zwei Menschen, auch wenn beide Administratoren
     // sind und der Kreis am Gerät beide nennt. Nennt `ENTSCHEIDER` für diese Stufe genau dieses eine Konto, gilt das Blatt.
     if (freigabe.entschieden_von && (stand === "genehmigt" || stand === "abgelehnt")) {
       const stufe = stammVon(vorgang.flow || flow);
@@ -355,7 +355,8 @@ export function vorgaenge({
       const schon = Object.entries(vorgang.entschieden_je ?? {}).filter(([s, konto]) => s !== stufe && konto === freigabe.entschieden_von).map(([s]) => s);
       if (schon.length && !nurEr) {
         await melde(vorgang, "nicht gezählt", freigabe.entschieden_von, { grund: "vier augen", flow: stufe, schon });
-        const satz = `${freigabe.entschieden_von} hat an diesem Vorgang schon „${schon.map(nameVon).join("“, „")}“ entschieden; „${nameVon(stufe)}“ entscheidet jemand anderes. Die Entscheidung zählt nicht`;
+        const tat = (s) => (s === "klaerung" ? "in der Klärung den Wert nach dem Nein eingetragen" : `„${nameVon(s)}“ entschieden`);
+        const satz = `${freigabe.entschieden_von} hat an diesem Vorgang schon ${schon.map(tat).join(" und ")}; „${nameVon(stufe)}“ entscheidet jemand anderes. Die Entscheidung zählt nicht`;
         if (typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
           unterwegs.add(vorgang.id);
           try {

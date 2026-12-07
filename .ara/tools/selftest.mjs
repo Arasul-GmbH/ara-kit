@@ -18575,7 +18575,7 @@ await checkAsync("K37: Klärung nur für wer sieht und ändern darf, kein Umgehe
     assert(gf && !/frist_minuten/.test(readFileSync(join(dir, "flows", gf), "utf8")), `der Flow der Geschäftsführung hat eine Frist, die das Blatt nicht nennt: ${gf}`);
     assert(/frist_minuten: \d+/.test(readFileSync(join(dir, "flows", "freigabe.md"), "utf8")) && /frist_minuten: 480\b/.test(readFileSync(join(dir, "flows", "freigabe_eilig.md"), "utf8")), "die Stufe mit Frist im Blatt verliert sie");
     const ts = readFileSync(join(dir, "frontend", "src", "freigaben.ts"), "utf8");
-    assert(/export const OHNE_FRIST: string\[\] = \["geschaeftsfuehrung"\];/.test(ts) && /frist: fristVon\(anfrage\)/.test(ts), `die Freigabeseite kennt die Stufe ohne Frist nicht: ${ts.match(/OHNE_FRIST[^\n]*/)?.[0]}`);
+    assert(/export const OHNE_FRIST: string\[\] = \["geschaeftsfuehrung"\];/.test(ts) && /frist: fristVon\(anfrage, fristen\)/.test(ts) && /frist_bis/.test(ts), `die Freigabeseite kennt die Stufe ohne Frist nicht: ${ts.match(/OHNE_FRIST[^\n]*/)?.[0]}`);
     const readme = readFileSync(join(dir, "README.md"), "utf8");
     assert(/nur für, wer das Feld sieht/.test(readme) && /\*\*Klärung nach einem Nein\*\*/.test(readme) && !/einen solchen Betrag nicht in die Begründung schreiben/.test(readme), "die README beschreibt die Rechte an Begründung und Klärung nicht");
 

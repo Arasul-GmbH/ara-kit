@@ -166,7 +166,14 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
         return true;
       }
       const { status, datensatz, fehler } = await kern.speichern(vorgang, rumpf);
-      json(antwort, status, fehler ? { fehler } : { datensatz: gefiltert(datensatz) });
+      // Wer in der Klärung den Wert nach dem Nein einträgt („kleinere Gutschrift“), stimmt ihm nicht selbst zu: er zählt für die
+      // vier Augen wie eine Stufe (`entschieden_je`, kern/vorgaenge.mjs; Fremdtest 13 nach K37, Runde 2).
+      const nachNein = (kern.formular?.felder ?? []).filter((f) => f.nachNein).map((f) => f.name);
+      if (!fehler && inKlaerung && wer && typeof ablage.entscheiderMerken === "function" && Object.keys(rumpf.angaben ?? {}).some((name) => nachNein.includes(name) && rumpf.angaben[name] !== null && rumpf.angaben[name] !== "")) {
+        await ablage.entscheiderMerken(vorgang.id, "klaerung", wer);
+      }
+      // Die Zahlen an den Reitern zählen auch hier nur, was der Fragende liest.
+      json(antwort, status, fehler ? { fehler } : { datensatz: gefiltert(datensatz ? await kern.holen(vorgang, { wer, sieht: seine.sieht }) : datensatz) });
       return true;
     }
     if (teile.length === 3 && teile[2] === "stufe" && methode === "POST") {

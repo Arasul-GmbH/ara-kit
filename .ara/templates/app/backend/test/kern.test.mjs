@@ -1132,3 +1132,23 @@ test("K37: die Begründung einer Stufe mit eingeschränkter Sicht steht nicht in
   assert.match(v.hinweis, /die Begründung steht unter „Notizen“, für wer „Schadenswert“ sieht/);
   assert.ok(gemeldet.some((e) => e.was === "abgelehnt" && e.angaben?.begruendung === "zu teuer, 800 Euro" && e.angaben?.flow === "freigabe_zustimmung"), "die Begründung geht mit der Stufe an den Mitschreiber, der sie als gefilterte Notiz ablegt");
 });
+
+test("K37: ein Betrag, an dem eine spätere Stufe hängt, lässt sich berichtigen, solange die erste Stufe entscheidet, danach nicht", async () => {
+  // Ohne Stufe in jedem Fall (`ERSTER_FLOW` null) entscheidet keine erste Stufe, die berichtigen könnte.
+  if (!ERSTER_FLOW) return;
+  const formular = {
+    titel: "Reklamation",
+    felder: [{ name: "schadenswert", bezeichnung: "Materialkosten", typ: "betrag", pflicht: true }],
+    angabenLesen: (roh) => ({ angaben: roh }),
+    vollstaendig: () => true,
+  };
+  const { ablage } = gespielt();
+  await ablage.schreiben({ vorgang: 1, stufe: "freigabe", positionen: [], angaben: { schadenswert: 0 } });
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular, bezug: BEZUG_PROBE });
+  const pruefung = { id: 1, status: "wartet", flow: ERSTER_FLOW };
+  const [d] = await kern.auflisten([pruefung]);
+  assert.ok(d.darf.nachtragen.includes("schadenswert"), "die Prüfung bekommt die Materialkosten angeboten");
+  assert.equal((await kern.speichern(pruefung, { angaben: { schadenswert: 45000 } })).status, 200, "0 Euro vom Anlegen lässt sich in der Prüfung berichtigen (Fremdtest 11 nach K37, Runde 2)");
+  const zustimmung = { id: 1, status: "wartet", flow: "freigabe_zustimmung" };
+  assert.equal((await kern.speichern(zustimmung, { angaben: { schadenswert: 30000 } })).status, 409, "während der Zustimmung bleibt der Betrag");
+});
