@@ -18351,6 +18351,8 @@ await checkAsync("K38: Wer entscheidet, folgt dem Prozessblatt: admin oder alle 
     const faellt = (angaben, wort = "Auto fährt nicht mehr") => modul.eilFall({ angaben }, wort);
     assert((await faellt({ auto_faehrt_noch: "nein" })) && !(await faellt({ auto_faehrt_noch: "ja" })) && (await faellt({ auto_faehrt_nicht_mehr: "ja" })) && !(await faellt({ auto_faehrt_nicht_mehr: "nein" })) && !(await faellt({ autotyp: "ja" })), "eilFall liest „Auto fährt noch“ nicht umgekehrt");
     assert((await faellt({ dringlichkeit: "Notfall" }, "Notfall")) && (await faellt({ hygienebereich: "ja" }, "Hygienebereichen")) && !(await faellt({ dringlichkeit: "normal" }, "Notfall")), "eilFall erkennt Notfall oder ein gebeugtes Wort nicht mehr");
+    // Ein Feld für das Merkmal selbst geht einem Text vor, der zufällig so heißt (Fremdtest 14 nach K38, Runde 3).
+    assert(!(await faellt({ bereich: "Hygienebereich", hygienebereich: "nein" }, "Hygienebereichen")) && (await faellt({ bereich: "Flur", hygienebereich: "ja" }, "Hygienebereichen")) && (await faellt({ bereich: "Hygienebereich" }, "Hygienebereichen")), "ein Text „Hygienebereich“ macht den Fall eilig, obwohl das Feld nein sagt");
     const l = join(work, "reklamationen.md");
     writeFileSync(l, BLATT_K34_LABOR);
     const sheet = proc.parseSheet(l);
