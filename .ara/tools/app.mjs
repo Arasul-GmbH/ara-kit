@@ -210,7 +210,7 @@ import { addPatterns, wirablePatterns, wiringLines } from "./lib/wiring.mjs";
 import { AKTE_DATEIEN, akteAusText, akteSchreiben, nenne, parseAkte } from "./lib/akte.mjs";
 import { appSicht, appStaende, SICHT_DATEI, SICHT_KOPF, sichtAbweichungen, sichtAusPlan, sichtSchreiben, STAENDE_KOPF, staendeAbweichungen, staendeAusPlan, staendeSchreiben, STUFEN_DATEI, neinWege } from "./lib/planteile.mjs";
 import { appFormular, AUSWAHL_DATEI, auswahlIstBeispiel, auswahlSchreiben, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI, parseAuswahl } from "./lib/formular.mjs";
-import { beiNeinArt, checkSheet, deriveApp, findSheet, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
+import { beiNeinArt, checkSheet, deriveApp, findSheet, firstClause, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
 import { bedingungenSchreiben, bedingungImCode, bedingungPlanen, schwelleLesen } from "./lib/bedingung.mjs";
 
 helpOnly(import.meta.url);
@@ -1160,7 +1160,7 @@ function readmeRollen(fields, blatt = null) {
   }
   if (fields.stufen) {
     const dazu = (fields.bedingt ?? []).map((e) => `${e.stufe.bezeichnung} (${onlyWhen(e.bedingung, { de: true })})`);
-    zeilen.push(`- **Stufen der Freigabe**, in dieser Reihenfolge: ${[...fields.stufen.map((x) => x.bezeichnung), ...dazu].join(", ")}. Am Board steht jede in der Spalte der Freigabe, bis die letzte entschieden hat.`);
+    zeilen.push(`- **Stufen der Freigabe**, in dieser Reihenfolge: ${[...fields.stufen.map((x) => x.bezeichnung), ...dazu].join(", ")}. Am Board hat jede Stufe nach der ersten ihre Spalte: die Karte steht dort, solange diese Stufe entscheidet.`);
   }
   return zeilen.join("\n");
 }
@@ -1170,8 +1170,12 @@ function readmeAusprobieren(name, fields, blatt = null) {
   // Die Spalte der Freigabe heißt am Board wie die erste Stufe, die immer kommt; die Knöpfe einer Weiche heißen wie ihre Ausgänge (Fremdtest 11 nach K34, Runde 4).
   const erste = (blatt?.entscheidungen ?? []).find((e) => (fields.stufen ?? []).some((x) => x.name === stageSlug(e.stufe)));
   const spalte = erste ? String(erste.stufe).trim() : "Freigabe";
-  const wege = (erste?.ausgaenge ?? []).filter((a) => !a.nein).map((a) => `„${a.wort}“`);
-  const neinWeg = (erste?.ausgaenge ?? []).find((a) => a.nein);
+  // Die Knöpfe beim ersten Mal: ohne den Ausgang, den erst die Klärung bringt („Nacharbeit“ nach dem Nein des Inhabers,
+  // Fremdtest 11 nach K35: die README nannte ihn gleich, und wer probierte, fand ihn nicht).
+  const wege = (erste?.ausgaenge ?? []).filter((a) => !a.ergaenzt).map((a) => `„${a.wort}“`);
+  const spaeterWeg = (erste?.ausgaenge ?? []).find((a) => a.ergaenzt);
+  const wer = erste?.wer ? firstClause(erste.wer).replace(/[.\s]+$/, "") : null;
+  const alsWer = wer ? `Als ${/^(?:der|die|das|ein|eine|jede[rs]?)\b/i.test(wer) ? wer : `die Person, die „${spalte}“ entscheidet (${wer})`}` : "Als zweites Konto";
   // Die Schritte der Vorlage, wie sie sind: „Neu“ legt im Entwurf an, eingereicht wird auf dem Board (Fremdtest 3 nach Fremdtest 5).
   return [
     "1. Als Administrator die App einem oder zwei Konten freigeben (Verwaltung des Geräts).",
@@ -1181,12 +1185,12 @@ function readmeAusprobieren(name, fields, blatt = null) {
       ? `4. Ein Dokument anhängen und die Karte auf dem Board in „${spalte}“ ziehen (oder im Blatt „An „${spalte}“ geben“): das reicht ihn ein. Die Freigabe zeigt links das Original, rechts die erkannten Felder.`
       : `4. Die Karte auf dem Board in „${spalte}“ ziehen (oder im Blatt „An „${spalte}“ geben“): das reicht ihn ein.`,
     wege.length
-      ? `5. Als zweites Konto unter „Freigaben“ einen der Knöpfe ${wege.join(", ")} wählen${neinWeg ? `, oder „Ablehnen“ mit Begründung: das ist der Weg „${neinWeg.wort}“` : ", oder „Ablehnen“ mit Begründung"}. Wer einreicht, sieht ihn dort nicht.`
-      : "5. Als zweites Konto unter „Freigaben“ den Vorgang bestätigen oder mit Begründung ablehnen. Wer einreicht, sieht ihn dort nicht.",
-    "6. Den Vorgang in der Liste öffnen: Stand, Entscheider und Begründung stehen daran; nach dem Ja rückt die Karte in die Stufe nach der Freigabe.",
+      ? `5. ${alsWer} unter „Freigaben“ einen der Knöpfe ${wege.join(", ")} wählen und eine Begründung dazuschreiben. Einen Knopf „Ablehnen“ gibt es an dieser Entscheidung nicht, nur ihre Ausgänge${spaeterWeg ? `; „${spaeterWeg.wort}“ kommt erst dazu, wenn der Fall nach einem späteren Nein zur Klärung zurückkommt` : ""}. Wer einreicht, sieht die Freigabe dort nicht.`
+      : `5. ${alsWer} unter „Freigaben“ den Vorgang bestätigen oder mit Begründung ablehnen. Wer einreicht, sieht ihn dort nicht.`,
+    "6. Den Vorgang öffnen: Stand und Entscheider stehen daran, die Begründung unter „Notizen“; nach der letzten Entscheidung rückt die Karte in die Spalte nach den Stufen.",
     ...bedingt.map(
       (e, i) =>
-        `${7 + i}. Die Stufe „${e.stufe}“ kommt ${onlyWhen(e.bedingung, { de: true })}. Einen solchen Fall anlegen und sehen, dass sie danach kommt (die Karte bleibt in „${spalte}“), und einen anderen, bei dem sie nicht kommt. Entsteht der Wert erst später, ihn am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird.`
+        `${7 + i}. Die Stufe „${e.stufe}“ kommt ${onlyWhen(e.bedingung, { de: true })}. Einen solchen Fall anlegen und sehen, dass sie danach kommt (die Karte rückt in die Spalte „${e.stufe}“), und einen anderen, bei dem sie nicht kommt. Entsteht der Wert erst später, ihn am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird.`
     ),
     "",
     "Ohne Gerät, nur Formular und Board: in `backend/` `PORT=8080 node server.mjs`, in `frontend/` `npm install` und `npm run dev`. Ohne Gerät gibt es keine Anmeldung und keine Freigabe: ein Vorgang, den man in die Freigabe zieht, bleibt im Entwurf, und der Satz daran sagt warum. Mit Muster 7 legt ohne Gerät niemand eine Akte an, also auch keinen Vorgang.",
@@ -1394,6 +1398,101 @@ function formularAusDemPlan(app, file, formular) {
   ];
 }
 
+/** Ein Block `export const <NAME> = {…};` aus backend/kern/weiter.mjs der App, als Objekt, oder `{}`. */
+function weiterBlock(dir, name) {
+  const datei = join(dir, "backend", "kern", "weiter.mjs");
+  if (!existsSync(datei)) return {};
+  const m = readFileSync(datei, "utf8").match(new RegExp(`^export const ${name} = (\\{[\\s\\S]*?^\\});`, "m"));
+  if (!m) return {};
+  try {
+    // Die eigene Datei der App, Objekte aus Zeichenketten, Zahlen und Wahrheitswerten.
+    return new Function(`return (${m[1]});`)() ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Der Abschnitt „Wer was sieht“ der README, aus dem, was die App wirklich tut: wer welche Vorgänge sieht (Muster 7 oder
+ * jeder), wer welches Feld sieht und einträgt (kern/sicht.mjs), die Spalten des Boards mit „Wer zieht hierher“ und „Erst
+ * wenn eingetragen“ (kern/stufen.mjs), und wo die Begründung einer Entscheidung steht. Bis 0.107.0 schrieb ihn nur
+ * `--add-pattern clients`, einmal, und er sagte „jede Person sieht nur, was ihr zugeordnet ist“, auch wo der Plan später
+ * „Technik und Sachbearbeitung sehen alles“ sagte (Fremdtest 12 nach K35). Jetzt schreiben ihn `--plan-aktiv`, `--formular`
+ * und das Muster neu, jedes Mal ganz.
+ */
+function readmeSichtSchreiben(app) {
+  const datei = join(app.dir, "README.md");
+  if (!existsSync(datei)) return false;
+  const server = existsSync(join(app.dir, "backend", "server.mjs")) ? readFileSync(join(app.dir, "backend", "server.mjs"), "utf8") : "";
+  const mitAkten = /mandantenFall/.test(server);
+  const sicht = appSicht(app.dir);
+  const staende = appStaende(app.dir);
+  const entscheider = weiterBlock(app.dir, "ENTSCHEIDER");
+  const namen = weiterBlock(app.dir, "NAMEN");
+  const formular = appFormular(app.dir);
+  const konten = (rolle) => {
+    const w = sicht?.rollen?.[rolle];
+    if (!w) return `${rolle} (Konten noch offen: bis der Plan sie nennt, gehört niemand dazu)`;
+    if (w.alle) return `${rolle} (jeder mit Zugang)`;
+    if (w.rolle) return `${rolle} (die Administratoren)`;
+    if (w.stufe) return `${rolle} (wer „${namen[w.stufe] ?? w.stufe}“ entscheidet${entscheider[w.stufe]?.konten ? `: ${entscheider[w.stufe].konten.join(", ")}` : ""})`;
+    return `${rolle} (${(w.konten ?? []).join(", ")})`;
+  };
+  const wort = (() => {
+    const roh = app.plans?.aktiv?.[0] ? akteAusText(readFileSync(join(app.dir, "plans", "aktiv", app.plans.aktiv[0].file), "utf8")) : null;
+    const w = roh && roh !== "-" ? parseAkte(roh) : null;
+    return w && !w.error ? w : { mehrzahl: "Akten", dativ: "Akte" };
+  })();
+  const stufenKonten = [...new Set(Object.values(entscheider).flatMap((e) => e?.konten ?? []))];
+  const zeilen = [];
+  if (mitAkten) {
+    const alle = (sicht?.alleAkten ?? []).map(konten);
+    zeilen.push(
+      `- **Welche Vorgänge**: jede Person sieht die ${wort.mehrzahl}, denen sie zugeordnet ist, und deren Vorgänge; die Verwaltung ordnet unter „${wort.mehrzahl}“ zu.` +
+        (stufenKonten.length ? ` Wer laut Plan eine Stufe entscheidet (${stufenKonten.join(", ")}), sieht jede.` : "") +
+        (alle.length ? ` Ebenso sehen jede, ohne zugeordnet zu sein: ${alle.join("; ")}.` : "")
+    );
+  } else {
+    zeilen.push("- **Welche Vorgänge**: jede Person, der der Administrator die App freigegeben hat, sieht jeden Vorgang.");
+  }
+  const regeln = Object.entries(sicht?.sicht ?? {});
+  if (regeln.length) {
+    for (const [name, r] of regeln) {
+      const bez = formular?.felder?.find((f) => f.name === name)?.bezeichnung ?? name;
+      const aendern = r.aendern?.length ? r.aendern : r.sehen;
+      zeilen.push(`- **${bez}** sehen nur: ${r.sehen.map(konten).join("; ") || "niemand"}. Eintragen: ${aendern.map(konten).join("; ") || "niemand"}. Wer es nicht sieht, bekommt es vom Backend gar nicht erst.`);
+    }
+  } else {
+    zeilen.push("- **Felder**: jedes Feld sieht und trägt ein, wer den Vorgang sieht.");
+  }
+  if (staende) {
+    const spalten = staende.ablauf.map((s) => s.name);
+    const freigabeIndex = staende.ablauf.findIndex((s) => s.freigabe);
+    const erste = staende.ablauf[freigabeIndex]?.name;
+    const spaeter = Object.entries(namen).filter(([flow, n]) => n !== erste && !/_eilig$|_klaerung$/.test(flow)).map(([, n]) => n);
+    if (spaeter.length && freigabeIndex >= 0) spalten.splice(freigabeIndex + 1, 0, ...spaeter);
+    zeilen.push(`- **Board**: ${spalten.map((s) => `„${s}“`).join(", ")}${staende.aus.length ? `, daneben ${staende.aus.map((s) => `„${s.name}“`).join(", ")}` : ""}.${spaeter.length ? ` Entscheidet nach „${erste}“ noch ${spaeter.map((s) => `„${s}“`).join(" oder ")}, steht die Karte in deren Spalte, solange dort entschieden wird.` : ""}`);
+    for (const s of [...staende.ablauf, ...staende.aus]) {
+      const teile = [];
+      if (s.ziehen?.length) teile.push(`dorthin zieht nur ${s.ziehen.map(konten).join("; ")}`);
+      if (s.erstWenn?.length) teile.push(`erst, wenn eingetragen ist: ${s.erstWenn.map((n) => formular?.felder?.find((f) => f.name === n)?.bezeichnung ?? n).join(", ")}`);
+      if (s.klaerung) teile.push("dort steht ein Fall nach einem Nein, mit dem Satz dazu, auch während die frühere Stufe noch einmal entscheidet");
+      if (teile.length) zeilen.push(`  - „${s.name}“: ${teile.join("; ")}.`);
+    }
+  }
+  if ((formular?.anhaenge ?? []).length) {
+    zeilen.push(`- **Anhänge**: ${formular.anhaenge.map((a) => `${a.bezeichnung}${a.pflicht ? " (Pflicht, bevor der Vorgang weitergeht)" : ""}`).join(", ")}. „Neu“ fragt danach, im Datensatz kommen sie unter „Anhänge“ dazu, auch während entschieden wird.`);
+  }
+  zeilen.push("- **Begründung**: was jemand zu seiner Entscheidung schreibt, steht danach am Vorgang unter „Notizen“; dort liest es, wer als Nächstes entscheidet.");
+  const abschnitt = `## Wer was sieht\n\n${zeilen.join("\n")}\n`;
+  const text = readFileSync(datei, "utf8");
+  const neu = /^## Wer was sieht$/m.test(text)
+    ? text.replace(/^## Wer was sieht\n[\s\S]*?(?=^## |(?![\s\S]))/m, `${abschnitt}\n`)
+    : text.replace(/^## So probieren Sie sie aus$/m, `${abschnitt}\n## So probieren Sie sie aus`);
+  writeFileSync(datei, neu.replace(/\n{3,}/g, "\n\n"));
+  return true;
+}
+
 /**
  * Die Stände am Board und die Sicht je Feld aus dem aktiven Plan in die App schreiben (`lib/planteile.mjs`, K35), und
  * sagen, was geschah. `pruefen` gibt nur die Fehler, ohne zu schreiben: `--plan-aktiv` hält damit an, bevor es verschiebt.
@@ -1471,6 +1570,8 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   } else if (sicht) {
     zeilen.push(t(`The plan restricts fields, and this app has no ${SICHT_DATEI} (older than kit 0.107.0): the restriction is code of the app.`, `Der Plan schränkt Felder ein, und diese App hat keine ${SICHT_DATEI} (älter als Kit 0.107.0): die Einschränkung ist Code der App.`));
   }
+  // Die README sagt danach, wer was sieht, aus dem, was gerade geschrieben ist (Fremdtest 12 nach K35).
+  readmeSichtSchreiben(app);
   return zeilen;
 }
 
@@ -2193,15 +2294,8 @@ if (!wantsDevice) {
       const w = akte?.wort ?? { einzahl: "Mandant", mehrzahl: "Mandanten", dativ: "Mandanten", mehrzahlDativ: "Mandanten", genus: "m" };
       // Die README sagt danach, wer was sieht und wer entscheidet: mit Muster 7 die Zuordnung, nicht nur die Liste am Gerät.
       const readmeDatei = join(app.dir, "README.md");
-      if (existsSync(readmeDatei) && !/^## Wer was sieht$/m.test(readFileSync(readmeDatei, "utf8"))) {
-        const art = { m: "einem", f: "einer", n: "einem" }[w.genus];
-        appendFileSync(
-          readmeDatei,
-          `\n## Wer was sieht\n\n${siehtAlle ? `Die Verwaltung sieht alle ${w.mehrzahl}; jede andere Person` : "Jede Person"} sieht nur die ${w.mehrzahl}, denen sie zugeordnet ist, und deren Vorgänge; die Verwaltung ordnet unter „${w.mehrzahl}“ zu. ` +
-            `Nennt der Plan für eine Stufe Konten (\`ENTSCHEIDER\` in backend/kern/weiter.mjs), entscheiden diese für alle ${w.mehrzahl} und sehen sie alle; sonst entscheidet, wer ${art} ${w.dativ} als „entscheidet“ zugeordnet ist, nie wer eingereicht hat. ` +
-            "Welche Felder wer sieht, steht in backend/kern/sicht.mjs (aus dem Plan, „Sicht je Feld“).\n"
-        );
-      }
+      // Den Abschnitt schreibt `readmeSichtSchreiben` aus dem, was die App tut, jedes Mal ganz (auch nach --plan-aktiv).
+      if (existsSync(readmeDatei)) readmeSichtSchreiben(app);
       // Ein Feld des Formulars, das die Akte selbst ist („Klient“), fragt sie ein zweites Mal (Fremdtest D nach PR 140).
       const doppelt = (appFormular(app.dir)?.felder ?? []).filter((f) => [w.einzahl, w.mehrzahl].some((x) => x.toLowerCase() === String(f.bezeichnung).toLowerCase()));
       for (const f of doppelt) {

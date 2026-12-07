@@ -892,7 +892,7 @@ export function klaerungsAusgaenge(sheet, rows = sheet.decisions.rows.filter((r)
     const nachOb = String(r.no ?? "").split(/\bob\b|\bwhether\b/i).slice(1).join(" ");
     const wort = nachOb.match(/(?<![\p{L}])(?!(?:Ein|Eine|Einen|Der|Die|Das)\b)([A-ZÄÖÜ][\p{L}-]{2,})/u)?.[1];
     if (!wort || parseAusgaenge(w.outcomes).some((a) => flach(a.wort) === flach(wort))) continue;
-    ergaenzt.set(w, { wort, kennung: slugAusgang(wort), schritt: "ende", ergaenzt: true, weiter: `erst nach der Klärung, die „${r.stage.trim()}“ mit ihrem Nein anstößt; dann kommt keine Stufe mehr` });
+    ergaenzt.set(w, { wort, kennung: slugAusgang(wort), schritt: "ende", ergaenzt: true, weiter: `erst nach der Klärung, die „${r.stage.trim()}“ mit ihrem Nein anstößt` });
   }
   return ergaenzt;
 }
@@ -1207,12 +1207,18 @@ export function planSections(sheet, sheetRef) {
           .flatMap((e) =>
             e.ausgaenge
               .filter((a) => !entscheidungen.some((x) => x.zweig?.stufe === e.stufe && x.zweig.ausgang.kennung === a.kennung))
-              .map(
-                (a) =>
-                  `- ${t(
-                    `Outcome "${a.wort}" of ${e.stufe}: no further approval follows; the case counts as decided, and ${a.weiter} happens on the board.`,
-                    `Ausgang „${a.wort}“ der ${e.stufe}: danach kommt keine Freigabe mehr; der Vorgang gilt als entschieden, und ${a.weiter} geschieht am Board.`
-                  )}`
+              .map((a) =>
+                // Der Ausgang, den erst die Klärung bringt, hat keinen Schritt danach: ein eigener Satz, sonst zerbrach er
+                // („… dann kommt keine Stufe mehr geschieht am Board“, Fremdtest 11 nach K35, Runde 4).
+                a.ergaenzt
+                  ? `- ${t(
+                      `Outcome "${a.wort}" of ${e.stufe}: only ${a.weiter.replace(/^erst /, "")}. Then no further approval follows, and the case counts as decided.`,
+                      `Ausgang „${a.wort}“ der ${e.stufe}: gilt ${a.weiter}. Danach kommt keine Freigabe mehr, und der Vorgang gilt als entschieden.`
+                    )}`
+                  : `- ${t(
+                      `Outcome "${a.wort}" of ${e.stufe}: no further approval follows; the case counts as decided${a.nein ? " and stands under rejected" : ""}, and ${a.weiter} happens on the board.`,
+                      `Ausgang „${a.wort}“ der ${e.stufe}: danach kommt keine Freigabe mehr; der Vorgang gilt als entschieden${a.nein ? " und steht unter Abgelehnt" : ""}, und ${a.weiter} geschieht am Board.`
+                    )}`
               )
           ),
         ...sheet.decisions.rows

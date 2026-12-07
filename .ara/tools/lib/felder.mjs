@@ -479,7 +479,9 @@ export function applyDecisionText(text, stufe, entscheidung, app, { eigeneBeschr
   let out = text.replace(at, (_, head, key) => `${head}${titel}\n${key}${lines.map((l) => `        ${l}`).join("\n")}\n`);
   // Ein Flow mit genau einer Stufe sagt in seiner Beschreibung, welche: zwei Flows mit demselben Satz verwechselt man.
   if (eigeneBeschreibung) {
-    const wer = entscheidung.wer ? ` (${entscheidung.wer.replace(/[.\s]+$/, "")})` : "";
+    // Eine Klammer im Namen wird ein Komma: „Marco Albrecht (Inhaber)“ in Klammern gab „(Marco Albrecht (Inhaber))“ (Fremdtest 11 nach K35).
+    const werText = entscheidung.wer ? entscheidung.wer.replace(/[.\s]+$/, "").replace(/\s*\(([^()]*)\)/g, ", $1") : "";
+    const wer = werText ? ` (${werText})` : "";
     const wann = entscheidung.nurWenn ? `, ${entscheidung.nurWenn.replace(/^nur, wenn/, "nur wenn")}` : "";
     out = out.replace(/^beschreibung: .*$/m, () => `beschreibung: ${quote(`Holt zu einem Vorgang von ${app} die Entscheidung „${entscheidung.stufe}“${wer} ein${wann}, und schreibt sie in einem Satz auf.`)}`);
   }
