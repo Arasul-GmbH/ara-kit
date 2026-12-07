@@ -391,7 +391,9 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
 
   // Der Knopf nennt die Stufe, wie das Board sie nennt („An „Prüfung“ geben“), nicht „Freigabe“ (Fremdtest 11 nach K34, Runde 4).
   const hauptText = (s: Stufe) => (s.freigabe ? `An „${s.name}“ geben` : neben ? "Wieder aufnehmen" : s.name);
-  const freigabeName = stufen.ablauf.find((s) => s.freigabe)?.name ?? "Freigabe";
+  // Wartet der Vorgang, dann auf die Stufe, in deren Spalte er steht: die Freigabe oder eine spätere (Fremdtest 14 nach K35:
+  // „wartet auf „Qualitätsleitung““, während die Geschäftsführerin entschied).
+  const freigabeName = [...stufen.ablauf, ...stufen.aus].find((s) => s.id === d.stufe && (s.freigabe || s.wartet?.length))?.name ?? stufen.ablauf.find((s) => s.freigabe)?.name ?? "Freigabe";
 
   return (
     <>

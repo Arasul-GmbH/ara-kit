@@ -68,6 +68,8 @@ export function feldSicht(wer, { entscheider = {}, sicht = SICHT, rollen = ROLLE
   return {
     sieht,
     aendert,
+    /** Gehört diese Person zu einer der Rollen? Für „Wer zieht hierher“ am Board (`ziehen` in kern/stufen.mjs). */
+    inRolle: (liste) => (liste ?? []).some(inRolle),
     /** Die Angaben ohne die Felder, die diese Person nicht sieht. */
     angaben: (angaben) => Object.fromEntries(Object.entries(angaben ?? {}).filter(([feld]) => sieht(feld))),
     /** Die Felder, die sie in `angaben` eintragen will und nicht ändern darf, mit ihrem Satz. */

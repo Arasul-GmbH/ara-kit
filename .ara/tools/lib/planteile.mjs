@@ -83,7 +83,7 @@ export function neinWege(dir) {
  * Genau eine Freigabe im Ablauf (dort entscheidet die Stufe), davor der Anfang, danach mindestens eine Spalte (dorthin
  * rückt ein entschiedener Vorgang von selbst); daneben genau eine „abgelehnt“.
  */
-export function staendeAusPlan(planText, { bisher = null, wege = null } = {}) {
+export function staendeAusPlan(planText, { bisher = null, wege = null, felder = null } = {}) {
   const teil = abschnitt(planText, [STAENDE_KOPF.de, STAENDE_KOPF.en]);
   const ergebnis = { staende: null, fehler: [], hinweise: [] };
   if (!teil || !teil.tabelle.length) return ergebnis;
@@ -92,7 +92,7 @@ export function staendeAusPlan(planText, { bisher = null, wege = null } = {}) {
   const ids = new Set();
   // Eine Kennung bleibt, wie sie war, wenn die Spalte schon so hieß: sie steht in der Datenbank.
   const alteId = (name) => [...(bisher?.ablauf ?? []), ...(bisher?.aus ?? [])].find((s) => s.name === name)?.id ?? null;
-  for (const [name, artWort, was] of teil.tabelle) {
+  for (const [name, artWort, was, zieherZelle, erstZelle] of teil.tabelle) {
     if (leer(name)) continue;
     const art = artVon(artWort);
     const sauber = String(name).replace(/\*\*/g, "").trim();
@@ -112,6 +112,29 @@ export function staendeAusPlan(planText, { bisher = null, wege = null } = {}) {
     }
     ids.add(id);
     const eintrag = { id, name: sauber, ...(leer(was) ? {} : { was: String(was).trim() }) };
+    // Wer einen Fall in diese Spalte zieht, und was dafür eingetragen sein muss (Fremdtests 12 und 13 nach K35: jeder mit
+    // Zugang zog nach „Erledigt“, auch ohne die Bestätigung des Mieters). Nur hinter der Freigabe und daneben: in die
+    // Freigabe kommt ein Fall durch Einreichen, nach „abgelehnt“ durch ein Nein.
+    const zieher = rollenAus(zieherZelle).filter((r) => !/^(?:jede[rsm]?|alle|everybody|anyone)$/i.test(r));
+    if (zieher.length && (art === "danach" || art === "daneben")) eintrag.ziehen = zieher;
+    if (!leer(erstZelle) && (art === "danach" || art === "daneben")) {
+      const worte = String(erstZelle).split(/\s*[,;]\s*|\s+(?:und|and)\s+/).map((w) => w.replace(/^[„"]|[“"]$/g, "").trim()).filter((w) => w && !leer(w));
+      const namen = [];
+      for (const w of worte) {
+        const f = flach(w);
+        const treffer = (felder ?? []).find((x) => flach(x.bezeichnung) === f || flach(x.name) === f) ?? (felder ?? []).find((x) => flach(x.bezeichnung).includes(f) || (f.length >= 5 && f.includes(flach(x.bezeichnung))));
+        if (treffer) namen.push(treffer.name);
+        else if (felder) {
+          ergebnis.fehler.push(
+            t(
+              `"${sauber}": "${w}" under "only when entered" is no field of the form. Name it like the form does.`,
+              `„${sauber}“: „${w}“ unter „Erst wenn eingetragen“ ist kein Feld des Formulars. Nenn es wie das Formular.`
+            )
+          );
+        }
+      }
+      if (namen.length) eintrag.erstWenn = [...new Set(namen)];
+    }
     if (art === "freigabe") eintrag.freigabe = true;
     if (art === "abgelehnt") eintrag.abgelehnt = true;
     (art === "daneben" || art === "abgelehnt" ? aus : ablauf).push({ ...eintrag, art });
@@ -190,7 +213,7 @@ export function staendeSchreiben(dir, staende, quelle) {
   const datei = join(dir, STUFEN_DATEI);
   if (!existsSync(datei)) return false;
   const zeile = (s) =>
-    `    { id: ${JSON.stringify(s.id)}, name: ${JSON.stringify(s.name)}${s.freigabe ? ", freigabe: true" : ""}${s.abgelehnt ? ", abgelehnt: true" : ""}${s.klaerung ? ", klaerung: true" : ""} },${s.was ? ` // ${s.was.replace(/\s+/g, " ")}` : ""}`;
+    `    { id: ${JSON.stringify(s.id)}, name: ${JSON.stringify(s.name)}${s.freigabe ? ", freigabe: true" : ""}${s.abgelehnt ? ", abgelehnt: true" : ""}${s.klaerung ? ", klaerung: true" : ""}${s.ziehen?.length ? `, ziehen: ${JSON.stringify(s.ziehen)}` : ""}${s.erstWenn?.length ? `, erstWenn: ${JSON.stringify(s.erstWenn)}` : ""} },${s.was ? ` // ${s.was.replace(/\s+/g, " ")}` : ""}`;
   const block = [
     "export const STUFEN = {",
     `  // Aus dem Plan ${quelle}, Abschnitt „${STAENDE_KOPF.de}“: --plan-aktiv und --formular schreiben ihn, --build hält beide zusammen.`,
@@ -212,6 +235,10 @@ export function staendeAbweichungen(plan, app) {
   if (!plan) return [];
   if (!app) return [t(`The app has no readable ${STUFEN_DATEI}.`, `Die App hat keine lesbare ${STUFEN_DATEI}.`)];
   const form = (x) => JSON.stringify({ ablauf: (x.ablauf ?? []).map((s) => [s.name, Boolean(s.freigabe)]), aus: (x.aus ?? []).map((s) => [s.name, Boolean(s.abgelehnt)]) });
+  const regeln = (x) => JSON.stringify([...(x.ablauf ?? []), ...(x.aus ?? [])].map((s) => [s.name, s.ziehen ?? [], s.erstWenn ?? []]));
+  if (form(plan) === form(app) && regeln(plan) !== regeln(app)) {
+    return [t(`Who drags into which column, or what must be entered first, differs from the plan (${STUFEN_DATEI}).`, `Wer in welche Spalte zieht, oder was vorher eingetragen sein muss, weicht vom Plan ab (${STUFEN_DATEI}).`)];
+  }
   if (form(plan) === form(app)) return [];
   const namen = (x) => [...(x.ablauf ?? []).map((s) => s.name), "|", ...(x.aus ?? []).map((s) => s.name)].join(", ").replace(", |, ", " · daneben: ").replace(/, \|$/, "");
   return [t(`The board has ${namen(app)}; the plan says ${namen(plan)}.`, `Das Board hat ${namen(app)}; der Plan sagt ${namen(plan)}.`)];
@@ -308,12 +335,16 @@ export function sichtAusPlan(planText, felder = []) {
   // Stufe zu entscheiden (Fremdtest 12 nach K35: „Technik und Sachbearbeitung sehen alles“, Herr Vogt sah kein Haus).
   const alleZeile = (teil?.striche ?? []).map((x) => x.match(/^(?:Alle Akten sehen|See every file)\s*:\s*(.*)$/i)?.[1]).find((x) => x !== undefined);
   const alleAkten = alleZeile === undefined ? [] : rollenAus(alleZeile);
-  if (!teil || (!teil.tabelle.filter(([f]) => !leer(f)).length && !alleAkten.length)) return null;
+  // Wer in eine Spalte des Boards zieht („Wer zieht hierher“ unter „Stände am Board“): diese Rollen brauchen ihre Konten hier.
+  const staende = abschnitt(planText, [STAENDE_KOPF.de, STAENDE_KOPF.en]);
+  const zieher = [...new Set((staende?.tabelle ?? []).flatMap((r) => (["danach", "daneben"].includes(artVon(r[1])) ? rollenAus(r[3]) : [])).filter((r) => !/^(?:jede[rsm]?|alle|everybody|anyone)$/i.test(r)))];
+  if (!teil && !zieher.length) return null;
+  if (teil && !teil.tabelle.filter(([f]) => !leer(f)).length && !alleAkten.length && !zieher.length) return null;
   const regeln = {};
   const hinweise = [];
   const fehler = [];
   const genannt = new Set();
-  for (const [feld, sehen, aendern] of teil.tabelle) {
+  for (const [feld, sehen, aendern] of teil?.tabelle ?? []) {
     if (leer(feld)) continue;
     const wort = String(feld).replace(/\*\*/g, "").trim();
     const f = flach(wort);
@@ -352,7 +383,7 @@ export function sichtAusPlan(planText, felder = []) {
     hinweise.push(t(`"${x.bezeichnung || x.name}" (after a no) is seen and changed like "${verwandt[1].bezeichnung || verwandt[0]}".`, `„${x.bezeichnung || x.name}“ (nach einem Nein) sieht und ändert, wer „${verwandt[1].bezeichnung || verwandt[0]}“ sieht und ändert.`));
   }
   const rollen = {};
-  for (const strich of teil.striche) {
+  for (const strich of teil?.striche ?? []) {
     const m = strich.match(/^(?:Konten der Rolle|Konten von|Accounts of the role|Accounts of)\s+[„"]?(.+?)[“"]?\s*:\s*(.*)$/i);
     if (!m) continue;
     const wert = kontenWert(m[2]);
@@ -362,9 +393,9 @@ export function sichtAusPlan(planText, felder = []) {
     }
     rollen[m[1].trim()] = wert;
   }
-  for (const r of alleAkten) genannt.add(r);
+  for (const r of [...alleAkten, ...zieher]) genannt.add(r);
   const offen = [...genannt].filter((r) => !(r in rollen) || rollen[r] === null);
-  return { regeln, rollen, offen, fehler, hinweise, alleAkten };
+  return { regeln, rollen, offen, fehler, hinweise, alleAkten, zieher };
 }
 
 /**
@@ -440,7 +471,7 @@ export function sichtSchreiben(dir, sicht, quelle, { stufeZuFlow = () => null } 
   const regelZeilen = Object.entries(sicht.regeln).map(
     ([name, r]) => `  ${name}: { sehen: ${JSON.stringify(r.sehen)}, aendern: ${JSON.stringify(r.aendern)} }, // ${r.bezeichnung}${r.wort !== r.bezeichnung ? ` (im Plan „${r.wort}“)` : ""}`
   );
-  const rollenZeilen = [...new Set([...Object.values(sicht.regeln).flatMap((r) => [...r.sehen, ...r.aendern]), ...(sicht.alleAkten ?? [])])].map((rolle) => {
+  const rollenZeilen = [...new Set([...Object.values(sicht.regeln).flatMap((r) => [...r.sehen, ...r.aendern]), ...(sicht.alleAkten ?? []), ...(sicht.zieher ?? [])])].map((rolle) => {
     const w = sicht.rollen[rolle];
     if (!w) return `  ${JSON.stringify(rolle)}: null, // Konten offen: bis der Plan sie nennt, gehört niemand zu dieser Rolle`;
     if (w.stufe) {

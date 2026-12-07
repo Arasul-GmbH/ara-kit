@@ -719,18 +719,21 @@ function createApp(name) {
     const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
     const serverDatei = join(dir, "backend", "server.mjs");
     const entscheidungZu = (name) => blatt?.entscheidungen.find((e) => stageSlug(e.stufe) === name) ?? null;
-    // An einer Weiche ist „Ablehnen“ kein Weg: es gibt den Fall zurück, sonst stünde er neben dem Weg „Ablehnung“
-    // endgültig unter Abgelehnt (Fremdtest 13 nach K34).
-    const weicheOhneNein = (e) => Boolean(e?.ausgaenge?.length) && !String(e?.beiNein ?? "").trim();
-    // Heißt ein Ausgang wie „Ablehnen“, ist das Nein dieser Ausgang (`nein` aus dem Blatt): „ausgang:<kennung>“.
+    // An einer Weiche gibt es seit Kontrakt 17 keinen Knopf „Ablehnen“, wenn keiner ihrer Ausgänge ein Nein ist (J65): ihr
+    // Nein ist „ohne“, es führt nirgends hin, und das Board bekommt dafür keine Spalte (Fremdtest 12 nach K35: „Ablehnen“
+    // neben „Hausmeister“ und „Handwerker“, und die Karte stand danach in einer Klärung, die etwas anderes meinte).
+    const weicheOhneNein = (e) => Boolean(e?.ausgaenge?.length) && !e.ausgaenge.some((a) => a.nein);
+    // Heißt ein Ausgang wie „Ablehnen“, ist er ein Knopf wie die anderen und gilt als Nein (`nein` aus dem Blatt): „ausgang:<kennung>“.
     const neinAusgang = (e) => e?.ausgaenge?.find((a) => a.nein) ?? null;
-    const artVon = (e) => (neinAusgang(e) ? `ausgang:${neinAusgang(e).kennung}` : weicheOhneNein(e) ? "klaeren" : beiNeinArt(e?.beiNein));
+    const artVon = (e) => (neinAusgang(e) ? `ausgang:${neinAusgang(e).kennung}` : weicheOhneNein(e) ? "ohne" : beiNeinArt(e?.beiNein));
     const neinZeile = (flow, beiNein, e = null) => {
       const art = e ? artVon(e) : beiNeinArt(beiNein);
       const satz = neinAusgang(e)
-        ? `der Ausgang „${neinAusgang(e).wort}“ ist der Knopf Ablehnen, mit Begründung, danach ${neinAusgang(e).weiter}`
-        : String(beiNein ?? "").replace(/\s+/g, " ").trim() || (weicheOhneNein(e) ? "nicht gesagt; an einer Weiche gibt Ablehnen den Fall zurück" : "nicht gesagt");
-      return `  ${flow}: "${art}", // Bei Nein laut Blatt: ${satz}. "abgelehnt": der Vorgang ist abgelehnt; "klaeren": er geht zurück in Arbeit und wird neu eingereicht; "genehmigt": das Ja davor gilt weiter; "ausgang:<kennung>": das Nein wählt diesen Ausgang.`;
+        ? `der Ausgang „${neinAusgang(e).wort}“ ist ein Knopf wie die anderen und gilt als Nein, danach ${neinAusgang(e).weiter}`
+        : weicheOhneNein(e)
+          ? `${String(beiNein ?? "").replace(/\s+/g, " ").trim() || "nicht gesagt"}; an dieser Weiche gibt es keinen Knopf Ablehnen, nur ihre Ausgänge`
+          : String(beiNein ?? "").replace(/\s+/g, " ").trim() || "nicht gesagt";
+      return `  ${flow}: "${art}", // Bei Nein laut Blatt: ${satz}. "abgelehnt": der Vorgang ist abgelehnt; "klaeren": er geht zurück in Arbeit und wird neu eingereicht; "genehmigt": das Ja davor gilt weiter; "ausgang:<kennung>": das Nein wählt diesen Ausgang; "ohne": es gibt kein Nein.`;
     };
     const bedingte = [];
     for (const eintrag of fields.bedingt ?? []) {
@@ -762,7 +765,7 @@ function createApp(name) {
     }
     // Was ein Nein in der Stufe heißt, die immer kommt: nur „klaeren“ ändert dort etwas (ein Ja davor gibt es nicht).
     const immer = (fields.stufen ?? []).map((x) => entscheidungZu(x.name)).filter(Boolean);
-    if (immer.length === 1 && neinAusgang(immer[0]) && existsSync(weiterDatei)) {
+    if (immer.length === 1 && (neinAusgang(immer[0]) || weicheOhneNein(immer[0])) && existsSync(weiterDatei)) {
       const text = readFileSync(weiterDatei, "utf8");
       writeFileSync(weiterDatei, text.replace("export const BEI_NEIN = {\n", (m) => `${m}${neinZeile("freigabe", immer[0].beiNein, immer[0])}\n`));
     } else if (immer.length && immer.every((e) => artVon(e) === "klaeren") && existsSync(weiterDatei)) {
@@ -1396,9 +1399,10 @@ function formularAusDemPlan(app, file, formular) {
  * sagen, was geschah. `pruefen` gibt nur die Fehler, ohne zu schreiben: `--plan-aktiv` hält damit an, bevor es verschiebt.
  */
 function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
-  const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir) });
   const formular = appFormular(app.dir);
-  const sicht = sichtAusPlan(planText, formular?.felder ?? formularAusPlan(planText).felder ?? []);
+  const felderDesPlans = formular?.felder ?? formularAusPlan(planText).felder ?? [];
+  const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir), felder: felderDesPlans });
+  const sicht = sichtAusPlan(planText, felderDesPlans);
   const fehler = [...staende.fehler.map((f) => `${t(STAENDE_KOPF.en, STAENDE_KOPF.de)}: ${f}`), ...(sicht?.fehler ?? []).map((f) => `${t(SICHT_KOPF.en, SICHT_KOPF.de)}: ${f}`)];
   if (pruefen) return fehler;
   const zeilen = [];
@@ -1936,7 +1940,7 @@ function planteileVomPlan(app) {
   const aktiv = app.plans.aktiv[0];
   if (!aktiv) return [];
   const planText = readFileSync(join(app.dir, "plans", "aktiv", aktiv.file), "utf8");
-  const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir) });
+  const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir), felder: appFormular(app.dir)?.felder ?? null });
   const funde = staende.fehler.length ? staende.fehler : staendeAbweichungen(staende.staende, appStaende(app.dir));
   const sicht = sichtAusPlan(planText, appFormular(app.dir)?.felder ?? []);
   if (sicht && existsSync(join(app.dir, SICHT_DATEI))) funde.push(...(sicht.fehler.length ? sicht.fehler : sichtAbweichungen(sicht, appSicht(app.dir))));

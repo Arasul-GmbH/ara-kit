@@ -69,10 +69,10 @@ import { AUSWAHL } from "./kern/auswahl.mjs";
 import { datensatz as datensatzKern } from "./kern/datensatz.mjs";
 import { blatt } from "./kern/blatt.mjs";
 import { FELDLISTEN } from "./kern/feldlisten.mjs";
-import { STUFEN } from "./kern/stufen.mjs";
+import { STUFEN, jeStufe } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
-import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, FRIST, KLAEREN_AN, KLAERUNG, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
+import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, ERSTER_FLOW, FRIST, KLAEREN_AN, KLAERUNG, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
 import { alleAktenKonten, feldSicht } from "./kern/sicht.mjs";
 import { datensatzWege } from "./wege/datensaetze.mjs";
@@ -120,6 +120,13 @@ const { db, angewandt, stand } = await oeffnen({ adresse, datei: join(DATEN, "{{
 // seine Liste. Die Vorlage sieht alle Vorgänge, also findet jeder alle. Ein Muster mit eigener Liste
 // hängt seine Quelle an (`suchquellen.push`); eines, das die Liste enger zieht, ersetzt diese Zeile.
 const suchquellen = [vorgangsQuelle(() => vorgangsAblage(db))];
+// Das Board: die Stände aus dem Plan (kern/stufen.mjs), und je Stufe, die nach der ersten entscheidet, eine Spalte gleich
+// hinter der Freigabe. Ein Zwilling (eilig, nach der Klärung) steht in der Spalte seines Flows.
+const ZWILLINGE = Object.fromEntries([
+  ...Object.entries(EILIG ?? {}).map(([flow, e]) => [e.flow, flow]),
+  ...Object.entries(KLAERUNG ?? {}).map(([flow, zwilling]) => [zwilling, flow]),
+]);
+const BOARD = jeStufe(STUFEN, { namen: NAMEN, erster: ERSTER_FLOW, zwillinge: ZWILLINGE });
 // Die Begründung zu einem Ausgang (Kontrakt 17) steht danach am Vorgang, als Notiz dessen, der entschieden hat: dort liest
 // sie, wer in der nächsten Stufe entscheidet (Fremdtest 11 nach K35: „Worauf es sich stützt: die Begründung von Frau Brückner“).
 mitschreiber.push(async ({ vorgang, was, wer, angaben }) => {
@@ -185,7 +192,7 @@ const vorgangsKern = kern({
 // Freigabe ziehen heißt einreichen, über den Kern der Vorgänge. `sicht` gibt die Vorgänge, die der
 // Fragende sieht; die Vorlage sieht alle, ein Muster mit eigener Sicht setzt sie hier ein.
 const datensaetze = datensatzWege({
-  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: STUFEN, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id) }),
+  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: BOARD, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id), klaerungsFlows: Object.values(KLAERUNG ?? {}) }),
   sicht: () => vorgangsAblage(db),
   einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),
   von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,

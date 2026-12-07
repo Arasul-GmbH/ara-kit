@@ -40,3 +40,34 @@ export const STUFEN = {
     { id: "abgelehnt", name: "Abgelehnt", abgelehnt: true },
   ],
 };
+
+/**
+ * Das Board mit einer Spalte je Stufe, die nach der ersten entscheidet. `STUFEN` nennt nur die eine Spalte der Freigabe (sie
+ * heißt wie die erste Stufe); entscheidet danach eine weitere („Inhaber“, „Leitung“), stand die Karte bis Kit 0.107.0 weiter
+ * unter der ersten, und wer aufs Board sah, hielt die erste für säumig (Fremdtests 12 und 14 nach K35). Jetzt kommt je weitere
+ * Stufe eine Spalte gleich hinter die der Freigabe, mit `wartet` (ihre Flows): dorthin rückt die Karte, solange diese Stufe
+ * entscheidet. Von Hand zieht niemand hinein, und über sie hinaus kommt eine Karte wie über die Freigabe: durch die Entscheidung.
+ *
+ *   `namen`     je Flow die Bezeichnung (NAMEN in kern/weiter.mjs); jeder Flow dort ist eine Stufe
+ *   `erster`    der Flow der ersten Stufe (ERSTER_FLOW), er hat die Spalte der Freigabe
+ *   `zwillinge` Flow zu dem Flow, dessen Zwilling er ist (eilig, nach der Klärung): er steht in dessen Spalte
+ */
+export function jeStufe(stufen, { namen = {}, erster = null, zwillinge = {} } = {}) {
+  const i = stufen.ablauf.findIndex((s) => s.freigabe);
+  if (i < 0) return stufen;
+  const freigabe = stufen.ablauf[i];
+  const stamm = (flow) => zwillinge[flow] ?? flow;
+  const ids = new Set([...stufen.ablauf, ...stufen.aus].map((s) => s.id));
+  const spalten = [];
+  for (const [flow, name] of Object.entries(namen)) {
+    if (zwillinge[flow] || flow === erster) continue;
+    // Ohne Stufe, die immer kommt, heißt die Spalte der Freigabe wie die erste bedingte: sie ist dann diese.
+    if (!erster && !spalten.length && name === freigabe.name) continue;
+    if (spalten.some((s) => s.name === name) || name === freigabe.name) continue;
+    const id = ids.has(flow) ? `stufe_${flow}` : flow;
+    ids.add(id);
+    spalten.push({ id, name, wartet: [flow, ...Object.keys(zwillinge).filter((z) => stamm(z) === flow)] });
+  }
+  if (!spalten.length) return stufen;
+  return { ...stufen, ablauf: [...stufen.ablauf.slice(0, i + 1), ...spalten, ...stufen.ablauf.slice(i + 1)] };
+}

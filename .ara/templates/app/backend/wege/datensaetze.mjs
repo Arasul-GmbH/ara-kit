@@ -91,7 +91,7 @@ function typ(anfrage) {
 }
 
 /** Wer alles sieht und ändert: ohne `felder` (eine App von vor 0.107.0) bleibt jede Angabe, wie sie ist. */
-const ALLE_FELDER = { sieht: () => true, aendert: () => true, angaben: (a) => a ?? {}, verboten: () => [], wer: () => "" };
+const ALLE_FELDER = { sieht: () => true, aendert: () => true, angaben: (a) => a ?? {}, verboten: () => [], wer: () => "", inRolle: () => true };
 
 export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALLE_FELDER }) {
   return async function bedienen(anfrage, antwort, pfad) {
@@ -99,7 +99,14 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
     const methode = anfrage.method;
     // Wer welches Feld sieht (`kern/sicht.mjs`): jeder Datensatz geht nur mit den Angaben hinaus, die der Fragende sehen darf.
     const seine = felder(anfrage) ?? ALLE_FELDER;
-    const gefiltert = (d) => (d ? { ...d, angaben: seine.angaben(d.angaben) } : d);
+    // Wer in eine Spalte ziehen darf, sagt der Plan (`ziehen` je Stand, „Wer zieht hierher“): eine Spalte ohne die Rolle des
+    // Fragenden steht für ihn nicht unter `darf.nach`, und Ziehen dorthin weist der Weg mit 403 ab (Fremdtest 13 nach K35).
+    const stufeVon = (id) => [...(kern.stufen?.ablauf ?? []), ...(kern.stufen?.aus ?? [])].find((s) => s.id === id) ?? null;
+    const darfZiehen = (id) => {
+      const s = stufeVon(id);
+      return !s?.ziehen?.length || (typeof seine.inRolle === "function" ? seine.inRolle(s.ziehen) : true);
+    };
+    const gefiltert = (d) => (d ? { ...d, angaben: seine.angaben(d.angaben), ...(d.darf ? { darf: { ...d.darf, nach: (d.darf.nach ?? []).filter(darfZiehen) } } : {}) } : d);
 
     if (pfad === "/stufen" && methode === "GET") {
       json(antwort, 200, kern.stufen);
@@ -155,6 +162,11 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
       const rumpf = await rumpfLesen(anfrage);
       if (!rumpf || typeof rumpf.stufe !== "string") {
         json(antwort, 400, { fehler: "Welche Stufe, stand nicht in der Anfrage." });
+        return true;
+      }
+      if (!darfZiehen(rumpf.stufe)) {
+        const s = stufeVon(rumpf.stufe);
+        json(antwort, 403, { fehler: `Nach „${s.name}“ zieht nur, wer dazu gehört: ${s.ziehen.join(", ")}.` });
         return true;
       }
       const { status, datensatz, vorgang: danach, fehler } = await kern.verschieben(vorgang, rumpf, wer, (id, wer) => einreichen(anfrage, id, wer), (id, satz) =>

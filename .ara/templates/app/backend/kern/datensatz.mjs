@@ -78,10 +78,23 @@ export function positionenLesen(roh) {
 /** Ohne Formular (eine App von vor 0.104.0): keine Angaben, und vollständig ist jeder Vorgang. */
 const OHNE_FORMULAR = { titel: "Neuer Vorgang", felder: [], angabenLesen: () => ({ angaben: {} }), vollstaendig: () => true };
 
-export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {} }) {
+export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {}, klaerungsFlows = [], sicht = null }) {
   const ablauf = stufen.ablauf;
   const freigabeIndex = ablauf.findIndex((stufe) => stufe.freigabe);
   const freigabe = ablauf[freigabeIndex];
+  // Hinter der Freigabe die Spalten der Stufen, die danach entscheiden (`wartet`, aus `jeStufe` in kern/stufen.mjs): wie die
+  // Freigabe selbst kommt eine Karte über sie nur durch die Entscheidung hinaus.
+  let letzteFreigabe = freigabeIndex;
+  while (ablauf[letzteFreigabe + 1]?.wartet) letzteFreigabe += 1;
+  // Was eingetragen sein muss, bevor ein Fall in eine Spalte kommt (`erstWenn`, aus „Erst wenn eingetragen“ im Plan), und
+  // was deshalb erst nach der Entscheidung eingetragen wird: die Bestätigung des Mieters gehört zum Erledigen, nicht zur
+  // Entscheidung über den Handwerker (Fremdtest 12 nach K35, Runde 4).
+  const leerWert = (w) => w === undefined || w === null || w === "";
+  const fehltFuer = (stufe, gespeichert) => (stufe?.erstWenn ?? []).filter((name) => leerWert(gespeichert?.angaben?.[name]));
+  const erstNachEntscheidung = new Set(ablauf.slice(letzteFreigabe + 1).flatMap((s) => s.erstWenn ?? []));
+  const bezeichnungVon = (name) => (formular.felder ?? []).find((f) => f.name === name)?.bezeichnung ?? name;
+  // Ein solches Feld steht nicht im Formular „Neu“ und wird erst nach der Entscheidung nachgetragen, wie ein Feld mit `nachher`.
+  if (erstNachEntscheidung.size) formular = { ...formular, felder: (formular.felder ?? []).map((f) => (erstNachEntscheidung.has(f.name) ? { ...f, nachher: true } : f)) };
   const abgelehnt = stufen.aus.find((stufe) => stufe.abgelehnt);
   const nebenAblauf = new Set(stufen.aus.map((stufe) => stufe.id));
   const index = (id) => ablauf.findIndex((stufe) => stufe.id === id);
@@ -115,10 +128,10 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         }
         return { stufe: ablauf[0].id, grund: null };
       case "genehmigt":
-        if (stufe && index(stufe) > freigabeIndex) return { stufe, grund: null };
+        if (stufe && index(stufe) > letzteFreigabe) return { stufe, grund: null };
         // Entschieden, und dann kam es anders („die Praxis will die Neuanfertigung gegen Rechnung nicht“): daneben, mit Grund.
         if (stufe && nebenAblauf.has(stufe) && stufe !== abgelehnt?.id) return { stufe, grund };
-        return { stufe: ablauf[freigabeIndex + 1]?.id ?? freigabe.id, grund: null };
+        return { stufe: ablauf[letzteFreigabe + 1]?.id ?? freigabe.id, grund: null };
       case "abgelehnt":
       case "abgelaufen":
         // Abgelehnt und dann abgeschlossen („erledigt, sobald der Ablehnungsbrief raus ist“): in der letzten Spalte, mit dem Grund.
@@ -127,33 +140,44 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
           stufe: abgelehnt?.id ?? freigabe.id,
           grund: vorgang.begruendung || (vorgang.status === "abgelaufen" ? "Die Frist der Freigabe ist abgelaufen." : grund),
         };
-      default:
-        // wartet, ohne entscheidung, ohne lauf: der Vorgang liegt in der Freigabe, mit seinem Hinweis.
-        return { stufe: freigabe.id, grund: null };
+      default: {
+        // wartet, ohne entscheidung, ohne lauf: der Vorgang liegt in der Spalte der Stufe, die gerade entscheidet (die Freigabe,
+        // oder die Spalte einer späteren Stufe), mit seinem Hinweis.
+        const jetzt = vorgang.flow || null;
+        // Zurück zur Klärung nach dem Nein einer späteren Stufe, und die frühere entscheidet noch einmal (der Zwilling nach der
+        // Klärung, oder „liegt zur Klärung wieder bei“): in der Spalte der Klärung, mit dem Satz dazu. Der Plan sagt „In Klärung:
+        // nach dem Nein des Inhabers“, und dort suchte der Inhaber den Fall (Fremdtest 11 nach K35, Runde 4).
+        const klaerung = stufen.aus.find((s) => s.klaerung);
+        if (vorgang.status === "wartet" && klaerung && jetzt && (klaerungsFlows.includes(jetzt) || /zur Klärung wieder bei/.test(vorgang.hinweis ?? ""))) {
+          return { stufe: klaerung.id, grund: vorgang.hinweis ?? null };
+        }
+        const spalte = jetzt ? ablauf.find((s) => Array.isArray(s.wartet) && s.wartet.includes(jetzt)) : null;
+        return { stufe: (spalte ?? freigabe).id, grund: null };
+      }
     }
   }
 
   /** Wohin dieser Vorgang gezogen werden darf. Dieselbe Regel wie in `verschieben`, ohne Grund. */
-  function erlaubteZiele(vorgang, aktuell) {
+  function erlaubteZiele(vorgang, aktuell, gespeichert = null, { angabenPruefen = true } = {}) {
     const ziele = [];
     for (const stufe of ablauf) {
       const i = index(stufe.id);
       if (stufe.id === aktuell) continue;
       if (vorgang.status === "in arbeit" && i <= freigabeIndex) ziele.push(stufe.id);
-      if (vorgang.status === "genehmigt" && i > freigabeIndex) ziele.push(stufe.id);
+      if (vorgang.status === "genehmigt" && i > letzteFreigabe) ziele.push(stufe.id);
     }
     // Ein abgelehnter Vorgang lässt sich abschließen: von „Abgelehnt“ in die letzte Spalte, und zurück (Fremdtest 13 und 14
     // nach K35, Runde 2: eine Zurückweisung, deren Brief raus ist, kam nie nach „Erledigt“).
     if (vorgang.status === "abgelehnt") {
       const ende = ablauf.at(-1)?.id;
-      if (ende && aktuell !== ende && index(ende) > freigabeIndex) ziele.push(ende);
+      if (ende && aktuell !== ende && index(ende) > letzteFreigabe) ziele.push(ende);
       if (abgelehnt && aktuell !== abgelehnt.id) ziele.push(abgelehnt.id);
     }
     if (vorgang.status === "in arbeit" || vorgang.status === "genehmigt") {
       // In die Klärung kommt ein Fall nur durch ein Nein, nicht von Hand (Fremdtest 13 und 14 nach K35, Runde 3).
       for (const stufe of stufen.aus) if (!stufe.abgelehnt && !stufe.klaerung && stufe.id !== aktuell) ziele.push(stufe.id);
     }
-    return ziele;
+    return angabenPruefen ? ziele.filter((id) => !fehltFuer([...ablauf, ...stufen.aus].find((s) => s.id === id), gespeichert).length) : ziele;
   }
 
   function auswahlName(wert) {
@@ -182,7 +206,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       angaben: gespeichert?.angaben ?? {},
       notizen: zahlen?.notizen ?? 0,
       anhaenge: zahlen?.anhaenge ?? 0,
-      darf: { aendern: darfAendern(vorgang), nach: erlaubteZiele(vorgang, stufe) },
+      darf: { aendern: darfAendern(vorgang), nach: erlaubteZiele(vorgang, stufe, gespeichert) },
     };
   }
 
@@ -245,6 +269,12 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         rumpf.angaben &&
         typeof rumpf.angaben === "object" &&
         (vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt" || (vorgang.status === "wartet" && nurNachher(rumpf.angaben)));
+      if (nachtrag && vorgang.status !== "genehmigt") {
+        const zuFrueh = Object.keys(rumpf.angaben).filter((name) => erstNachEntscheidung.has(name) && !leerWert(rumpf.angaben[name]));
+        if (zuFrueh.length) {
+          return { status: 409, datensatz: null, fehler: `${zuFrueh.map(bezeichnungVon).join(", ")} wird erst nach der Entscheidung eingetragen, wenn der Fall weitergeht.` };
+        }
+      }
       if (nachtrag) {
         // Der zweite Betrag nach einem Nein entsteht erst in der Klärung: vorher eingetragen, prüfte die Schwelle ihn statt des
         // ersten, und die spätere Stufe käme nicht vorher (Fremdtest 13 nach K35, Runde 2).
@@ -328,7 +358,11 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       const { stufe: aktuell } = stufeVon(vorgang, da);
       if (ziel === aktuell) return { status: 200, datensatz: await kern.holen(vorgang), vorgang, fehler: null };
       if (index(ziel) < 0 && !nebenAblauf.has(ziel)) return { status: 400, datensatz: null, vorgang, fehler: `Eine Stufe „${ziel}“ hat diese App nicht.` };
-      if (!erlaubteZiele(vorgang, aktuell).includes(ziel)) {
+      const fehlt = fehltFuer([...ablauf, ...stufen.aus].find((s) => s.id === ziel), da);
+      if (fehlt.length && erlaubteZiele(vorgang, aktuell, da, { angabenPruefen: false }).includes(ziel)) {
+        return { status: 409, datensatz: null, vorgang, fehler: `Nach „${nameVon(ziel)}“ erst, wenn eingetragen ist: ${fehlt.map(bezeichnungVon).join(", ")}.` };
+      }
+      if (!erlaubteZiele(vorgang, aktuell, da).includes(ziel)) {
         const satz =
           index(ziel) > freigabeIndex
             ? `Hinter „${freigabe.name}“ kommt ein Vorgang erst, wenn er freigegeben ist.`

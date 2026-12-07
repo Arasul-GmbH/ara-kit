@@ -189,7 +189,8 @@ function Nachtragen({ vorgang, leer }: { vorgang: number; leer: Feld[] }) {
 /** Die Kennzahlen der Übersicht: offen, in der Freigabe, diese Woche fällig, überfällig. */
 function Kennzahlen({ datensaetze, stufen }: { datensaetze: Datensatz[]; stufen: Stufen }) {
   const ende = new Set([stufen.ablauf.at(-1)?.id, ...stufen.aus.filter((s) => s.abgelehnt).map((s) => s.id)]);
-  const freigabe = stufen.ablauf.find((s) => s.freigabe)?.id;
+  // Die Freigabe und die Spalten der Stufen danach: überall dort wird entschieden.
+  const entscheidend = new Set(stufen.ablauf.filter((s) => s.freigabe || s.wartet?.length).map((s) => s.id));
   const offen = datensaetze.filter((d) => !ende.has(d.stufe));
   const ueberfaellig = offen.filter((d) => kartenFrist(d) === "ueberfaellig").length;
   return (
@@ -197,7 +198,7 @@ function Kennzahlen({ datensaetze, stufen }: { datensaetze: Datensatz[]; stufen:
       kennzeichen="kennzahlen"
       eintraege={[
         { zahl: offen.length, text: "offen" },
-        { zahl: datensaetze.filter((d) => d.stufe === freigabe).length, text: "in der Freigabe" },
+        { zahl: datensaetze.filter((d) => entscheidend.has(d.stufe)).length, text: "in der Freigabe" },
         { zahl: offen.filter((d) => ["heute", "woche"].includes(kartenFrist(d) ?? "")).length, text: "diese Woche fällig" },
         { zahl: ueberfaellig, text: "überfällig", warnung: ueberfaellig > 0 },
       ]}

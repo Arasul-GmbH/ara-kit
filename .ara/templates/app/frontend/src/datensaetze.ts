@@ -17,6 +17,8 @@ export interface Stufe {
   name: string;
   /** Die Stufe der Freigabe: hierher ziehen heißt einreichen. */
   freigabe?: boolean;
+  /** Die Spalte einer Stufe, die nach der ersten entscheidet: ihre Flows (`jeStufe` in backend/kern/stufen.mjs). */
+  wartet?: string[];
   /** Die Stufe daneben, in die das Gerät einen abgelehnten Vorgang legt. */
   abgelehnt?: boolean;
   /** Die Stufe daneben, in die ein Nein einen Fall zur Klärung legt; von Hand zieht niemand hinein. */
