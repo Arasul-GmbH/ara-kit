@@ -78,7 +78,7 @@ export function positionenLesen(roh) {
 /** Ohne Formular (eine App von vor 0.104.0): keine Angaben, und vollständig ist jeder Vorgang. */
 const OHNE_FORMULAR = { titel: "Neuer Vorgang", felder: [], angabenLesen: () => ({ angaben: {} }), vollstaendig: () => true };
 
-export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {}, klaerungsFlows = [], sicht = null }) {
+export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {}, klaerungsFlows = [], wartetAuf = [], sicht = null }) {
   const ablauf = stufen.ablauf;
   const freigabeIndex = ablauf.findIndex((stufe) => stufe.freigabe);
   const freigabe = ablauf[freigabeIndex];
@@ -91,7 +91,10 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
   // Entscheidung über den Handwerker (Fremdtest 12 nach K35, Runde 4).
   const leerWert = (w) => w === undefined || w === null || w === "";
   const fehltFuer = (stufe, gespeichert) => (stufe?.erstWenn ?? []).filter((name) => leerWert(gespeichert?.angaben?.[name]));
-  const erstNachEntscheidung = new Set(ablauf.slice(letzteFreigabe + 1).flatMap((s) => s.erstWenn ?? []));
+  // Ein Feld, auf das eine Entscheidung wartet (`WARTET_AUF` in kern/weiter.mjs), gehört nicht dazu: es wird gerade für die
+  // Entscheidung nachgetragen, sonst hinge der Fall auf „Angabe fehlt“ für immer (Fremdtest 11 nach K36).
+  const fuerEntscheidung = new Set(wartetAuf);
+  const erstNachEntscheidung = new Set(ablauf.slice(letzteFreigabe + 1).flatMap((s) => s.erstWenn ?? []).filter((name) => !fuerEntscheidung.has(name)));
   const bezeichnungVon = (name) => (formular.felder ?? []).find((f) => f.name === name)?.bezeichnung ?? name;
   // Ein solches Feld steht nicht im Formular „Neu“ und wird erst nach der Entscheidung nachgetragen, wie ein Feld mit `nachher`.
   if (erstNachEntscheidung.size) formular = { ...formular, felder: (formular.felder ?? []).map((f) => (erstNachEntscheidung.has(f.name) ? { ...f, nachher: true } : f)) };
@@ -289,7 +292,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         const berichtigen = (name) => vorgang.status === "wartet" && ersteStufeEntscheidet(vorgang) && (formular.felder ?? []).some((f) => f.name === name && f.nachher);
         const belegt = Object.keys(rumpf.angaben).filter((name) => !berichtigen(name) && da.angaben?.[name] !== undefined && da.angaben?.[name] !== null && da.angaben?.[name] !== "");
         if (belegt.length) {
-          return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist ${vorgang.status === "wartet" ? "eingereicht" : "genehmigt"}; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.join(", ")}). Nachtragen geht nur in leere Felder.` };
+          const wie = vorgang.status === "wartet" ? "eingereicht" : vorgang.status === "genehmigt" ? "genehmigt" : "in der Freigabe";
+          return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist ${wie}; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.join(", ")}). Nachtragen geht nur in leere Felder.` };
         }
       }
       // Ein Feld, das erst nach der Freigabe entsteht (`nachher`), setzt nicht, wer einreicht: sonst setzte er die Bedingung einer Stufe selbst.

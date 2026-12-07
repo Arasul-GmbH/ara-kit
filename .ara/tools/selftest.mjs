@@ -6872,6 +6872,9 @@ await checkAsync("Das Muster Belege trennt Dokumente und Auslesungen je Mandant,
     const bericht = addPatterns(wurzel, ["documents", "extract", "clients", "receipts"], { id: "probe", name: "Probe" });
     assert(!bericht.missing.length && !bericht.hand.length, `das Einhängen braucht Handarbeit: ${JSON.stringify(bericht)}`);
     const server = join(paket, "server.mjs");
+    // Jede Naht trifft die frische Vorlage, auch die freiwilligen (K36: der Nachtrag lief mit Muster 7 ins Leere).
+    assert(!bericht.next.some((z) => z.startsWith("backend/server.mjs")), `eine Naht trifft die Vorlage nicht: ${bericht.next.join(" | ")}`);
+    assert(!/vorgangsKern\.nachgetragen\(/.test(readFileSync(server, "utf8")), "der Nachtrag fragt mit Muster 7 den Kern ohne Sicht");
     writeFileSync(join(paket, ARRANGEMENT_FILE), arrangementFile(appArrangement(kontrakt, { device: "selbsttest", date: today() })));
 
     app = spawn("node", [server], {

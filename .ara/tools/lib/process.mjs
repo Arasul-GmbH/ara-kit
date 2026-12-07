@@ -1197,8 +1197,8 @@ export function planSections(sheet, sheetRef) {
           .map(
             ([r, m]) =>
               `- ${t(
-                `If no at ${r.stage.trim()}, the sheet names a second amount ("${m[0]}"): in the form a field of type amount with required "nach Nein" (e.g. "${m[1]} | Betrag | nach Nein"). It is entered in the clarification, the first amount stays as it was, and submitted again the threshold (${schwelleLesen(r.cases).text}) holds at the second one.`,
-                `Bei Nein der ${r.stage.trim()} nennt das Blatt einen zweiten Betrag („${m[0]}“): im Formular ein Feld vom Typ Betrag mit Pflicht „nach Nein“ (etwa „${m[1]} | Betrag | nach Nein“). Es wird in der Klärung eingetragen, der erste Betrag bleibt, wie er war, und neu eingereicht gilt die Schwelle (${schwelleLesen(r.cases).text}) am zweiten.`
+                `If no at ${r.stage.trim()}, the sheet names a second amount ("${m[0]}"): in the form a field of type amount with required "nach Nein" (e.g. "${m[0].charAt(0).toUpperCase()}${m[0].slice(1)} | Betrag | nach Nein"), a field of its own beside the first amount, never the field the regular way fills (Fremdtest 13 nach K36). It is entered in the clarification, the first amount stays as it was, and submitted again the threshold (${schwelleLesen(r.cases).text}) holds at the second one.`,
+                `Bei Nein der ${r.stage.trim()} nennt das Blatt einen zweiten Betrag („${m[0]}“): im Formular ein Feld vom Typ Betrag mit Pflicht „nach Nein“ (etwa „${m[0].charAt(0).toUpperCase()}${m[0].slice(1)} | Betrag | nach Nein“), ein eigenes Feld neben dem ersten Betrag, nie das Feld, das der gewöhnliche Weg füllt (Fremdtest 13 nach K36). Es wird in der Klärung eingetragen, der erste Betrag bleibt, wie er war, und neu eingereicht gilt die Schwelle (${schwelleLesen(r.cases).text}) am zweiten.`
               )}`
           ),
         // Ein Ausgang ohne Stufe danach: der Vorgang ist entschieden, und der nächste Schritt geschieht am Board.

@@ -40,8 +40,8 @@
     {
       "file": "backend/server.mjs",
       "optional": true,
-      "replace": "nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id) }),",
-      "with": "nachgetragen: (vorgang) => vorgangsKernJeSicht({ benutzer: NAME, alle: true }).nachgetragen(vorgang.id) }),",
+      "replace": "nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id)",
+      "with": "nachgetragen: (vorgang) => vorgangsKernJeSicht({ benutzer: NAME, alle: true }).nachgetragen(vorgang.id)",
       "hand": "die App hat noch kein Nachtragen (Vorlage ab Kit 0.104.0). Zieht sie es nach, fragt der Kern nach dem Nachtrag in einer Sicht, die den Vorgang sieht: vorgangsKernJeSicht({ benutzer: NAME, alle: true }).nachgetragen(id); der Kern ohne Namen sieht mit diesem Muster keinen Vorgang, und die bedingte Stufe käme nie."
     },
     {

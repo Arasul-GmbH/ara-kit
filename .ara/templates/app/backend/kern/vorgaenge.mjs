@@ -184,6 +184,8 @@ export function vorgaenge({
     bis.setHours(23, 59, 0, 0);
     return bis.toISOString();
   }
+  /** Ob die Frist der App am Vorgang (`frist_bis`) noch läuft. */
+  const fristLaeuft = (vorgang) => Boolean(vorgang?.frist_bis) && new Date(vorgang.frist_bis).getTime() > new Date(jetzt()).getTime();
   /** Der Vorgang, der eben an `welcher` zu warten begann, mit der Frist dieser Stufe. */
   async function mitFrist(vorgang, welcher) {
     if (!vorgang || typeof ablage.fristSetzen !== "function") return vorgang;
@@ -386,9 +388,13 @@ export function vorgaenge({
             ...neu,
             // Nennt das Blatt für die Stufe keine Frist, ist nichts überfällig: das Gerät hat nur nach seiner Zeit neu angefragt
             // (Fremdtest 12 nach K35: „Leitung“ ohne Frist trug nach einem Tag „überfällig“).
-            hinweis: !(frist[stufe] === null || (frist[stufe] === undefined && frist[stammVon(stufe)] === null))
+            // Läuft die Frist der App noch (`frist_bis`, „am selben Tag“ bis Tagesende), hat nur das Gerät nach seinen Minuten neu
+            // angefragt: der Vorgang ist noch nicht überfällig (Fremdtest 13 nach K36: Kühlware um 16 Uhr „überfällig“).
+            hinweis: !(frist[stufe] === null || (frist[stufe] === undefined && frist[stammVon(stufe)] === null)) && !(fristLaeuft(vorgang))
               ? `Die Frist von „${nameVon(stufe)}“ ist abgelaufen, ohne dass jemand entschieden hat. Die Stufe ist neu angefragt, der Vorgang ist überfällig.`
-              : `„${nameVon(stufe)}“ hat noch nicht entschieden; das Gerät hat die Stufe nach seiner Wartezeit neu angefragt. Eine Frist nennt das Blatt hier nicht.`,
+              : fristLaeuft(vorgang)
+                ? `„${nameVon(stufe)}“ hat noch nicht entschieden; das Gerät hat die Stufe nach seiner Wartezeit neu angefragt. Die Frist läuft noch bis ${new Date(vorgang.frist_bis).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}.`
+                : `„${nameVon(stufe)}“ hat noch nicht entschieden; das Gerät hat die Stufe nach seiner Wartezeit neu angefragt. Eine Frist nennt das Blatt hier nicht.`,
           });
         }
       } finally {
@@ -433,7 +439,7 @@ export function vorgaenge({
         status: "abgelehnt",
         entschieden_von: freigabe.entschieden_von || null,
         begruendung: freigabe.begruendung || null,
-        bemerkung: `${nameVon(stufe)}: „${wort}“${freigabe.begruendung ? `, Begründung: ${freigabe.begruendung}` : ""}.`,
+        bemerkung: `${nameVon(stufe)}: „${wort}“${freigabe.begruendung ? `, Begründung: ${String(freigabe.begruendung).trim().replace(/[.!?]+$/, "")}` : ""}.`,
         hinweis: null,
       });
     }

@@ -1174,7 +1174,8 @@ function readmeAusprobieren(name, fields, blatt = null) {
   // Fremdtest 11 nach K35: die README nannte ihn gleich, und wer probierte, fand ihn nicht).
   const wege = (erste?.ausgaenge ?? []).filter((a) => !a.ergaenzt).map((a) => `„${a.wort}“`);
   const spaeterWeg = (erste?.ausgaenge ?? []).find((a) => a.ergaenzt);
-  const wer = erste?.wer ? firstClause(erste.wer).replace(/[.\s]+$/, "") : null;
+  // Eine Klammer im Namen wird zum Komma: „(Qualitätsleitung (Frau Nowak …))“ las sich doppelt (Fremdtest 14 nach K36).
+  const wer = erste?.wer ? firstClause(erste.wer).replace(/[.\s]+$/, "").replace(/\s*\(([^()]*)\)/g, ", $1") : null;
   const alsWer = wer ? `Als ${/^(?:der|die|das|ein|eine|jede[rs]?)\b/i.test(wer) ? wer : `die Person, die „${spalte}“ entscheidet (${wer})`}` : "Als zweites Konto";
   // Die Schritte der Vorlage, wie sie sind: „Neu“ legt im Entwurf an, eingereicht wird auf dem Board (Fremdtest 3 nach Fremdtest 5).
   return [
@@ -1439,9 +1440,13 @@ function readmeSichtSchreiben(app) {
     return `${rolle} (${(w.konten ?? []).join(", ")})`;
   };
   const wort = (() => {
-    const roh = app.plans?.aktiv?.[0] ? akteAusText(readFileSync(join(app.dir, "plans", "aktiv", app.plans.aktiv[0].file), "utf8")) : null;
+    // Der aktive Plan, auch wenn `app.plans` ihn noch nicht kennt (das Muster kommt vor `--plan-aktiv`); `parseAkte` gibt
+    // `{ wort }` (Fremdtest 12 nach K36: „undefined“ statt „Häuser“).
+    const ordner = join(app.dir, "plans", "aktiv");
+    const datei = app.plans?.aktiv?.[0]?.file ?? (existsSync(ordner) ? readdirSync(ordner).filter((f) => f.endsWith(".md")).sort()[0] : null);
+    const roh = datei ? akteAusText(readFileSync(join(ordner, datei), "utf8")) : null;
     const w = roh && roh !== "-" ? parseAkte(roh) : null;
-    return w && !w.error ? w : { mehrzahl: "Akten", dativ: "Akte" };
+    return w?.wort ?? { mehrzahl: "Akten", dativ: "Akte" };
   })();
   const stufenKonten = [...new Set(Object.values(entscheider).flatMap((e) => e?.konten ?? []))];
   const zeilen = [];
@@ -1449,6 +1454,7 @@ function readmeSichtSchreiben(app) {
     const alle = (sicht?.alleAkten ?? []).map(konten);
     zeilen.push(
       `- **Welche Vorgänge**: jede Person sieht die ${wort.mehrzahl}, denen sie zugeordnet ist, und deren Vorgänge; die Verwaltung ordnet unter „${wort.mehrzahl}“ zu.` +
+        (/alleSehen:\s*true/.test(server) ? " Die Verwaltung (wer die Rolle des Administrators hat) sieht alle." : "") +
         (stufenKonten.length ? ` Wer laut Plan eine Stufe entscheidet (${stufenKonten.join(", ")}), sieht jede.` : "") +
         (alle.length ? ` Ebenso sehen jede, ohne zugeordnet zu sein: ${alle.join("; ")}.` : "")
     );
@@ -1484,8 +1490,9 @@ function readmeSichtSchreiben(app) {
     zeilen.push(`- **Anhänge**: ${formular.anhaenge.map((a) => `${a.bezeichnung}${a.pflicht ? " (Pflicht, bevor der Vorgang weitergeht)" : ""}`).join(", ")}. „Neu“ fragt danach, im Datensatz kommen sie unter „Anhänge“ dazu, auch während entschieden wird.`);
   }
   zeilen.push("- **Begründung**: was jemand zu seiner Entscheidung schreibt, steht danach am Vorgang unter „Notizen“; dort liest es, wer als Nächstes entscheidet.");
+  zeilen.push("  Die Begründung lesen alle, die den Vorgang sehen, auch wer ein eingeschränktes Feld nicht sieht: einen solchen Betrag nicht in die Begründung schreiben.");
   const abschnitt = `## Wer was sieht\n\n${zeilen.join("\n")}\n`;
-  const text = readFileSync(datei, "utf8");
+  const text = ausprobierenNachziehen(readFileSync(datei, "utf8"), { mitAkten, wort, formular, staende, namen, beiNein: weiterBlock(app.dir, "BEI_NEIN"), wartetAuf: weiterBlock(app.dir, "WARTET_AUF") });
   const neu = /^## Wer was sieht$/m.test(text)
     ? text.replace(/^## Wer was sieht\n[\s\S]*?(?=^## |(?![\s\S]))/m, `${abschnitt}\n`)
     : text.replace(/^## So probieren Sie sie aus$/m, `${abschnitt}\n## So probieren Sie sie aus`);
@@ -1494,15 +1501,81 @@ function readmeSichtSchreiben(app) {
 }
 
 /**
+ * Die Schritte unter „So probieren Sie sie aus“, nachgezogen auf das, was der Plan gebracht hat (Fremdtests 12 bis 14 nach
+ * K36): mit Muster 7 zuerst eine Akte zuordnen; ein Wert, der erst nachgetragen wird, beim Namen; und je späterer Stufe,
+ * was ihr Nein tut. Jedes Mal ganz, die eigenen Zeilen erkennt es am Anfang „Nein bei“.
+ */
+function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen, beiNein = {}, wartetAuf = {} }) {
+  const m = text.match(/^## So probieren Sie sie aus\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
+  if (!m) return text;
+  let teil = m[1];
+  const zuordnen = ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn dem ersten Konto zuordnen: ohne Zuordnung legt es keinen Vorgang an.`;
+  if (mitAkten && !teil.includes("dem ersten Konto zuordnen")) teil = teil.replace(/^(1\. .*?)$/m, (z) => `${z}${zuordnen}`);
+  // Nur was eine Entscheidung braucht (WARTET_AUF), nicht was erst zum Erledigen gehört („Erst wenn eingetragen“).
+  const danach = new Set([...(staende?.ablauf ?? []), ...(staende?.aus ?? [])].flatMap((s) => s.erstWenn ?? []));
+  const gewartet = new Set(Object.values(wartetAuf ?? {}).flat());
+  const spaeter = (formular?.felder ?? []).filter((f) => (gewartet.size ? gewartet.has(f.name) : f.nachher && !danach.has(f.name))).map((f) => `„${f.bezeichnung || f.name}“`);
+  const alt = " Entsteht der Wert erst später, ihn am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird.";
+  const neuSatz = spaeter.length
+    ? ` ${spaeter.join(", ")} ${spaeter.length > 1 ? "stehen" : "steht"} nicht in „Neu“: den Fall ohne anlegen und einreichen, dann am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird; erst damit entscheidet sich, ob die Stufe kommt.`
+    : "";
+  teil = teil.split(alt).join(neuSatz).replace(/ „[^“]+“(?:, „[^“]+“)* (?:steht|stehen) nicht in „Neu“: [^\n]*?ob die Stufe kommt\./g, neuSatz);
+  if (spaeter.length) teil = teil.replace(/Einen solchen Fall anlegen und sehen/g, "Einen solchen Fall durchspielen und sehen");
+  // Je spätere Stufe ihr Nein (BEI_NEIN): sonst probiert niemand die Klärung (Fremdtests 12 und 14 nach K36).
+  const klaerung = [...(staende?.ablauf ?? []), ...(staende?.aus ?? [])].find((s) => s.klaerung)?.name;
+  const abgelehnt = (staende?.aus ?? []).find((s) => s.abgelehnt)?.name ?? "Abgelehnt";
+  const nachNein = (formular?.felder ?? []).filter((f) => f.nachNein).map((f) => `„${f.bezeichnung || f.name}“`);
+  const erste = staende?.ablauf?.find((s) => s.freigabe)?.name;
+  const zeilen = teil.split("\n").filter((z) => !/^\d+\. Nein bei „/.test(z));
+  let nummer = Math.max(0, ...zeilen.map((z) => Number(z.match(/^(\d+)\. /)?.[1] ?? 0)));
+  const neinZeilen = [];
+  for (const [flow, n] of Object.entries(namen ?? {})) {
+    if (n === erste || /_eilig$|_klaerung$/.test(flow) || flow === "freigabe") continue;
+    const art = String(beiNein[flow] ?? "abgelehnt");
+    const was =
+      art === "klaeren"
+        ? `der Fall steht danach${klaerung ? ` in der Spalte „${klaerung}“` : " wieder in Arbeit"}, die Begründung unter „Notizen“${nachNein.length ? `; dort ${nachNein.join(", ")} eintragen und neu einreichen` : "; dort ändern und neu einreichen"}`
+        : art === "genehmigt"
+          ? "das Ja davor bleibt stehen, die Karte rückt weiter"
+          : art.startsWith("ausgang:") || art === "ohne"
+            ? null
+            : `der Fall steht unter „${abgelehnt}“, mit der Begründung`;
+    if (was) neinZeilen.push(`${++nummer}. Nein bei „${n}“: als die Person, die dort entscheidet, unter „Freigaben“ mit Begründung ablehnen; ${was}.`);
+  }
+  if (neinZeilen.length) {
+    const letzte = zeilen.reduce((i, z, j) => (/^\d+\. /.test(z) ? j : i), -1);
+    zeilen.splice(letzte + 1, 0, ...neinZeilen);
+  }
+  return text.replace(m[0], `## So probieren Sie sie aus\n${zeilen.join("\n")}`);
+}
+
+/**
  * Die Stände am Board und die Sicht je Feld aus dem aktiven Plan in die App schreiben (`lib/planteile.mjs`, K35), und
  * sagen, was geschah. `pruefen` gibt nur die Fehler, ohne zu schreiben: `--plan-aktiv` hält damit an, bevor es verschiebt.
  */
 function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   const formular = appFormular(app.dir);
-  const felderDesPlans = formular?.felder ?? formularAusPlan(planText).felder ?? [];
+  // Die Felder des Plans gehen vor: in einer frischen App steht noch das Formular der Vorlage, und „Erst wenn eingetragen“
+  // nennt ein Feld, das erst dieser Plan bringt (Fremdtests 11 und 12 nach K36). Nennt der Plan keine, das der App.
+  const ausPlan = formularAusPlan(planText).felder ?? [];
+  const felderDesPlans = ausPlan.length ? [...ausPlan, ...(formular?.felder ?? []).filter((f) => !ausPlan.some((p) => p.name === f.name))] : formular?.felder ?? [];
   const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir), felder: felderDesPlans });
   const sicht = sichtAusPlan(planText, felderDesPlans);
   const fehler = [...staende.fehler.map((f) => `${t(STAENDE_KOPF.en, STAENDE_KOPF.de)}: ${f}`), ...(sicht?.fehler ?? []).map((f) => `${t(SICHT_KOPF.en, SICHT_KOPF.de)}: ${f}`)];
+  // Ein Pflichtfeld in „Neu“, das nur Rollen ohne Konten eintragen: dann legt niemand einen Vorgang an (Fremdtest 13 nach K36).
+  for (const [name, r] of Object.entries(sicht?.regeln ?? {})) {
+    const feld = felderDesPlans.find((f) => f.name === name);
+    if (!feld?.pflicht || feld.nachher || feld.nachNein) continue;
+    const wer = r.aendern?.length ? r.aendern : r.sehen ?? [];
+    if (wer.length && wer.every((rolle) => (sicht.offen ?? []).includes(rolle))) {
+      fehler.push(
+        t(
+          `${SICHT_KOPF.en}: "${feld.bezeichnung || name}" is required in "New", but only ${wer.join(", ")} may enter it, and no account belongs to them yet: nobody could create a case. Ask under which accounts they work and write "- Accounts of the role <role>: <names>" (or "alle", as an assumption in the plan).`,
+          `${SICHT_KOPF.de}: „${feld.bezeichnung || name}“ ist in „Neu“ Pflicht, eintragen dürfen es aber nur ${wer.join(", ")}, und zu ihnen gehört noch kein Konto: niemand könnte einen Vorgang anlegen. Frag, unter welchen Konten sie arbeiten, und schreib „- Konten der Rolle <Rolle>: <Namen>“ (oder „alle“, als Annahme im Plan).`
+        )
+      );
+    }
+  }
   if (pruefen) return fehler;
   const zeilen = [];
   if (staende.staende && !staende.fehler.length && staendeSchreiben(app.dir, staende.staende, file)) {

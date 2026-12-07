@@ -598,6 +598,21 @@ test("die Frist der Stufe zählt Arbeitstage ohne Wochenende bis zum Abend und b
   assert.equal(new Date(w.ablage.zeilen.get(1).frist_bis).getDate(), 9, "neu eingereicht beginnt die Frist neu");
 });
 
+test("am selben Tag: fragt das Gerät nach seinen Minuten neu an, ist der Vorgang erst nach Tagesende überfällig", async () => {
+  const w = mitWeiche();
+  w.ablage.fristSetzen = async (id, bis) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), frist_bis: bis }), w.ablage.zeilen.get(id));
+  let uhr = new Date(2026, 11, 7, 8, 0); // Montag, 8 Uhr
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), name: "Probe", namen: { freigabe: "Prüfung" }, frist: { freigabe: { arbeitstage: 0 } }, jetzt: () => uhr });
+  await kern.anlegen({ titel: "Kühlware", text: "", von: "anna" });
+  await kern.einreichen(1);
+  uhr = new Date(2026, 11, 7, 16, 0);
+  w.stand.set("1", "abgelaufen");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "wartet");
+  assert.doesNotMatch(v.hinweis, /überfällig/, "um 16 Uhr läuft der Tag noch");
+  assert.match(v.hinweis, /Frist läuft noch/);
+});
+
 test("nach einem Nein mit Klärung geht der Fall an die Stufe, die das Blatt als klärend nennt, und ein Weg mit fehlender Angabe nennt den gewählten Ausgang", async () => {
   const w = mitWeiche();
   w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
@@ -834,6 +849,9 @@ test("„Erst wenn eingetragen“: nach Erledigt erst mit der Angabe, und die An
   assert.equal(spaeter.status, 200);
   const fertig = await kern.verschieben({ id: 1, status: "genehmigt" }, { stufe: "erledigt" }, "meier", async () => ({}));
   assert.equal(fertig.status, 200);
+  // Wartet eine Entscheidung auf dasselbe Feld (WARTET_AUF), geht der Nachtrag auch vorher: sonst hinge der Fall (Fremdtest 11 nach K36).
+  const beides = datensatz({ ablage: gespielt().ablage, stufen, auswahl: AUSWAHL, formular, wartetAuf: ["bestaetigung"] });
+  assert.equal((await beides.speichern({ id: 1, status: "angabe fehlt", flow: "freigabe" }, { angaben: { bestaetigung: "Anruf" } })).status, 200);
 });
 
 test("„Wer zieht hierher“: die Rolle aus dem Plan, sonst nicht", () => {
