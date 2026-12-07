@@ -718,6 +718,22 @@ test("zurück zur Klärung steht ein Vorgang daneben, mit dem Satz dazu, nicht i
   assert.equal(zurueck.stufe, "zurueckgestellt");
 });
 
+test("zurück aus der Klärung einer späteren Stufe startet die Weiche als Zwilling mit dem Ausgang der Klärung", async () => {
+  const w = mitWeiche();
+  w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber"), freigabe_klaerung: w.anschluss("freigabe_klaerung") }, name: "Probe", ...WEICHE, klaerung: { freigabe: "freigabe_klaerung" }, beiNein: { freigabe_inhaber: "klaeren" }, klaerenAn: { freigabe_inhaber: "freigabe" }, namen: { freigabe: "Prüfung", freigabe_inhaber: "Inhaber" } });
+  await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern.einreichen(1);
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "labor");
+  await kern.auflisten();
+  w.stand.set("2", "abgelehnt");
+  const [v] = await kern.auflisten();
+  assert.deepEqual(w.gestartet, ["freigabe", "freigabe_inhaber", "freigabe_klaerung"]);
+  assert.equal(v.status, "wartet");
+  assert.match(v.hinweis, /zur Klärung wieder bei „Prüfung“/);
+});
+
 test("ein Ausgang erst nach der Klärung gilt beim ersten Mal an der Weiche nicht, beim zweiten Mal schon", async () => {
   const w = mitWeiche();
   w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));

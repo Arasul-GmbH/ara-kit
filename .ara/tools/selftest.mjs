@@ -18245,7 +18245,11 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
     const lFrei = readFileSync(join(lDir, "flows", "freigabe.md"), "utf8");
     const lInhaber = readFileSync(join(lDir, "flows", "freigabe_inhaber.md"), "utf8");
-    assert(/ausgaenge: \["Labor", "Praxis", "Nacharbeit"\]/.test(lFrei) && /„Labor“/.test(lFrei) && /„Praxis“/.test(lFrei), `die Weiche steht nicht im Flow der Prüfung: ${lFrei}`);
+    assert(/ausgaenge: \["Labor", "Praxis"\]/.test(lFrei) && /„Labor“/.test(lFrei) && /„Praxis“/.test(lFrei) && !/Nacharbeit/.test(lFrei), `die Weiche steht nicht im Flow der Prüfung, oder „Nacharbeit“ steht schon bei der ersten Prüfung: ${lFrei}`);
+    // Runde 3 nach K35: „Nacharbeit“ bringt erst die Klärung nach dem Nein des Inhabers; sie steht am Zwilling, den die App dann startet.
+    const lKlaer = join(lDir, "flows", "freigabe_klaerung.md");
+    assert(existsSync(lKlaer) && /ausgaenge: \["Labor", "Praxis", "Nacharbeit"\]/.test(readFileSync(lKlaer, "utf8")) && /^name: freigabe_klaerung$/m.test(readFileSync(lKlaer, "utf8")), "der Zwilling der Klärung mit „Nacharbeit“ fehlt");
+    assert(/KLAERUNG = \{\n {2}freigabe: "freigabe_klaerung"/.test(readFileSync(join(lDir, "backend", "kern", "weiter.mjs"), "utf8")) && /freigabe_klaerung: anschluss\(/.test(readFileSync(join(lDir, "backend", "server.mjs"), "utf8")), "KLAERUNG oder der Anschluss des Zwillings fehlt");
     assert(/^# Zweig: freigabe=labor; andere: praxis, nacharbeit\./m.test(lInhaber) && /^# Ausgang: Labor$/m.test(lInhaber), "der Flow des Inhabers nennt seinen Zweig nicht");
     let weiterText = readFileSync(join(lDir, "backend", "kern", "weiter.mjs"), "utf8");
     assert(/freigabe: \{ labor: \{ wort: "Labor"/.test(weiterText) && /freigabe_inhaber: "klaeren"/.test(weiterText) && /^ {2}freigabe: null, \/\/ Prüfung: Person/m.test(weiterText), `AUSGAENGE, BEI_NEIN oder ENTSCHEIDER fehlen: ${weiterText}`);
