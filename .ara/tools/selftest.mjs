@@ -18342,6 +18342,15 @@ await checkAsync("K38: Wer entscheidet, folgt dem Prozessblatt: admin oder alle 
     // Die Namen aus „Wer entscheidet“, und was eine Zeile im Plan sagt.
     assert(JSON.stringify(ent.namenAusBlatt("eine Technikerin (Frau Graf oder Frau Ilić)")) === '["Graf","Ilić"]' && JSON.stringify(ent.namenAusBlatt("die Leiterin Technik")) === "[]" && ent.kontoForm("Brückner") === "brueckner" && ent.kontoForm("Szymańska") === "szymanska", "die Namen aus dem Blatt werden falsch gelesen");
     assert(ent.antwortLesen("Annahme: admin").art === "admin" && ent.antwortLesen("alle").art === "alle" && ent.antwortLesen("offen. Frage für /app: x. Vorschlag aus dem Blatt: graf").art === "offen" && JSON.stringify(ent.antwortLesen("Annahme: graf, ilic").konten) === '["graf","ilic"]', "die Antwort im Plan wird falsch gelesen");
+    // Der Eilfall mit Nebensatz: „bei einem Auto, das nicht mehr fährt“ ist nicht jedes Auto (Fremdtest 15 nach K38, Runde 1).
+    const eil = proc.eilFristAusText("innerhalb eines Arbeitstags, bei einem Auto, das nicht mehr fährt, am selben Tag", { frei: true });
+    assert(eil?.wort === "Auto fährt nicht mehr" && eil.arbeitstage === 0 && eil.text === "bei einem Auto, das nicht mehr fährt, am selben Tag" && proc.eilFristAusText("bei Notfall sofort")?.wort === "Notfall", `der Eilfall verliert seinen Nebensatz: ${JSON.stringify(eil)}`);
+    const serverText = readFileSync(join(ROOT, ".ara", "templates", "app", "backend", "server.mjs"), "utf8");
+    const stueck = serverText.slice(serverText.indexOf("const alsKennung"), serverText.indexOf("const pflichtfelderDa"));
+    const modul = await import(`data:text/javascript,${encodeURIComponent(`const angabenVon = async (v) => v.angaben;\n${stueck}\nexport { eilFall };`)}`);
+    const faellt = (angaben, wort = "Auto fährt nicht mehr") => modul.eilFall({ angaben }, wort);
+    assert((await faellt({ auto_faehrt_noch: "nein" })) && !(await faellt({ auto_faehrt_noch: "ja" })) && (await faellt({ auto_faehrt_nicht_mehr: "ja" })) && !(await faellt({ auto_faehrt_nicht_mehr: "nein" })) && !(await faellt({ autotyp: "ja" })), "eilFall liest „Auto fährt noch“ nicht umgekehrt");
+    assert((await faellt({ dringlichkeit: "Notfall" }, "Notfall")) && (await faellt({ hygienebereich: "ja" }, "Hygienebereichen")) && !(await faellt({ dringlichkeit: "normal" }, "Notfall")), "eilFall erkennt Notfall oder ein gebeugtes Wort nicht mehr");
     const l = join(work, "reklamationen.md");
     writeFileSync(l, BLATT_K34_LABOR);
     const sheet = proc.parseSheet(l);
@@ -18399,7 +18408,7 @@ await checkAsync("K38: Wer entscheidet, folgt dem Prozessblatt: admin oder alle 
     run = tool("app.mjs", ["--app", name, "--formular"], "", env);
     assert(run.status !== 0 && /Stufe „Prüfung“/.test(`${run.stdout}${run.stderr}`) && /^ {2}freigabe: \{ konten: \["brueckner"\] \},/m.test(readFileSync(weiterDatei, "utf8")), `--formular schreibt admin für Frau Brückner: ${run.stdout}${run.stderr}`);
     writeFileSync(aktiv, aktivText);
-    return "admin, alle und offen halten an, mit dem Vorschlag aus dem Blatt; ENTSCHEIDER von Hand weiter gefasst hält --build und process.mjs --check; ein eindeutiges Konto vom Gerät kommt ohne Frage in den Plan";
+    return "Eilfall mit Nebensatz und umgekehrtem Feld; admin, alle und offen halten an, mit dem Vorschlag aus dem Blatt; ENTSCHEIDER von Hand weiter gefasst hält --build und process.mjs --check; ein eindeutiges Konto vom Gerät kommt ohne Frage in den Plan";
   } finally {
     rmSync(work, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });

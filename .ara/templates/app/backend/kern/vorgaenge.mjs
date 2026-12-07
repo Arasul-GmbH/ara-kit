@@ -345,6 +345,31 @@ export function vorgaenge({
       }
     }
 
+    // Nicht genannt (K38, Fremdtests 11 und 15 nach K38, Runde 1): nennt `ENTSCHEIDER` für die Stufe Konten, zählt nur deren
+    // Entscheidung. Die App nennt sie dem Gerät beim Start; lässt das Gerät doch jemand anderen entscheiden (ein Administrator,
+    // der den Kreis in der Verwaltung weiter zog), zählt es nicht, und die Stufe wird neu angefragt.
+    if (freigabe.entschieden_von && (stand === "genehmigt" || stand === "abgelehnt")) {
+      const stufe = stammVon(vorgang.flow || flow);
+      const soll = entscheider[stufe];
+      if (Array.isArray(soll?.konten) && soll.konten.length && !soll.konten.includes(freigabe.entschieden_von)) {
+        await melde(vorgang, "nicht gezählt", freigabe.entschieden_von, { grund: "nicht genannt", flow: stufe });
+        const satz = `${freigabe.entschieden_von} hat „${nameVon(stufe)}“ entschieden, entscheiden soll laut Plan ${soll.konten.join(" oder ")}. Die Entscheidung zählt nicht`;
+        if (typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
+          unterwegs.add(vorgang.id);
+          try {
+            const { lauf, flow: gestartet } = await starten(vorgang, stufe);
+            if (lauf !== null) {
+              const neu = await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? stufe });
+              return await ablage.fortschreiben(vorgang.id, { ...neu, hinweis: `${satz}; die Stufe ist neu angefragt.` });
+            }
+          } finally {
+            unterwegs.delete(vorgang.id);
+          }
+        }
+        return await ablage.fortschreiben(vorgang.id, { ...vorgang, status: "ohne entscheidung", hinweis: `${satz}; der Vorgang muss neu eingereicht werden.` });
+      }
+    }
+
     // Vier Augen (Fremdtest 11 nach K37, Runde 1): wer an diesem Vorgang schon eine andere Stufe entschieden hat, entscheidet
     // diese nicht; ebenso, wer in der Klärung den Wert nach dem Nein eintrug (`klaerung`, wege/datensaetze.mjs). „Frau Brückner wählt Labor“ und „der Inhaber stimmt zu“ sind zwei Menschen, auch wenn beide Administratoren
     // sind und der Kreis am Gerät beide nennt. Nennt `ENTSCHEIDER` für diese Stufe genau dieses eine Konto, gilt das Blatt.

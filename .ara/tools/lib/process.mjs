@@ -753,13 +753,22 @@ export function eilFristAusText(text, { frei = false } = {}) {
   const s = String(text ?? "").replace(/\s+/g, " ");
   const m = s.match(EIL_WORT) ?? (frei ? s.match(EIL_FREI) : null);
   if (!m) return null;
-  const rest = s.slice(m.index + m[0].length).split(/[.;]/)[0];
+  let rest = s.slice(m.index + m[0].length).split(/[.;]/)[0];
+  // „bei einem Auto, das nicht mehr fährt, am selben Tag“: der Nebensatz gehört zum Wort, sonst gälte jedes „Auto“ als eilig,
+  // auch eines, das noch fährt (Fremdtest 15 nach K38). Das Verb rückt nach vorn: „Auto fährt nicht mehr“.
+  let satz = "";
+  const neben = rest.match(/^,\s*(?:das|der|die|dem|den|welche[rsmn]?|which|that|who)\s+([^,]+?)\s*,/i);
+  if (neben && !/^(?:bei|im|in|für|am|innerhalb|bis|sofort)\b/i.test(neben[1])) {
+    const worte = neben[1].trim().split(/\s+/);
+    satz = worte.length > 1 && /^(?:das|der|die|dem|den|welche[rsmn]?)$/i.test(neben[0].match(/^,\s*(\S+)/)[1]) ? [worte[worte.length - 1], ...worte.slice(0, -1)].join(" ") : worte.join(" ");
+    rest = rest.slice(neben[0].length);
+  }
   const wort = m[1].replace(/^dringende[nm]?\s+f[aä]ll\w*$/i, "dringend").replace(/^(notf[aä]ll|eilf[aä]ll)\w*$/i, (_, w) => `${w.charAt(0).toUpperCase()}${w.slice(1)}`);
   const sofort = SOFORT.test(rest);
   const arbeitstage = sofort ? null : arbeitstageAusWann(rest);
   const minuten = sofort ? 60 : arbeitstage !== null ? geraeteMinutenFuerArbeitstage(arbeitstage) : fristAusWann(rest);
   if (!minuten) return null;
-  return { wort: /^notf/i.test(wort) ? "Notfall" : /^eilf/i.test(wort) ? "Eilfall" : wort, minuten, ...(arbeitstage !== null ? { arbeitstage } : {}), text: `${m[0]}${rest}`.trim() };
+  return { wort: /^notf/i.test(wort) ? "Notfall" : /^eilf/i.test(wort) ? "Eilfall" : satz ? `${wort} ${satz}` : wort, minuten, ...(arbeitstage !== null ? { arbeitstage } : {}), text: `${m[0]}${neben ? neben[0] : ""}${rest}`.trim() };
 }
 
 /** Die kürzere Frist einer Stufe aus dem, was das Blatt zu ihr sagt (Schritt des Entscheiders, Zeile der Entscheidung). */
@@ -1217,8 +1226,8 @@ export function planSections(sheet, sheetRef) {
           .map(
             (e) =>
               `- ${t(
-                `"${e.eilig.text}" at the stage ${e.stufe}: such cases run in a twin of its flow (\`_eilig\`) with \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " (\"immediately\" taken as one hour)" : ""}${e.eilig.arbeitstage === 0 ? " (\"the same day\": the card turns overdue at the end of that working day, the device asks again after eight hours)" : ""}. The app recognises the case by a detail of the form that reads "${e.eilig.wort}" (a choice with that value, or a yes in a field of that name).`,
-                `„${e.eilig.text}“ bei der Stufe ${e.stufe}: solche Fälle laufen in einem Zwilling ihres Flows (\`_eilig\`) mit \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " („sofort“ als eine Stunde gelesen)" : ""}${e.eilig.arbeitstage === 0 ? " („am selben Tag“: die Karte wird am Ende dieses Arbeitstags überfällig, das Gerät fragt nach acht Stunden neu an)" : ""}. Die App erkennt den Fall an einer Angabe des Formulars, die „${e.eilig.wort}“ lautet (eine Auswahl mit diesem Wert, oder ein Ja in einem Feld dieses Namens).`
+                `"${e.eilig.text}" at the stage ${e.stufe}: such cases run in a twin of its flow (\`_eilig\`) with \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " (\"immediately\" taken as one hour)" : ""}${e.eilig.arbeitstage === 0 ? " (\"the same day\": the card turns overdue at the end of that working day, the device asks again after eight hours)" : ""}. The app recognises the case by a detail of the form that reads "${e.eilig.wort}" (a choice with that value, or a yes in a field of that name${/\b(?:nicht|kein\w*|not|no)\b/i.test(e.eilig.wort) ? ", or a no in a field that asks the same without the negation" : ""}).`,
+                `„${e.eilig.text}“ bei der Stufe ${e.stufe}: solche Fälle laufen in einem Zwilling ihres Flows (\`_eilig\`) mit \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " („sofort“ als eine Stunde gelesen)" : ""}${e.eilig.arbeitstage === 0 ? " („am selben Tag“: die Karte wird am Ende dieses Arbeitstags überfällig, das Gerät fragt nach acht Stunden neu an)" : ""}. Die App erkennt den Fall an einer Angabe des Formulars, die „${e.eilig.wort}“ lautet (eine Auswahl mit diesem Wert, oder ein Ja in einem Feld dieses Namens${/\b(?:nicht|kein\w*|not|no)\b/i.test(e.eilig.wort) ? ", oder ein Nein in einem Feld, das dasselbe ohne Verneinung fragt" : ""}).`
               )}`
           ),
         // Ein zweiter Betrag nach einem Nein („spricht über eine kleinere Gutschrift“, „holt einen zweiten Kostenvoranschlag ein“):
