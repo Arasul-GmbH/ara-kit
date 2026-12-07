@@ -64,12 +64,26 @@ function artVon(wort) {
 }
 
 /**
+ * Wohin ein Nein in dieser App führt, aus `BEI_NEIN` in `backend/kern/weiter.mjs`: `{ klaeren, ablehnen }`, oder `null`
+ * ohne lesbaren Block. `klaeren`: ein Nein gibt den Fall zurück in Arbeit; `ablehnen`: ein Nein (oder ein Nein-Ausgang)
+ * legt ihn unter Abgelehnt.
+ */
+export function neinWege(dir) {
+  const datei = join(dir, "backend", "kern", "weiter.mjs");
+  if (!existsSync(datei)) return null;
+  const m = readFileSync(datei, "utf8").match(/^export const BEI_NEIN = \{([\s\S]*?)^\};/m);
+  if (!m) return null;
+  const werte = [...m[1].matchAll(/^\s*[A-Za-z0-9_]+\s*:\s*"([^"]*)"/gm)].map((x) => x[1]);
+  return { klaeren: werte.includes("klaeren"), ablehnen: werte.some((w) => w === "abgelehnt" || w.startsWith("ausgang:")) };
+}
+
+/**
  * Die Stände aus dem Plan: `{ staende: { ablauf, aus }, fehler, hinweise }`, `staende` `null` ohne Tabelle (dann bleiben
  * die der App). Eine Zeile je Spalte, in der Reihenfolge des Ablaufs, Spalten „Stand“, „Art“, „Was dort geschieht“.
  * Genau eine Freigabe im Ablauf (dort entscheidet die Stufe), davor der Anfang, danach mindestens eine Spalte (dorthin
  * rückt ein entschiedener Vorgang von selbst); daneben genau eine „abgelehnt“.
  */
-export function staendeAusPlan(planText, { bisher = null } = {}) {
+export function staendeAusPlan(planText, { bisher = null, wege = null } = {}) {
   const teil = abschnitt(planText, [STAENDE_KOPF.de, STAENDE_KOPF.en]);
   const ergebnis = { staende: null, fehler: [], hinweise: [] };
   if (!teil || !teil.tabelle.length) return ergebnis;
@@ -102,6 +116,20 @@ export function staendeAusPlan(planText, { bisher = null } = {}) {
     if (art === "abgelehnt") eintrag.abgelehnt = true;
     (art === "daneben" || art === "abgelehnt" ? aus : ablauf).push({ ...eintrag, art });
   }
+  // Was ein Nein in dieser App tut, braucht seine Spalte, und eine Spalte, in die nichts führt, steht nur leer da
+  // (Fremdtest 11, 12, 13 und 14 nach K35, Runde 2: ohne Spalte daneben stand der Fall nach dem Nein wieder im Entwurf,
+  // „Abgelehnt“ blieb leer, weil kein Nein ablehnt).
+  if (wege?.klaeren && !aus.some((s) => s.art === "daneben")) {
+    const name = t("In clarification", "In Klärung");
+    aus.unshift({ id: alteId(name) ?? "klaerung", name, was: t("back after a no, with the reason; resubmitted it goes to the stage again", "nach einem Nein zurück in Arbeit, mit dem Grund; neu eingereicht geht der Fall wieder an die Stufe"), art: "daneben", vomKit: true });
+    ergebnis.hinweise.push(t(`After a no the case goes back for clarification; the plan has no column beside for it, so the kit adds "${name}".`, `Nach einem Nein geht der Fall zur Klärung zurück; der Plan hat dafür keine Spalte daneben, das Kit setzt „${name}“ dazu.`));
+  }
+  if (wege && !wege.ablehnen) {
+    for (const s of aus.filter((x) => x.abgelehnt)) {
+      aus.splice(aus.indexOf(s), 1);
+      ergebnis.hinweise.push(t(`No no in this app rejects a case, so the column "${s.name}" would stay empty; the board leaves it out.`, `Kein Nein in dieser App lehnt einen Fall ab, die Spalte „${s.name}“ bliebe leer; das Board lässt sie weg.`));
+    }
+  }
   const freigaben = ablauf.filter((s) => s.freigabe);
   if (freigaben.length !== 1) {
     ergebnis.fehler.push(
@@ -117,7 +145,7 @@ export function staendeAusPlan(planText, { bisher = null } = {}) {
     ergebnis.fehler.push(t("After the approval at least one column follows: there a decided case moves by itself.", "Nach der Freigabe kommt mindestens eine Spalte: dorthin rückt ein entschiedener Vorgang von selbst."));
   }
   if (ablauf.some((s, k) => s.art === "anfang" && k > i && i >= 0)) ergebnis.fehler.push(t("The start stands before the approval.", "Der Anfang steht vor der Freigabe."));
-  if (aus.filter((s) => s.abgelehnt).length !== 1) {
+  if (!(wege && !wege.ablehnen) && aus.filter((s) => s.abgelehnt).length !== 1) {
     ergebnis.fehler.push(
       t(
         `Exactly one column beside has the kind "rejected" (there a rejected case stands, with the reason); here ${aus.filter((s) => s.abgelehnt).length}.`,
@@ -127,7 +155,7 @@ export function staendeAusPlan(planText, { bisher = null } = {}) {
   }
   if (ablauf.length + aus.length > 10) ergebnis.hinweise.push(t("More than ten columns: on a laptop the board then scrolls sideways.", "Mehr als zehn Spalten: am Laptop läuft das Board dann seitwärts."));
   const ohneArt = (s) => {
-    const { art, ...rest } = s;
+    const { art, vomKit, ...rest } = s;
     return rest;
   };
   ergebnis.staende = { ablauf: ablauf.map(ohneArt), aus: aus.map(ohneArt) };

@@ -888,7 +888,7 @@ export function klaerungsAusgaenge(sheet, rows = sheet.decisions.rows.filter((r)
     const nachOb = String(r.no ?? "").split(/\bob\b|\bwhether\b/i).slice(1).join(" ");
     const wort = nachOb.match(/(?<![\p{L}])(?!(?:Ein|Eine|Einen|Der|Die|Das)\b)([A-ZÄÖÜ][\p{L}-]{2,})/u)?.[1];
     if (!wort || parseAusgaenge(w.outcomes).some((a) => flach(a.wort) === flach(wort))) continue;
-    ergaenzt.set(w, { wort, kennung: slugAusgang(wort), schritt: "ende", ergaenzt: true, weiter: `der Fall ist erledigt (${wort} nach der Klärung, die „${r.stage.trim()}“ mit ihrem Nein angestoßen hat)` });
+    ergaenzt.set(w, { wort, kennung: slugAusgang(wort), schritt: "ende", ergaenzt: true, weiter: `erst nach der Klärung, die „${r.stage.trim()}“ mit ihrem Nein anstößt; dann kommt keine Stufe mehr` });
   }
   return ergaenzt;
 }

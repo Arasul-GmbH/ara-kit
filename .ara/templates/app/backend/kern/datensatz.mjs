@@ -100,7 +100,9 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         // Zurück zur Klärung nach einem Nein (oder nach einer abgelaufenen Frist): nicht im Entwurf, als wäre nie entschieden
         // worden, sondern daneben, mit dem Satz dazu (Fremdtest 13 nach K35: nach dem Nein des Geschäftsführers stand
         // der Schaden wieder unter „Entwurf“, obwohl auf Kulanz entschieden war).
-        if (!stufe && vorgang.flow && vorgang.hinweis) {
+        // Gespeichert ist dann oft noch die Spalte der Freigabe (beim Einreichen geschrieben): auch sie heißt „nach dem Nein“
+        // (Fremdtest 14 nach K35, Runde 2: nach dem Nein der Geschäftsführerin stand der Fall wieder im Entwurf).
+        if ((!stufe || index(stufe) >= freigabeIndex) && vorgang.flow && vorgang.hinweis) {
           const daneben = stufen.aus.find((s) => !s.abgelehnt);
           if (daneben) return { stufe: daneben.id, grund: vorgang.hinweis };
         }
@@ -112,6 +114,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         return { stufe: ablauf[freigabeIndex + 1]?.id ?? freigabe.id, grund: null };
       case "abgelehnt":
       case "abgelaufen":
+        // Abgelehnt und dann abgeschlossen („erledigt, sobald der Ablehnungsbrief raus ist“): in der letzten Spalte, mit dem Grund.
+        if (stufe && stufe === ablauf.at(-1)?.id) return { stufe, grund: vorgang.begruendung || grund };
         return {
           stufe: abgelehnt?.id ?? freigabe.id,
           grund: vorgang.begruendung || (vorgang.status === "abgelaufen" ? "Die Frist der Freigabe ist abgelaufen." : grund),
@@ -130,6 +134,13 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       if (stufe.id === aktuell) continue;
       if (vorgang.status === "in arbeit" && i <= freigabeIndex) ziele.push(stufe.id);
       if (vorgang.status === "genehmigt" && i > freigabeIndex) ziele.push(stufe.id);
+    }
+    // Ein abgelehnter Vorgang lässt sich abschließen: von „Abgelehnt“ in die letzte Spalte, und zurück (Fremdtest 13 und 14
+    // nach K35, Runde 2: eine Zurückweisung, deren Brief raus ist, kam nie nach „Erledigt“).
+    if (vorgang.status === "abgelehnt") {
+      const ende = ablauf.at(-1)?.id;
+      if (ende && aktuell !== ende && index(ende) > freigabeIndex) ziele.push(ende);
+      if (abgelehnt && aktuell !== abgelehnt.id) ziele.push(abgelehnt.id);
     }
     if (vorgang.status === "in arbeit" || vorgang.status === "genehmigt") {
       for (const stufe of stufen.aus) if (!stufe.abgelehnt && stufe.id !== aktuell) ziele.push(stufe.id);
@@ -227,7 +238,16 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         typeof rumpf.angaben === "object" &&
         (vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt" || (vorgang.status === "wartet" && nurNachher(rumpf.angaben)));
       if (nachtrag) {
-        const belegt = Object.keys(rumpf.angaben).filter((name) => da.angaben?.[name] !== undefined && da.angaben?.[name] !== null && da.angaben?.[name] !== "");
+        // Der zweite Betrag nach einem Nein entsteht erst in der Klärung: vorher eingetragen, prüfte die Schwelle ihn statt des
+        // ersten, und die spätere Stufe käme nicht vorher (Fremdtest 13 nach K35, Runde 2).
+        const zuFrueh = (formular.felder ?? []).filter((f) => f.nachNein && rumpf.angaben[f.name] !== undefined && rumpf.angaben[f.name] !== null && rumpf.angaben[f.name] !== "");
+        if (zuFrueh.length) {
+          return { status: 409, datensatz: null, fehler: `${zuFrueh.map((f) => f.bezeichnung || f.name).join(", ")} wird erst nach einem Nein eingetragen, in der Klärung.` };
+        }
+        // Solange noch entschieden wird, lässt sich ein nachgetragenes Feld berichtigen (ein vertippter Schätzbetrag, Fremdtest 14
+        // nach K35, Runde 2); nach der Entscheidung bleibt, was entschieden wurde.
+        const berichtigen = (name) => vorgang.status === "wartet" && (formular.felder ?? []).some((f) => f.name === name && f.nachher);
+        const belegt = Object.keys(rumpf.angaben).filter((name) => !berichtigen(name) && da.angaben?.[name] !== undefined && da.angaben?.[name] !== null && da.angaben?.[name] !== "");
         if (belegt.length) {
           return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist ${vorgang.status === "wartet" ? "eingereicht" : "genehmigt"}; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.join(", ")}). Nachtragen geht nur in leere Felder.` };
         }
@@ -239,7 +259,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       if (!nachtrag && !ausKlaerung && rumpf.angaben && typeof rumpf.angaben === "object") {
         const spaeter = (formular.felder ?? []).filter((f) => f.nachher && rumpf.angaben[f.name] !== undefined && rumpf.angaben[f.name] !== null && rumpf.angaben[f.name] !== "");
         if (spaeter.length) {
-          return { status: 409, datensatz: null, fehler: `${spaeter.map((f) => f.bezeichnung || f.name).join(", ")} wird erst am genehmigten Vorgang nachgetragen, nicht beim Anlegen.` };
+          return { status: 409, datensatz: null, fehler: `${spaeter.map((f) => f.bezeichnung || f.name).join(", ")} wird erst nach dem Einreichen nachgetragen, nicht beim Anlegen.` };
         }
         // Der zweite Betrag nach einem Nein (`nachNein`) entsteht erst in der Klärung: wer anlegt, setzt ihn nicht selbst.
         const nachNein = (formular.felder ?? []).filter((f) => f.nachNein && rumpf.angaben[f.name] !== undefined && rumpf.angaben[f.name] !== null && rumpf.angaben[f.name] !== "");
@@ -327,7 +347,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       }
 
       const satz = String(grund ?? "").trim().slice(0, 500);
-      if (nebenAblauf.has(ziel) && !satz) return { status: 400, datensatz: null, vorgang, fehler: `Für „${nameVon(ziel)}“ fehlt der Grund.` };
+      if (nebenAblauf.has(ziel) && ziel !== abgelehnt?.id && !satz) return { status: 400, datensatz: null, vorgang, fehler: `Für „${nameVon(ziel)}“ fehlt der Grund.` };
       await ablage.schreiben({ ...da, stufe: ziel, grund: nebenAblauf.has(ziel) ? satz : null });
       await melde(vorgang, "verschoben", wer, { von: aktuell, nach: ziel, ...(satz ? { grund: satz } : {}) });
       return { status: 200, datensatz: await kern.holen(vorgang), vorgang, fehler: null };

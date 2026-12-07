@@ -135,12 +135,13 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
       {vorgang.hinweis && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
       {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name]))} />}
       {/* Nach einem Nein zur Klärung: der zweite Betrag (etwa die kleinere Gutschrift), bevor der Vorgang neu eingereicht wird. */}
-      {vorgang.status === "in arbeit" && vorgang.flow && datensatz && eintragbar.some((f) => f.nachNein && f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name])) && (
-        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachNein && f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name]))} />
+      {/* Auch wenn er schon steht: nach einem zweiten Nein wird er noch einmal geändert (Fremdtest 13 nach K35, Runde 2). */}
+      {vorgang.status === "in arbeit" && vorgang.flow && datensatz && eintragbar.some((f) => f.nachNein && f.sieht !== false) && (
+        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachNein && f.sieht !== false)} />
       )}
-      {/* Solange entschieden wird, nur was ohnehin nachgetragen wird: der Entscheider trägt es vor seiner Wahl ein. */}
-      {vorgang.status === "wartet" && datensatz && eintragbar.some((f) => f.nachher && f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name])) && (
-        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachher && f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name]))} />
+      {/* Solange entschieden wird, nur was ohnehin nachgetragen wird: der Entscheider trägt es vor seiner Wahl ein oder berichtigt es. */}
+      {vorgang.status === "wartet" && datensatz && eintragbar.some((f) => f.nachher && f.sieht !== false) && (
+        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachher && f.sieht !== false)} />
       )}
     </dl>
   );
@@ -284,7 +285,11 @@ export function Vorgaenge() {
                 .filter((vorgang) => jeVorgang.has(vorgang.id))
                 .map((vorgang) => {
                   const d = jeVorgang.get(vorgang.id)!;
-                  return { id: String(vorgang.id), stufe: d.stufe, titel: vorgang.titel, nummer: `Nr. ${vorgang.id}`, etikett: kartenEtikett(d) || undefined };
+                  // Bei wem ein wartender Fall liegt, sagt die Karte: die Spalte ist die der Freigabe, auch wenn schon eine spätere Stufe
+                  // entscheidet (Fremdtest 13 und 14 nach K35, Runde 2).
+                  const bei = vorgang.status === "wartet" ? werEntscheidet(vorgang) : null;
+                  const etikett = [bei ? `bei ${bei}` : "", kartenEtikett(d)].filter(Boolean).join(" · ");
+                  return { id: String(vorgang.id), stufe: d.stufe, titel: vorgang.titel, nummer: `Nr. ${vorgang.id}`, etikett: etikett || undefined };
                 });
               return (
                 <>

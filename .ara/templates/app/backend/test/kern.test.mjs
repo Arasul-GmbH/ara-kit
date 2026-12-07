@@ -90,12 +90,13 @@ const STUFEN = {
   ],
 };
 
-test("die Stufen der App sind gültig: genau eine Freigabe im Ablauf, genau eine Ablehnung daneben, jede Kennung einmal", () => {
+test("die Stufen der App sind gültig: genau eine Freigabe im Ablauf, höchstens eine Ablehnung daneben, jede Kennung einmal", () => {
   const ablauf = STUFEN_DER_APP.ablauf ?? [];
   const aus = STUFEN_DER_APP.aus ?? [];
   assert.equal(ablauf.filter((s) => s.freigabe).length, 1, "genau eine Stufe des Ablaufs trägt freigabe");
   assert.ok(ablauf.findIndex((s) => s.freigabe) < ablauf.length - 1, "nach der Freigabe kommt noch eine Stufe, in die eine genehmigte Karte rückt");
-  assert.equal(aus.filter((s) => s.abgelehnt).length, 1, "genau eine Stufe daneben trägt abgelehnt");
+  // Lehnt kein Nein der App ab, lässt das Kit die Spalte weg (Fremdtest 11 und 12 nach K35, Runde 2).
+  assert.ok(aus.filter((s) => s.abgelehnt).length <= 1, "höchstens eine Stufe daneben trägt abgelehnt");
   const ids = [...ablauf, ...aus].map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length, "jede Kennung steht einmal");
   for (const s of [...ablauf, ...aus]) {
@@ -175,7 +176,14 @@ test("der Stand des Geräts setzt die Stufe: genehmigt rückt weiter, abgelehnt 
   const [abgelehnt] = await kern.auflisten([{ id: 4, status: "abgelehnt", begruendung: "zu teuer" }]);
   assert.equal(abgelehnt.stufe, "abgelehnt");
   assert.equal(abgelehnt.grund, "zu teuer");
-  assert.deepEqual(abgelehnt.darf.nach, []);
+  // Abgelehnt und dann abgeschlossen („erledigt, sobald der Brief raus ist“): in die letzte Spalte, und von dort zurück.
+  assert.deepEqual(abgelehnt.darf.nach, ["erledigt"]);
+  const zu = await kern.verschieben({ id: 4, status: "abgelehnt", begruendung: "zu teuer" }, { stufe: "erledigt" }, "anna");
+  assert.equal(zu.status, 200);
+  assert.equal(zu.datensatz.stufe, "erledigt");
+  assert.equal(zu.datensatz.grund, "zu teuer");
+  assert.deepEqual(zu.datensatz.darf.nach, ["abgelehnt"]);
+  assert.equal((await kern.verschieben({ id: 4, status: "abgelehnt", begruendung: "zu teuer" }, { stufe: "abgelehnt" }, "anna")).status, 200);
 });
 
 test("Auswahl und Positionen nur in Arbeit, Fälligkeit jederzeit und als Datum", async () => {
@@ -704,4 +712,32 @@ test("zurück zur Klärung steht ein Vorgang daneben, mit dem Satz dazu, nicht i
   assert.ok(klaerung.darf.nach.includes("freigabe"), "neu einreichen geht von dort");
   const [neu] = await kern.auflisten([{ id: 6, status: "in arbeit", flow: null, hinweis: null }]);
   assert.equal(neu.stufe, "entwurf");
+  // Gespeichert ist oft noch die Spalte der Freigabe (beim Einreichen geschrieben): auch dann daneben (Fremdtest 14 nach K35, Runde 2).
+  await kern.verschieben({ id: 7, status: "in arbeit" }, { stufe: "freigabe" }, "anna");
+  const [zurueck] = await kern.auflisten([{ id: 7, status: "in arbeit", flow: "freigabe", hinweis: "Die Stufe „Prüfung“ hat abgelehnt." }]);
+  assert.equal(zurueck.stufe, "zurueckgestellt");
+});
+
+test("ein Ausgang erst nach der Klärung gilt beim ersten Mal an der Weiche nicht, beim zweiten Mal schon", async () => {
+  const w = mitWeiche();
+  w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
+  const ausgaenge = { freigabe: { ...WEICHE.ausgaenge.freigabe, nacharbeit: { wort: "Nacharbeit", weiter: null, nachKlaerung: true } } };
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber") }, name: "Probe", ...WEICHE, ausgaenge, beiNein: { freigabe_inhaber: "klaeren" }, klaerenAn: { freigabe_inhaber: "freigabe" }, namen: { freigabe: "Prüfung", freigabe_inhaber: "Inhaber" } });
+  await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern.einreichen(1);
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "nacharbeit");
+  const [zuFrueh] = await kern.auflisten();
+  assert.equal(zuFrueh.status, "in arbeit", "beim ersten Mal ginge der Inhaber nie: zurück, neu einreichen");
+  assert.match(zuFrueh.hinweis, /„Nacharbeit“ gilt erst nach der Klärung.*„Labor“ oder „Praxis“/);
+  await kern.einreichen(1);
+  w.stand.set("2", "genehmigt");
+  w.ausgang.set("2", "labor");
+  await kern.auflisten();
+  w.stand.set("3", "abgelehnt");
+  await kern.auflisten();
+  w.stand.set("4", "genehmigt");
+  w.ausgang.set("4", "nacharbeit");
+  const [danach] = await kern.auflisten();
+  assert.equal(danach.status, "genehmigt", "nach dem Nein des Inhabers gilt „Nacharbeit“");
 });

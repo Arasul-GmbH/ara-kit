@@ -208,7 +208,7 @@ import { contractRows, fillPath, listOf, routeRows, shareWays } from "./lib/admi
 import { kontenMitZugang, kreisHinweis, nutztFreigaben } from "./lib/kreis.mjs";
 import { addPatterns, wirablePatterns, wiringLines } from "./lib/wiring.mjs";
 import { AKTE_DATEIEN, akteAusText, akteSchreiben, nenne, parseAkte } from "./lib/akte.mjs";
-import { appSicht, appStaende, SICHT_DATEI, SICHT_KOPF, sichtAbweichungen, sichtAusPlan, sichtSchreiben, STAENDE_KOPF, staendeAbweichungen, staendeAusPlan, staendeSchreiben, STUFEN_DATEI } from "./lib/planteile.mjs";
+import { appSicht, appStaende, SICHT_DATEI, SICHT_KOPF, sichtAbweichungen, sichtAusPlan, sichtSchreiben, STAENDE_KOPF, staendeAbweichungen, staendeAusPlan, staendeSchreiben, STUFEN_DATEI, neinWege } from "./lib/planteile.mjs";
 import { appFormular, AUSWAHL_DATEI, auswahlIstBeispiel, auswahlSchreiben, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI, parseAuswahl } from "./lib/formular.mjs";
 import { beiNeinArt, checkSheet, deriveApp, findSheet, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
 import { bedingungenSchreiben, bedingungImCode, bedingungPlanen, schwelleLesen } from "./lib/bedingung.mjs";
@@ -1021,7 +1021,9 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
     const e = entscheidungZu(stufe);
     const je = worte.map((w) => {
       const aus = e?.ausgaenge?.find((a) => a.kennung === stageSlug(w) || a.wort === w);
-      return `${stageSlug(w)}: { wort: ${JSON.stringify(w)}, weiter: ${aus?.weiter ? JSON.stringify(aus.weiter) : "null"} }`;
+      // Ein Ausgang, den erst die Klärung nach dem Nein einer späteren Stufe bringt („ob eine Nacharbeit reicht“), gilt erst
+      // beim zweiten Mal an dieser Weiche: sonst ließe sich die spätere Stufe umgehen (Fremdtest 11 nach K35, Runde 2).
+      return `${stageSlug(w)}: { wort: ${JSON.stringify(w)}, weiter: ${aus?.weiter ? JSON.stringify(aus.weiter) : "null"}${aus?.ergaenzt ? ", nachKlaerung: true" : ""} }`;
     });
     // Der Ausgang, den das Nein trägt, steht nicht am Flow (dort wäre er ein zweiter Knopf neben „Ablehnen“), aber hier: der Vorgang nennt ihn.
     for (const a of e?.ausgaenge?.filter((x) => x.nein) ?? []) je.push(`${a.kennung}: { wort: ${JSON.stringify(a.wort)}, weiter: ${a.weiter ? JSON.stringify(a.weiter) : "null"}, nein: true }`);
@@ -1366,7 +1368,7 @@ function formularAusDemPlan(app, file, formular) {
  * sagen, was geschah. `pruefen` gibt nur die Fehler, ohne zu schreiben: `--plan-aktiv` hält damit an, bevor es verschiebt.
  */
 function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
-  const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir) });
+  const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir) });
   const formular = appFormular(app.dir);
   const sicht = sichtAusPlan(planText, formular?.felder ?? formularAusPlan(planText).felder ?? []);
   const fehler = [...staende.fehler.map((f) => `${t(STAENDE_KOPF.en, STAENDE_KOPF.de)}: ${f}`), ...(sicht?.fehler ?? []).map((f) => `${t(SICHT_KOPF.en, SICHT_KOPF.de)}: ${f}`)];
@@ -1906,7 +1908,7 @@ function planteileVomPlan(app) {
   const aktiv = app.plans.aktiv[0];
   if (!aktiv) return [];
   const planText = readFileSync(join(app.dir, "plans", "aktiv", aktiv.file), "utf8");
-  const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir) });
+  const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir) });
   const funde = staende.fehler.length ? staende.fehler : staendeAbweichungen(staende.staende, appStaende(app.dir));
   const sicht = sichtAusPlan(planText, appFormular(app.dir)?.felder ?? []);
   if (sicht && existsSync(join(app.dir, SICHT_DATEI))) funde.push(...(sicht.fehler.length ? sicht.fehler : sichtAbweichungen(sicht, appSicht(app.dir))));

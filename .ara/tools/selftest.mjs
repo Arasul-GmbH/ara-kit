@@ -18427,6 +18427,15 @@ await checkAsync("K35: Sicht je Feld und Board aus dem Plan, Nein als Ausgang an
     assert(felder.parseEilig("freigabe=Kühlware:tagesende")?.freigabe?.arbeitstage === 0 || JSON.stringify(felder.parseEilig("freigabe=Kühlware:tagesende")).includes('"arbeitstage":0'), `--eilig mit tagesende wird nicht gelesen: ${JSON.stringify(felder.parseEilig("freigabe=Kühlware:tagesende"))}`);
     const ausgaenge = proc.parseAusgaenge("Versicherung: Schritt 2; Kulanz: Schritt 3; Ablehnung: Schritt 4");
     assert(ausgaenge.filter((a) => a.nein).map((a) => a.kennung).join() === "ablehnung" && !proc.parseAusgaenge("Labor: Schritt 4; Ablehnung: Schritt 3").some((a) => a.nein), `der Ausgang mit der Bedeutung Ablehnen wird nicht erkannt, oder auch bei nur zwei Ausgängen: ${JSON.stringify(ausgaenge)}`);
+    // Runde 2: was ein Nein tut, braucht seine Spalte; eine Spalte, in die nichts führt, fällt weg; ein Auswahlwert in Anführungszeichen bleibt ohne sie.
+    const pteile = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "planteile.mjs")).href);
+    const plan2 = "## Stände am Board\n\n| Stand | Art | Was dort geschieht |\n|---|---|---|\n| Entwurf | Anfang | neu |\n| Prüfung | Freigabe | prüft |\n| Entschieden | danach | weiter |\n| Erledigt | danach | fertig |\n| Abgelehnt | abgelehnt | nein |\n";
+    const nurKlaeren = pteile.staendeAusPlan(plan2, { wege: { klaeren: true, ablehnen: false } });
+    assert(!nurKlaeren.fehler.length && nurKlaeren.staende.aus.map((x) => x.name).join() === "In Klärung", `ohne Spalte daneben kommt keine Klärung dazu, oder Abgelehnt bleibt ohne Weg dorthin: ${JSON.stringify(nurKlaeren)}`);
+    const mitAblehnen = pteile.staendeAusPlan(plan2, { wege: { klaeren: false, ablehnen: true } });
+    assert(!mitAblehnen.fehler.length && mitAblehnen.staende.aus.map((x) => x.name).join() === "Abgelehnt", `ein ablehnendes Nein verliert seine Spalte: ${JSON.stringify(mitAblehnen)}`);
+    const fw = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "formular.mjs")).href);
+    assert(fw.werteVon('eins aus: "Bruch oder Druck", Nässe, Fehlmenge')?.[0] === "Bruch oder Druck", `ein Wert in Anführungszeichen behält eines: ${JSON.stringify(fw.werteVon('eins aus: "Bruch oder Druck", Nässe, Fehlmenge'))}`);
 
     const blatt = join(work, "transportschaeden.md");
     writeFileSync(blatt, BLATT_K35);

@@ -331,6 +331,18 @@ export function vorgaenge({
       }
     }
 
+    // Ein Ausgang, den erst die Klärung nach dem Nein einer späteren Stufe bringt (`nachKlaerung` in AUSGAENGE), gilt erst,
+    // wenn diese Weiche schon einmal entschieden hat: beim ersten Mal gewählt, ginge die spätere Stufe nie (Fremdtest 11
+    // nach K35, Runde 2). Der Vorgang geht dann zurück in Arbeit, mit dem Satz dazu, und wird neu eingereicht.
+    if (gewaehlt && stand === "genehmigt" && ausgaenge[stammVon(vorgang.flow || flow)]?.[gewaehlt]?.nachKlaerung && !ausgangVon(vorgang, vorgang.flow || flow)) {
+      const stufe = stammVon(vorgang.flow || flow);
+      const wort = ausgaenge[stufe][gewaehlt].wort ?? gewaehlt;
+      const andere = Object.entries(ausgaenge[stufe]).filter(([, a]) => !a.nachKlaerung && !a.nein).map(([, a]) => `„${a.wort}“`);
+      const hinweis = `„${wort}“ gilt erst nach der Klärung, die ein späteres Nein anstößt. Beim ersten Mal ist ${andere.join(" oder ")} zu wählen: bitte neu einreichen.`;
+      await melde(vorgang, "ausgang zu früh", freigabe.entschieden_von, { flow: stufe, ausgang: gewaehlt });
+      return await ablage.fortschreiben(vorgang.id, { ...vorgang, status: "in arbeit", entschieden_von: freigabe.entschieden_von, hinweis });
+    }
+
     // Den Ausgang behält der Vorgang: `weiter` braucht ihn nach dem Ja, nach einem Nachtrag und nach einer Klärung.
     if (gewaehlt && stand === "genehmigt" && ausgangVon(vorgang, vorgang.flow || flow) !== gewaehlt) {
       const stufe = stammVon(vorgang.flow || flow);
