@@ -59,7 +59,7 @@ export const ERSTER_FLOW = "freigabe";
 /**
  * Was ein Nein in einem Flow heißt: "abgelehnt" (ohne Eintrag), "genehmigt", "klaeren", oder an einer Weiche
  * "ausgang:<kennung>": das Blatt nennt einen Ausgang „Ablehnung“ oder „Zurückweisung“; er ist ein Knopf wie die anderen
- * (Kontrakt 17) und gilt als Nein (`nein: true` in AUSGAENGE), mit der Begründung; kommt danach keine Stufe, steht der
+ * (Kontrakt 17) und gilt als Nein (`nein: true` in `AUSGAENGE`), mit der Begründung; kommt danach keine Stufe, steht der
  * Vorgang unter Abgelehnt, der Ausgang bleibt an ihm. "ohne": eine Weiche ohne Nein, das Gerät zeigt keinen Knopf
  * „Ablehnen“.
  */

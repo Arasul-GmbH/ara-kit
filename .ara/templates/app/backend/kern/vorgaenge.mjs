@@ -333,7 +333,7 @@ export function vorgaenge({
       }
     }
 
-    // Ein ablehnender Ausgang („Zurückweisung“, `nein: true` in AUSGAENGE) ist seit Kontrakt 17 ein Knopf wie die anderen: das
+    // Ein ablehnender Ausgang („Zurückweisung“, `nein: true` in `AUSGAENGE`) ist seit Kontrakt 17 ein Knopf wie die anderen: das
     // Gerät meldet ihn als Ja mit diesem Ausgang. Für die App ist er das Nein, das diesen Ausgang wählt (unten, `neinAusgang`).
     const alsNein = Boolean(gewaehlt && stand === "genehmigt" && ausgaenge[stammVon(vorgang.flow || flow)]?.[gewaehlt]?.nein);
     if (alsNein) stand = "abgelehnt";

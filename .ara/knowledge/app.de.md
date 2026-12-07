@@ -87,7 +87,7 @@ nichts darin wurde geraten.
    ob Liste oder Einzelheit, was der Mensch zuerst sieht, was eine leere Seite sagt, wohin die
    Seitenleiste führt.
 2. **Felder je Formular.** Je Formular, je Feld: die Beschriftung, wie der Mensch sie kennt, der
-   Typ (Text, Langtext, Zahl, Betrag, Datum, Ja/Nein, Auswahl mit Werten, E-Mail, Telefon; eine Datei ist ein Anhang, Typ „Anhang“, mit Pflicht „ja“, wenn ohne sie nicht entschieden wird: „Neu“ fragt danach, und ohne ihn geht der Vorgang nicht weiter), Pflicht oder freiwillig, ein Beispielwert,
+   Typ (Text, Langtext, Zahl, Betrag, Datum, Ja/Nein, Auswahl mit Werten, E-Mail, Telefon; eine Datei ist ein Anhang, Typ „Anhang“, Pflicht, wenn ohne sie niemand entscheidet), Pflicht oder freiwillig, ein Beispielwert,
    die Prüfregel (Bereich, Format, „Ende nicht vor Beginn"; ein Auswahlwert mit „oder“ in Anführungszeichen). Ein zweiter Betrag nach einem Nein: Pflicht „nach Nein“. Welche Felder der Freigebende sieht
    und welche der Einreichende nach dem Absenden nicht mehr ändern darf. Das erste Formular wird
    bei `--plan-aktiv` das Formular „Neu“ der App; `--build` hält beide zusammen.
@@ -103,8 +103,7 @@ nichts darin wurde geraten.
 
 Dazu aus dem Blatt: **Stände am Board** (eine Zeile je Spalte; `--plan-aktiv` schreibt
 `kern/stufen.mjs`; je Spalte nach der Entscheidung frag, **wer einen Fall dorthin zieht** und **was
-vorher eingetragen sein muss**: „Nach Erledigt zieht nur die Buchhaltung, und erst mit der Bestätigung
-des Mieters“; jede Stufe, die nach der ersten entscheidet, bekommt von selbst eine Spalte) und **Sicht je Feld** (wer welches Feld sieht und einträgt, Konten je Rolle; das
+vorher eingetragen sein muss**) und **Sicht je Feld** (wer welches Feld sieht und einträgt, Konten je Rolle; das
 Backend filtert, `kern/sicht.mjs`). Frag es, sobald ein Betrag oder eine Gesundheitsangabe im Formular steht.
 
 ### Drei Fragen, die jede App bekommt

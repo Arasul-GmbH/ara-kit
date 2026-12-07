@@ -86,7 +86,7 @@ was guessed.
    whether it is a list or a single item, what the human sees first, what an empty page says,
    where the sidebar leads.
 2. **Fields per form.** Per form, per field: the label as the human knows it, the type (text,
-   long text, number, amount, date, yes/no, choice, e-mail, phone; a file is an attachment, type "Anhang", required "ja" when nobody decides without it: "Neu" asks for it, and without it the case does not go on), required or optional, an example value, the check rule
+   long text, number, amount, date, yes/no, choice, e-mail, phone; a file is an attachment, type "Anhang", required if nobody decides without it), required or optional, an example value, the check rule
    (range, format, "end not before start"; quote a choice value containing "or"). A second amount after a no: requirement "nach Nein". Which fields the approver sees, and which the
    submitter may no longer change after sending. The first form becomes the app's form "Neu" at
    `--plan-aktiv`; `--build` holds both together.
@@ -101,8 +101,7 @@ was guessed.
 
 Also from the sheet: **States on the board** (one row per column; `--plan-aktiv` writes
 `kern/stufen.mjs`; per column after the decision ask **who drags a case there** and **what must be
-entered first**: "Only accounting drags to Done, and only with the tenant's confirmation"; every stage
-that decides after the first gets a column by itself) and **Visibility per field** (who sees and enters which field, accounts per
+entered first**) and **Visibility per field** (who sees and enters which field, accounts per
 role; the backend filters, `kern/sicht.mjs`). Ask it when an amount or a health detail is in the form.
 
 ### Three questions every app gets
