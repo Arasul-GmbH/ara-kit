@@ -8,6 +8,7 @@
  *   node .ara/tools/app.mjs --app beispiel                    situation and next step
  *   node .ara/tools/app.mjs --app beispiel --new              file from the scaffold
  *   node .ara/tools/app.mjs --app beispiel --new --prozess <sheet>   the same, out of a process sheet (see process.mjs), with the plan prefilled
+ *   node .ara/tools/app.mjs --device orin --app beispiel --new --prozess <sheet>   the same; who decides gets their account when exactly one on the device fits the sheet
  *   node .ara/tools/app.mjs --app beispiel --new --prozess <sheet> --erneuern   build it again from the corrected sheet, keeping the plan (only before --plan-aktiv)
  *   node .ara/tools/app.mjs --app beispiel --plan "<title>"   new plan, open
  *   node .ara/tools/app.mjs --app beispiel --plan "<title>" --meldungen 9,12   the same, for these feedback items
@@ -36,6 +37,7 @@
  *   node .ara/tools/app.mjs --device orin --app beispiel --remove --confirm beispiel
  *   node .ara/tools/app.mjs --device orin --app beispiel --share anna   share it with an account, staging
  *   node .ara/tools/app.mjs --device orin --app beispiel --unshare anna
+ *   node .ara/tools/app.mjs --device orin --konten [--json]   the names of the accounts on the device, as administrator
  *   node .ara/tools/app.mjs --device rechner --app beispiel --compose   device without Arasul
  *
  * `--check` and `--deploy` also take a folder: `--deploy <folder>` deploys a
@@ -67,6 +69,7 @@
  *   node .ara/tools/app.mjs --app beispiel                    Lage und nächster Schritt
  *   node .ara/tools/app.mjs --app beispiel --new              Akte aus der Vorlage
  *   node .ara/tools/app.mjs --app beispiel --new --prozess <blatt>   dasselbe aus einem Prozessblatt (siehe process.mjs), mit vorbefülltem Plan
+ *   node .ara/tools/app.mjs --device orin --app beispiel --new --prozess <blatt>   dasselbe; wer entscheidet, bekommt sein Konto, wenn am Gerät genau eines zum Blatt passt
  *   node .ara/tools/app.mjs --app beispiel --plan "<titel>"   neuer Plan, offen
  *   node .ara/tools/app.mjs --app beispiel --plan "<titel>" --meldungen 9,12   dasselbe, zu diesen Rückmeldungen
  *   node .ara/tools/app.mjs --app beispiel --plan-aktiv <datei>
@@ -87,6 +90,7 @@
  *   node .ara/tools/app.mjs --device orin --app beispiel --remove --confirm beispiel
  *   node .ara/tools/app.mjs --device orin --app beispiel --share anna   einem Konto freigeben, Teststand
  *   node .ara/tools/app.mjs --device orin --app beispiel --unshare anna
+ *   node .ara/tools/app.mjs --device orin --konten [--json]   die Namen der Konten am Gerät, als Administrator
  *   node .ara/tools/app.mjs --device rechner --app beispiel --compose   Gerät ohne Arasul
  *
  * `--check` und `--deploy` nehmen auch einen Ordner: `--deploy <ordner>` spielt
@@ -211,6 +215,7 @@ import { AKTE_DATEIEN, akteAusText, akteSchreiben, nenne, parseAkte } from "./li
 import { appSicht, appStaende, SICHT_DATEI, SICHT_KOPF, sichtAbweichungen, sichtAusPlan, sichtSchreiben, STAENDE_KOPF, staendeAbweichungen, staendeAusPlan, staendeSchreiben, STUFEN_DATEI, neinWege } from "./lib/planteile.mjs";
 import { appFormular, AUSWAHL_DATEI, auswahlIstBeispiel, auswahlSchreiben, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI, parseAuswahl } from "./lib/formular.mjs";
 import { beiNeinArt, checkSheet, deriveApp, findSheet, firstClause, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
+import { entscheiderFunde, flowDerStufeIn, kontenInPlan, kontenZuordnen, planEntscheider } from "./lib/entscheider.mjs";
 import { bedingungenSchreiben, bedingungImCode, bedingungPlanen, schwelleLesen } from "./lib/bedingung.mjs";
 
 helpOnly(import.meta.url);
@@ -235,7 +240,7 @@ if (process.argv.length <= 2) {
         "On the computer:",
         "  --app <name>             which app. Alone: situation and next step",
         "  --new                    create the file from the scaffold",
-        "  --prozess <sheet>        with --new: take title, stages, fields and trigger from a process sheet (id or path, --customer <customer> for a customer's) and write the plan from it",
+        "  --prozess <sheet>        with --new: take title, stages, fields and trigger from a process sheet (id or path, --customer <customer> for a customer's) and write the plan from it; with --device, who decides gets their account when exactly one on the device fits the name in the sheet",
         '  --titel "<title>"        display name of the app, otherwise the id',
         '  --beschreibung "<line>"  what the app is for',
         "  --symbol <name>          the picture of the app, an icon name from lucide.dev (file-text). With --new it goes into the new app, without it into app.json of an existing one; --new without it picks the first suggestion",
@@ -278,6 +283,7 @@ if (process.argv.length <= 2) {
         "  --live                   switch staging live",
         "  --back                   back to the previous live version",
         "  --remove --confirm <id>  remove the app, with containers and volumes",
+        "  --konten                 the names of the accounts on the device, as administrator (--json)",
         "  --share <account>        share the app with an account, as administrator",
         "  --stand test|live        with --share: which slot, otherwise test",
         "  --unshare <account>      take the share back",
@@ -296,7 +302,7 @@ if (process.argv.length <= 2) {
         "Am Rechner:",
         "  --app <name>             welche App. Allein: Lage und nächster Schritt",
         "  --new                    Akte aus der Vorlage anlegen",
-        "  --prozess <blatt>        mit --new: Titel, Stufen, Felder und Auslöser aus einem Prozessblatt nehmen (Kennung oder Pfad, --customer <kunde> bei einem Kundenblatt) und den Plan daraus schreiben",
+        "  --prozess <blatt>        mit --new: Titel, Stufen, Felder und Auslöser aus einem Prozessblatt nehmen (Kennung oder Pfad, --customer <kunde> bei einem Kundenblatt) und den Plan daraus schreiben; mit --device bekommt, wer entscheidet, sein Konto, wenn am Gerät genau eines zum Namen im Blatt passt",
         '  --titel "<titel>"        Anzeigename der App, sonst die Kennung',
         '  --beschreibung "<satz>"  wozu die App da ist',
         "  --symbol <name>          das Bild der App, ein Bildname von lucide.dev (file-text). Mit --new in die neue App, ohne in die app.json einer bestehenden; --new ohne nimmt den ersten Vorschlag",
@@ -339,6 +345,7 @@ if (process.argv.length <= 2) {
         "  --live                   den Teststand live schalten",
         "  --back                   auf die vorige Live-Version zurück",
         "  --remove --confirm <id>  App entfernen, samt Containern und Volumen",
+        "  --konten                 die Namen der Konten am Gerät, als Administrator (--json)",
         "  --share <konto>          die App einem Konto freigeben, als Administrator",
         "  --stand test|live        mit --share: welcher Stand, sonst test",
         "  --unshare <konto>        die Freigabe zurücknehmen",
@@ -459,7 +466,7 @@ function whichApp() {
   return null;
 }
 
-const DEVICE_ACTIONS = ["contract", "check", "deploy", "status", "logs", "live", "back", "remove", "compose", "share", "unshare"];
+const DEVICE_ACTIONS = ["contract", "check", "deploy", "status", "logs", "live", "back", "remove", "compose", "share", "unshare", "konten"];
 const wantsDevice = DEVICE_ACTIONS.some((name) => arg[name] !== undefined);
 
 // --- Am Rechner: die Akte ----------------------------------------------------
@@ -1281,6 +1288,57 @@ function offeneKonten(planText) {
 }
 
 /**
+ * Die Konten am Gerät für `--new --prozess --device`: über `--konten --json` desselben Werkzeugs, das die
+ * Sitzung als Administrator und den Weg aus dem Kontrakt kennt. Nur Namen, kein Geheimnis. Zurück
+ * `{ ok, konten }` oder `{ ok: false, grund }`.
+ */
+function geraetKontenLesen() {
+  const args = [join(ROOT, ".ara", "tools", "app.mjs"), "--konten", "--json", "--device", str(arg.device), ...(str(arg.customer) ? ["--customer", str(arg.customer)] : [])];
+  // Wie die Sitzung als Administrator zustande kommt, gilt auch für diesen Abruf.
+  for (const name of ["password-ref", "login-user", "login-path", "login-user-field", "login-password-field", "base"]) if (str(arg[name])) args.push(`--${name}`, str(arg[name]));
+  if (arg.insecure) args.push("--insecure");
+  const lauf = spawnSync(process.execPath, args, { encoding: "utf8", env: process.env, timeout: 60000 });
+  if (lauf.status !== 0) return { ok: false, grund: String(lauf.stderr || lauf.stdout || "").trim().split("\n").pop() || t("no answer", "keine Antwort") };
+  try {
+    const konten = JSON.parse(lauf.stdout).konten;
+    return Array.isArray(konten) ? { ok: true, konten } : { ok: false, grund: t("no list", "keine Liste") };
+  } catch {
+    return { ok: false, grund: t("no list", "keine Liste") };
+  }
+}
+
+/**
+ * Wer eine Stufe entscheidet, gegen das Prozessblatt (K38): nennt das Blatt eine Person oder Rolle im Haus, und
+ * gibt der Plan (`Konten am Gerät`) oder die App (`ENTSCHEIDER`) die Stufe den Administratoren oder jedem, hält
+ * das Kit an. `dir` ist die App oder ihr Bau (`apps/<app>/build`); ohne Plan aus einem Blatt gibt es nichts zu
+ * vergleichen. `planText` sticht den Plan im Ordner (bei --plan-aktiv der, der gerade aktiv wird); mit
+ * `ohneApp` zählt nur der Plan, weil --plan-aktiv und --formular `ENTSCHEIDER` erst danach schreiben.
+ */
+function blattEntscheiderFunde(dir, { planText = null, ohneApp = false, aufruf = null } = {}) {
+  const appDir = existsSync(join(dir, "plans")) ? dir : existsSync(join(dirname(dir), "plans")) ? dirname(dir) : null;
+  if (!appDir) return [];
+  let text = planText;
+  if (text === null) {
+    const aktiv = join(appDir, "plans", "aktiv");
+    const datei = existsSync(aktiv) ? readdirSync(aktiv).filter((f) => f.endsWith(".md")).sort().pop() : null;
+    if (!datei) return [];
+    text = readFileSync(join(aktiv, datei), "utf8");
+  }
+  const ref = String(text).match(/^(?:Aus dem Prozessblatt|From the process sheet) (\S+?)\.?\s*$/m)?.[1];
+  const pfad = ref ? resolve(ROOT, ref) : null;
+  if (!pfad || !existsSync(pfad)) return [];
+  let sheet;
+  try {
+    sheet = parseSheet(pfad);
+  } catch {
+    return [];
+  }
+  const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
+  const weiterText = !ohneApp && existsSync(weiterDatei) ? readFileSync(weiterDatei, "utf8") : null;
+  return entscheiderFunde(sheet, { planText: text, weiterText, appDir: dir, streng: true, aufruf }).filter((f) => !f.hinweis).map((f) => f.text);
+}
+
+/**
  * Die Antwort auf „Konten am Gerät“ je Stufe (Kontrakt 16, Fremdtests 11 und 12): wer im Haus entscheidet,
  * entscheidet am Gerät unter einem Konto. `--plan-aktiv` schreibt sie in `ENTSCHEIDER` (kern/weiter.mjs),
  * und die App nennt sie beim Start jeder Stufe dem Gerät: dann entscheidet nur, wen das Blatt nennt.
@@ -1293,29 +1351,19 @@ function entscheiderAnwenden(app, planText) {
   const zeilen = [];
   const offen = [];
   const jeFlow = new Map();
-  for (const m of String(planText).matchAll(/^- (?:Nach Schritt|After step) \d+, ([^:\n]+?): .*?(?:Konten am Gerät|accounts on the device): (.+?)\s*$/gim)) {
-    const stufe = m[1].trim();
-    const antwort = m[2].replace(/\.\s+(?:Frage für|Question for) \/app:.*$/i, "").replace(/\s*\((?:fragt|asks)[^)]*\)\s*$/i, "").replace(/^(?:Annahme|Assumption):\s*/i, "").replace(/[.\s]+$/, "").trim();
-    const bedingt = conditionalFlowName(stufe);
-    const flow = existsSync(join(app.dir, "flows", `${bedingt}.md`)) ? bedingt : "freigabe";
-    if (/^(?:offen|open)\b/i.test(antwort)) {
+  for (const [stufe, gelesen] of planEntscheider(planText)) {
+    const flow = flowDerStufeIn(app.dir, stufe);
+    if (gelesen.art === "offen") {
       offen.push(stufe);
       continue;
     }
     let wert;
-    if (/^(?:alle|jeder|jede|all|everybody|anyone)\b/i.test(antwort)) wert = null;
-    else if (/^(?:admin|administrator(?:en)?|die administratoren|the administrators)$/i.test(antwort)) wert = { rolle: "admin" };
+    if (gelesen.art === "alle") wert = null;
+    else if (gelesen.art === "admin") wert = { rolle: "admin" };
+    else if (gelesen.art === "konten") wert = { konten: gelesen.konten };
     else {
-      const konten = antwort
-        .replace(/\([^)]*\)/g, " ")
-        .split(/\s*[,;]\s*|\s+(?:und|oder|and|or)\s+/)
-        .map((x) => x.trim().replace(/^[„"']|[“"']$/g, ""))
-        .filter((x) => /^[A-Za-z0-9._@-]{1,100}$/.test(x));
-      if (!konten.length) {
-        zeilen.push(t(`${stufe}: "${antwort}" names no account; write the account names, "admin" or "alle".`, `${stufe}: „${antwort}“ nennt kein Konto; schreib die Kontonamen, „admin“ oder „alle“.`));
-        continue;
-      }
-      wert = { konten };
+      zeilen.push(t(`${stufe}: "${gelesen.antwort}" names no account; write the account names, "admin" or "alle".`, `${stufe}: „${gelesen.antwort}“ nennt kein Konto; schreib die Kontonamen, „admin“ oder „alle“.`));
+      continue;
     }
     const vorher = jeFlow.get(flow);
     // Zwei Stufen im selben Lauf: der Kreis des Laufs umfasst beide; je Stufe zieht ihn der Administrator enger.
@@ -1334,7 +1382,7 @@ function entscheiderAnwenden(app, planText) {
       zeilen.push(t(`${stufen.join(", ")}: the line of ${flow} in ENTSCHEIDER (backend/kern/weiter.mjs) is missing; write: ${flow}: ${code},`, `${stufen.join(", ")}: die Zeile von ${flow} in ENTSCHEIDER (backend/kern/weiter.mjs) fehlt; schreib: ${flow}: ${code},`));
       continue;
     }
-    text = text.slice(0, anfang) + block.replace(zeile, (_, kommentar = "") => `  ${flow}: ${code},${kommentar.replace(/Konten am Gerät: offen, aus dem Plan mit --plan-aktiv\./, `Konten am Gerät laut Plan: ${wer}.`)}`) + text.slice(ende);
+    text = text.slice(0, anfang) + block.replace(zeile, (_, kommentar = "") => `  ${flow}: ${code},${kommentar.replace(/Konten am Gerät(?:: offen, aus dem Plan mit --plan-aktiv| laut Plan: [^.]*)\./, `Konten am Gerät laut Plan: ${wer}.`)}`) + text.slice(ende);
     zeilen.push(
       t(
         `Who decides ${stufen.join(", ")} (${flow}): ${wer}. The app names it to the device at every start; on the device the administrator can set it per stage as well (Administration, the app, Stages, Decider).`,
@@ -1891,6 +1939,16 @@ function shiftPlan(app, file, to) {
         )
       );
     }
+    // Wer eine Stufe entscheidet, die das Blatt einer Person oder Rolle gibt, ist nicht „admin“ oder „alle“ (K38).
+    const zuWeit = liegt ? blattEntscheiderFunde(app.dir, { planText: readFileSync(liegt, "utf8"), ohneApp: true }) : [];
+    if (zuWeit.length) {
+      fail(
+        t(
+          `${file}: the plan gives a stage to more people than the process sheet:\n- ${zuWeit.join("\n- ")}`,
+          `${file}: der Plan gibt eine Stufe mehr Menschen, als das Prozessblatt nennt:\n- ${zuWeit.join("\n- ")}`
+        )
+      );
+    }
   }
   let moved;
   try {
@@ -2049,6 +2107,16 @@ function buildApp(app) {
           `Three that fit: ${suggestSymbols(app.name, app.manifest?.name, app.manifest?.beschreibung).join(", ")}. Set one: node .ara/tools/app.mjs --app ${app.name} --symbol <name>`,
           `Drei, die passen: ${suggestSymbols(app.name, app.manifest?.name, app.manifest?.beschreibung).join(", ")}. Eines setzen: node .ara/tools/app.mjs --app ${app.name} --symbol <name>`
         ),
+      ].join("\n")
+    );
+  }
+  // Wer entscheidet, folgt dem Blatt: eine Stufe einer Person oder Rolle entscheiden nicht alle Administratoren (K38).
+  const zuWeit = blattEntscheiderFunde(app.dir, { aufruf: t(`then node .ara/tools/app.mjs --app ${app.name} --formular, and --build again`, `dann node .ara/tools/app.mjs --app ${app.name} --formular, und noch einmal --build`) });
+  if (zuWeit.length) {
+    fail(
+      [
+        t(`${app.name} gives a stage to more people than the process sheet. Nothing gets built like that:`, `${app.name} gibt eine Stufe mehr Menschen, als das Prozessblatt nennt. So wird nichts gebaut:`),
+        ...zuWeit.map((line) => `- ${line.replace(/<app>/g, app.name)}`),
       ].join("\n")
     );
   }
@@ -2455,7 +2523,24 @@ if (!wantsDevice) {
     } else if (arg.prozess !== undefined) {
       console.log("");
       const { sheet, path } = readSheet(arg.prozess);
-      createPlan(readApp(name), sheet.title, planSections(sheet, relative(ROOT, path)));
+      let teile = planSections(sheet, relative(ROOT, path));
+      // Mit --device: wer laut Blatt entscheidet und am Gerät genau ein Konto hat, bekommt es ohne Rückfrage (K38).
+      if (str(arg.device)) {
+        const liste = geraetKontenLesen();
+        if (liste.ok) {
+          const zuordnung = kontenZuordnen(sheet, liste.konten);
+          const saetze = [];
+          teile = teile.map((teil) => {
+            const neu = kontenInPlan(teil.body, zuordnung);
+            saetze.push(...neu.saetze);
+            return { ...teil, body: neu.text };
+          });
+          if (saetze.length) console.log([t("Who decides, from the accounts on the device:", "Wer entscheidet, aus den Konten am Gerät:"), ...saetze.map((x) => `- ${x}`)].join("\n"));
+        } else {
+          console.log(t(`The accounts on the device could not be read (${liste.grund}); the interview asks who decides.`, `Die Konten am Gerät ließen sich nicht lesen (${liste.grund}); das Interview fragt, wer entscheidet.`));
+        }
+      }
+      createPlan(readApp(name), sheet.title, teile);
     }
     if (arg["add-pattern"] === undefined) process.exit(0);
     console.log("");
@@ -2590,6 +2675,8 @@ if (!wantsDevice) {
     const planText = readFileSync(join(app.dir, "plans", "aktiv", aktiv.file), "utf8");
     const teileFehler = planteileAnwenden(app, aktiv.file, planText, { pruefen: true });
     if (teileFehler.length) fail(`- ${teileFehler.join("\n- ")}`);
+    const zuWeit = blattEntscheiderFunde(app.dir, { planText, ohneApp: true });
+    if (zuWeit.length) fail(t(`The plan gives a stage to more people than the process sheet:\n- ${zuWeit.join("\n- ")}`, `Der Plan gibt eine Stufe mehr Menschen, als das Prozessblatt nennt:\n- ${zuWeit.join("\n- ")}`));
     const formularText = formularAusDemPlan(app, aktiv.file, formular);
     const formularAusgabe = [...formularText, ...planteileAnwenden(app, aktiv.file, planText), ...entscheiderAnwenden(app, planText)];
     // Die README zuletzt, wenn auch Entscheider und WARTET_AUF stehen (Fremdtests 13 und 14 nach K36).
@@ -2923,6 +3010,7 @@ async function deliveryFindings(dir, manifest, result) {
     ...symbolFindings(manifest),
     ...abteilungFindings(manifest, contract?.kontrakt),
     ...checkBuild(dir, manifest),
+    ...blattEntscheiderFunde(dir, { aufruf: t(`then node .ara/tools/app.mjs --app ${manifest?.id ?? "<app>"} --formular, --build and --check again`, `dann node .ara/tools/app.mjs --app ${manifest?.id ?? "<app>"} --formular, --build und noch einmal --check`) }).map((line) => line.replace(/<app>/g, manifest?.id ?? "<app>")),
     ...agentFindings(dir, manifest, result.problems),
     ...connectionFindings(contract, manifest),
     ...flowFindings(dir, manifest, contract),
@@ -3923,6 +4011,22 @@ if (arg.deploy !== undefined) {
   process.exit(0);
 }
 
+// Die Konten am Gerät, nur ihre Namen: für `--new --prozess --device`, das daraus setzt, wer entscheidet (K38).
+if (arg.konten) {
+  const ways = shareSource();
+  if (!ways.accounts?.name) {
+    fail(t(`${place} says nowhere the kit can read it how its accounts are listed.`, `${place} sagt nirgends, wo das Kit es lesen kann, wie es seine Konten listet.`));
+  }
+  const token = adminToken();
+  const antwort = await call({ base, method: ways.accounts.verb, path: ways.accounts.path, key: `Bearer ${token}`, keyHeader: "Authorization", insecure: link.insecure }).catch((error) => fail(error.message));
+  if (!antwort.ok) fail(t(`${place} does not list its accounts.\n`, `${place} listet seine Konten nicht.\n`) + reason(antwort));
+  const anzeigeFeld = (k) => k?.anzeigename ?? k?.display_name ?? k?.displayName ?? k?.full_name ?? k?.vollname ?? k?.voller_name ?? "";
+  const konten = listOf(antwort.data).map((k) => ({ name: String(k?.[ways.accounts.name] ?? ""), anzeige: String(anzeigeFeld(k) || "") })).filter((k) => k.name);
+  if (arg.json) console.log(JSON.stringify({ device: place, konten }, null, 2));
+  else console.log([t(`Accounts on ${place}:`, `Konten auf ${place}:`), ...konten.map((k) => `- ${k.name}${k.anzeige ? ` (${k.anzeige})` : ""}`)].join("\n"));
+  process.exit(0);
+}
+
 // --- Was mit einer App, die schon am Gerät ist -------------------------------
 
 const app = whichApp();
@@ -4266,6 +4370,7 @@ async function share() {
 }
 
 if (arg.share !== undefined || arg.unshare !== undefined) await share();
+
 
 if (arg.status) {
   const found = await endpoint("GET", `/api/v1/external/apps/${app}`);

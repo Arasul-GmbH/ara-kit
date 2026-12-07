@@ -202,6 +202,13 @@ export function vorgaenge({
     return (await ablage.fristSetzen(vorgang.id, fristBis(welcher))) ?? vorgang;
   }
 
+  /**
+   * Wartet der Vorgang im Zwilling nach der Klärung (`KLAERUNG`)? Dann fragt eine neue Anfrage derselben Stufe (Entscheidung
+   * zählt nicht, Frist des Geräts lief ab) wieder den Zwilling an, nicht die erste Prüfung: sonst fehlte der Ausgang der Klärung
+   * („Nacharbeit“), und der Fall trüge eine Frist, die die Klärung nicht hat (Fremdtest 11 nach K38, Runde 3).
+   */
+  const imKlaerungsZwilling = (vorgang) => Boolean(vorgang?.flow) && Object.values(klaerung).includes(vorgang.flow);
+
   /** Vorgänge, für die gerade die nächste Stufe angefordert wird: zwei Abfragen starten sie nicht doppelt. */
   const unterwegs = new Set();
 
@@ -331,6 +338,41 @@ export function vorgaenge({
       });
     }
 
+    // Eine Entscheidung eines Kontos, das `ENTSCHEIDER` nicht nennt, fragt die Stufe neu an, mit denselben Konten.
+    async function neuAnfragen(stufe, satz) {
+      if (typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
+        unterwegs.add(vorgang.id);
+        try {
+          const { lauf, flow: gestartet } = await starten(vorgang, stufe, { ausKlaerung: imKlaerungsZwilling(vorgang) });
+          if (lauf !== null) {
+            const neu = await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? stufe });
+            return await ablage.fortschreiben(vorgang.id, { ...neu, hinweis: `${satz}; die Stufe ist neu angefragt.` });
+          }
+        } finally {
+          unterwegs.delete(vorgang.id);
+        }
+      }
+      return await ablage.fortschreiben(vorgang.id, {
+        ...vorgang,
+        status: "ohne entscheidung",
+        entschieden_von: freigabe.entschieden_von,
+        hinweis: `${satz}; der Vorgang muss neu eingereicht werden.`,
+      });
+    }
+
+    // Nicht genannt (K38, Fremdtests 11 und 15 nach K38, Runde 1): nennt `ENTSCHEIDER` für die Stufe Konten, zählt nur deren
+    // Entscheidung. Die App nennt sie dem Gerät beim Start; lässt das Gerät doch jemand anderen entscheiden (ein Administrator,
+    // der den Kreis in der Verwaltung weiter zog), zählt es nicht, und die Stufe wird neu angefragt. Das steht vor der
+    // Zuständigkeit der Mandanten (Muster 7), die dieselben Konten fragt und den Grund sonst „nicht mehr zuständig“ nennt.
+    if (freigabe.entschieden_von && (stand === "genehmigt" || stand === "abgelehnt")) {
+      const stufe = stammVon(vorgang.flow || flow);
+      const soll = entscheider[stufe];
+      if (Array.isArray(soll?.konten) && soll.konten.length && !soll.konten.includes(freigabe.entschieden_von)) {
+        await melde(vorgang, "nicht gezählt", freigabe.entschieden_von, { grund: "nicht genannt", flow: stufe });
+        return await neuAnfragen(stufe, `${freigabe.entschieden_von} hat „${nameVon(stufe)}“ entschieden, entscheiden soll laut Plan ${soll.konten.join(" oder ")}. Die Entscheidung zählt nicht`);
+      }
+    }
+
     // Entschieden hat jemand, der für diesen Vorgang nicht mehr zuständig
     // ist. Das Gerät hat es angenommen, die App zählt es nicht.
     if (freigabe.entschieden_von && (stand === "genehmigt" || stand === "abgelehnt")) {
@@ -360,7 +402,7 @@ export function vorgaenge({
         if (typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
           unterwegs.add(vorgang.id);
           try {
-            const { lauf, flow: gestartet } = await starten(vorgang, stufe);
+            const { lauf, flow: gestartet } = await starten(vorgang, stufe, { ausKlaerung: imKlaerungsZwilling(vorgang) });
             if (lauf !== null) {
               const neu = await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? stufe });
               return await ablage.fortschreiben(vorgang.id, { ...neu, hinweis: `${satz}; die Stufe ist neu angefragt.` });
@@ -422,7 +464,7 @@ export function vorgaenge({
       const stufe = vorgang.flow || flow;
       unterwegs.add(vorgang.id);
       try {
-        const { lauf, flow: gestartet } = await starten(vorgang, stammVon(stufe));
+        const { lauf, flow: gestartet } = await starten(vorgang, stammVon(stufe), { ausKlaerung: imKlaerungsZwilling(vorgang) });
         if (lauf !== null) {
           await melde(vorgang, "abgelaufen", null, { flow: stammVon(stufe), neu_angefragt: true, lauf });
           const neu = await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? stufe });

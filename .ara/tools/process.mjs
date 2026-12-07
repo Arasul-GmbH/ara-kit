@@ -39,7 +39,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { relative } from "node:path";
 import { ROOT, customerPath, ensureDir, fail, helpOnly, parseArgs, today } from "./lib/kit.mjs";
 import { localized, t } from "./lib/i18n.mjs";
-import { validName } from "./lib/appfile.mjs";
+import { appPath, listApps, validName } from "./lib/appfile.mjs";
+import { entscheiderFunde } from "./lib/entscheider.mjs";
+import { readdirSync } from "node:fs";
 import { TITLE_MAX, checkSheet, deriveApp, findSheet, listSheets, parseSheet, sheetDir, sheetPath } from "./lib/process.mjs";
 import { join } from "node:path";
 
@@ -129,16 +131,55 @@ if (arg.list !== undefined) {
   process.exit(0);
 }
 
+/**
+ * Die Apps, die aus diesem Blatt gebaut sind (ihr Plan nennt es unter „Aus dem Prozessblatt“), gegen das Blatt: gibt
+ * der Plan oder die App eine Stufe den Administratoren oder jedem, die das Blatt einer Person oder Rolle gibt, hält
+ * `--check` an (K38). Ein offener Plan mit „Konten am Gerät: offen“ ist ein Hinweis, das Interview fragt es noch.
+ */
+function appsVomBlatt(sheet, path) {
+  const ref = relative(ROOT, path);
+  const funde = [];
+  for (const name of listApps()) {
+    const dir = appPath(name);
+    const plaene = (state) => {
+      const ordner = join(dir, "plans", state);
+      return existsSync(ordner) ? readdirSync(ordner).filter((f) => f.endsWith(".md")).sort().map((f) => readFileSync(join(ordner, f), "utf8")) : [];
+    };
+    const vomBlatt = (text) => new RegExp(`^(?:Aus dem Prozessblatt|From the process sheet) ${ref.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.?\\s*$`, "m").test(text);
+    const aktiv = plaene("aktiv").filter(vomBlatt).pop();
+    const offen = plaene("offen").filter(vomBlatt).pop();
+    const plan = aktiv ?? offen;
+    if (!plan) continue;
+    const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
+    const weiterText = aktiv && existsSync(weiterDatei) ? readFileSync(weiterDatei, "utf8") : null;
+    const aufruf = aktiv
+      ? t(`then node .ara/tools/app.mjs --app ${name} --formular`, `dann node .ara/tools/app.mjs --app ${name} --formular`)
+      : t(`then node .ara/tools/app.mjs --app ${name} --plan-aktiv <plan>`, `dann node .ara/tools/app.mjs --app ${name} --plan-aktiv <plan>`);
+    for (const f of entscheiderFunde(sheet, { planText: plan, weiterText, appDir: dir, streng: Boolean(aktiv), aufruf })) {
+      const text = `${t(`App ${name}`, `App ${name}`)}: ${f.text.replace(/<app>/g, name)}`;
+      funde.push({ level: f.hinweis ? "hint" : "error", message: text });
+    }
+  }
+  return funde;
+}
+
 if (arg.check !== undefined) {
   const path = sheetOrFail(str(arg.check));
-  const findings = checkSheet(parseSheet(path));
+  const sheet = parseSheet(path);
+  const blattFunde = checkSheet(sheet);
+  const appFunde = appsVomBlatt(sheet, path);
+  const findings = [...blattFunde, ...appFunde];
   const errors = findings.filter((f) => f.level === "error");
+  const blattLuecken = blattFunde.filter((f) => f.level === "error").length;
+  const appHalte = appFunde.filter((f) => f.level === "error").length;
   if (arg.json) console.log(JSON.stringify({ file: relative(ROOT, path), ok: !errors.length, findings }, null, 2));
   else {
     for (const f of findings) console.log(`${f.level === "error" ? t("MISSING", "FEHLT") : t("NOTE", "HINWEIS")}  ${f.message}`);
     console.log(
-      errors.length
-        ? t(`\n${relative(ROOT, path)}: ${errors.length} gaps. /app cannot build from it yet.`, `\n${relative(ROOT, path)}: ${errors.length} Lücken. /app kann noch nicht daraus bauen.`)
+      blattLuecken
+        ? t(`\n${relative(ROOT, path)}: ${blattLuecken} gaps. /app cannot build from it yet.`, `\n${relative(ROOT, path)}: ${blattLuecken} Lücken. /app kann noch nicht daraus bauen.`)
+        : appHalte
+          ? t(`\n${relative(ROOT, path)}: complete, but an app built from it decides differently from the sheet (${appHalte} finding${appHalte === 1 ? "" : "s"} above). Fix the plan as said, then check again.`, `\n${relative(ROOT, path)}: vollständig, aber eine App daraus entscheidet anders als das Blatt (${appHalte === 1 ? "ein Befund" : `${appHalte} Befunde`} oben). Bessere den Plan nach wie gesagt, dann noch einmal prüfen.`)
         : t(`${relative(ROOT, path)}: complete. /app builds from it and asks nothing again that stands there.`, `${relative(ROOT, path)}: vollständig. /app baut daraus und fragt nichts noch einmal, was dort steht.`)
     );
   }

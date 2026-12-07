@@ -25,7 +25,7 @@ Schritte; was am Gerät steht, fragt `--status` dort.
 Sieh nach, ob die Arbeit ein Prozessblatt hat, die Seite, die `/process` darüber schreibt, wie sie
 heute läuft (`.ara/knowledge/process.de.md`): `node .ara/tools/process.mjs --list [--customer <kunde>]`.
 
-- **Vollständig:** die Akte kommt zuerst, sie enthält keine Vermutung, und der Rest des Interviews füllt danach den Plan. Leg die App an mit `node .ara/tools/app.mjs --app <name> --new --prozess
+- **Vollständig:** die Akte kommt zuerst, sie enthält keine Vermutung. Leg die App an mit `node .ara/tools/app.mjs --app <name> --new --prozess
   <kennung> [--customer <kunde>]`. Titel, Stufen, Felder, Auslöser und ein vorbefüllter Plan kommen
   aus dem Blatt, und **was darin steht, fragst du nicht noch einmal**: den Arbeitsschritt, wer es
   benutzt, die Daten, die Schritte, wo ein Mensch entscheidet, wer was sehen darf (als Entwurf für
@@ -38,7 +38,8 @@ heute läuft (`.ara/knowledge/process.de.md`): `node .ara/tools/process.mjs --li
   nach dem Ja davor, mit einem Test mit und ohne sie: bis dahin **hält `--build` an**. Feld und
   Schwelle („über 1.000 Euro“) schreibt das Kit bei `--plan-aktiv` selbst, mit Test.
   **Eine Weiche** (Ausgänge, Kontrakt 16): das Kit schreibt `ausgaenge`, `ausgang === "…"` mit Test,
-  `ENTSCHEIDER` aus „Konten am Gerät“ (je Stufe fragen) und den eiligen Zwilling `<flow>_eilig.md`.
+  `ENTSCHEIDER` aus „Konten am Gerät“ (je Stufe; nie „admin“ oder „alle“ für Person
+  oder Rolle des Blattes) und den eiligen Zwilling `<flow>_eilig.md`.
   `FRIST`: Arbeitstage zählt die App selbst und markiert die Karte als überfällig.
 - **Mit Lücken** (`process.mjs --check <kennung>`): zurück zu `/process`, nie darauf bauen.
 - **Keines, und niemand hat gesagt, wie die Arbeit läuft:** biete zuerst `/process` an, in einem Satz.

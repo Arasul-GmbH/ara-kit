@@ -78,5 +78,7 @@ export function feldSicht(wer, { entscheider = {}, sicht = SICHT, rollen = ROLLE
     verboten: (angaben) => Object.keys(angaben ?? {}).filter((feld) => !aendert(feld)),
     /** Wer ein Feld ändert, in Worten, für die Meldung. */
     wer: (feld) => (sicht[feld]?.aendern?.length ? sicht[feld].aendern : sicht[feld]?.sehen ?? []).join(", "),
+    /** Wer ein Feld sieht, in Worten, für die Meldung an jemanden, der es blind überschreiben wollte. */
+    werSieht: (feld) => (sicht[feld]?.sehen ?? []).join(", "),
   };
 }

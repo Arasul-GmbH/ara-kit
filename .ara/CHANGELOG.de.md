@@ -15,6 +15,16 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.111.0 (2026-12-07)
+
+Contract: up to 17
+
+- **Wer entscheidet, folgt dem Prozessblatt (K38, Fremdtests 11 und 12 nach K37, Runde 4).** Nennt das Blatt für eine Stufe eine Person („die Leiterin Technik“, „Frau Brückner“) oder eine Rolle („eine Technikerin (Frau Graf oder Frau Ilić)“), halten `app.mjs --plan-aktiv`, `--formular`, `--build`, `--check` und `process.mjs --check` an, wenn der Plan die Stufe „admin“ oder „alle“ gibt, noch „offen“ lässt, oder `ENTSCHEIDER` in `backend/kern/weiter.mjs` sie den Administratoren oder jedem gibt. Die Meldung sagt, welche Zeile, und schlägt die Konten aus den Namen des Blattes vor („Konten am Gerät: Annahme: graf, ilic“). Bis 0.110.0 ging „admin“ mit einem Satz durch, und eine Technikerin stimmte einem Kostenvoranschlag zu, den nur die Leiterin Technik freigeben soll. `process.mjs --check` prüft dazu jede App, deren Plan aus dem Blatt stammt.
+- **`--new --prozess --device`** liest die Konten am Gerät (neu: `app.mjs --device <gerät> --konten`, nur Namen) und setzt für jede Stufe, deren Namen aus dem Blatt genau ein Konto trägt, dieses Konto ohne Rückfrage in den Plan; sonst bleibt die Frage im Interview, mit dem Vorschlag aus dem Blatt.
+- **Nach Runde 1:** Ein Eilfall mit Nebensatz („bei einem Auto, das nicht mehr fährt, am selben Tag“) behält ihn: das Wort ist „Auto fährt nicht mehr“, nicht „Auto“, und die App erkennt ihn auch an einem Nein in „Auto fährt noch“. Bis hier galt jedes Ja in einem Feld mit „Auto“ als eilig, auch ein Auto, das noch fuhr. Nennt `ENTSCHEIDER` Konten, zählt die App nur deren Entscheidung; lässt das Gerät doch jemand anderen entscheiden, zählt es nicht, und die Stufe wird neu angefragt.
+- **Nach Runde 2:** (1) Unter Muster 7 geht „nicht genannt“ vor „nicht mehr zuständig“: entscheidet ein Konto, das `ENTSCHEIDER` nicht nennt, wird die Stufe neu angefragt; bis hier blieb der Fall auf „ohne entscheidung“ stehen und ließ sich weder einreichen noch ziehen. (2) Ein Betrag, an dem eine spätere Stufe hängt, lässt sich während der ersten Stufe nur nach oben berichtigen: der Prüfer senkte 800 auf 450 Euro und wählte Kulanz, ohne dass der Geschäftsführer gefragt wurde. Ein eingeschränktes Feld ändert nach dem Einreichen nur, wer es sieht, nicht mehr nur in der Klärung. (3) In der Klärung nach dem Nein einer späteren Stufe bleibt, was die Stufe davor genehmigt hat (Kunde, Kennzeichen, Beanstandung); es ändert sich der Wert nach dem Nein. Sagte die erste Stufe Nein, bleibt der Inhalt änderbar.
+- **Nach Runde 3:** Wird die Stufe im Zwilling nach der Klärung neu angefragt (Frist des Geräts abgelaufen, ein nicht genanntes Konto entschied), fragt die App wieder den Zwilling an, nicht die erste Prüfung: der Ausgang der Klärung („Nacharbeit“) bleibt, und der Fall wird nicht „überfällig“. Ein Eilfall richtet sich nach dem Feld für das Merkmal („Hygienebereich: nein“), nicht nach einem Text, der zufällig so heißt.
+
 ## 0.110.0 (2026-12-07)
 
 Contract: up to 17

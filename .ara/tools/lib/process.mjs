@@ -753,13 +753,22 @@ export function eilFristAusText(text, { frei = false } = {}) {
   const s = String(text ?? "").replace(/\s+/g, " ");
   const m = s.match(EIL_WORT) ?? (frei ? s.match(EIL_FREI) : null);
   if (!m) return null;
-  const rest = s.slice(m.index + m[0].length).split(/[.;]/)[0];
+  let rest = s.slice(m.index + m[0].length).split(/[.;]/)[0];
+  // „bei einem Auto, das nicht mehr fährt, am selben Tag“: der Nebensatz gehört zum Wort, sonst gälte jedes „Auto“ als eilig,
+  // auch eines, das noch fährt (Fremdtest 15 nach K38). Das Verb rückt nach vorn: „Auto fährt nicht mehr“.
+  let satz = "";
+  const neben = rest.match(/^,\s*(?:das|der|die|dem|den|welche[rsmn]?|which|that|who)\s+([^,]+?)\s*,/i);
+  if (neben && !/^(?:bei|im|in|für|am|innerhalb|bis|sofort)\b/i.test(neben[1])) {
+    const worte = neben[1].trim().split(/\s+/);
+    satz = worte.length > 1 && /^(?:das|der|die|dem|den|welche[rsmn]?)$/i.test(neben[0].match(/^,\s*(\S+)/)[1]) ? [worte[worte.length - 1], ...worte.slice(0, -1)].join(" ") : worte.join(" ");
+    rest = rest.slice(neben[0].length);
+  }
   const wort = m[1].replace(/^dringende[nm]?\s+f[aä]ll\w*$/i, "dringend").replace(/^(notf[aä]ll|eilf[aä]ll)\w*$/i, (_, w) => `${w.charAt(0).toUpperCase()}${w.slice(1)}`);
   const sofort = SOFORT.test(rest);
   const arbeitstage = sofort ? null : arbeitstageAusWann(rest);
   const minuten = sofort ? 60 : arbeitstage !== null ? geraeteMinutenFuerArbeitstage(arbeitstage) : fristAusWann(rest);
   if (!minuten) return null;
-  return { wort: /^notf/i.test(wort) ? "Notfall" : /^eilf/i.test(wort) ? "Eilfall" : wort, minuten, ...(arbeitstage !== null ? { arbeitstage } : {}), text: `${m[0]}${rest}`.trim() };
+  return { wort: /^notf/i.test(wort) ? "Notfall" : /^eilf/i.test(wort) ? "Eilfall" : satz ? `${wort} ${satz}` : wort, minuten, ...(arbeitstage !== null ? { arbeitstage } : {}), text: `${m[0]}${neben ? neben[0] : ""}${rest}`.trim() };
 }
 
 /** Die kürzere Frist einer Stufe aus dem, was das Blatt zu ihr sagt (Schritt des Entscheiders, Zeile der Entscheidung). */
@@ -858,6 +867,35 @@ const ABLEHN_WORT = /^(?:ablehn\w*|abgelehnt\w*|absage\w*|abweis\w*|zurueckweis\
 /** Die Kennung eines Ausgangs, wie das Gerät sie bildet (Kontrakt 16): klein, Umlaute ausgeschrieben, sonst `_`. */
 function slugAusgang(wort) {
   return flach(wort).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+/** Klein, Umlaute ausgeschrieben, andere Zeichen ohne Akzent: „Ilić“ zu „ilic“, „Brückner“ zu „brueckner“. */
+export function kontoForm(text) {
+  return String(text ?? "")
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/ł/g, "l")
+    .replace(/[^a-z0-9._@-]+/g, "");
+}
+
+/**
+ * Die Nachnamen, die das Blatt in „Wer entscheidet“ nennt: „Frau Brückner (Qualitätsbeauftragte)“ zu
+ * `["Brückner"]`, „eine Technikerin (Frau Graf oder Frau Ilić)“ zu `["Graf", "Ilić"]`, „die Leiterin Technik“
+ * zu `[]`. Ohne „Frau“ oder „Herr“ davor ist ein großes Wort ein Amt, kein Name.
+ */
+export function namenAusBlatt(wer) {
+  const text = String(wer ?? "").replace(/\bnicht\b.*$/i, "");
+  const namen = [];
+  for (const m of text.matchAll(/\b(?:Frau|Herrn?|Fr\.|Hr\.|Mrs?\.?|Ms\.?)\s+((?:Dr\.\s+)?[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}][\p{L}'-]+)?)/gu)) {
+    const name = m[1].replace(/^Dr\.\s+/, "").trim().split(/\s+/).pop();
+    if (!namen.includes(name)) namen.push(name);
+  }
+  return namen;
 }
 
 /**
@@ -1119,9 +1157,13 @@ export function planSections(sheet, sheetRef) {
     if (isOutside(r.who)) return "";
     const art = entscheiderArt(r.who);
     if (!art) return "";
+    // Nennt das Blatt eine Person oder Rolle, entscheiden nicht die Administratoren oder jeder: das Kit hält sonst an
+    // (K38). Die Namen aus dem Blatt sind der Vorschlag für die Frage, nicht schon die Antwort.
+    const vorschlag = namenAusBlatt(r.who).map(kontoForm).filter(Boolean).join(", ");
+    const nur = art.art === "rolle" ? t("the accounts of exactly those who have this role", "die Konten genau derer, die diese Rolle haben") : t("the account of this one person", "das Konto dieser einen Person");
     return t(
-      `. Decides: ${art.art === "rolle" ? "role" : "person"}, accounts on the device: open. Question for /app: under which account does ${firstClause(r.who)} decide on the device; several with commas, admin for the administrators, alle for everybody with access`,
-      `. Entscheidet: ${art.art === "rolle" ? "Rolle" : "Person"}, Konten am Gerät: offen. Frage für /app: unter welchem Konto entscheidet ${firstClause(r.who)} am Gerät; mehrere mit Komma, admin für die Administratoren, alle für jeden mit Zugang`
+      `. Decides: ${art.art === "rolle" ? "role" : "person"}, accounts on the device: open. Question for /app: under which account does ${firstClause(r.who)} decide on the device; ${nur}, several with commas, not admin or alle (that would be more than the sheet names)${vorschlag ? `. Proposal from the sheet: ${vorschlag}` : ""}`,
+      `. Entscheidet: ${art.art === "rolle" ? "Rolle" : "Person"}, Konten am Gerät: offen. Frage für /app: unter welchem Konto entscheidet ${firstClause(r.who)} am Gerät; ${nur}, mehrere mit Komma, nicht admin oder alle (das wären mehr, als das Blatt nennt)${vorschlag ? `. Vorschlag aus dem Blatt: ${vorschlag}` : ""}`
     );
   };
   const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`; comes ${onlyWhen(r.cases)}`, `; kommt ${onlyWhen(r.cases)}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}${ausgaenge(r)}${konto(r)}${konten(r)}`);
@@ -1184,8 +1226,8 @@ export function planSections(sheet, sheetRef) {
           .map(
             (e) =>
               `- ${t(
-                `"${e.eilig.text}" at the stage ${e.stufe}: such cases run in a twin of its flow (\`_eilig\`) with \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " (\"immediately\" taken as one hour)" : ""}${e.eilig.arbeitstage === 0 ? " (\"the same day\": the card turns overdue at the end of that working day, the device asks again after eight hours)" : ""}. The app recognises the case by a detail of the form that reads "${e.eilig.wort}" (a choice with that value, or a yes in a field of that name).`,
-                `„${e.eilig.text}“ bei der Stufe ${e.stufe}: solche Fälle laufen in einem Zwilling ihres Flows (\`_eilig\`) mit \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " („sofort“ als eine Stunde gelesen)" : ""}${e.eilig.arbeitstage === 0 ? " („am selben Tag“: die Karte wird am Ende dieses Arbeitstags überfällig, das Gerät fragt nach acht Stunden neu an)" : ""}. Die App erkennt den Fall an einer Angabe des Formulars, die „${e.eilig.wort}“ lautet (eine Auswahl mit diesem Wert, oder ein Ja in einem Feld dieses Namens).`
+                `"${e.eilig.text}" at the stage ${e.stufe}: such cases run in a twin of its flow (\`_eilig\`) with \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " (\"immediately\" taken as one hour)" : ""}${e.eilig.arbeitstage === 0 ? " (\"the same day\": the card turns overdue at the end of that working day, the device asks again after eight hours)" : ""}. The app recognises the case by a detail of the form that reads "${e.eilig.wort}" (a choice with that value, or a yes in a field of that name${/\b(?:nicht|kein\w*|not|no)\b/i.test(e.eilig.wort) ? ", or a no in a field that asks the same without the negation" : ""}).`,
+                `„${e.eilig.text}“ bei der Stufe ${e.stufe}: solche Fälle laufen in einem Zwilling ihres Flows (\`_eilig\`) mit \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " („sofort“ als eine Stunde gelesen)" : ""}${e.eilig.arbeitstage === 0 ? " („am selben Tag“: die Karte wird am Ende dieses Arbeitstags überfällig, das Gerät fragt nach acht Stunden neu an)" : ""}. Die App erkennt den Fall an einer Angabe des Formulars, die „${e.eilig.wort}“ lautet (eine Auswahl mit diesem Wert, oder ein Ja in einem Feld dieses Namens${/\b(?:nicht|kein\w*|not|no)\b/i.test(e.eilig.wort) ? ", oder ein Nein in einem Feld, das dasselbe ohne Verneinung fragt" : ""}).`
               )}`
           ),
         // Ein zweiter Betrag nach einem Nein („spricht über eine kleinere Gutschrift“, „holt einen zweiten Kostenvoranschlag ein“):

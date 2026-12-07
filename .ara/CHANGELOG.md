@@ -13,6 +13,16 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.111.0 (2026-12-07)
+
+Contract: up to 17
+
+- **Who decides follows the process sheet (K38, outside tests 11 and 12 after K37, round 4).** If the sheet names a person ("die Leiterin Technik", "Frau Brückner") or a role ("eine Technikerin (Frau Graf oder Frau Ilić)") for a stage, `app.mjs --plan-aktiv`, `--formular`, `--build`, `--check` and `process.mjs --check` stop when the plan gives the stage to "admin" or "alle", leaves it "open", or `ENTSCHEIDER` in `backend/kern/weiter.mjs` gives it to the administrators or everybody. The message names the line and proposes the accounts from the names in the sheet ("accounts on the device: Assumption: graf, ilic"). Up to 0.110.0 "admin" passed with one sentence, and a technician approved a cost estimate only the head of technology should approve. `process.mjs --check` also checks every app whose plan comes from the sheet.
+- **`--new --prozess --device`** reads the accounts on the device (new: `app.mjs --device <device> --konten`, names only) and, for each stage whose name from the sheet exactly one account carries, sets that account in the plan without asking; otherwise the question stays in the interview, with the proposal from the sheet.
+- **After round 1:** an urgent case with a relative clause ("bei einem Auto, das nicht mehr fährt, am selben Tag") keeps it: the word is "Auto fährt nicht mehr", not "Auto", and the app also recognises it by a no in "Auto fährt noch". Until now every yes in a field with "Auto" counted as urgent, also a car that still ran. If `ENTSCHEIDER` names accounts, the app counts only their decision; if the device lets somebody else decide anyway, it does not count and the stage is requested anew.
+- **After round 2:** (1) Under pattern 7 "not named" goes before "no longer responsible": if an account `ENTSCHEIDER` does not name decides, the stage is requested anew; until now the case stayed on "ohne entscheidung" and could neither be submitted nor moved. (2) An amount a later stage depends on can only be corrected upwards while the first stage decides: the reviewer lowered 800 to 450 euros and chose goodwill without the managing director being asked. A restricted field is changed after submission only by whoever sees it, no longer only in the clarification. (3) In the clarification after the no of a later stage, what the stage before approved stays (customer, number plate, complaint); the value after the no changes. If the first stage said no, the content stays changeable.
+- **After round 3:** if the stage in the twin after the clarification is requested anew (the device's time ran out, an account not named decided), the app requests the twin again, not the first review: the outcome of the clarification ("Nacharbeit") stays, and the case does not become "overdue". An urgent case follows the field for the feature ("Hygienebereich: nein"), not a text that happens to read the same.
+
 ## 0.110.0 (2026-12-07)
 
 Contract: up to 17
