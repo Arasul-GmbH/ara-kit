@@ -245,22 +245,42 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
   /**
    * Was sich in der Klärung nach einem Nein ändern lässt (K37, Fremdtest 13 nach K36, Runde 4). Gibt es einen Wert nach dem
    * Nein („Kleinere Gutschrift“), ist er es; der Betrag, über den entschieden wurde, bleibt, sonst ließe sich die Stufe, die
-   * Nein sagte, mit einem kleineren Betrag umgehen. Ohne solchen Wert ändert sich in der Klärung der Wert, an dem die
-   * Bedingung hängt: neu eingereicht fragt `weiter` mit ihm, und liegt er noch über der Schwelle, kommt die Stufe wieder.
+   * Nein sagte, mit einem kleineren Betrag umgehen. Ohne solchen Wert ändert die Klärung keinen Betrag, an dem eine Bedingung
+   * hängt: neu eingereicht kommt die Stufe, die Nein sagte, auf demselben Weg wieder, und ein anderer Weg („Nacharbeit“)
+   * ist eine neue Wahl an der Weiche, kein kleinerer Betrag (Fremdtest 11 nach K37, Runde 1: 450 auf 350 Euro, und der
+   * Inhaber wurde nicht mehr gefragt).
    */
   function klaerbar(vorgang) {
     const felder = (formular.felder ?? []).filter((f) => aufWeg(f.name, vorgang));
-    const nachNein = felder.filter((f) => f.nachNein).map((f) => f.name);
-    if (nachNein.length) return nachNein;
-    const bedingung = new Set(bezug?.bedingungsFelder ?? []);
-    return felder.filter((f) => bedingung.has(f.name)).map((f) => f.name);
+    return felder.filter((f) => f.nachNein).map((f) => f.name);
   }
 
-  /** In der Klärung gesperrt: die Felder einer Bedingung, wenn es einen Wert nach dem Nein gibt. */
+  /**
+   * In der Klärung gesperrt: die Felder einer Bedingung, außer dem Wert nach dem Nein, und was erst nach der Freigabe
+   * nachgetragen wird (`nachher`, „die Buchhaltung bucht die Gutschrift“): das entsteht, wenn entschieden ist, nicht in der
+   * Klärung davor (Fremdtest 13 nach K37, Runde 1: die Gutschrift ging in der Klärung auf 800 Euro, nach dem Nein zu 800).
+   */
   function inKlaerungGesperrt(vorgang, namen) {
     const offen = new Set(klaerbar(vorgang));
     const bedingung = new Set(bezug?.bedingungsFelder ?? []);
-    return namen.filter((name) => bedingung.has(name) && !offen.has(name));
+    const nachher = new Set((formular.felder ?? []).filter((f) => f.nachher).map((f) => f.name));
+    return namen.filter((name) => (bedingung.has(name) || nachher.has(name)) && !offen.has(name));
+  }
+
+  /**
+   * Die Obergrenze eines Betrags, der nach der Freigabe nachgetragen wird (`nachher`, kein Feld einer Bedingung): der Betrag,
+   * über den entschieden wurde, nach einem Nein der Wert danach. Eine Gutschrift über 800 Euro, nachdem der Geschäftsführer
+   * 600 zugestimmt hat oder keine Stufe bei 400 fällig war, ginge an der Schwelle vorbei (Fremdtest 13 nach K37, Runde 1).
+   * `null`, wenn es keinen solchen Betrag gibt.
+   */
+  function hoechstens(gespeichert, vorgang) {
+    const bedingung = new Set(bezug?.bedingungsFelder ?? []);
+    const felder = (formular.felder ?? []).filter((f) => f.typ === "betrag" && aufWeg(f.name, vorgang));
+    const wert = (f) => gespeichert?.angaben?.[f.name];
+    const danach = felder.filter((f) => f.nachNein && typeof wert(f) === "number").map(wert);
+    if (danach.length) return Math.max(...danach);
+    const entschieden = felder.filter((f) => bedingung.has(f.name) && !f.nachNein && typeof wert(f) === "number").map(wert);
+    return entschieden.length ? Math.max(...entschieden) : null;
   }
 
   /**
@@ -285,7 +305,9 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
   const bezeichnungen = (namen) => (namen ?? []).map((name) => bezeichnungVon(name));
 
   /** Ein Datensatz, wie die Oberfläche ihn liest. */
-  function zeigen(vorgang, gespeichert, zahlen) {
+  function zeigen(vorgang, gespeichert, zahlen, fuer = null) {
+    // Gezählt wird, was der Fragende sehen darf; eine Zahl (eine ältere Ablage) bleibt, wie sie ist.
+    const zaehle = (je) => (Array.isArray(je) ? je.filter((g) => !fuer || darfSehen(g, fuer.wer, fuer.sieht ?? (() => true))).reduce((n, g) => n + g.anzahl, 0) : je ?? 0);
     const { stufe, grund } = stufeVon(vorgang, gespeichert);
     const positionen = gespeichert?.positionen ?? [];
     return {
@@ -305,8 +327,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       summe_cent: summeCent(positionen),
       // Was im Formular „Neu“ eingetragen wurde, je Feld aus `kern/formular.json`.
       angaben: gespeichert?.angaben ?? {},
-      notizen: zahlen?.notizen ?? 0,
-      anhaenge: zahlen?.anhaenge ?? 0,
+      notizen: zaehle(zahlen?.notizen),
+      anhaenge: zaehle(zahlen?.anhaenge),
       darf: { aendern: darfAendern(vorgang), nach: erlaubteZiele(vorgang, stufe, gespeichert), nachtragen: nachtragbar(vorgang, gespeichert) },
     };
   }
@@ -327,7 +349,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
      * denn wer was sieht, sagt deren Ablage (Muster Mandanten), nicht diese. Wo der Stand die Stufe
      * verschoben hat, wird das fortgeschrieben.
      */
-    async auflisten(sichtbar) {
+    async auflisten(sichtbar, fuer = null) {
       const gespeichert = new Map((await ablage.alle()).map((d) => [d.vorgang, d]));
       const zahlen = await ablage.zaehlen();
       const aus = [];
@@ -337,15 +359,15 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         if (da && (da.stufe !== stufe || (da.grund ?? null) !== (grund ?? null))) {
           gespeichert.set(vorgang.id, await ablage.schreiben({ ...da, stufe, grund }));
         }
-        aus.push(zeigen(vorgang, gespeichert.get(vorgang.id), zahlen.get(vorgang.id)));
+        aus.push(zeigen(vorgang, gespeichert.get(vorgang.id), zahlen.get(vorgang.id), fuer));
       }
       return aus;
     },
 
     /** Einer, zum Vorgang, der schon geprüft ist (gibt es, sieht der Fragende). */
-    async holen(vorgang) {
+    async holen(vorgang, fuer = null) {
       const zahlen = await ablage.zaehlen();
-      return zeigen(vorgang, await ablage.eines(vorgang.id), zahlen.get(vorgang.id));
+      return zeigen(vorgang, await ablage.eines(vorgang.id), zahlen.get(vorgang.id), fuer);
     },
 
     /**
@@ -403,6 +425,17 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
           return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist ${wie}; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.join(", ")}). Nachtragen geht nur in leere Felder.` };
         }
       }
+      // Ein Betrag nach der Freigabe liegt nicht über dem, worüber entschieden wurde (`hoechstens`).
+      if (nachtrag && vorgang.status === "genehmigt") {
+        const grenze = hoechstens(da, vorgang);
+        const bedingung = new Set(bezug?.bedingungsFelder ?? []);
+        const gelesen = formular.angabenLesen(rumpf.angaben).angaben ?? {};
+        const drueber = grenze === null ? [] : (formular.felder ?? []).filter((f) => f.typ === "betrag" && f.nachher && !f.nachNein && !bedingung.has(f.name) && typeof gelesen[f.name] === "number" && gelesen[f.name] > grenze);
+        if (drueber.length) {
+          // Ohne den Betrag selbst: wer die Gutschrift bucht, sieht den Schadenswert vielleicht nicht.
+          return { status: 409, datensatz: null, fehler: `${drueber.map((f) => f.bezeichnung || f.name).join(", ")} liegt über dem Betrag, über den entschieden wurde. Ein höherer Betrag braucht eine neue Entscheidung: einen neuen Vorgang.` };
+        }
+      }
       // Ein Feld, das erst nach der Freigabe entsteht (`nachher`), setzt nicht, wer einreicht: sonst setzte er die Bedingung einer Stufe selbst.
       // Nach einer Klärung (in Arbeit, mit dem Flow, dessen Ja davor stand) ist es der Wert, um den es ging: er darf sich ändern
       // („eine kleinere Gutschrift“, Fremdtest 9 nach PR 141).
@@ -417,7 +450,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
           return {
             status: 409,
             datensatz: null,
-            fehler: `${gesperrt.map(bezeichnungVon).join(", ")} bleibt, worüber entschieden wurde.${statt.length ? ` In der Klärung ändert sich ${statt.map((x) => `„${x}“`).join(", ")}; das zählt neu eingereicht.` : ""}`,
+            fehler: `${gesperrt.map(bezeichnungVon).join(", ")} bleibt, worüber entschieden wurde.${statt.length ? ` In der Klärung ändert sich ${statt.map((x) => `„${x}“`).join(", ")}; das zählt neu eingereicht.` : " Neu eingereicht entscheidet die Stufe, die Nein sagte, auf demselben Weg noch einmal darüber."}`,
           };
         }
       }

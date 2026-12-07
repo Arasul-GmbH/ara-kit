@@ -15,6 +15,13 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.110.0 (2026-12-07)
+
+Contract: up to 17
+
+- **Keine Stufe lässt sich umgehen (K37, Fremdtests 11 bis 15 nach K37, Runde 1).** (1) **Klärung ohne Wert nach dem Nein:** der Betrag, über den entschieden wurde, bleibt auch dann (409 mit Satz); neu eingereicht entscheidet die Stufe, die Nein sagte, auf demselben Weg noch einmal. Bis 0.109.0 ließ er sich unter die Schwelle senken, und die Zustimmung kam nicht mehr. (2) **Was erst nach der Freigabe entsteht** (`nachher`, „die Buchhaltung bucht die Gutschrift“), geht in der Klärung nicht, und danach nicht über den Betrag, über den entschieden wurde, nach einem Nein über den Wert danach (409, ohne den Betrag zu nennen). (3) **Ausweichweg der Klärung:** kam der Zwilling der klärenden Stufe nicht zustande, merkt sich der Vorgang ihn, und neu eingereicht startet er ihn, mit dem Ausgang der Klärung, statt der ersten Prüfung. Der Zwilling erbt keine Frist mehr, weder im Flow (`frist_minuten`) noch in `frist_bis`. (4) **Vier Augen:** wer an einem Vorgang eine Stufe entschieden hat, entscheidet keine andere; seine Entscheidung zählt nicht, und die Stufe wird neu angefragt (Migration 009, `entschieden_je`). Nennt `ENTSCHEIDER` für die Stufe genau dieses Konto, gilt das Blatt. `--plan-aktiv` sagt es, wenn zwei Stufen beide die Administratoren entscheiden. (5) **Pflichtfeld nur für den ersten Entscheider:** `--plan-aktiv` hält an, wenn ein Pflichtfeld in „Neu“ nur eintragen darf, wer die erste Stufe entscheidet; er müsste selbst einreichen und dürfte dann nicht entscheiden. Die Antwort ist meist „nachtragen“.
+- **Sicht, nachgezogen:** eine Begründung, die ein eingeschränktes Feld beim Namen oder Betrag nennt, steht auch in einer Stufe ohne solche Felder nicht mehr am Vorgang. Muster 7 (Mandanten) gibt dem Kern je Sicht den Klärungszwilling und diese Regel mit. Die Zahl der Notizen und Anhänge am Reiter zählt nur, was der Fragende lesen darf.
+
 ## 0.109.0 (2026-12-07)
 
 Contract: up to 17

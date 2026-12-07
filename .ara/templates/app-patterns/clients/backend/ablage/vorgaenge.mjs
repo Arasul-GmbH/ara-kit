@@ -20,7 +20,7 @@
 import { likeMuster } from "./db.mjs";
 import { nurZugeordnete, sicht } from "./mandanten.mjs";
 
-const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, mandant, flow, ausgaenge, frist_bis";
+const FELDER = "id, titel, text, von, gestellt, status, lauf, entschieden_von, begruendung, bemerkung, hinweis, mandant, flow, ausgaenge, frist_bis, entschieden_je";
 // Gelesen kommt der Name der Akte dazu: die Karte am Board nennt sie („Lindenstraße 12“), sonst fände niemand die Meldung über die
 // Adresse (Fremdtest 12 nach K36).
 const LESEN = `${FELDER}, (SELECT name FROM mandanten WHERE mandanten.id = vorgaenge.mandant) AS akte_name`;
@@ -38,7 +38,7 @@ function alsAusgaenge(wert) {
 
 function alsVorgang(zeile) {
   return zeile
-    ? { ...zeile, id: Number(zeile.id), lauf: zeile.lauf ?? null, mandant: zeile.mandant === null ? null : Number(zeile.mandant), ausgaenge: alsAusgaenge(zeile.ausgaenge) }
+    ? { ...zeile, id: Number(zeile.id), lauf: zeile.lauf ?? null, mandant: zeile.mandant === null ? null : Number(zeile.mandant), ausgaenge: alsAusgaenge(zeile.ausgaenge), entschieden_je: alsAusgaenge(zeile.entschieden_je) }
     : null;
 }
 
@@ -155,6 +155,14 @@ export function vorgangsAblage(db, benutzer = null) {
 
     /** Nach dem Ja einer Stufe die nächste, wie in der Vorlage, und nur, wenn dieser Name ihn sieht. */
     /** Der Ausgang einer Weiche am Vorgang, je Flow (wie in der Ablage der Vorlage). */
+    /** Wer an diesem Vorgang die Stufe `flow` entschieden hat (vier Augen, K37). */
+    async entscheiderMerken(id, flow, konto) {
+      const jetzt = await ablage.eines(id);
+      if (!jetzt) return null;
+      await db.ausfuehren("UPDATE vorgaenge SET entschieden_je = $1 WHERE id = $2", [JSON.stringify({ ...jetzt.entschieden_je, [flow]: konto }), id]);
+      return ablage.eines(id);
+    },
+
     async ausgangMerken(id, flow, ausgang) {
       const jetzt = await ablage.eines(id);
       if (!jetzt) return null;

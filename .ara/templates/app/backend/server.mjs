@@ -147,6 +147,9 @@ mitschreiber.push(async ({ vorgang, was, wer, angaben }) => {
 // Was nach dem Ja einer Stufe kommt (kern/weiter.mjs), mit den Angaben aus dem Formular „Neu“, und
 // ob jedes Pflichtfeld des Formulars einen Wert hat, bevor ein Vorgang in die Freigabe geht.
 const angabenVon = async (vorgang) => (await datensatzAblage(db).eines(vorgang.id))?.angaben ?? {};
+/** Die eingeschränkten Felder, auf die sich die Begründung einer Stufe bezieht: die der Stufe und die, die ihr Text nennt (K37). */
+const geheimeFelder = async (flow, text = "", vorgang = null) =>
+  [...new Set([...BEZUG.felderDerStufe(flow), ...(text && vorgang ? erwaehnteFelder(text, { felder: FORMULAR.felder, sicht: SICHT, angaben: await angabenVon(vorgang) }) : [])])].map(bezeichnungVon);
 const weiterNachJa = async ({ vorgang, nach, ausgang = null }) => weiter({ vorgang, nach, ausgang, angaben: await angabenVon(vorgang) });
 // Ein eiliger Fall („bei Notfall sofort“, EILIG in kern/weiter.mjs): eine Angabe des Formulars trägt das Wort,
 // als Wert einer Auswahl („Notfall“) oder als Ja an einem Feld, das so heißt.
@@ -194,7 +197,7 @@ const vorgangsKern = kern({
   klaerung: KLAERUNG,
   eilFall,
   // Die Begründung einer Stufe mit eingeschränkter Sicht steht nur in der gefilterten Notiz, nicht am Vorgang (K37).
-  geheim: (flow) => BEZUG.felderDerStufe(flow).map(bezeichnungVon),
+  geheim: geheimeFelder,
   // Wer einreicht, entscheidet nie selbst: das setzt das Gerät durch, ohne Regel der App (der
   // Kontrakt sagt es unter `freigaben`). `regel` zieht den Kreis nur enger, mit `entscheider`;
   // eine Fach-App nennt dort die Zuständigen eines Vorgangs (Muster 7).

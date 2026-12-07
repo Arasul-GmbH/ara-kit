@@ -7242,7 +7242,7 @@ await checkAsync("Eine Beleg-App aus Vorlage und den Mustern Mandanten, Belege u
     bericht = addPatterns(wurzel, ["documents", "clients", "receipts", "history"], { id: "belege", name: "Belegeingang" });
     assert(!bericht.missing.length && !bericht.hand.length && !bericht.kept.length, `das Einhängen braucht Handarbeit: ${JSON.stringify(bericht)}`);
     const migrationen = readdirSync(join(paket, "ablage", "migrationen")).sort();
-    assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "003-datensaetze.sql", "004-stufenfolge.sql", "005-angaben.sql", "006-ausgaenge.sql", "007-frist.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
+    assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "003-datensaetze.sql", "004-stufenfolge.sql", "005-angaben.sql", "006-ausgaenge.sql", "007-frist.sql", "008-nur-fuer.sql", "009-entschieden-je.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
     // Runde 4 nach K34: mit Muster 7 läuft jede Einreichung über den Kern je Sicht; ohne die Frist würde dort nie etwas überfällig.
     assert(/\.\.\.\(typeof FRIST === "object" && FRIST \? \{ frist: FRIST \} : \{\}\)/.test(readFileSync(join(paket, "server.mjs"), "utf8")), "Muster 7 gibt dem Kern je Sicht die Frist nicht mit");
     const flow = readFileSync(join(wurzel, "flows", "freigabe.md"), "utf8");
@@ -18640,10 +18640,18 @@ await checkAsync("K37: Klärung nur für wer sieht und ändern darf, kein Umgehe
     assert(liste.length === 1 && liste[0].name === "frachtbrief.pdf", `die Disposition sieht den Anhang zum Betrag: ${JSON.stringify(liste)}`);
     assert((await fetch(`${basis}/datensaetze/1/anhaenge/${kv.daten.anhang.id}`, { headers: { "x-arasul-user": "dispo2" } })).status === 404, "die Bytes des Anhangs zum Betrag kommen bei der Disposition an");
     assert((await fetch(`${basis}/datensaetze/1/anhaenge/${kv.daten.anhang.id}`, { headers: { "x-arasul-user": "petersen" } })).status === 200, "die Buchhaltung bekommt den Anhang nicht");
+    // Die Zahlen an den Reitern zählen nur, was der Fragende liest (Fremdtests 13 und 14 nach K37, Runde 1).
+    const zahl = async (wer) => (await als(wer, null, "GET", "/datensaetze/1")).daten?.datensatz;
+    const fuerDispo = await zahl("dispo2");
+    const fuerBuch = await zahl("petersen");
+    assert(fuerDispo?.notizen === 1 && fuerDispo?.anhaenge === 1 && fuerBuch?.notizen === 3 && fuerBuch?.anhaenge === 2, `die Zahlen an den Reitern zählen, was der Fragende nicht liest: Disposition ${fuerDispo?.notizen}/${fuerDispo?.anhaenge}, Buchhaltung ${fuerBuch?.notizen}/${fuerBuch?.anhaenge}`);
+    const inListe = ((await als("dispo2", null, "GET", "/datensaetze")).daten?.datensaetze ?? []).find((d) => d.vorgang === 1);
+    assert(inListe?.notizen === 1, `die Liste zählt die Notizen zum Betrag mit: ${inListe?.notizen}`);
+    assert(/009-entschieden-je\.sql/.test(ausgabe), `die Migration 009 lief nicht: ${ausgabe}`);
     // Der Grund an der Karte nennt den Betrag nicht.
     const vorgang = ((await als("dispo1", null, "GET", "/vorgaenge")).daten?.vorgaenge ?? [])[0];
     assert(vorgang && !/800/.test(`${vorgang.hinweis} ${vorgang.begruendung ?? ""} ${vorgang.bemerkung ?? ""}`), `der Grund an der Karte nennt den Betrag: ${JSON.stringify(vorgang)}`);
-    return "Klärung: 403 ohne Sicht, 409 am entschiedenen Betrag, kleinere Gutschrift 200; Notiz und Anhang zum Betrag nur für, wer ihn sieht (Liste und Bytes); keine Frist am Flow ohne Frist im Blatt, Freigabeseite ohne Frist; README";
+    return "Klärung: 403 ohne Sicht, 409 am entschiedenen Betrag, kleinere Gutschrift 200; Notiz und Anhang zum Betrag nur für, wer ihn sieht (Liste, Bytes und Zahl am Reiter); keine Frist am Flow ohne Frist im Blatt, Freigabeseite ohne Frist; Migration 009; README";
   } finally {
     await appBeenden(app);
     rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

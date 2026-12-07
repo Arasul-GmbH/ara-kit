@@ -132,7 +132,7 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
 
     const ablage = sicht(anfrage);
     if (teile.length === 1 && methode === "GET") {
-      json(antwort, 200, { datensaetze: (await kern.auflisten(await ablage.alle())).map(gefiltert), grenze_bytes: kern.grenzeBytes });
+      json(antwort, 200, { datensaetze: (await kern.auflisten(await ablage.alle(), { wer: von(anfrage), sieht: seine.sieht })).map(gefiltert), grenze_bytes: kern.grenzeBytes });
       return true;
     }
 
@@ -145,7 +145,7 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
     const wer = von(anfrage);
 
     if (teile.length === 2 && methode === "GET") {
-      json(antwort, 200, { datensatz: gefiltert(await kern.holen(vorgang)) });
+      json(antwort, 200, { datensatz: gefiltert(await kern.holen(vorgang, { wer, sieht: seine.sieht })) });
       return true;
     }
     if (teile.length === 2 && methode === "PUT") {

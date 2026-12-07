@@ -104,15 +104,18 @@ export function datensatzAblage(db) {
       return (await db.abfrage("SELECT id, vorgang, von, am, text, nur_fuer FROM notizen WHERE vorgang = $1 ORDER BY id", [vorgang])).map(alsNotiz);
     },
 
-    /** Wie viele Notizen und Anhänge je Vorgang liegen, für die Zahlen an den Reitern. */
+    /**
+     * Wie viele Notizen und Anhänge je Vorgang liegen, für die Zahlen an den Reitern: je Schreiber und Bezug (`nur_fuer`), damit
+     * der Kern nur zählt, was der Fragende sehen darf (Fremdtests 13 und 14 nach K37, Runde 1: „2 Notizen“, die Liste leer).
+     */
     async zaehlen() {
-      const notizen = await db.abfrage("SELECT vorgang, COUNT(*) AS anzahl FROM notizen GROUP BY vorgang");
-      const anhaenge = await db.abfrage("SELECT vorgang, COUNT(*) AS anzahl FROM anhaenge GROUP BY vorgang");
       const zahlen = new Map();
-      for (const zeile of notizen) zahlen.set(Number(zeile.vorgang), { notizen: Number(zeile.anzahl), anhaenge: 0 });
-      for (const zeile of anhaenge) {
-        const da = zahlen.get(Number(zeile.vorgang)) ?? { notizen: 0, anhaenge: 0 };
-        zahlen.set(Number(zeile.vorgang), { ...da, anhaenge: Number(zeile.anzahl) });
+      for (const art of ["notizen", "anhaenge"]) {
+        for (const zeile of await db.abfrage(`SELECT vorgang, von, nur_fuer, COUNT(*) AS anzahl FROM ${art} GROUP BY vorgang, von, nur_fuer`)) {
+          const da = zahlen.get(Number(zeile.vorgang)) ?? { notizen: [], anhaenge: [] };
+          da[art].push({ von: zeile.von, nur_fuer: alsListe(zeile.nur_fuer), anzahl: Number(zeile.anzahl) });
+          zahlen.set(Number(zeile.vorgang), da);
+        }
       }
       return zahlen;
     },

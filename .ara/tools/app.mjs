@@ -1085,6 +1085,9 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
     const zwilling = text
       .replace(/^name:\s*\S+/m, `name: ${name}`)
       .replace(/^# (?:Bedingung|Zeitpunkt|Zweig|Ausgang): .*\n/gm, "")
+      // Die Klärung hat keine Frist, wenn das Blatt ihr keine nennt: die Frist der ersten Prüfung gilt der neuen Meldung, nicht
+      // dem Rückruf nach einem Nein (Fremdtest 11 nach K37, Runde 1). Ohne `frist_minuten` hält das Gerät nach seiner Vorgabe.
+      .replace(/^ {6}frist_minuten: \d+\n/gm, "")
       .replace(/^---\n/, `---\n# Klärung: Zwilling von ${flow} mit dem Ausgang ${worte}: die App startet ihn statt ${flow}, wenn ein Fall nach dem Nein einer späteren Stufe zur Klärung hierher zurückkommt (KLAERUNG in backend/kern/weiter.mjs).\n`)
       .replace(/^beschreibung: (.*)$/m, (_, b) => `beschreibung: ${JSON.stringify(`${b.replace(/^"|"$/g, "").replace(/[.\s]+$/, "")}, nach der Klärung.`)}`);
     let ohne = text;
@@ -1340,6 +1343,19 @@ function entscheiderAnwenden(app, planText) {
     );
   }
   writeFileSync(weiterDatei, text);
+  // Zwei Stufen mit demselben Kreis (beide „die Administratoren“): die App zählt die zweite Entscheidung nur von einem anderen
+  // Menschen als die erste (vier Augen, kern/vorgaenge.mjs). Gesagt wird es, damit niemand meint, der Kreis allein trenne sie
+  // (Fremdtest 11 nach K37, Runde 1: Frau Brückner hätte „Labor“ gewählt und selbst zugestimmt).
+  const gleich = [...jeFlow.values()].filter((x) => x.wert?.rolle);
+  if (gleich.length > 1) {
+    const stufen = gleich.flatMap((x) => x.stufen);
+    zeilen.push(
+      t(
+        `${stufen.join(" and ")} are both decided by the administrators. The app counts a decision only from somebody who has not decided another stage of the same case (four eyes); if the same person decides anyway, it does not count and the stage is requested anew. More exact: name the account of each person ("accounts on the device: <name>").`,
+        `${stufen.join(" und ")} entscheiden beide die Administratoren. Die App zählt eine Entscheidung nur von jemandem, der an demselben Vorgang keine andere Stufe entschieden hat (vier Augen); entscheidet doch derselbe, zählt es nicht, und die Stufe wird neu angefragt. Genauer wird es mit dem Konto jeder Person („Konten am Gerät: <name>“).`
+      )
+    );
+  }
   if (offen.length) {
     zeilen.push(
       t(
@@ -1525,7 +1541,7 @@ function readmeSichtSchreiben(app) {
   // K37: die App schützt Begründung, Notiz und Anhang selbst, statt nur zu warnen (Fremdtests 11, 12 und 14 nach K36, Runde 4).
   if (regeln.length) {
     zeilen.push("  Eine Begründung, eine Notiz oder ein Anhang, der sich auf ein eingeschränktes Feld bezieht, ist nur für, wer das Feld sieht, und für den, der ihn schrieb: das Backend lässt ihn für alle anderen weg. Dazu bezieht er sich, wenn er das Feld beim Namen oder seinen Betrag nennt, wenn er in einer Stufe entsteht, die über das Feld entscheidet, oder wenn man ihn ausdrücklich so anlegt. Am Eintrag steht dann „nur für, wer … sieht“, und der Grund an der Karte verweist auf die Notiz, statt die Begründung zu nennen.");
-    zeilen.push("- **Klärung nach einem Nein**: ein eingeschränktes Feld trägt dort nur ein, wer es sieht und ändern darf. Gibt es einen Wert nach dem Nein, ändert sich nur er; der Betrag, über den entschieden wurde, bleibt, und neu eingereicht kommt die Stufe wieder, sobald der neue Wert über ihrer Schwelle liegt.");
+    zeilen.push("- **Klärung nach einem Nein**: ein eingeschränktes Feld trägt dort nur ein, wer es sieht und ändern darf. Gibt es einen Wert nach dem Nein, ändert sich nur er, und neu eingereicht kommt die Stufe wieder, sobald er über ihrer Schwelle liegt; sonst ändert sich kein Betrag, über den entschieden wurde, und die Stufe entscheidet auf demselben Weg noch einmal. Was erst nach der Freigabe eingetragen wird, geht in der Klärung nicht und danach nicht über den entschiedenen Betrag. Wer an einem Vorgang eine Stufe entschieden hat, entscheidet keine andere (vier Augen).");
   }
   const abschnitt = `## Wer was sieht\n\n${zeilen.join("\n")}\n`;
   // „Wer entscheidet“ unter „Wer was darf“: je Stufe, wer am Gerät wirklich entscheidet (ENTSCHEIDER), nicht nur die Person aus dem
@@ -1643,6 +1659,26 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
     }
   }
   const offenRolle = (rolle) => (sicht?.offen ?? []).includes(rolle) || (sicht?.rollen && !(rolle in sicht.rollen));
+  // Ein Pflichtfeld in „Neu“, das nur einträgt, wer die erste Stufe entscheidet („Herr Yilmaz schätzt die Reparaturkosten“):
+  // dann reicht er selbst ein, und wer einreicht, entscheidet am Gerät nie; die Frist der Stufe begänne zudem erst, wenn er
+  // den Fall schon angesehen hat (Fremdtest 15 nach K37, Runde 1). Ein solches Feld entsteht in der Entscheidung: „nachtragen“.
+  const weiterDatei = join(app.dir, "backend", "kern", "weiter.mjs");
+  const weiterQuelle = existsSync(weiterDatei) ? readFileSync(weiterDatei, "utf8") : "";
+  const ersterFlow = /^export const ERSTER_FLOW = "([a-z0-9_]+)";/m.exec(weiterQuelle)?.[1] ?? null;
+  const ersterEntscheider = ersterFlow ? new RegExp(`^export const ENTSCHEIDER = \\{[\\s\\S]*?^  ${ersterFlow}: [^\\n]*?//([^\\n]*)$`, "m").exec(weiterQuelle)?.[1] ?? "" : "";
+  for (const [name, r] of Object.entries(sicht?.regeln ?? {})) {
+    const feld = felderDesPlans.find((f) => f.name === name);
+    if (!feld || !feld.pflicht || feld.nachher || feld.nachNein || !ersterEntscheider) continue;
+    const wer = r.aendern?.length ? r.aendern : r.sehen ?? [];
+    if (wer.length && wer.every((rolle) => ersterEntscheider.toLowerCase().includes(rolle.toLowerCase()))) {
+      fehler.push(
+        t(
+          `${SICHT_KOPF.en}: "${feld.bezeichnung || name}" is required in "New", but only ${wer.join(", ")} may enter it, and they decide the first stage: they would have to submit themselves, and whoever submits never decides on the device; the deadline would only start once they had already looked at the case. If the value arises in their decision, write "nachtragen" in its "required" column; otherwise let whoever takes the case in enter it.`,
+          `${SICHT_KOPF.de}: „${feld.bezeichnung || name}“ ist in „Neu“ Pflicht, eintragen dürfen es aber nur ${wer.join(", ")}, und sie entscheiden die erste Stufe: sie müssten selbst einreichen, und wer einreicht, entscheidet am Gerät nie; die Frist begänne erst, wenn sie den Fall schon angesehen haben. Entsteht der Wert in ihrer Entscheidung, schreib in seiner Spalte „Pflicht“ „nachtragen“; sonst trägt ihn ein, wer den Fall annimmt.`
+        )
+      );
+    }
+  }
   for (const [name, r] of Object.entries(sicht?.regeln ?? {})) {
     const feld = felderDesPlans.find((f) => f.name === name);
     if (!feld) continue;

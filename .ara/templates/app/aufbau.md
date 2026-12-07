@@ -36,8 +36,9 @@ Plan erledigt ist:
   die sich auf ein solches Feld beziehen (sie nennen es oder seinen Betrag, oder sie entstehen in
   einer Stufe, die darüber entscheidet, `backend/kern/bezug.mjs`), bekommt auch nur, wer das Feld
   sieht, und wer sie schrieb. In der Klärung nach einem Nein trägt ein eingeschränktes Feld nur
-  ein, wer es sieht, und der Betrag, über den entschieden wurde, bleibt, wenn es einen Wert nach
-  dem Nein gibt.
+  ein, wer es sieht, und der Betrag, über den entschieden wurde, bleibt; ändern lässt sich nur ein
+  Wert nach dem Nein. Wer an einem Vorgang eine Stufe entschieden hat, entscheidet keine andere
+  (vier Augen, `backend/kern/vorgaenge.mjs`).
 - **Das Formular „Neu“ folgt dem Plan.** Seine Felder stehen in `backend/kern/formular.json`,
   und die schreibt das Kit aus dem Abschnitt „Felder je Formular“ des aktiven Plans
   (`--plan-aktiv`, noch einmal mit `--formular`); `--build` hält an, solange beide nicht

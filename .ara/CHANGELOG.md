@@ -13,6 +13,13 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.110.0 (2026-12-07)
+
+Contract: up to 17
+
+- **No stage can be bypassed (K37, outside tests 11 to 15 after K37, round 1).** (1) **Clarification without a value after the no:** the amount that was decided on stays then as well (409 with a sentence); submitted again, the stage that said no decides once more on the same way. Up to 0.109.0 it could be lowered below the threshold, and the approval no longer came. (2) **What only arises after the approval** (`nachher`, "accounting books the credit") cannot be entered in the clarification, and afterwards not above the amount decided on, after a no above the value after it (409, without naming the amount). (3) **Fallback of the clarification:** if the twin of the clarifying stage did not start, the case remembers it and, submitted again, starts it with the outcome of the clarification instead of the first review. The twin no longer inherits a deadline, neither in the flow (`frist_minuten`) nor in `frist_bis`. (4) **Four eyes:** whoever decided one stage of a case decides no other; their decision does not count and the stage is requested anew (migration 009, `entschieden_je`). If `ENTSCHEIDER` names exactly this account for the stage, the sheet holds. `--plan-aktiv` says so when two stages are both decided by the administrators. (5) **Required field only for the first decider:** `--plan-aktiv` stops when a required field in "New" may only be entered by whoever decides the first stage; they would have to submit themselves and could then not decide. The answer is mostly "nachtragen".
+- **Visibility, followed up:** a reason that names a restricted field by name or amount no longer stands on the case, also in a stage without such fields. Pattern 7 (clients) passes the clarification twin and this rule to the kernel per view. The number of notes and attachments on the tab counts only what the asker may read.
+
 ## 0.109.0 (2026-12-07)
 
 Contract: up to 17
