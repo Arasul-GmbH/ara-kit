@@ -1074,6 +1074,8 @@ function staendeEntwurfAusBlatt(sheet, entscheidungen) {
     weiche: entscheidungen.some((e) => e.ausgaenge?.length),
     danach,
     erledigt: erledigt ? t(`when ${erledigt}`, `wenn ${erledigt}`) : null,
+    // Geht ein Nein zur Klärung zurück, heißt die Spalte daneben so, nicht „Zurückgestellt“ (Fremdtest 12 und 13 nach K35, Runde 3).
+    klaeren: entscheidungen.some((e) => e.klaerenAn || (e.ausgaenge?.length && !e.ausgaenge.some((a) => a.nein)) || /kl[äa]r|noch einmal|nochmal|again|clarif/i.test(String(e.beiNein ?? ""))),
   });
 }
 

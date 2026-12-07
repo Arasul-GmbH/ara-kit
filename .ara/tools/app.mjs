@@ -1052,6 +1052,35 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
   const eilZeilen = [];
   const zwillinge = [];
   const eilFristen = [];
+  // Ein Ausgang, den erst die Klärung nach dem Nein einer späteren Stufe bringt („ob eine Nacharbeit reicht“), steht nicht
+  // am Flow, sondern an seinem Zwilling, den die App nur für den Fall startet, der aus dieser Klärung zurückkommt: sonst
+  // stünde der Knopf schon bei der ersten Entscheidung (Fremdtest 11 nach K35, Runde 3).
+  const klaerungZeilen = [];
+  for (const stufe of Object.keys(fields.ausgaenge ?? {})) {
+    const flow = flowDerStufe(stufe);
+    const dazu = (entscheidungZu(stufe)?.ausgaenge ?? []).filter((a) => a.ergaenzt);
+    if (!dazu.length || !vorhanden(flow)) continue;
+    let name = `${flow.slice(0, 22)}_klaerung`;
+    for (let n = 2; zwillinge.includes(name) || vorhanden(name); n++) name = `${flow.slice(0, 20)}_klaerung${n}`;
+    const datei = join(dir, "flows", `${flow}.md`);
+    const text = readFileSync(datei, "utf8");
+    const worte = dazu.map((a) => a.wort).join(", ");
+    const zwilling = text
+      .replace(/^name:\s*\S+/m, `name: ${name}`)
+      .replace(/^# (?:Bedingung|Zeitpunkt|Zweig|Ausgang): .*\n/gm, "")
+      .replace(/^---\n/, `---\n# Klärung: Zwilling von ${flow} mit dem Ausgang ${worte}: die App startet ihn statt ${flow}, wenn ein Fall nach dem Nein einer späteren Stufe zur Klärung hierher zurückkommt (KLAERUNG in backend/kern/weiter.mjs).\n`)
+      .replace(/^beschreibung: (.*)$/m, (_, b) => `beschreibung: ${JSON.stringify(`${b.replace(/^"|"$/g, "").replace(/[.\s]+$/, "")}, nach der Klärung.`)}`);
+    let ohne = text;
+    for (const a of dazu) {
+      const w = a.wort.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      ohne = ohne.replace(new RegExp(`,\\s*"${w}"(?=[^\\n]*\\])`), "").replace(new RegExp(`\\s+oder\\s+„${w}“(?:\\s+\\(danach:[^)]*\\))?`), "");
+    }
+    writeFileSync(join(dir, "flows", `${name}.md`), zwilling);
+    writeFileSync(datei, ohne);
+    klaerungZeilen.push(`  ${flow}: ${JSON.stringify(name)}, // mit ${worte}, nur nach der Klärung`);
+    zwillinge.push(name);
+  }
+  if (klaerungZeilen.length) weiterText = weiterText.replace(/^export const KLAERUNG = \{\n/m, (m) => `${m}${klaerungZeilen.join("\n")}\n`);
   for (const [stufe, eil] of Object.entries(fields.eilig ?? {})) {
     const flow = flowDerStufe(stufe);
     if (!vorhanden(flow)) continue;

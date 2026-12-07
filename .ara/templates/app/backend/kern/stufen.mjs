@@ -15,6 +15,8 @@
  *               ein, und der Flow `freigabe` holt die Entscheidung ein. Über diese Stufe hinaus
  *               kommt eine Karte erst, wenn das Gerät sie genehmigt hat; dann rückt sie von selbst
  *               eine Stufe weiter
+ *   `klaerung`  höchstens eine Stufe daneben: dorthin legt ein Nein, das zur Klärung zurückgibt, den Fall, mit dem
+ *               Satz dazu. Von Hand zieht niemand hierher
  *   `abgelehnt` genau eine Stufe daneben: dorthin rückt ein Vorgang, den das Gerät abgelehnt hat,
  *               mit der Begründung als Grund (nach einer abgelaufenen Frist fragt die App die Stufe neu an). Von Hand zieht
  *               niemand hierher

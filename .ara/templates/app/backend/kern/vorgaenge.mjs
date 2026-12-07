@@ -139,6 +139,7 @@ export function vorgaenge({
   ausgaenge = {},
   entscheider = {},
   eilig = {},
+  klaerung = {},
   eilFall = async () => false,
   klaerenAn = {},
   frist = {},
@@ -149,7 +150,7 @@ export function vorgaenge({
    * kürzerer Frist (`EILIG` in kern/weiter.mjs) und entscheidet sonst dieselbe Stufe. `weiter`, `BEI_NEIN` und
    * die Namen kennen nur die Stufe.
    */
-  const zwillinge = Object.fromEntries(Object.entries(eilig).map(([stamm, z]) => [z.flow, stamm]));
+  const zwillinge = Object.fromEntries([...Object.entries(eilig).map(([stamm, z]) => [z.flow, stamm]), ...Object.entries(klaerung).map(([stamm, z]) => [z, stamm])]);
   const stammVon = (welcher) => zwillinge[welcher] ?? welcher;
   /** Der Ausgang, den eine Weiche an diesem Vorgang gewählt hat, oder `null`. */
   const ausgangVon = (vorgang, welcher) => (welcher ? vorgang?.ausgaenge?.[stammVon(welcher)] ?? null : null);
@@ -196,10 +197,11 @@ export function vorgaenge({
    * Einen Flow für einen Vorgang starten. Zurück kommt `{ lauf, fehler }` wie von `flowStarten`, oder
    * ein Satz, warum keiner startete: kein Anschluss für den Flow, oder die Regel lässt niemanden zu.
    */
-  async function starten(vorgang, gewuenscht) {
-    // Ein eiliger Fall läuft im Zwilling mit der kürzeren Frist, wenn es einen gibt.
+  async function starten(vorgang, gewuenscht, { ausKlaerung = false } = {}) {
+    // Ein eiliger Fall läuft im Zwilling mit der kürzeren Frist, wenn es einen gibt; ein Fall zurück aus der Klärung einer
+    // späteren Stufe im Zwilling mit dem Ausgang, den erst die Klärung bringt (`KLAERUNG`, Fremdtest 11 nach K35, Runde 3).
     const zwilling = eilig[gewuenscht];
-    const welcher = zwilling && (await eilFall(vorgang, zwilling.wort)) ? zwilling.flow : gewuenscht;
+    const welcher = ausKlaerung && klaerung[gewuenscht] ? klaerung[gewuenscht] : zwilling && (await eilFall(vorgang, zwilling.wort)) ? zwilling.flow : gewuenscht;
     const ziel = anschlussFuer(welcher);
     if (!ziel) {
       return { lauf: null, fehler: `Für den Flow ${welcher} hat ${name} keinen Anschluss: in backend/server.mjs fehlt er unter \`geraete\`.` };
@@ -443,7 +445,7 @@ export function vorgaenge({
       if (ziel !== "weiter" && ziel !== stammVon(jetzt) && typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
         unterwegs.add(vorgang.id);
         try {
-          const { lauf, flow: gestartet } = await starten({ ...vorgang, flow: ziel }, ziel);
+          const { lauf, flow: gestartet } = await starten({ ...vorgang, flow: ziel }, ziel, { ausKlaerung: true });
           if (lauf !== null) {
             await melde(vorgang, "eingereicht", freigabe.entschieden_von, { lauf, flow: gestartet ?? ziel, nach_nein: jetzt });
             const neu = await mitFrist(await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? ziel }), gestartet ?? ziel);

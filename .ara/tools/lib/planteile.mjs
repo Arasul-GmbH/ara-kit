@@ -119,10 +119,18 @@ export function staendeAusPlan(planText, { bisher = null, wege = null } = {}) {
   // Was ein Nein in dieser App tut, braucht seine Spalte, und eine Spalte, in die nichts führt, steht nur leer da
   // (Fremdtest 11, 12, 13 und 14 nach K35, Runde 2: ohne Spalte daneben stand der Fall nach dem Nein wieder im Entwurf,
   // „Abgelehnt“ blieb leer, weil kein Nein ablehnt).
-  if (wege?.klaeren && !aus.some((s) => s.art === "daneben")) {
-    const name = t("In clarification", "In Klärung");
-    aus.unshift({ id: alteId(name) ?? "klaerung", name, was: t("back after a no, with the reason; resubmitted it goes to the stage again", "nach einem Nein zurück in Arbeit, mit dem Grund; neu eingereicht geht der Fall wieder an die Stufe"), art: "daneben", vomKit: true });
-    ergebnis.hinweise.push(t(`After a no the case goes back for clarification; the plan has no column beside for it, so the kit adds "${name}".`, `Nach einem Nein geht der Fall zur Klärung zurück; der Plan hat dafür keine Spalte daneben, das Kit setzt „${name}“ dazu.`));
+  // Die Spalte der Klärung: daneben, und ihr Name oder ihr Satz sagt Klärung oder Nein. Nur dorthin legt die App einen Fall
+  // nach dem Nein, und von Hand zieht niemand hinein (Fremdtest 12, 13 und 14 nach K35, Runde 3: der Fall stand unter
+  // „Zurückgestellt“, und „In Klärung“ ließ sich schon aus dem Entwurf erreichen).
+  const klaerungsWort = /kl[äa]r|clarif|nein|no|zurückgegeben|returned/i;
+  if (wege?.klaeren) {
+    const da = aus.find((s) => s.art === "daneben" && (klaerungsWort.test(s.name) || klaerungsWort.test(s.was ?? "")));
+    if (da) da.klaerung = true;
+    else {
+      const name = t("In clarification", "In Klärung");
+      aus.unshift({ id: alteId(name) ?? "in_klaerung", name, klaerung: true, was: t("back after a no, with the reason; resubmitted it goes to the stage again", "nach einem Nein zurück in Arbeit, mit dem Grund; neu eingereicht geht der Fall wieder an die Stufe"), art: "daneben", vomKit: true });
+      ergebnis.hinweise.push(t(`After a no the case goes back for clarification; the plan has no column beside for it, so the kit adds "${name}".`, `Nach einem Nein geht der Fall zur Klärung zurück; der Plan hat dafür keine Spalte daneben, das Kit setzt „${name}“ dazu.`));
+    }
   }
   if (wege && !wege.ablehnen) {
     for (const s of aus.filter((x) => x.abgelehnt)) {
@@ -182,7 +190,7 @@ export function staendeSchreiben(dir, staende, quelle) {
   const datei = join(dir, STUFEN_DATEI);
   if (!existsSync(datei)) return false;
   const zeile = (s) =>
-    `    { id: ${JSON.stringify(s.id)}, name: ${JSON.stringify(s.name)}${s.freigabe ? ", freigabe: true" : ""}${s.abgelehnt ? ", abgelehnt: true" : ""} },${s.was ? ` // ${s.was.replace(/\s+/g, " ")}` : ""}`;
+    `    { id: ${JSON.stringify(s.id)}, name: ${JSON.stringify(s.name)}${s.freigabe ? ", freigabe: true" : ""}${s.abgelehnt ? ", abgelehnt: true" : ""}${s.klaerung ? ", klaerung: true" : ""} },${s.was ? ` // ${s.was.replace(/\s+/g, " ")}` : ""}`;
   const block = [
     "export const STUFEN = {",
     `  // Aus dem Plan ${quelle}, Abschnitt „${STAENDE_KOPF.de}“: --plan-aktiv und --formular schreiben ihn, --build hält beide zusammen.`,
@@ -225,7 +233,7 @@ export function alleAusText(text) {
  * für den entschiedenen Fall (nach einer Weiche „Entschieden“), Erledigt, daneben Zurückgestellt und Abgelehnt. Was nach
  * der Entscheidung am Board geschieht, sagen die Schritte des Blattes; sie stehen darunter als Vorschlag fürs Interview.
  */
-export function staendeEntwurf({ ersteStufe, wer = null, weiche = false, danach = [], erledigt = null }) {
+export function staendeEntwurf({ ersteStufe, wer = null, weiche = false, danach = [], erledigt = null, klaeren = false }) {
   const de = t("en", "de") === "de";
   const kopf = de ? "| Stand | Art | Was dort geschieht |" : "| State | Kind | What happens there |";
   const zeilen = de
@@ -234,7 +242,7 @@ export function staendeEntwurf({ ersteStufe, wer = null, weiche = false, danach 
         `| ${ersteStufe || "Freigabe"} | Freigabe | ${wer ? `${wer} entscheidet` : "die Stufe entscheidet"} |`,
         `| ${weiche ? "Entschieden" : "Freigegeben"} | danach | ${weiche ? "entschieden; es geht weiter wie nach dem gewählten Ausgang" : "freigegeben, die Arbeit danach beginnt"} |`,
         `| Erledigt | danach | ${erledigt ? String(erledigt).replace(/\|/g, "/").replace(/\s+/g, " ") : "fertig"} |`,
-        "| Zurückgestellt | daneben | ruht, mit Grund |",
+        klaeren ? "| In Klärung | daneben | nach einem Nein zurück in Arbeit, mit dem Grund |" : "| Zurückgestellt | daneben | ruht, mit Grund |",
         "| Abgelehnt | abgelehnt | abgelehnt, mit der Begründung |",
       ]
     : [
@@ -242,7 +250,7 @@ export function staendeEntwurf({ ersteStufe, wer = null, weiche = false, danach 
         `| ${ersteStufe || "Approval"} | approval | ${wer ? `${wer} decides` : "the stage decides"} |`,
         `| ${weiche ? "Decided" : "Approved"} | after | ${weiche ? "decided; it goes on as after the chosen outcome" : "approved, the work after it begins"} |`,
         `| Done | after | ${erledigt ? String(erledigt).replace(/\|/g, "/").replace(/\s+/g, " ") : "finished"} |`,
-        "| On hold | aside | resting, with a reason |",
+        klaeren ? "| In clarification | aside | back after a no, with the reason |" : "| On hold | aside | resting, with a reason |",
         "| Rejected | rejected | rejected, with the reason |",
       ];
   const vorschlag = danach.length
@@ -328,6 +336,20 @@ export function sichtAusPlan(planText, felder = []) {
       regeln[x.name] = { bezeichnung: x.bezeichnung, wort, sehen: s, aendern: a };
       for (const r of [...s, ...a]) genannt.add(r);
     }
+  }
+  // Der zweite Betrag nach einem Nein („Zweiter Kostenvoranschlag“, „Kleinere Gutschrift“) sieht, wer den ersten sieht, wenn
+  // die Tabelle ihn nicht eigens nennt (Fremdtest 12 und 14 nach K35, Runde 3: der Hausmeister sah den zweiten Voranschlag).
+  for (const x of felder.filter((y) => y.nachNein && !regeln[y.name])) {
+    const eigen = flach(x.bezeichnung || x.name);
+    const worte = (w) => String(w ?? "").toLowerCase().split(/[^\p{L}0-9]+/u).filter((y) => y.length >= 5).map((y) => y.replace(/(?:betrag|betraege|beträge|e|en|s)$/u, ""));
+    const verwandt = Object.entries(regeln).find(([name, r]) => {
+      const erstes = felder.find((y) => y.name === name);
+      if (!erstes || erstes.typ !== x.typ) return false;
+      return eigen.includes(flach(r.wort)) || worte(x.bezeichnung).some((w) => w.length >= 5 && worte(r.bezeichnung ?? r.wort).some((v) => v.includes(w) || w.includes(v)));
+    });
+    if (!verwandt) continue;
+    regeln[x.name] = { ...verwandt[1], bezeichnung: x.bezeichnung, wort: verwandt[1].wort };
+    hinweise.push(t(`"${x.bezeichnung || x.name}" (after a no) is seen and changed like "${verwandt[1].bezeichnung || verwandt[0]}".`, `„${x.bezeichnung || x.name}“ (nach einem Nein) sieht und ändert, wer „${verwandt[1].bezeichnung || verwandt[0]}“ sieht und ändert.`));
   }
   const rollen = {};
   for (const strich of teil.striche) {

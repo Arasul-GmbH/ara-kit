@@ -114,6 +114,14 @@ export const FRIST = {
 export const KLAEREN_AN = {
 };
 
+/**
+ * Der Zwilling einer Weiche für den Fall, der nach dem Nein einer späteren Stufe zur Klärung an sie zurückkommt: er trägt
+ * den Ausgang, den erst die Klärung bringt („ob eine Nacharbeit reicht“), der Flow selbst nicht. Je Flow der Name des
+ * Zwillings; die App startet ihn statt des Flows, wenn `KLAEREN_AN` den Fall an diese Weiche gibt.
+ */
+export const KLAERUNG = {
+};
+
 export async function weiter({ vorgang, nach, angaben = {}, ausgang = null }) {
   // Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier.
   if (nach === null) return ERSTER_FLOW;

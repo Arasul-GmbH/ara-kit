@@ -19,6 +19,8 @@ export interface Stufe {
   freigabe?: boolean;
   /** Die Stufe daneben, in die das Gerät einen abgelehnten Vorgang legt. */
   abgelehnt?: boolean;
+  /** Die Stufe daneben, in die ein Nein einen Fall zur Klärung legt; von Hand zieht niemand hinein. */
+  klaerung?: boolean;
 }
 
 export interface Stufen {

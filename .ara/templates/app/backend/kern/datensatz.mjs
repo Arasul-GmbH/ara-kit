@@ -32,6 +32,13 @@
  */
 
 import { darfAendern } from "./vorgaenge.mjs";
+import { EILIG, ERSTER_FLOW } from "./weiter.mjs";
+
+/** Entscheidet gerade die erste Stufe (oder ihr Zwilling für eilige Fälle)? Dann ist über die Angaben noch nichts entschieden. */
+function ersteStufeEntscheidet(vorgang) {
+  if (!vorgang.flow || !ERSTER_FLOW) return false;
+  return vorgang.flow === ERSTER_FLOW || EILIG?.[ERSTER_FLOW]?.flow === vorgang.flow;
+}
 
 /** So groß darf ein Anhang sein. Ein Foto vom Handy passt, ein Film nicht. */
 export const ANHANG_GRENZE_BYTES = 2_000_000;
@@ -103,7 +110,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         // Gespeichert ist dann oft noch die Spalte der Freigabe (beim Einreichen geschrieben): auch sie heißt „nach dem Nein“
         // (Fremdtest 14 nach K35, Runde 2: nach dem Nein der Geschäftsführerin stand der Fall wieder im Entwurf).
         if ((!stufe || index(stufe) >= freigabeIndex) && vorgang.flow && vorgang.hinweis) {
-          const daneben = stufen.aus.find((s) => !s.abgelehnt);
+          const daneben = stufen.aus.find((s) => s.klaerung) ?? stufen.aus.find((s) => !s.abgelehnt);
           if (daneben) return { stufe: daneben.id, grund: vorgang.hinweis };
         }
         return { stufe: ablauf[0].id, grund: null };
@@ -143,7 +150,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       if (abgelehnt && aktuell !== abgelehnt.id) ziele.push(abgelehnt.id);
     }
     if (vorgang.status === "in arbeit" || vorgang.status === "genehmigt") {
-      for (const stufe of stufen.aus) if (!stufe.abgelehnt && stufe.id !== aktuell) ziele.push(stufe.id);
+      // In die Klärung kommt ein Fall nur durch ein Nein, nicht von Hand (Fremdtest 13 und 14 nach K35, Runde 3).
+      for (const stufe of stufen.aus) if (!stufe.abgelehnt && !stufe.klaerung && stufe.id !== aktuell) ziele.push(stufe.id);
     }
     return ziele;
   }
@@ -246,7 +254,9 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         }
         // Solange noch entschieden wird, lässt sich ein nachgetragenes Feld berichtigen (ein vertippter Schätzbetrag, Fremdtest 14
         // nach K35, Runde 2); nach der Entscheidung bleibt, was entschieden wurde.
-        const berichtigen = (name) => vorgang.status === "wartet" && (formular.felder ?? []).some((f) => f.name === name && f.nachher);
+        // Nur solange die erste Stufe entscheidet: hat sie entschieden und fragt eine spätere, gilt der Betrag, über den sie
+        // entschied (Fremdtest 14 nach K35, Runde 3: der Betrag ging von 450 auf 200, während die Geschäftsführerin entschied).
+        const berichtigen = (name) => vorgang.status === "wartet" && ersteStufeEntscheidet(vorgang) && (formular.felder ?? []).some((f) => f.name === name && f.nachher);
         const belegt = Object.keys(rumpf.angaben).filter((name) => !berichtigen(name) && da.angaben?.[name] !== undefined && da.angaben?.[name] !== null && da.angaben?.[name] !== "");
         if (belegt.length) {
           return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist ${vorgang.status === "wartet" ? "eingereicht" : "genehmigt"}; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.join(", ")}). Nachtragen geht nur in leere Felder.` };
