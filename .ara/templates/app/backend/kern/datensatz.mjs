@@ -230,9 +230,11 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
    * Welche Felder sich an diesem Vorgang jetzt nachtragen lassen, damit die Oberfläche nur sie anbietet (Fremdtest 13 nach K36:
    * die Karte bot die Gutschrift an, während entschieden wurde, und das Backend wies sie ab).
    */
-  function nachtragbar(vorgang) {
+  function nachtragbar(vorgang, gespeichert = null) {
     const felder = (formular.felder ?? []).filter((f) => aufWeg(f.name, vorgang));
-    if (vorgang.status === "wartet") return felder.filter((f) => f.nachher && (wartetAuf === null || fuerEntscheidung.has(f.name))).map((f) => f.name);
+    // Ein Wert, über den schon entschieden wurde, bleibt, sobald eine spätere Stufe fragt (Fremdtest 14 nach K36, Runde 4).
+    const offen = (f) => ersteStufeEntscheidet(vorgang) || leerWert(gespeichert?.angaben?.[f.name]);
+    if (vorgang.status === "wartet") return felder.filter((f) => f.nachher && (wartetAuf === null || fuerEntscheidung.has(f.name)) && offen(f)).map((f) => f.name);
     if (vorgang.status === "angabe fehlt") return felder.filter((f) => !f.nachNein && !erstNachEntscheidung.has(f.name)).map((f) => f.name);
     if (vorgang.status === "genehmigt") return felder.filter((f) => !f.nachNein).map((f) => f.name);
     if (vorgang.status === "in arbeit" && vorgang.flow) return felder.filter((f) => f.nachNein).map((f) => f.name);
@@ -262,7 +264,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       angaben: gespeichert?.angaben ?? {},
       notizen: zahlen?.notizen ?? 0,
       anhaenge: zahlen?.anhaenge ?? 0,
-      darf: { aendern: darfAendern(vorgang), nach: erlaubteZiele(vorgang, stufe, gespeichert), nachtragen: nachtragbar(vorgang) },
+      darf: { aendern: darfAendern(vorgang), nach: erlaubteZiele(vorgang, stufe, gespeichert), nachtragen: nachtragbar(vorgang, gespeichert) },
     };
   }
 

@@ -1542,7 +1542,8 @@ function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen
   let teil = m[1];
   // Schritt 1 jedes Mal neu: das Wort der Akte kann erst mit dem Plan feststehen (Fremdtest 14 nach K36: „Akten“ statt „Objekte“),
   // und wer welche Konten braucht, sagt der Plan (Fremdtest 12 nach K36: „einem oder zwei Konten“ reichte nicht bis zur Zustimmung).
-  teil = teil.replace(/ Dann unter „[^“]+“ einen Eintrag anlegen und ihn [^\n]*?(?:keinen Vorgang an|zuordnen)\./, "");
+  // Der Satz steht am Ende von Schritt 1: bis zum Zeilenende weg, auch in jeder älteren Fassung (Fremdtests 12 und 14 nach K36, Runde 4: doppelt).
+  teil = teil.replace(/ Dann unter „[^“]+“ einen Eintrag anlegen[^\n]*/g, "");
   if (konten.length) teil = teil.replace(/einem oder zwei Konten freigeben|den Konten freigeben, die der Plan nennt \([^)]*\)/, `den Konten freigeben, die der Plan nennt (${konten.join(", ")})`);
   const zuordnen = alleSehen.length
     ? ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn den Konten zuordnen, die nur ihre eigenen sehen: ohne Zuordnung legen sie keinen Vorgang an (${alleSehen.join(", ")} sehen jede, ohne zugeordnet zu sein).`
