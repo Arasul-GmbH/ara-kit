@@ -94,6 +94,8 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
   const eintragbar = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name) && f.aendert !== false);
   // Was sich jetzt nachtragen lässt, sagt das Backend (`darf.nachtragen`); eine ältere App ohne diese Angabe bietet alles an.
   const jetzt = (f: Feld) => !datensatz?.darf?.nachtragen || datensatz.darf.nachtragen.includes(f.name);
+  // Während entschieden wird: was das Backend nennt; eine ältere App ohne `darf.nachtragen` nur die Felder für danach.
+  const imWarten = (f: Feld) => (datensatz?.darf?.nachtragen ? datensatz.darf.nachtragen.includes(f.name) : Boolean(f.nachher));
   // Zuständig und Fälligkeit nur, wenn das Formular sie fragt oder ein Wert da ist: ein Plan ohne sie zeigt sie nicht.
   const fragt = (name: string) => !felder || felder.some((f) => f.name === name);
   return (
@@ -142,8 +144,10 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
         <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachNein && jetzt(f) && f.sieht !== false)} />
       )}
       {/* Solange entschieden wird, nur was ohnehin nachgetragen wird: der Entscheider trägt es vor seiner Wahl ein oder berichtigt es. */}
-      {vorgang.status === "wartet" && datensatz && eintragbar.some((f) => f.nachher && jetzt(f) && f.sieht !== false) && (
-        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => f.nachher && jetzt(f) && f.sieht !== false)} />
+      {/* Dazu, solange die erste Stufe entscheidet, ein Betrag, an dem eine spätere Stufe hängt: das Backend nennt ihn unter */}
+      {/* `darf.nachtragen`, und die Oberfläche bietet ihn an (Fremdtest 13 nach K37, Runde 3: es ging nur über die Schnittstelle). */}
+      {vorgang.status === "wartet" && datensatz && eintragbar.some((f) => imWarten(f) && f.sieht !== false) && (
+        <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => imWarten(f) && f.sieht !== false)} angaben={datensatz.angaben} />
       )}
     </dl>
   );
@@ -154,12 +158,15 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
  * Was genehmigt wurde, bleibt; hängt an dem Wert eine Stufe (`kern/weiter.mjs`), wartet der Vorgang
  * danach wieder auf sie.
  */
-function Nachtragen({ vorgang, leer }: { vorgang: number; leer: Feld[] }) {
+function Nachtragen({ vorgang, leer, angaben }: { vorgang: number; leer: Feld[]; angaben?: Record<string, unknown> }) {
   const [name, setName] = useState(leer[0]?.name ?? "");
   const [wert, setWert] = useState("");
   const speichern = useSpeichern();
   const feld = leer.find((f) => f.name === name) ?? leer[0];
   if (!feld) return null;
+  // Steht schon ein Wert, heißt es berichtigen, und der bisherige steht als Platzhalter da.
+  const bisher = wertText(feld, angaben?.[feld.name]);
+  const tun = bisher ? "berichtigen" : "nachtragen";
   const moeglich = feld.typ === "auswahl" || feld.typ === "janein" ? (feld.typ === "janein" ? ["ja", "nein"] : feld.werte ?? []) : null;
   return (
     <form
@@ -169,19 +176,19 @@ function Nachtragen({ vorgang, leer }: { vorgang: number; leer: Feld[] }) {
         speichern.mutate({ vorgang, angaben: { [feld.name]: wert } }, { onSuccess: () => setWert("") });
       }}
     >
-      <Label htmlFor="nachtragen-wert">Nachtragen</Label>
+      <Label htmlFor="nachtragen-wert">{bisher ? "Berichtigen" : "Nachtragen"}</Label>
       {leer.length > 1 && (
         <Suchauswahl id="nachtragen-feld" moeglichkeiten={leer.map((f) => ({ wert: f.name, name: f.bezeichnung }))} wert={feld.name} aufWert={(w) => { setName(w); setWert(""); }} platzhalter="Feld wählen" />
       )}
       {moeglich ? (
         <Suchauswahl id="nachtragen-wert" moeglichkeiten={moeglich.map((w) => ({ wert: w, name: w }))} wert={wert} aufWert={setWert} platzhalter={`${feld.bezeichnung} wählen`} />
       ) : (
-        <Input id="nachtragen-wert" type={feld.typ === "datum" ? "date" : "text"} value={wert} placeholder={feld.bezeichnung} onChange={(e) => setWert(e.target.value)} />
+        <Input id="nachtragen-wert" type={feld.typ === "datum" ? "date" : "text"} value={wert} placeholder={bisher ? `bisher ${bisher}` : feld.bezeichnung} onChange={(e) => setWert(e.target.value)} />
       )}
       {speichern.isError && <p className="text-ui-sm">{(speichern.error as Error).message}</p>}
       <div className="flex justify-end">
         <Hauptkapsel typ="absenden" kennzeichen="nachtragen" gesperrt={speichern.isPending || !wert}>
-          {speichern.isPending ? "Wird nachgetragen …" : `${feld.bezeichnung} nachtragen`}
+          {speichern.isPending ? (bisher ? "Wird berichtigt …" : "Wird nachgetragen …") : `${feld.bezeichnung} ${tun}`}
         </Hauptkapsel>
       </div>
     </form>

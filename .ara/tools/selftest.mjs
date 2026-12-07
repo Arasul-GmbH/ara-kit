@@ -7242,7 +7242,7 @@ await checkAsync("Eine Beleg-App aus Vorlage und den Mustern Mandanten, Belege u
     bericht = addPatterns(wurzel, ["documents", "clients", "receipts", "history"], { id: "belege", name: "Belegeingang" });
     assert(!bericht.missing.length && !bericht.hand.length && !bericht.kept.length, `das Einhängen braucht Handarbeit: ${JSON.stringify(bericht)}`);
     const migrationen = readdirSync(join(paket, "ablage", "migrationen")).sort();
-    assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "003-datensaetze.sql", "004-stufenfolge.sql", "005-angaben.sql", "006-ausgaenge.sql", "007-frist.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
+    assert(JSON.stringify(migrationen) === JSON.stringify(["001-vorgaenge.sql", "002-abschluesse.sql", "003-datensaetze.sql", "004-stufenfolge.sql", "005-angaben.sql", "006-ausgaenge.sql", "007-frist.sql", "008-nur-fuer.sql", "009-entschieden-je.sql", "010-dokumente.sql", "030-mandanten.sql", "031-entscheider.sql", "040-belege.sql", "050-verlauf.sql"]), `die Migrationen stimmen nicht: ${migrationen.join(", ")}`);
     // Runde 4 nach K34: mit Muster 7 läuft jede Einreichung über den Kern je Sicht; ohne die Frist würde dort nie etwas überfällig.
     assert(/\.\.\.\(typeof FRIST === "object" && FRIST \? \{ frist: FRIST \} : \{\}\)/.test(readFileSync(join(paket, "server.mjs"), "utf8")), "Muster 7 gibt dem Kern je Sicht die Frist nicht mit");
     const flow = readFileSync(join(wurzel, "flows", "freigabe.md"), "utf8");
@@ -18543,6 +18543,122 @@ await checkAsync("K36: Kontrakt 17, Begründung zum Ausgang, Anhänge mit Pflich
   const board = jeStufe(s.staende, { namen: { freigabe: "Bewertung", freigabe_leitung: "Leitung" }, erster: "freigabe" });
   assert(board.ablauf.map((x) => x.name).join() === "Entwurf,Bewertung,Leitung,Entschieden,Erledigt", `die Stufe danach hat keine eigene Spalte: ${board.ablauf.map((x) => x.name)}`);
   return "Kontrakt 17, Weiche ohne Ablehnen mit Begründung, Anhänge mit Pflicht, Wer zieht hierher, Erst wenn eingetragen, Spalte je Stufe";
+});
+
+// K37: Rechte auch in der Klärung und an Begründungen und Anhängen, und ein Flow ohne Frist im Blatt hat keine (Fremdtests 11
+// bis 14 nach K36, Runde 4). Die App aus dem Blatt der Spedition, ihr Backend gestartet, und die Rechte über HTTP gefragt.
+await checkAsync("K37: Klärung nur für wer sieht und ändern darf, kein Umgehen der Zustimmung, Begründung und Anhang nur für wer das Feld sieht, keine Frist ohne Blatt", async () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-k37-"));
+  const env = { ARA_LANGUAGE: "de" };
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const merker = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  const name = "selftest-k37-schaden";
+  const dir = join(ROOT, "apps", name);
+  let app = null;
+  try {
+    const blatt = join(work, "transportschaeden.md");
+    writeFileSync(blatt, BLATT_K35);
+    let run = tool("app.mjs", ["--app", name, "--new", "--prozess", blatt], "", env);
+    assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
+    const offen = join(dir, "plans", "offen", readdirSync(join(dir, "plans", "offen"))[0]);
+    beantworten(offen);
+    felderEinsetzen(offen, FELDER_K35);
+    kontenEinsetzen(offen, ["kowalczyk", "albers.senior"]);
+    const konten = { Schadenssachbearbeitung: "kowalczyk", Prokuristin: "j.albers", Geschäftsführer: "albers.senior", Buchhaltung: "petersen", Disposition: "dispo1, dispo2" };
+    writeFileSync(offen, readFileSync(offen, "utf8").replace(/- Konten der Rolle (\S+): offen[^\n]*/g, (_, r) => `- Konten der Rolle ${r}: ${konten[r] ?? "offen"}`));
+    run = tool("app.mjs", ["--app", name, "--plan-aktiv", basename(offen), "--keine-fragen"], "", env);
+    assert(run.status === 0, `--plan-aktiv scheitert: ${run.stdout}${run.stderr}`);
+
+    // Keine Frist im Blatt, keine im Flow; die Freigabeseite zeigt dort keine. Die Stufen mit Frist behalten sie.
+    const flows = readdirSync(join(dir, "flows"));
+    const gf = flows.find((f) => /geschaeftsfuehr/.test(f));
+    assert(gf && !/frist_minuten/.test(readFileSync(join(dir, "flows", gf), "utf8")), `der Flow der Geschäftsführung hat eine Frist, die das Blatt nicht nennt: ${gf}`);
+    assert(/frist_minuten: \d+/.test(readFileSync(join(dir, "flows", "freigabe.md"), "utf8")) && /frist_minuten: 480\b/.test(readFileSync(join(dir, "flows", "freigabe_eilig.md"), "utf8")), "die Stufe mit Frist im Blatt verliert sie");
+    const ts = readFileSync(join(dir, "frontend", "src", "freigaben.ts"), "utf8");
+    assert(/export const OHNE_FRIST: string\[\] = \["geschaeftsfuehrung"\];/.test(ts) && /frist: fristVon\(anfrage, fristen\)/.test(ts) && /frist_bis/.test(ts), `die Freigabeseite kennt die Stufe ohne Frist nicht: ${ts.match(/OHNE_FRIST[^\n]*/)?.[0]}`);
+    const readme = readFileSync(join(dir, "README.md"), "utf8");
+    assert(/nur für, wer das Feld sieht/.test(readme) && /\*\*Klärung nach einem Nein\*\*/.test(readme) && !/einen solchen Betrag nicht in die Begründung schreiben/.test(readme), "die README beschreibt die Rechte an Begründung und Klärung nicht");
+
+    // Das Backend der App, mit den Kopfzeilen der Anmeldung wie am Gerät.
+    const backend = join(dir, "backend");
+    const vereinbarung = JSON.parse(readFileSync(join(backend, "arasul.json"), "utf8"));
+    vereinbarung.koepfe = { benutzer: "x-arasul-user", rolle: "x-arasul-role", rollen: ["admin", "user"] };
+    writeFileSync(join(backend, "arasul.json"), JSON.stringify(vereinbarung, null, 2));
+    const daten = join(work, "daten");
+    app = spawn(process.execPath, [join(backend, "server.mjs")], { cwd: backend, env: { ...process.env, PORT: "0", APP_DATEN: daten }, stdio: ["ignore", "pipe", "pipe"] });
+    let ausgabe = "";
+    let fehlerausgabe = "";
+    app.stderr.on("data", (x) => (fehlerausgabe += String(x)));
+    const basis = await new Promise((fertig, gescheitert) => {
+      const zeit = setTimeout(() => gescheitert(new Error(`die App hat nicht gestartet: ${fehlerausgabe}`)), 15_000);
+      app.stdout.on("data", (x) => {
+        ausgabe += String(x);
+        const treffer = ausgabe.match(/auf (\d+)/);
+        if (treffer) {
+          clearTimeout(zeit);
+          fertig(`http://127.0.0.1:${treffer[1]}`);
+        }
+      });
+    });
+    await new Promise((fertig) => setTimeout(fertig, 300));
+    assert(/008-nur-fuer\.sql/.test(ausgabe), `die Migration 008 lief nicht: ${ausgabe}`);
+    const als = (wer, rumpf = null, methode = rumpf ? "POST" : "GET", pfad = "") =>
+      fetch(`${basis}${pfad}`, { method: methode, headers: { "x-arasul-user": wer, "x-arasul-role": "user", "content-type": "application/json" }, ...(rumpf ? { body: JSON.stringify(rumpf) } : {}) }).then(async (a) => ({ status: a.status, daten: await a.json().catch(() => null) }));
+    let a = await als("dispo1", { titel: "Joghurt warm", entwurf: true }, "POST", "/vorgaenge");
+    assert(a.status === 201, `anlegen: ${JSON.stringify(a)}`);
+    a = await als("dispo1", { angaben: { auftragsnummer: "24-1187", geschaetzter_schadenswert: "800,00" } }, "PUT", "/datensaetze/1");
+    assert(a.status === 200 && !("geschaetzter_schadenswert" in (a.daten?.datensatz?.angaben ?? {})), `die Disposition trägt den Schadenswert ein und bekommt ihn zurück: ${JSON.stringify(a)}`);
+    // Das Nein der Geschäftsführung, ohne Gerät gesetzt: zurück in Arbeit, neu eingereicht fragt weiter ab der Prüfung, Ausgang Kulanz.
+    const { DatabaseSync } = await import("node:sqlite");
+    const datei = join(daten, readdirSync(daten).find((f) => f.endsWith(".db")));
+    const db = new DatabaseSync(datei);
+    db.prepare("UPDATE vorgaenge SET status = 'in arbeit', flow = 'weiter:freigabe', ausgaenge = ?, hinweis = ? WHERE id = 1").run(JSON.stringify({ freigabe: "kulanz" }), "Die Stufe „Geschäftsführung“ hat abgelehnt; die Begründung steht unter „Notizen“, für wer „Geschätzter Schadenswert“ sieht. Der Vorgang ist zurück in Arbeit.");
+    db.prepare("INSERT INTO notizen (vorgang, von, am, text, nur_fuer) VALUES (1, 'albers.senior', '2026-12-07T10:00:00Z', 'Geschäftsführung: Nein. Begründung: 800 Euro sind zu viel', ?)").run(JSON.stringify(["geschaetzter_schadenswert"]));
+    db.close();
+    a = await als("dispo2", { angaben: { geschaetzter_schadenswert: "100,00" } }, "PUT", "/datensaetze/1");
+    assert(a.status === 403 && /in der Klärung nur ein, wer dazu gehört und es sieht/.test(a.daten?.fehler ?? ""), `die Disposition setzt den Schadenswert in der Klärung blind: ${JSON.stringify(a)}`);
+    a = await als("kowalczyk", { angaben: { geschaetzter_schadenswert: "100,00" } }, "PUT", "/datensaetze/1");
+    assert(a.status === 409 && /bleibt, worüber entschieden wurde/.test(a.daten?.fehler ?? ""), `der Schadenswert geht in der Klärung an der Zustimmung vorbei: ${JSON.stringify(a)}`);
+    a = await als("j.albers", { angaben: { gutschrift: "400,00" } }, "PUT", "/datensaetze/1");
+    assert(a.status === 200, `die kleinere Gutschrift geht in der Klärung nicht: ${JSON.stringify(a)}`);
+    a = await als("j.albers", null, "GET", "/datensaetze/1");
+    assert(JSON.stringify(a.daten?.datensatz?.darf?.nachtragen) === '["gutschrift"]', `in der Klärung bietet die App anderes an als den Wert nach dem Nein: ${JSON.stringify(a.daten?.datensatz?.darf)}`);
+    // Notizen und Anhänge: nur für, wer den Schadenswert sieht.
+    a = await als("kowalczyk", { text: "800 Euro sind für Kulanz zu viel, Versicherung prüfen" }, "POST", "/datensaetze/1/notizen");
+    assert(a.status === 201 && (a.daten?.notiz?.nur_fuer ?? []).includes("Geschätzter Schadenswert"), `eine Notiz mit dem Betrag ist für jeden: ${JSON.stringify(a)}`);
+    await als("dispo1", { text: "Fotos vom Fahrer kommen morgen" }, "POST", "/datensaetze/1/notizen");
+    const dispoNotizen = (await als("dispo2", null, "GET", "/datensaetze/1/notizen")).daten?.notizen ?? [];
+    assert(dispoNotizen.length === 1 && dispoNotizen[0].text === "Fotos vom Fahrer kommen morgen", `die Disposition liest Begründung oder Notiz zum Betrag: ${JSON.stringify(dispoNotizen)}`);
+    assert(((await als("petersen", null, "GET", "/datensaetze/1/notizen")).daten?.notizen ?? []).length === 3, "die Buchhaltung liest nicht alle Notizen");
+    const hoch = (wer, dateiname, kopf = {}) =>
+      fetch(`${basis}/datensaetze/1/anhaenge`, { method: "POST", body: Buffer.from("%PDF-1.4\n%%EOF\n"), headers: { "x-arasul-user": wer, "content-type": "application/pdf", "x-dateiname": encodeURIComponent(dateiname), ...kopf } }).then(async (x) => ({ status: x.status, daten: await x.json() }));
+    const kv = await hoch("kowalczyk", "angebot-werkstatt.pdf", { "x-nur-fuer": "geschaetzter_schadenswert" });
+    assert(kv.status === 201 && kv.daten.anhang.nur_fuer.includes("Geschätzter Schadenswert"), `ein Anhang zum Betrag ist für jeden: ${JSON.stringify(kv)}`);
+    const fb = await hoch("dispo1", "frachtbrief.pdf");
+    assert(fb.status === 201 && !fb.daten.anhang.nur_fuer.length, `ein Anhang ohne Bezug ist eingeschränkt: ${JSON.stringify(fb)}`);
+    const liste = (await als("dispo2", null, "GET", "/datensaetze/1/anhaenge")).daten?.anhaenge ?? [];
+    assert(liste.length === 1 && liste[0].name === "frachtbrief.pdf", `die Disposition sieht den Anhang zum Betrag: ${JSON.stringify(liste)}`);
+    assert((await fetch(`${basis}/datensaetze/1/anhaenge/${kv.daten.anhang.id}`, { headers: { "x-arasul-user": "dispo2" } })).status === 404, "die Bytes des Anhangs zum Betrag kommen bei der Disposition an");
+    assert((await fetch(`${basis}/datensaetze/1/anhaenge/${kv.daten.anhang.id}`, { headers: { "x-arasul-user": "petersen" } })).status === 200, "die Buchhaltung bekommt den Anhang nicht");
+    // Die Zahlen an den Reitern zählen nur, was der Fragende liest (Fremdtests 13 und 14 nach K37, Runde 1).
+    const zahl = async (wer) => (await als(wer, null, "GET", "/datensaetze/1")).daten?.datensatz;
+    const fuerDispo = await zahl("dispo2");
+    const fuerBuch = await zahl("petersen");
+    assert(fuerDispo?.notizen === 1 && fuerDispo?.anhaenge === 1 && fuerBuch?.notizen === 3 && fuerBuch?.anhaenge === 2, `die Zahlen an den Reitern zählen, was der Fragende nicht liest: Disposition ${fuerDispo?.notizen}/${fuerDispo?.anhaenge}, Buchhaltung ${fuerBuch?.notizen}/${fuerBuch?.anhaenge}`);
+    const inListe = ((await als("dispo2", null, "GET", "/datensaetze")).daten?.datensaetze ?? []).find((d) => d.vorgang === 1);
+    assert(inListe?.notizen === 1, `die Liste zählt die Notizen zum Betrag mit: ${inListe?.notizen}`);
+    assert(/009-entschieden-je\.sql/.test(ausgabe), `die Migration 009 lief nicht: ${ausgabe}`);
+    // Der Grund an der Karte nennt den Betrag nicht.
+    const vorgang = ((await als("dispo1", null, "GET", "/vorgaenge")).daten?.vorgaenge ?? [])[0];
+    assert(vorgang && !/800/.test(`${vorgang.hinweis} ${vorgang.begruendung ?? ""} ${vorgang.bemerkung ?? ""}`), `der Grund an der Karte nennt den Betrag: ${JSON.stringify(vorgang)}`);
+    return "Klärung: 403 ohne Sicht, 409 am entschiedenen Betrag, kleinere Gutschrift 200; Notiz und Anhang zum Betrag nur für, wer ihn sieht (Liste, Bytes und Zahl am Reiter); keine Frist am Flow ohne Frist im Blatt, Freigabeseite ohne Frist; Migration 009; README";
+  } finally {
+    await appBeenden(app);
+    rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    if (merker === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, merker);
+  }
 });
 
 // Der Nachweis des Ablaufs: eine Vorlagen-App trägt ihn, und was von Hand geschieht, nimmt ihn ihr.

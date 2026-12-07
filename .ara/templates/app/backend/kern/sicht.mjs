@@ -68,6 +68,8 @@ export function feldSicht(wer, { entscheider = {}, sicht = SICHT, rollen = ROLLE
   return {
     sieht,
     aendert,
+    /** Steht das Feld in der Sicht-Tabelle, sieht es also nicht jeder? */
+    eingeschraenkt: (feld) => Boolean(sicht[feld]),
     /** Gehört diese Person zu einer der Rollen? Für „Wer zieht hierher“ am Board (`ziehen` in kern/stufen.mjs). */
     inRolle: (liste) => (liste ?? []).some(inRolle),
     /** Die Angaben ohne die Felder, die diese Person nicht sieht. */

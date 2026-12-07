@@ -102,7 +102,8 @@ was guessed.
 Also from the sheet: **States on the board** (one row per column; `--plan-aktiv` writes
 `kern/stufen.mjs`; per column after the decision ask **who drags a case there** and **what must be
 entered first**) and **Visibility per field** (who sees and enters which field, accounts per
-role; the backend filters, `kern/sicht.mjs`). Ask it when an amount or a health detail is in the form.
+role; the backend filters, `kern/sicht.mjs`, reasons, notes and attachments about such a field too,
+`kern/bezug.mjs`). Ask it when an amount or a health detail is in the form.
 
 ### Three questions every app gets
 

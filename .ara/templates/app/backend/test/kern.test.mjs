@@ -253,6 +253,7 @@ function zweiStufen() {
     eines: async (id) => zeilen.get(id) ?? null,
     fortschreiben: async (id, f) => (zeilen.set(id, { ...zeilen.get(id), ...f, lauf: zeilen.get(id).lauf ?? f.lauf ?? null, flow: zeilen.get(id).flow ?? f.flow ?? null }), zeilen.get(id)),
     weiterLaufen: async (id, { lauf, flow }) => (zeilen.set(id, { ...zeilen.get(id), status: "wartet", lauf, flow, entschieden_von: null, begruendung: null, bemerkung: null }), zeilen.get(id)),
+    entscheiderMerken: async (id, flow, konto) => (zeilen.set(id, { ...zeilen.get(id), entschieden_je: { ...(zeilen.get(id).entschieden_je ?? {}), [flow]: konto } }), zeilen.get(id)),
   };
   let nummer = 0;
   const stand = new Map();
@@ -260,7 +261,7 @@ function zweiStufen() {
   const anschluss = (flow) => ({
     warumKeinRahmen: () => null,
     flowStarten: async () => (gestartet.push(flow), { lauf: String(++nummer), fehler: null }),
-    freigaben: async () => ({ eintraege: [...stand].map(([lauf, status]) => ({ lauf, status, entschieden_von: "berta" })), fehler: null }),
+    freigaben: async () => ({ eintraege: [...stand].map(([lauf, status]) => ({ lauf, status, entschieden_von: `berta${lauf}` })), fehler: null }),
     lauf: async () => ({ status: "fertig", result: "Satz" }),
   });
   return { ablage, stand, gestartet, anschluss };
@@ -480,14 +481,16 @@ function mitWeiche() {
   const basis = zweiStufen();
   basis.ablage.ausgangMerken = async (id, stufe, wahl) => basis.ablage.zeilen.set(id, { ...basis.ablage.zeilen.get(id), ausgaenge: { ...(basis.ablage.zeilen.get(id).ausgaenge ?? {}), [stufe]: wahl } });
   const ausgang = new Map();
+  // Wer je Lauf entscheidet: an der Weiche Frau Brückner, an jeder späteren Stufe der Inhaber (vier Augen, K37).
+  const wer = new Map();
   const starts = [];
   const anschluss = (flow) => ({
     warumKeinRahmen: () => null,
     flowStarten: async (argumente, rahmen) => (basis.gestartet.push(flow), starts.push({ flow, rahmen }), { lauf: String(basis.gestartet.length), fehler: null }),
-    freigaben: async () => ({ eintraege: [...basis.stand].map(([lauf, status]) => ({ lauf, status, entschieden_von: "brueckner", ausgang: ausgang.get(lauf) ?? (status === "genehmigt" ? "ja" : null) })), fehler: null }),
+    freigaben: async () => ({ eintraege: [...basis.stand].map(([lauf, status]) => ({ lauf, status, entschieden_von: wer.get(lauf) ?? (/^freigabe(_eilig|_klaerung)?$/.test(basis.gestartet[Number(lauf) - 1] ?? "freigabe") ? "brueckner" : "inhaber"), ausgang: ausgang.get(lauf) ?? (status === "genehmigt" ? "ja" : null) })), fehler: null }),
     lauf: async () => ({ status: "fertig", result: "Satz" }),
   });
-  return { ...basis, ausgang, starts, anschluss };
+  return { ...basis, ausgang, wer, starts, anschluss };
 }
 const WEICHE = {
   weiter: ({ nach, ausgang }) => (nach === null ? "freigabe" : nach === "freigabe" && ausgang === "labor" ? "freigabe_inhaber" : null),
@@ -932,4 +935,236 @@ test("Nach der Entscheidung Spalte für Spalte; ein Feld nur auf seinem Weg; gen
   await ablage.schreiben({ vorgang: 3, stufe: "in_klaerung", grund: "Nein", positionen: [], angaben: {} });
   const [g] = await kern.auflisten([{ id: 3, status: "genehmigt", ausgaenge: { freigabe: "kulanz" } }]);
   assert.equal(g.stufe, "entschieden");
+});
+
+import { erwaehnteFelder, stufenBezug } from "../kern/bezug.mjs";
+
+// K37: Rechte auch in der Klärung und an Begründungen und Anhängen (Fremdtests 11 bis 14 nach K36, Runde 4).
+const SCHWELLE = (nach, angaben, ausgang) => {
+  if (nach === "freigabe" && ausgang === "kulanz" && (typeof angaben.gutschrift === "number" ? angaben.gutschrift : angaben.schadenswert) > 50000) return "freigabe_zustimmung";
+  return null;
+};
+const BEZUG_PROBE = stufenBezug({
+  weiter: `export async function weiter({ vorgang, nach, angaben = {}, ausgang = null }) {
+  if (nach === "freigabe" && ausgang === "kulanz" && (typeof angaben.gutschrift === "number" ? angaben.gutschrift : angaben.schadenswert) > 50000) return "freigabe_zustimmung";
+  if (nach === null) return ERSTER_FLOW;
+  return null;
+}`,
+  wartetAuf: { "freigabe:kulanz": ["betrag"] },
+  beiNein: { freigabe_zustimmung: "klaeren" },
+  felder: [{ name: "gutschrift", nachNein: true }],
+  sicht: { schadenswert: { sehen: ["Buchhaltung"] }, gutschrift: { sehen: ["Buchhaltung"] }, betrag: { sehen: ["Buchhaltung"] } },
+  eilig: { freigabe: { flow: "freigabe_eilig", wort: "Kühlware" } },
+});
+
+test("K37: je Stufe die eingeschränkten Felder, auf die sie sich bezieht, aus Bedingung, Warten und dem Wert nach dem Nein", () => {
+  assert.deepEqual(BEZUG_PROBE.felderDerStufe("freigabe_zustimmung").sort(), ["gutschrift", "schadenswert"]);
+  assert.deepEqual(BEZUG_PROBE.felderDerStufe("freigabe"), ["betrag"], "was für die Entscheidung nachgetragen wird, gehört zur Stufe");
+  assert.deepEqual(BEZUG_PROBE.felderDerStufe("freigabe_eilig"), ["betrag"], "der Zwilling hat die Felder seines Flows");
+  assert.deepEqual(BEZUG_PROBE.felderDerStufe("weiter:freigabe"), ["betrag"]);
+  assert.deepEqual(BEZUG_PROBE.felderDerStufe(null), []);
+  assert.deepEqual(BEZUG_PROBE.bedingungsFelder.sort(), ["betrag", "gutschrift", "schadenswert"]);
+  const felder = [{ name: "schadenswert", bezeichnung: "Schadenswert", typ: "betrag" }];
+  const sicht = { schadenswert: { sehen: ["Buchhaltung"] } };
+  assert.deepEqual(erwaehnteFelder("zu teuer, 800 Euro", { felder, sicht, angaben: { schadenswert: 80000 } }), ["schadenswert"]);
+  assert.deepEqual(erwaehnteFelder("Der Schadenswert passt nicht", { felder, sicht }), ["schadenswert"]);
+  assert.deepEqual(erwaehnteFelder("Lieferung 18000 Stück", { felder, sicht, angaben: { schadenswert: 80000 } }), [], "eine Zahl zählt nur ganz");
+  assert.deepEqual(erwaehnteFelder("Kunde angerufen", { felder, sicht, angaben: { schadenswert: 80000 } }), []);
+});
+
+test("K37: in der Klärung bleibt der Betrag, über den entschieden wurde; es ändert sich der Wert nach dem Nein, und darüber kommt die Stufe wieder", async () => {
+  const formular = {
+    titel: "Schaden",
+    felder: [
+      { name: "schadenswert", bezeichnung: "Schadenswert", typ: "betrag", pflicht: true },
+      { name: "gutschrift", bezeichnung: "Kleinere Gutschrift", typ: "betrag", nachNein: true },
+      { name: "ware", bezeichnung: "Ware", typ: "text" },
+    ],
+    angabenLesen: (roh) => ({ angaben: roh }),
+    vollstaendig: () => true,
+  };
+  const { ablage } = gespielt();
+  await ablage.schreiben({ vorgang: 1, stufe: "zurueckgestellt", positionen: [], angaben: { schadenswert: 80000 } });
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular, bezug: BEZUG_PROBE, eingeschraenkt: { schadenswert: {}, gutschrift: {} } });
+  const klaerung = { id: 1, status: "in arbeit", flow: "weiter:freigabe", ausgaenge: { freigabe: "kulanz" } };
+  const [d] = await kern.auflisten([klaerung]);
+  assert.deepEqual(d.darf.nachtragen, ["gutschrift"], "in der Klärung ändert sich nur der Wert nach dem Nein");
+  const umgehen = await kern.speichern(klaerung, { angaben: { schadenswert: 10000 } });
+  assert.equal(umgehen.status, 409, "der Schadenswert geht in der Klärung nicht von 800 auf 100 Euro");
+  assert.match(umgehen.fehler, /Schadenswert bleibt, worüber entschieden wurde.*„Kleinere Gutschrift“/);
+  assert.equal((await kern.speichern(klaerung, { angaben: { schadenswert: 80000 } })).status, 200, "derselbe Wert noch einmal ändert nichts");
+  assert.equal((await kern.speichern(klaerung, { angaben: { ware: "Joghurt" } })).status, 200, "was keine Bedingung trägt, bleibt änderbar");
+  assert.equal((await kern.speichern(klaerung, { angaben: { gutschrift: 60000 } })).status, 200);
+  // Neu eingereicht fragt `weiter` mit dem Wert nach dem Nein: über der Schwelle kommt die Zustimmung wieder, darunter nicht.
+  assert.equal(SCHWELLE("freigabe", { schadenswert: 80000, gutschrift: 60000 }, "kulanz"), "freigabe_zustimmung");
+  assert.equal(SCHWELLE("freigabe", { schadenswert: 80000, gutschrift: 40000 }, "kulanz"), null);
+  // Ohne Wert nach dem Nein bleibt der Betrag auch: neu eingereicht entscheidet die Stufe auf demselben Weg noch einmal
+  // (Fremdtest 11 nach K37, Runde 1: 450 auf 350 Euro, und der Inhaber wurde nicht mehr gefragt).
+  const ohne = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular: { ...formular, felder: formular.felder.filter((f) => !f.nachNein) }, bezug: BEZUG_PROBE, eingeschraenkt: { schadenswert: {} } });
+  const [o] = await ohne.auflisten([klaerung]);
+  assert.deepEqual(o.darf.nachtragen, []);
+  const kleiner = await ohne.speichern(klaerung, { angaben: { schadenswert: 35000 } });
+  assert.equal(kleiner.status, 409, "der Betrag geht ohne Wert nach dem Nein in der Klärung nicht herunter");
+  assert.match(kleiner.fehler, /noch einmal darüber/);
+  assert.equal((await ohne.speichern(klaerung, { angaben: { ware: "Zirkon" } })).status, 200, "anderes bleibt änderbar");
+});
+
+test("K37: was erst nach der Freigabe entsteht, geht in der Klärung nicht, und danach nicht über den entschiedenen Betrag", async () => {
+  const formular = {
+    titel: "Schaden",
+    felder: [
+      { name: "schadenswert", bezeichnung: "Schadenswert", typ: "betrag", pflicht: true },
+      { name: "gutschrift", bezeichnung: "Kleinere Gutschrift", typ: "betrag", nachNein: true },
+      { name: "gebucht", bezeichnung: "Gutschrift", typ: "betrag", nachher: true },
+    ],
+    angabenLesen: (roh) => ({ angaben: roh }),
+    vollstaendig: () => true,
+  };
+  const { ablage } = gespielt();
+  await ablage.schreiben({ vorgang: 1, stufe: "zurueckgestellt", positionen: [], angaben: { schadenswert: 80000 } });
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular, bezug: BEZUG_PROBE, eingeschraenkt: { schadenswert: {}, gutschrift: {} } });
+  const klaerung = { id: 1, status: "in arbeit", flow: "weiter:freigabe", ausgaenge: { freigabe: "kulanz" } };
+  const vorbei = await kern.speichern(klaerung, { angaben: { gebucht: 80000 } });
+  assert.equal(vorbei.status, 409, "die gebuchte Gutschrift entsteht nicht in der Klärung (Fremdtest 13 nach K37, Runde 1)");
+  assert.equal((await kern.speichern(klaerung, { angaben: { gutschrift: 40000 } })).status, 200);
+  const genehmigt = { id: 1, status: "genehmigt", flow: "freigabe", ausgaenge: { freigabe: "kulanz" } };
+  const drueber = await kern.speichern(genehmigt, { angaben: { gebucht: 80000 } });
+  assert.equal(drueber.status, 409, "800 Euro gebucht, nachdem nach dem Nein 400 vereinbart waren");
+  assert.match(drueber.fehler, /über dem Betrag, über den entschieden wurde/);
+  assert.doesNotMatch(drueber.fehler, /400/, "die Meldung nennt den Betrag nicht");
+  assert.equal((await kern.speichern(genehmigt, { angaben: { gebucht: 40000 } })).status, 200);
+});
+
+test("K37: vier Augen, wer an einem Vorgang eine Stufe entschied, entscheidet eine andere nicht; die Stufe wird neu angefragt", async () => {
+  const w = mitWeiche();
+  const gemeldet = [];
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber") }, name: "Probe", ...WEICHE, entscheider: { freigabe: { rolle: "admin" }, freigabe_inhaber: { rolle: "admin" } }, namen: { freigabe: "Prüfung", freigabe_inhaber: "Zustimmung" }, melden: async (e) => gemeldet.push(e) });
+  await kern.anlegen({ titel: "Krone", text: "", von: "seidel" });
+  await kern.einreichen(1);
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "labor");
+  await kern.auflisten();
+  w.stand.set("2", "genehmigt");
+  w.wer.set("2", "brueckner");
+  const [selbst] = await kern.auflisten();
+  assert.equal(selbst.status, "wartet", "die Zustimmung von der, die geprüft hat, zählt nicht");
+  assert.equal(selbst.lauf, "3", "die Zustimmung ist neu angefragt");
+  assert.match(selbst.hinweis, /brueckner hat an diesem Vorgang schon „Prüfung“ entschieden; „Zustimmung“ entscheidet jemand anderes/);
+  assert.ok(gemeldet.some((e) => e.was === "nicht gezählt" && e.angaben?.grund === "vier augen"));
+  w.stand.set("3", "genehmigt");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "genehmigt", "der Inhaber stimmt zu");
+  // Nennt das Blatt für die Stufe genau dieses eine Konto, gilt es.
+  const w2 = mitWeiche();
+  const kern2 = vorgaenge({ ablage: w2.ablage, geraet: w2.anschluss("freigabe"), geraete: { freigabe_inhaber: w2.anschluss("freigabe_inhaber") }, name: "Probe", ...WEICHE, entscheider: { freigabe_inhaber: { konten: ["brueckner"] } } });
+  await kern2.anlegen({ titel: "Krone", text: "", von: "seidel" });
+  await kern2.einreichen(1);
+  w2.stand.set("1", "genehmigt");
+  w2.ausgang.set("1", "labor");
+  await kern2.auflisten();
+  w2.stand.set("2", "genehmigt");
+  w2.wer.set("2", "brueckner");
+  assert.equal((await kern2.auflisten())[0].status, "genehmigt");
+});
+
+test("K37: Notizen und Anhänge mit Bezug auf ein eingeschränktes Feld sieht nur, wer es sieht, und wer sie schrieb", async () => {
+  const formular = { titel: "Schaden", felder: [{ name: "schadenswert", bezeichnung: "Schadenswert", typ: "betrag" }, { name: "kostenvoranschlag", bezeichnung: "Kostenvoranschlag", typ: "betrag" }], anhaenge: [], angabenLesen: (roh) => ({ angaben: roh }), vollstaendig: () => true };
+  const { ablage } = gespielt();
+  ablage.anhang = async (vorgang, id) => (await ablage.anhaenge(vorgang)).find((a) => a.id === id) ?? null;
+  await ablage.schreiben({ vorgang: 1, stufe: "freigabe", positionen: [], angaben: { schadenswert: 80000 } });
+  const eingeschraenkt = { schadenswert: {}, kostenvoranschlag: {} };
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular, bezug: BEZUG_PROBE, eingeschraenkt });
+  const buero = (feld) => true;
+  const dispo = (feld) => !(feld in eingeschraenkt);
+  const offen = { id: 1, status: "in arbeit" };
+  await kern.notieren(offen, "Kunde angerufen, Fotos kommen", "dispo1", { sieht: dispo });
+  const mitBetrag = await kern.notieren(offen, "800 Euro sind zu viel für Kulanz", "kowalczyk", { sieht: buero });
+  assert.deepEqual(mitBetrag.notiz.nur_fuer, ["Schadenswert"]);
+  await kern.notieren({ id: 1, status: "wartet", flow: "freigabe_zustimmung" }, "Rückfrage beim Kunden", "albers", { sieht: buero });
+  const ausdruecklich = await kern.notieren(offen, "Siehe Telefonat", "kowalczyk", { felder: ["schadenswert"], sieht: buero });
+  assert.deepEqual(ausdruecklich.notiz.nur_fuer, ["Schadenswert"]);
+  const fuerDispo = await kern.notizen(offen, { wer: "dispo2", sieht: dispo });
+  assert.deepEqual(fuerDispo.map((n) => n.text), ["Kunde angerufen, Fotos kommen"], "die Disposition liest keine Notiz zum Betrag");
+  assert.equal((await kern.notizen(offen, { wer: "kowalczyk", sieht: buero })).length, 4);
+  // Wer nichts Eingeschränktes sieht, sperrt sich nicht selbst aus.
+  const eigene = await kern.notieren({ id: 1, status: "wartet", flow: "freigabe_zustimmung" }, "Palette fotografiert", "dispo1", { sieht: dispo });
+  assert.deepEqual(eigene.notiz.nur_fuer, []);
+  // Anhänge: der Name nennt das Feld, oder er kommt in einer Stufe mit eingeschränkter Sicht dazu.
+  const kv = await kern.anhaengen(offen, { name: "Kostenvoranschlag Firma Bau.pdf", typ: "application/pdf", inhalt: Buffer.from("x") }, "vogt", { sieht: buero });
+  assert.deepEqual(kv.anhang.nur_fuer, ["Kostenvoranschlag"]);
+  const foto = await kern.anhaengen(offen, { name: "palette.jpg", typ: "image/jpeg", inhalt: Buffer.from("x") }, "dispo1", { sieht: dispo });
+  assert.deepEqual(foto.anhang.nur_fuer, []);
+  assert.deepEqual((await kern.anhaenge(offen, { wer: "hausmeister1", sieht: dispo })).map((a) => a.name), ["palette.jpg"]);
+  assert.equal(await kern.anhang(offen, kv.anhang.id, { wer: "hausmeister1", sieht: dispo }), null, "die Bytes gibt es für ihn auch nicht");
+  assert.ok(await kern.anhang(offen, kv.anhang.id, { wer: "vogt", sieht: dispo }), "wer ihn anhängte, sieht ihn");
+});
+
+test("K37: die Begründung einer Stufe mit eingeschränkter Sicht steht nicht in Hinweis, Bemerkung oder Begründung des Vorgangs", async () => {
+  const { ablage, stand, anschluss } = zweiStufen();
+  ablage.zurueckInArbeit = async (id, { hinweis, flow = null }) => {
+    ablage.zeilen.set(id, { ...ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow, hinweis });
+    return ablage.zeilen.get(id);
+  };
+  const mitGrund = (flow) => ({
+    ...anschluss(flow),
+    freigaben: async () => ({ eintraege: [...stand].map(([lauf, status]) => ({ lauf, status, entschieden_von: lauf === "1" ? "kowalczyk" : "albers", begruendung: "zu teuer, 800 Euro" })), fehler: null }),
+  });
+  const gemeldet = [];
+  const kern = vorgaenge({
+    ablage,
+    geraet: mitGrund("freigabe"),
+    geraete: { freigabe_zustimmung: mitGrund("freigabe_zustimmung") },
+    name: "Probe",
+    weiter: ({ nach }) => (nach === null ? "freigabe" : nach === "freigabe" ? "freigabe_zustimmung" : null),
+    beiNein: { freigabe_zustimmung: "klaeren" },
+    namen: { freigabe_zustimmung: "Zustimmung" },
+    geheim: (flow) => (flow === "freigabe_zustimmung" ? ["Schadenswert"] : []),
+    melden: async (e) => gemeldet.push(e),
+  });
+  await kern.anlegen({ titel: "Joghurt", text: "", von: "dispo1" });
+  await kern.einreichen(1);
+  stand.set("1", "genehmigt");
+  await kern.auflisten();
+  stand.set("2", "abgelehnt");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "in arbeit");
+  assert.doesNotMatch(`${v.hinweis} ${v.bemerkung ?? ""} ${v.begruendung ?? ""}`, /800/, "der Grund an der Karte nennt den Betrag nicht");
+  assert.match(v.hinweis, /die Begründung steht unter „Notizen“, für wer „Schadenswert“ sieht/);
+  assert.ok(gemeldet.some((e) => e.was === "abgelehnt" && e.angaben?.begruendung === "zu teuer, 800 Euro" && e.angaben?.flow === "freigabe_zustimmung"), "die Begründung geht mit der Stufe an den Mitschreiber, der sie als gefilterte Notiz ablegt");
+});
+
+test("K37: ein Betrag, an dem eine spätere Stufe hängt, lässt sich berichtigen, solange die erste Stufe entscheidet, danach nicht", async () => {
+  // Ohne Stufe in jedem Fall (`ERSTER_FLOW` null) entscheidet keine erste Stufe, die berichtigen könnte.
+  if (!ERSTER_FLOW) return;
+  const formular = {
+    titel: "Reklamation",
+    felder: [{ name: "schadenswert", bezeichnung: "Materialkosten", typ: "betrag", pflicht: true }],
+    angabenLesen: (roh) => ({ angaben: roh }),
+    vollstaendig: () => true,
+  };
+  const { ablage } = gespielt();
+  await ablage.schreiben({ vorgang: 1, stufe: "freigabe", positionen: [], angaben: { schadenswert: 0 } });
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular, bezug: BEZUG_PROBE });
+  const pruefung = { id: 1, status: "wartet", flow: ERSTER_FLOW };
+  const [d] = await kern.auflisten([pruefung]);
+  assert.ok(d.darf.nachtragen.includes("schadenswert"), "die Prüfung bekommt die Materialkosten angeboten");
+  assert.equal((await kern.speichern(pruefung, { angaben: { schadenswert: 45000 } })).status, 200, "0 Euro vom Anlegen lässt sich in der Prüfung berichtigen (Fremdtest 11 nach K37, Runde 2)");
+  const zustimmung = { id: 1, status: "wartet", flow: "freigabe_zustimmung" };
+  assert.equal((await kern.speichern(zustimmung, { angaben: { schadenswert: 30000 } })).status, 409, "während der Zustimmung bleibt der Betrag");
+});
+
+test("K37: bevor jemand an einem wartenden Vorgang etwas ändert, holt `aktuell` den Stand vom Gerät; ohne Auskunft heißt es unsicher", async () => {
+  const w = mitWeiche();
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber") }, name: "Probe", ...WEICHE });
+  await kern.anlegen({ titel: "Krone", text: "", von: "seidel" });
+  await kern.einreichen(1);
+  // Am Gerät ist „Labor“ gewählt, die App hat es noch nicht abgeholt (Fremdtest 11 nach K37, Runde 3).
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "labor");
+  const { vorgang, unsicher } = await kern.aktuell(1);
+  assert.equal(unsicher, false);
+  assert.notEqual(vorgang.lauf, "1", "die Entscheidung der Prüfung ist abgeholt, bevor jemand den Betrag ändert");
+  const stumm = vorgaenge({ ablage: w.ablage, geraet: { ...w.anschluss("freigabe"), freigaben: async () => ({ fehler: "Gerät nicht erreichbar" }) }, name: "Probe", ...WEICHE });
+  const wartend = (await w.ablage.alle()).find((v) => v.status === "wartet");
+  if (wartend) assert.equal((await stumm.aktuell(wartend.id)).unsicher, true, "ohne Auskunft des Geräts weiß die App nicht, ob entschieden ist");
 });

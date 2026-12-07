@@ -9,9 +9,9 @@
  *   PUT    /datensaetze/{id}                    Auswahl, Zuständig, Fälligkeit, Positionen, Angaben speichern
  *   POST   /datensaetze/{id}/stufe              in eine Stufe ziehen, `{ stufe, grund }`
  *   GET    /datensaetze/{id}/notizen            die Notizen, die älteste oben
- *   POST   /datensaetze/{id}/notizen            eine Notiz, `{ text }`
+ *   POST   /datensaetze/{id}/notizen            eine Notiz, `{ text, felder? }` (`felder`: eingeschränkte Felder, auf die sie sich bezieht)
  *   GET    /datensaetze/{id}/anhaenge           die Anhänge, ohne Bytes
- *   POST   /datensaetze/{id}/anhaenge           Bytes im Rumpf, Name in `x-dateiname`, Typ in `content-type`, Art aus dem Plan in `x-anhang-art`
+ *   POST   /datensaetze/{id}/anhaenge           Bytes im Rumpf, Name in `x-dateiname`, Typ in `content-type`, Art aus dem Plan in `x-anhang-art`, `x-nur-fuer` Felder
  *   GET    /datensaetze/{id}/anhaenge/{nr}      die Bytes eines Anhangs
  *   DELETE /datensaetze/{id}/anhaenge/{nr}      einen Anhang entfernen, nur in Arbeit
  *
@@ -91,9 +91,9 @@ function typ(anfrage) {
 }
 
 /** Wer alles sieht und ändert: ohne `felder` (eine App von vor 0.107.0) bleibt jede Angabe, wie sie ist. */
-const ALLE_FELDER = { sieht: () => true, aendert: () => true, angaben: (a) => a ?? {}, verboten: () => [], wer: () => "", inRolle: () => true };
+const ALLE_FELDER = { sieht: () => true, aendert: () => true, eingeschraenkt: () => false, angaben: (a) => a ?? {}, verboten: () => [], wer: () => "", inRolle: () => true };
 
-export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALLE_FELDER }) {
+export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALLE_FELDER, aktuell = null }) {
   return async function bedienen(anfrage, antwort, pfad) {
     const teile = pfad.split("/").filter(Boolean);
     const methode = anfrage.method;
@@ -132,12 +132,12 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
 
     const ablage = sicht(anfrage);
     if (teile.length === 1 && methode === "GET") {
-      json(antwort, 200, { datensaetze: (await kern.auflisten(await ablage.alle())).map(gefiltert), grenze_bytes: kern.grenzeBytes });
+      json(antwort, 200, { datensaetze: (await kern.auflisten(await ablage.alle(), { wer: von(anfrage), sieht: seine.sieht })).map(gefiltert), grenze_bytes: kern.grenzeBytes });
       return true;
     }
 
     const id = Number(teile[1]);
-    const vorgang = Number.isInteger(id) && id > 0 ? await ablage.eines(id) : null;
+    let vorgang = Number.isInteger(id) && id > 0 ? await ablage.eines(id) : null;
     if (!vorgang) {
       json(antwort, 404, { fehler: `Einen Vorgang ${teile[1]} gibt es hier nicht.` });
       return true;
@@ -145,7 +145,7 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
     const wer = von(anfrage);
 
     if (teile.length === 2 && methode === "GET") {
-      json(antwort, 200, { datensatz: gefiltert(await kern.holen(vorgang)) });
+      json(antwort, 200, { datensatz: gefiltert(await kern.holen(vorgang, { wer, sieht: seine.sieht })) });
       return true;
     }
     if (teile.length === 2 && methode === "PUT") {
@@ -155,14 +155,41 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
         return true;
       }
       // Ein Feld eintragen, das die Person nicht ändern darf, weist das Backend ab, nicht nur die Oberfläche.
-      const verboten = rumpf.angaben && typeof rumpf.angaben === "object" ? seine.verboten(rumpf.angaben) : [];
+      // In der Klärung nach einem Nein ändert ein eingeschränktes Feld nur, wer es auch sieht: blind überschrieben, ließe
+      // sich die Stufe, die Nein sagte, mit einem kleineren Betrag umgehen (K37, Fremdtest 13 nach K36, Runde 4).
+      const inKlaerung = vorgang.status === "in arbeit" && Boolean(vorgang.flow);
+      const blind = (feld) => inKlaerung && seine.eingeschraenkt?.(feld) && !seine.sieht(feld);
+      const verboten = rumpf.angaben && typeof rumpf.angaben === "object" ? [...new Set([...seine.verboten(rumpf.angaben), ...Object.keys(rumpf.angaben).filter(blind)])] : [];
       if (verboten.length) {
         const namen = verboten.map((f) => kern.formular?.felder?.find((x) => x.name === f)?.bezeichnung ?? f);
-        json(antwort, 403, { fehler: `${namen.join(", ")} ${verboten.length === 1 ? "trägt" : "tragen"} nur ein, wer dazu gehört: ${[...new Set(verboten.map((f) => seine.wer(f)))].join("; ")}.` });
+        json(antwort, 403, { fehler: `${namen.join(", ")} ${verboten.length === 1 ? "trägt" : "tragen"} ${inKlaerung ? "in der Klärung " : ""}nur ein, wer dazu gehört${inKlaerung ? " und es sieht" : ""}: ${[...new Set(verboten.map((f) => seine.wer(f)))].join("; ")}.` });
         return true;
       }
+      // Wartet der Vorgang, erst den Stand vom Gerät: hat die Stufe schon entschieden und die App es noch nicht abgeholt, gilt
+      // der Betrag, über den sie entschied, und ein kleinerer hält die spätere Stufe nicht mehr fern (Fremdtest 11 nach K37,
+      // Runde 3). Gibt das Gerät keine Auskunft, bleibt ein Betrag, an dem eine Bedingung hängt, wie er ist.
+      if (vorgang.status === "wartet" && typeof aktuell === "function") {
+        const stand = await aktuell(vorgang.id);
+        if (stand?.vorgang) vorgang = (await ablage.eines(vorgang.id)) ?? vorgang;
+        const bedingung = new Set(kern.bezug?.bedingungsFelder ?? []);
+        const heikel = Object.keys(rumpf.angaben ?? {}).filter((f) => bedingung.has(f));
+        // Findet der Kern den Vorgang nicht (eine Sicht, die ihn nicht kennt), gilt dasselbe wie ohne Auskunft (Fremdtests 12
+        // und 14 nach K37, Runde 4: unter Muster 7 sah `aktuell` keinen Vorgang, und die Zustimmung ließ sich umgehen).
+        if ((stand?.unsicher || !stand?.vorgang) && heikel.length) {
+          const namen = heikel.map((f) => kern.formular?.felder?.find((x) => x.name === f)?.bezeichnung ?? f);
+          json(antwort, 409, { fehler: `Ob über Vorgang ${vorgang.id} schon entschieden ist, sagt das Gerät gerade nicht. ${namen.join(", ")} bleibt deshalb, wie es ist; bitte gleich noch einmal versuchen.` });
+          return true;
+        }
+      }
       const { status, datensatz, fehler } = await kern.speichern(vorgang, rumpf);
-      json(antwort, status, fehler ? { fehler } : { datensatz: gefiltert(datensatz) });
+      // Wer in der Klärung den Wert nach dem Nein einträgt („kleinere Gutschrift“), stimmt ihm nicht selbst zu: er zählt für die
+      // vier Augen wie eine Stufe (`entschieden_je`, kern/vorgaenge.mjs; Fremdtest 13 nach K37, Runde 2).
+      const nachNein = (kern.formular?.felder ?? []).filter((f) => f.nachNein).map((f) => f.name);
+      if (!fehler && inKlaerung && wer && typeof ablage.entscheiderMerken === "function" && Object.keys(rumpf.angaben ?? {}).some((name) => nachNein.includes(name) && rumpf.angaben[name] !== null && rumpf.angaben[name] !== "")) {
+        await ablage.entscheiderMerken(vorgang.id, "klaerung", wer);
+      }
+      // Die Zahlen an den Reitern zählen auch hier nur, was der Fragende liest.
+      json(antwort, status, fehler ? { fehler } : { datensatz: gefiltert(datensatz ? await kern.holen(vorgang, { wer, sieht: seine.sieht }) : datensatz) });
       return true;
     }
     if (teile.length === 3 && teile[2] === "stufe" && methode === "POST") {
@@ -180,21 +207,26 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
       const { status, datensatz, vorgang: danach, fehler } = await kern.verschieben(vorgang, rumpf, wer, (id, wer) => einreichen(anfrage, id, wer), (id, satz) =>
         ablage.fortschreiben(id, { status: "in arbeit", hinweis: satz })
       );
-      json(antwort, status, fehler ? { fehler, vorgang: danach } : { datensatz: gefiltert(datensatz), vorgang: danach });
+      // Die Zahlen an den Reitern zählen auch nach dem Ziehen nur, was der Fragende liest (Fremdtests 11, 13 und 15 nach K37, Runde 3).
+      const gelesen = !fehler && datensatz ? (await kern.holen((await ablage.eines(vorgang.id)) ?? vorgang, { wer, sieht: seine.sieht })) ?? datensatz : datensatz;
+      json(antwort, status, fehler ? { fehler, vorgang: danach } : { datensatz: gefiltert(gelesen), vorgang: danach });
       return true;
     }
+    // Notizen und Anhänge, die sich auf ein eingeschränktes Feld beziehen, sieht nur, wer das Feld sieht, und wer sie
+    // schrieb (K37): das Backend lässt sie weg, nicht die Oberfläche.
+    const fuer = { wer, sieht: seine.sieht };
     if (teile.length === 3 && teile[2] === "notizen" && methode === "GET") {
-      json(antwort, 200, { notizen: await kern.notizen(vorgang) });
+      json(antwort, 200, { notizen: await kern.notizen(vorgang, fuer) });
       return true;
     }
     if (teile.length === 3 && teile[2] === "notizen" && methode === "POST") {
       const rumpf = await rumpfLesen(anfrage);
-      const { status, notiz, fehler } = await kern.notieren(vorgang, rumpf?.text, wer);
+      const { status, notiz, fehler } = await kern.notieren(vorgang, rumpf?.text, wer, { felder: Array.isArray(rumpf?.felder) ? rumpf.felder.map(String) : [], sieht: seine.sieht });
       json(antwort, status, fehler ? { fehler } : { notiz });
       return true;
     }
     if (teile.length === 3 && teile[2] === "anhaenge" && methode === "GET") {
-      json(antwort, 200, { anhaenge: await kern.anhaenge(vorgang), grenze_bytes: kern.grenzeBytes });
+      json(antwort, 200, { anhaenge: await kern.anhaenge(vorgang, fuer), grenze_bytes: kern.grenzeBytes });
       return true;
     }
     if (teile.length === 3 && teile[2] === "anhaenge" && methode === "POST") {
@@ -203,14 +235,15 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
         json(antwort, 413, { fehler: `Größer als ${(kern.grenzeBytes / 1_000_000).toLocaleString("de-DE")} MB nimmt diese App nicht an.` });
         return true;
       }
-      const { status, anhang, fehler } = await kern.anhaengen(vorgang, { name: dateiname(anfrage), typ: typ(anfrage), inhalt, art: anfrage.headers["x-anhang-art"] ? String(anfrage.headers["x-anhang-art"]) : null }, wer);
+      const felderDazu = String(anfrage.headers["x-nur-fuer"] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+      const { status, anhang, fehler } = await kern.anhaengen(vorgang, { name: dateiname(anfrage), typ: typ(anfrage), inhalt, art: anfrage.headers["x-anhang-art"] ? String(anfrage.headers["x-anhang-art"]) : null, felder: felderDazu }, wer, { sieht: seine.sieht });
       json(antwort, status, fehler ? { fehler } : { anhang });
       return true;
     }
     const nr = Number(teile[3]);
     if (teile.length === 4 && teile[2] === "anhaenge" && Number.isInteger(nr) && nr > 0) {
       if (methode === "GET") {
-        const anhang = await kern.anhang(vorgang, nr);
+        const anhang = await kern.anhang(vorgang, nr, fuer);
         if (!anhang) {
           json(antwort, 404, { fehler: `Anhang ${nr} gibt es an Vorgang ${vorgang.id} nicht.` });
           return true;
@@ -226,7 +259,7 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
         return true;
       }
       if (methode === "DELETE") {
-        const { status, fehler } = await kern.entfernen(vorgang, nr);
+        const { status, fehler } = await kern.entfernen(vorgang, nr, fuer);
         json(antwort, status, fehler ? { fehler } : { entfernt: nr });
         return true;
       }

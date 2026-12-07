@@ -28,11 +28,44 @@
 
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { FreigabeAusgang, FreigabeEintrag, FreigabeFeld, FreigabeKorrektur, FreigabeStation } from "@marken";
-import { SchnittstellenFehler, holeGeraet } from "./rahmen/schnittstelle";
+import { SchnittstellenFehler, hole, holeGeraet } from "./rahmen/schnittstelle";
 
 /** Die Kennung dieser App aus der Adresse: `/apps/<kennung>/` oder `/apps/<kennung>/test/`. */
 export function appKennung(pfad: string = window.location.pathname): string {
   return /^\/apps\/([^/]+)\//.exec(pfad)?.[1] ?? "";
+}
+
+/**
+ * Die Stufen, für die das Prozessblatt keine Frist nennt (`stufe` am Schritt des Flows). Ihr Schritt hat kein
+ * `frist_minuten`, und die Frist, die das Gerät trotzdem setzt (wie lange es die Anfrage offen hält), ist keine des
+ * Hauses: diese Seite zeigt sie nicht und markiert nichts als knapp (K37, Fremdtest 11 nach K36, Runde 4). Das Kit
+ * schreibt die Liste aus dem Blatt.
+ */
+export const OHNE_FRIST: string[] = [];
+
+const fristVomGeraet = (anfrage: { stufe?: string | null; frist?: string | null }) => (anfrage.stufe && OHNE_FRIST.includes(anfrage.stufe) ? null : anfrage.frist ?? null);
+
+/**
+ * Die Frist, die das Haus meint, rechnet die App selbst (`frist_bis` am Vorgang: Arbeitstage, „am selben Tag“ bis
+ * Tagesende); das Gerät kennt nur Minuten, wie lange es die Anfrage offen hält, und zeigte bei „zwei Arbeitstagen“ vier
+ * Kalendertage (Fremdtest 13 nach K37, Runde 2). Nennt der Titel der Anfrage den Vorgang („Vorgang 12 von anna“), gilt
+ * seine Frist, auch keine; sonst die des Geräts.
+ */
+type Fristen = Map<number, string | null>;
+const fristVon = (anfrage: { titel?: string; stufe?: string | null; frist?: string | null }, fristen?: Fristen) => {
+  const nummer = Number(/^Vorgang (\d+)\b/.exec(anfrage.titel ?? "")?.[1]);
+  if (fristen && Number.isInteger(nummer) && fristen.has(nummer)) return fristen.get(nummer) ?? null;
+  return fristVomGeraet(anfrage);
+};
+
+/** Je Vorgang die Frist der App; leer, wenn die App sie nicht nennt. */
+async function fristenDerApp(): Promise<Fristen> {
+  try {
+    const { datensaetze } = await hole<{ datensaetze: Array<{ vorgang: number; frist_bis?: string | null }> }>("api/datensaetze");
+    return new Map((datensaetze ?? []).map((d) => [d.vorgang, d.frist_bis ?? null]));
+  } catch {
+    return new Map();
+  }
 }
 
 /** Was das Gerät einer Freigabe mitgibt. Nur, was diese Ansicht liest. */
@@ -64,14 +97,14 @@ interface Anfrage {
 }
 
 /** Die Anfrage des Geräts in der Form des Bausteins. */
-export function alsEintrag(anfrage: Anfrage): FreigabeEintrag {
+export function alsEintrag(anfrage: Anfrage, fristen?: Fristen): FreigabeEintrag {
   return {
     id: anfrage.id,
     titel: anfrage.titel,
     zusammenhang: anfrage.zusammenhang,
     herkunft: anfrage.stufe_bezeichnung ? `Stufe ${anfrage.stufe_bezeichnung}` : null,
     einreicher: anfrage.einreicher,
-    frist: anfrage.frist,
+    frist: fristVon(anfrage, fristen),
     angefragtAm: anfrage.angefragt_am,
     felder: anfrage.felder,
     original: anfrage.original,
@@ -94,8 +127,8 @@ export function useFreigaben(): UseQueryResult<FreigabeEintrag[]> {
     queryKey: ["freigaben"],
     queryFn: async () => {
       const kennung = appKennung();
-      const anfragen = await holeGeraet<Anfrage[]>("/api/freigabe-anfragen");
-      return (Array.isArray(anfragen) ? anfragen : []).filter((anfrage) => anfrage.app_id === kennung).map(alsEintrag);
+      const [anfragen, fristen] = await Promise.all([holeGeraet<Anfrage[]>("/api/freigabe-anfragen"), fristenDerApp()]);
+      return (Array.isArray(anfragen) ? anfragen : []).filter((anfrage) => anfrage.app_id === kennung).map((anfrage) => alsEintrag(anfrage, fristen));
     },
   });
 }
@@ -114,6 +147,7 @@ export function useBeiAnderen(): UseQueryResult<BeiAnderen[]> {
     queryFn: async () => {
       const kennung = appKennung();
       let anfragen: Anfrage[];
+      const fristen = await fristenDerApp();
       try {
         anfragen = await holeGeraet<Anfrage[]>("/api/freigabe-anfragen/bei-anderen");
       } catch (fehler) {
@@ -123,7 +157,7 @@ export function useBeiAnderen(): UseQueryResult<BeiAnderen[]> {
       }
       return (Array.isArray(anfragen) ? anfragen : [])
         .filter((anfrage) => anfrage.app_id === kennung)
-        .map((anfrage) => ({ id: anfrage.id, titel: anfrage.titel, liegtBei: anfrage.liegt_bei ?? null, frist: anfrage.frist ?? null }));
+        .map((anfrage) => ({ id: anfrage.id, titel: anfrage.titel, liegtBei: anfrage.liegt_bei ?? null, frist: fristVon(anfrage, fristen) }));
     },
   });
 }

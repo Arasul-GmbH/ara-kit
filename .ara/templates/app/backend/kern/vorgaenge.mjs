@@ -144,6 +144,10 @@ export function vorgaenge({
   klaerenAn = {},
   frist = {},
   jetzt = () => new Date(),
+  // Je Flow die Bezeichnungen der eingeschränkten Felder, auf die sich seine Stufe bezieht (`kern/bezug.mjs`, K37): ihre
+  // Begründung steht dann nicht in Hinweis, Bemerkung und Begründung des Vorgangs, die jeder liest, sondern nur in der
+  // Notiz, die das Backend filtert.
+  geheim = () => [],
 }) {
   /**
    * Der Flow, für den ein Zwilling läuft: ein eiliger Fall („bei Notfall sofort“) läuft in einem Flow mit
@@ -168,7 +172,11 @@ export function vorgaenge({
    * `null`. Arbeitstage zählen Montag bis Freitag, bis zum Ende des letzten; ein Start am Wochenende zählt ab Montag.
    */
   function fristBis(welcher) {
-    const f = frist[welcher] ?? frist[stammVon(welcher)];
+    // Der Zwilling nach einer Klärung hat nur eine Frist, wenn das Blatt ihm eine nennt (`FRIST` unter seinem Namen): er erbt
+    // nicht die Frist der ersten Prüfung („am selben Arbeitstag“ gilt der neuen Reklamation, nicht dem Rückruf bei der Praxis,
+    // Fremdtest 11 nach K37, Runde 1). Der eilige Zwilling hat seine eigene Frist ohnehin.
+    const ausKlaerung = Object.values(klaerung).includes(welcher);
+    const f = frist[welcher] ?? (ausKlaerung ? null : frist[stammVon(welcher)]);
     if (!f) return null;
     const ab = new Date(jetzt());
     if (f.minuten) return new Date(ab.getTime() + f.minuten * 60000).toISOString();
@@ -185,6 +193,8 @@ export function vorgaenge({
     return bis.toISOString();
   }
   /** Ob die Frist der App am Vorgang (`frist_bis`) noch läuft. */
+  /** Ob das Blatt dieser Stufe keine Frist gibt (`null` in `FRIST`); ein Zwilling nach der Klärung ohne eigene hat keine. */
+  const ohneFrist = (welcher) => (frist[welcher] !== undefined ? frist[welcher] === null : Object.values(klaerung).includes(welcher) || frist[stammVon(welcher)] === null);
   const fristLaeuft = (vorgang) => Boolean(vorgang?.frist_bis) && new Date(vorgang.frist_bis).getTime() > new Date(jetzt()).getTime();
   /** Der Vorgang, der eben an `welcher` zu warten begann, mit der Frist dieser Stufe. */
   async function mitFrist(vorgang, welcher) {
@@ -335,6 +345,38 @@ export function vorgaenge({
       }
     }
 
+    // Vier Augen (Fremdtest 11 nach K37, Runde 1): wer an diesem Vorgang schon eine andere Stufe entschieden hat, entscheidet
+    // diese nicht; ebenso, wer in der Klärung den Wert nach dem Nein eintrug (`klaerung`, wege/datensaetze.mjs). „Frau Brückner wählt Labor“ und „der Inhaber stimmt zu“ sind zwei Menschen, auch wenn beide Administratoren
+    // sind und der Kreis am Gerät beide nennt. Nennt `ENTSCHEIDER` für diese Stufe genau dieses eine Konto, gilt das Blatt.
+    if (freigabe.entschieden_von && (stand === "genehmigt" || stand === "abgelehnt")) {
+      const stufe = stammVon(vorgang.flow || flow);
+      const soll = entscheider[stufe];
+      const nurEr = Array.isArray(soll?.konten) && soll.konten.length === 1 && soll.konten[0] === freigabe.entschieden_von;
+      const schon = Object.entries(vorgang.entschieden_je ?? {}).filter(([s, konto]) => s !== stufe && konto === freigabe.entschieden_von).map(([s]) => s);
+      if (schon.length && !nurEr) {
+        await melde(vorgang, "nicht gezählt", freigabe.entschieden_von, { grund: "vier augen", flow: stufe, schon });
+        const tat = (s) => (s === "klaerung" ? "in der Klärung den Wert nach dem Nein eingetragen" : `„${nameVon(s)}“ entschieden`);
+        const satz = `${freigabe.entschieden_von} hat an diesem Vorgang schon ${schon.map(tat).join(" und ")}; „${nameVon(stufe)}“ entscheidet jemand anderes. Die Entscheidung zählt nicht`;
+        if (typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
+          unterwegs.add(vorgang.id);
+          try {
+            const { lauf, flow: gestartet } = await starten(vorgang, stufe);
+            if (lauf !== null) {
+              const neu = await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? stufe });
+              return await ablage.fortschreiben(vorgang.id, { ...neu, hinweis: `${satz}; die Stufe ist neu angefragt.` });
+            }
+          } finally {
+            unterwegs.delete(vorgang.id);
+          }
+        }
+        return await ablage.fortschreiben(vorgang.id, { ...vorgang, status: "ohne entscheidung", hinweis: `${satz}; der Vorgang muss neu eingereicht werden.` });
+      }
+      if (typeof ablage.entscheiderMerken === "function" && vorgang.entschieden_je?.[stufe] !== freigabe.entschieden_von) {
+        await ablage.entscheiderMerken(vorgang.id, stufe, freigabe.entschieden_von);
+      }
+      vorgang = { ...vorgang, entschieden_je: { ...(vorgang.entschieden_je ?? {}), [stufe]: freigabe.entschieden_von } };
+    }
+
     // Ein ablehnender Ausgang („Zurückweisung“, `nein: true` in `AUSGAENGE`) ist seit Kontrakt 17 ein Knopf wie die anderen: das
     // Gerät meldet ihn als Ja mit diesem Ausgang. Für die App ist er das Nein, das diesen Ausgang wählt (unten, `neinAusgang`).
     const alsNein = Boolean(gewaehlt && stand === "genehmigt" && ausgaenge[stammVon(vorgang.flow || flow)]?.[gewaehlt]?.nein);
@@ -390,7 +432,7 @@ export function vorgaenge({
             // (Fremdtest 12 nach K35: „Leitung“ ohne Frist trug nach einem Tag „überfällig“).
             // Läuft die Frist der App noch (`frist_bis`, „am selben Tag“ bis Tagesende), hat nur das Gerät nach seinen Minuten neu
             // angefragt: der Vorgang ist noch nicht überfällig (Fremdtest 13 nach K36: Kühlware um 16 Uhr „überfällig“).
-            hinweis: !(frist[stufe] === null || (frist[stufe] === undefined && frist[stammVon(stufe)] === null)) && !(fristLaeuft(vorgang))
+            hinweis: !ohneFrist(stufe) && !(fristLaeuft(vorgang))
               ? `Die Frist von „${nameVon(stufe)}“ ist abgelaufen, ohne dass jemand entschieden hat. Die Stufe ist neu angefragt, der Vorgang ist überfällig.`
               : fristLaeuft(vorgang)
                 ? `„${nameVon(stufe)}“ hat noch nicht entschieden; das Gerät hat die Stufe nach seiner Wartezeit neu angefragt. Die Frist läuft noch bis ${new Date(vorgang.frist_bis).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}.`
@@ -415,6 +457,15 @@ export function vorgaenge({
     // Vorgang geht zurück in Arbeit, ohne Lauf: er lässt sich ändern und nach der Klärung neu einreichen. In jeder
     // Stufe, auch der ersten (Fremdtest 6 nach PR 141: „bei Nein klären sie eine günstigere Lösung“).
     const jetzt = vorgang.flow || flow;
+    // Die Begründung einer Stufe mit eingeschränkter Sicht steht nur in der gefilterten Notiz (K37, Fremdtests 11, 12 und 14
+    // nach K36, Runde 4: „zu teuer, 520 €“ stand als Grund an der Karte, für jeden, auch ohne Sicht auf den Betrag).
+    // Auch eine Begründung, die ein eingeschränktes Feld nennt (Bezeichnung oder Wert), in einer Stufe ohne solche Felder:
+    // „Fehler beim Labor, Materialkosten 380 Euro“ an der Prüfung (Fremdtests 11, 13 und 15 nach K37, Runde 1).
+    const geheimHier = freigabe.begruendung ? (await geheim(stammVon(jetzt), freigabe.begruendung, vorgang)) ?? [] : [];
+    const nurFuer = () => geheimHier;
+    const offeneBegruendung = (stufe) => (nurFuer(stufe).length ? null : freigabe.begruendung || null);
+    const grundTeil = (stufe, vor) =>
+      !freigabe.begruendung ? "" : nurFuer(stufe).length ? `; die Begründung steht unter „Notizen“, für wer ${nurFuer(stufe).map((x) => `„${x}“`).join(", ")} sieht` : `${vor}${String(freigabe.begruendung).trim().replace(/[.!?]+$/, "")}`;
     // Nein an einer Weiche, deren einer Ausgang „Ablehnung“ heißt: das Nein ist dieser Ausgang (`BEI_NEIN` „ausgang:<kennung>“).
     // Der Vorgang ist entschieden, mit der Begründung, und es geht weiter wie nach diesem Ausgang; sonst stünden „Ablehnen“
     // und „Ablehnung“ als zwei Knöpfe nebeneinander (Fremdtest 13 nach K34, Runde 4).
@@ -438,8 +489,8 @@ export function vorgaenge({
         ...vorgang,
         status: "abgelehnt",
         entschieden_von: freigabe.entschieden_von || null,
-        begruendung: freigabe.begruendung || null,
-        bemerkung: `${nameVon(stufe)}: „${wort}“${freigabe.begruendung ? `, Begründung: ${String(freigabe.begruendung).trim().replace(/[.!?]+$/, "")}` : ""}.`,
+        begruendung: offeneBegruendung(stufe),
+        bemerkung: `${nameVon(stufe)}: „${wort}“${grundTeil(stufe, ", Begründung: ")}.`,
         hinweis: null,
       });
     }
@@ -463,7 +514,7 @@ export function vorgaenge({
             const neu = await mitFrist(await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? ziel }), gestartet ?? ziel);
             return await ablage.fortschreiben(vorgang.id, {
               ...neu,
-              hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Der Vorgang liegt zur Klärung wieder bei „${nameVon(ziel)}“.`,
+              hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${grundTeil(jetzt, ": ")}. Der Vorgang liegt zur Klärung wieder bei „${nameVon(ziel)}“.`,
             });
           }
         } finally {
@@ -477,8 +528,11 @@ export function vorgaenge({
         : `dann geht er wieder an „${nameVon(ziel)}“`;
       return await ablage.zurueckInArbeit(vorgang.id, {
         // "weiter:<stufe davor>": neu eingereicht fragt der Fall `weiter` ab dort, nicht die Stufe selbst.
-        flow: neu ? `weiter:${davor ?? ""}` : ziel,
-        hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Der Vorgang ist zurück in Arbeit: klären, ändern und neu einreichen, ${wohin}${davor ? `; was davor genehmigt war, bleibt genehmigt` : ""}.`,
+        // Klärt eine frühere Stufe und kam ihr Zwilling eben nicht zustande, merkt sich der Vorgang den Zwilling: neu eingereicht
+        // startet er ihn, mit dem Ausgang, den erst die Klärung bringt, und nicht die erste Prüfung, an deren Ende die Stufe, die
+        // Nein sagte, ausbliebe (Fremdtest 11 nach K37, Runde 1).
+        flow: neu ? `weiter:${davor ?? ""}` : ziel !== stammVon(jetzt) && klaerung[ziel] ? klaerung[ziel] : ziel,
+        hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${grundTeil(jetzt, ": ")}. Der Vorgang ist zurück in Arbeit: klären, ändern und neu einreichen, ${wohin}${davor ? `; was davor genehmigt war, bleibt genehmigt` : ""}.`,
       });
     }
 
@@ -488,15 +542,15 @@ export function vorgaenge({
       return await ablage.fortschreiben(vorgang.id, {
         status: "genehmigt",
         entschieden_von: freigabe.entschieden_von || null,
-        begruendung: freigabe.begruendung || null,
-        bemerkung: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Es gilt, was vorher genehmigt war.`,
+        begruendung: offeneBegruendung(jetzt),
+        bemerkung: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${grundTeil(jetzt, ": ")}. Es gilt, was vorher genehmigt war.`,
         hinweis: null,
       });
     }
 
     if (stand !== vorgang.status && stand !== "wartet") {
       const angaben = {
-        ...(freigabe.begruendung ? { begruendung: freigabe.begruendung, name: nameVon(jetzt) } : {}),
+        ...(freigabe.begruendung ? { begruendung: freigabe.begruendung, name: nameVon(jetzt), flow: jetzt } : {}),
         ...(freigabe.entschieden_am ? { entschieden_am: freigabe.entschieden_am } : {}),
       };
       await melde(vorgang, stand, freigabe.entschieden_von, Object.keys(angaben).length ? angaben : null);
@@ -504,7 +558,7 @@ export function vorgaenge({
     return await ablage.fortschreiben(vorgang.id, {
       status: stand,
       entschieden_von: freigabe.entschieden_von || null,
-      begruendung: freigabe.begruendung || null,
+      begruendung: offeneBegruendung(jetzt),
       bemerkung: stand === "genehmigt" ? await satzDanach(vorgang) : null,
       hinweis: null,
     });
@@ -604,6 +658,20 @@ export function vorgaenge({
       } finally {
         unterwegs.delete(vorgang.id);
       }
+    },
+
+    /**
+     * Einen wartenden Vorgang am Gerät nachziehen, bevor jemand an ihm etwas ändert. Sonst ließe sich ein Betrag senken,
+     * nachdem die Stufe schon entschieden hat und bevor die App es abholt, und die spätere Stufe käme nie (Fremdtest 11 nach
+     * K37, Runde 3). Zurück kommt `{ vorgang, unsicher }`: `unsicher` heißt, das Gerät gab keine Auskunft.
+     */
+    async aktuell(id) {
+      const vorgang = await ablage.eines(id);
+      if (!vorgang || vorgang.status !== "wartet" || unterwegs.has(vorgang.id)) return { vorgang, unsicher: false };
+      const freigaben = await geraet.freigaben();
+      if (freigaben?.fehler) return { vorgang, unsicher: true };
+      await nachziehen(vorgang, freigaben);
+      return { vorgang: await ablage.eines(id), unsicher: false };
     },
 
     /** Genau einer, wie die Ablage ihn gibt, oder `null`. */
@@ -714,7 +782,8 @@ export function vorgaenge({
           fehler: null,
         };
       }
-      const { lauf, fehler, regel: nachRegel, flow: gestartet = erster } = await starten(vorgang, erster);
+      const ausKlaerung = Boolean(nachKlaerung && klaerung[nachKlaerung] && vorgang.flow === klaerung[nachKlaerung]);
+      const { lauf, fehler, regel: nachRegel, flow: gestartet = erster } = await starten(vorgang, erster, { ausKlaerung });
       if (nachRegel) {
         return { status: 409, vorgang: await ablage.fortschreiben(id, { ...vorgang, hinweis: fehler }), fehler };
       }

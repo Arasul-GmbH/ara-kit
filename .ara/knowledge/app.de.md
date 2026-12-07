@@ -104,7 +104,8 @@ nichts darin wurde geraten.
 Dazu aus dem Blatt: **Stände am Board** (eine Zeile je Spalte; `--plan-aktiv` schreibt
 `kern/stufen.mjs`; je Spalte nach der Entscheidung frag, **wer einen Fall dorthin zieht** und **was
 vorher eingetragen sein muss**) und **Sicht je Feld** (wer welches Feld sieht und einträgt, Konten je Rolle; das
-Backend filtert, `kern/sicht.mjs`). Frag es, sobald ein Betrag oder eine Gesundheitsangabe im Formular steht.
+Backend filtert, `kern/sicht.mjs`, auch Begründungen, Notizen und Anhänge zu einem solchen Feld, `kern/bezug.mjs`).
+Frag es, sobald ein Betrag oder eine Gesundheitsangabe im Formular steht.
 
 ### Drei Fragen, die jede App bekommt
 

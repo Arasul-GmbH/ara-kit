@@ -72,6 +72,11 @@ export interface Zeile {
 
 export const LEERE_ZEILE: Zeile = { text: "", menge: "1", preis: "" };
 
+/** Für wen ein Eintrag sichtbar ist, wenn er sich auf ein eingeschränktes Feld bezieht (das Backend filtert, K37). */
+function nurFuer(felder?: string[]): string {
+  return felder?.length ? ` · nur für, wer ${felder.map((f) => `„${f}“`).join(", ")} sieht` : "";
+}
+
 /** „12,50“ oder „1.234,5“ als Zahl. Leer oder unlesbar ist `NaN`. */
 function zahlAus(text: string): number {
   const sauber = text.trim().replace(/\./g, "").replace(",", ".");
@@ -477,7 +482,7 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
                     name: a.name,
                     art: a.typ === "application/pdf" ? "pdf" : a.typ.startsWith("image/") ? "bild" : "datei",
                     vorschau: a.typ.startsWith("image/") ? anhangAdresse(v.id, a.id) : undefined,
-                    unterzeile: `${a.von} · ${wann(a.am)}`,
+                    unterzeile: `${a.von} · ${wann(a.am)}${nurFuer(a.nur_fuer)}`,
                   }))}
                   beiOeffnen={(a) => setDatei({ id: Number(a.id), name: a.name, art: a.art === "pdf" ? "pdf" : "bild" })}
                   beiHinzufuegen={wartet && !planAnhaenge.length ? undefined : (liste) => liste[0] && anhaengen.mutate({ datei: liste[0] })}
@@ -491,7 +496,7 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
             {bereich === "notizen" && (
               <Notizen
                 kennzeichen="notizen"
-                notizen={(notizen.data ?? []).map((n) => ({ id: String(n.id), wer: n.von, wann: wann(n.am), text: n.text }))}
+                notizen={(notizen.data ?? []).map((n) => ({ id: String(n.id), wer: n.von, wann: `${wann(n.am)}${nurFuer(n.nur_fuer)}`, text: n.text }))}
                 personen={personen}
                 beiSenden={async (text) => {
                   await notieren.mutateAsync(text);
