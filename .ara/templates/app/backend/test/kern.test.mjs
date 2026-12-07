@@ -1035,6 +1035,27 @@ test("K37: was erst nach der Freigabe entsteht, geht in der Klärung nicht, und 
   assert.equal((await kern.speichern(genehmigt, { angaben: { gebucht: 40000 } })).status, 200);
 });
 
+test("K38: nennt ENTSCHEIDER Konten, zählt nur deren Entscheidung; ein anderes Konto zählt nicht, die Stufe wird neu angefragt", async () => {
+  const w = mitWeiche();
+  const gemeldet = [];
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber") }, name: "Probe", ...WEICHE, entscheider: { freigabe: { konten: ["brueckner"] }, freigabe_inhaber: { konten: ["inhaber"] } }, namen: { freigabe: "Prüfung", freigabe_inhaber: "Zustimmung" }, melden: async (e) => gemeldet.push(e) });
+  await kern.anlegen({ titel: "Krone", text: "", von: "seidel" });
+  await kern.einreichen(1);
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "labor");
+  await kern.auflisten();
+  w.stand.set("2", "genehmigt");
+  w.wer.set("2", "graf");
+  const [fremd] = await kern.auflisten();
+  assert.equal(fremd.status, "wartet", "die Zustimmung einer Technikerin zählt nicht");
+  assert.equal(fremd.lauf, "3", "die Zustimmung ist neu angefragt");
+  assert.match(fremd.hinweis, /graf hat „Zustimmung“ entschieden, entscheiden soll laut Plan inhaber\. Die Entscheidung zählt nicht; die Stufe ist neu angefragt/);
+  assert.ok(gemeldet.some((e) => e.was === "nicht gezählt" && e.angaben?.grund === "nicht genannt"));
+  w.stand.set("3", "genehmigt");
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "genehmigt", "der Inhaber stimmt zu");
+});
+
 test("K37: vier Augen, wer an einem Vorgang eine Stufe entschied, entscheidet eine andere nicht; die Stufe wird neu angefragt", async () => {
   const w = mitWeiche();
   const gemeldet = [];
