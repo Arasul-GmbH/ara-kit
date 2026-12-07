@@ -660,6 +660,20 @@ export function vorgaenge({
       }
     },
 
+    /**
+     * Einen wartenden Vorgang am Gerät nachziehen, bevor jemand an ihm etwas ändert. Sonst ließe sich ein Betrag senken,
+     * nachdem die Stufe schon entschieden hat und bevor die App es abholt, und die spätere Stufe käme nie (Fremdtest 11 nach
+     * K37, Runde 3). Zurück kommt `{ vorgang, unsicher }`: `unsicher` heißt, das Gerät gab keine Auskunft.
+     */
+    async aktuell(id) {
+      const vorgang = await ablage.eines(id);
+      if (!vorgang || vorgang.status !== "wartet" || unterwegs.has(vorgang.id)) return { vorgang, unsicher: false };
+      const freigaben = await geraet.freigaben();
+      if (freigaben?.fehler) return { vorgang, unsicher: true };
+      await nachziehen(vorgang, freigaben);
+      return { vorgang: await ablage.eines(id), unsicher: false };
+    },
+
     /** Genau einer, wie die Ablage ihn gibt, oder `null`. */
     async holen(id) {
       return await ablage.eines(id);

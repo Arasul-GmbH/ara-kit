@@ -93,7 +93,7 @@ function typ(anfrage) {
 /** Wer alles sieht und ändert: ohne `felder` (eine App von vor 0.107.0) bleibt jede Angabe, wie sie ist. */
 const ALLE_FELDER = { sieht: () => true, aendert: () => true, eingeschraenkt: () => false, angaben: (a) => a ?? {}, verboten: () => [], wer: () => "", inRolle: () => true };
 
-export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALLE_FELDER }) {
+export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALLE_FELDER, aktuell = null }) {
   return async function bedienen(anfrage, antwort, pfad) {
     const teile = pfad.split("/").filter(Boolean);
     const methode = anfrage.method;
@@ -137,7 +137,7 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
     }
 
     const id = Number(teile[1]);
-    const vorgang = Number.isInteger(id) && id > 0 ? await ablage.eines(id) : null;
+    let vorgang = Number.isInteger(id) && id > 0 ? await ablage.eines(id) : null;
     if (!vorgang) {
       json(antwort, 404, { fehler: `Einen Vorgang ${teile[1]} gibt es hier nicht.` });
       return true;
@@ -165,6 +165,20 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
         json(antwort, 403, { fehler: `${namen.join(", ")} ${verboten.length === 1 ? "trägt" : "tragen"} ${inKlaerung ? "in der Klärung " : ""}nur ein, wer dazu gehört${inKlaerung ? " und es sieht" : ""}: ${[...new Set(verboten.map((f) => seine.wer(f)))].join("; ")}.` });
         return true;
       }
+      // Wartet der Vorgang, erst den Stand vom Gerät: hat die Stufe schon entschieden und die App es noch nicht abgeholt, gilt
+      // der Betrag, über den sie entschied, und ein kleinerer hält die spätere Stufe nicht mehr fern (Fremdtest 11 nach K37,
+      // Runde 3). Gibt das Gerät keine Auskunft, bleibt ein Betrag, an dem eine Bedingung hängt, wie er ist.
+      if (vorgang.status === "wartet" && typeof aktuell === "function") {
+        const stand = await aktuell(vorgang.id);
+        if (stand?.vorgang) vorgang = (await ablage.eines(vorgang.id)) ?? vorgang;
+        const bedingung = new Set(kern.bezug?.bedingungsFelder ?? []);
+        const heikel = Object.keys(rumpf.angaben ?? {}).filter((f) => bedingung.has(f));
+        if (stand?.unsicher && heikel.length) {
+          const namen = heikel.map((f) => kern.formular?.felder?.find((x) => x.name === f)?.bezeichnung ?? f);
+          json(antwort, 409, { fehler: `Ob über Vorgang ${vorgang.id} schon entschieden ist, sagt das Gerät gerade nicht. ${namen.join(", ")} bleibt deshalb, wie es ist; bitte gleich noch einmal versuchen.` });
+          return true;
+        }
+      }
       const { status, datensatz, fehler } = await kern.speichern(vorgang, rumpf);
       // Wer in der Klärung den Wert nach dem Nein einträgt („kleinere Gutschrift“), stimmt ihm nicht selbst zu: er zählt für die
       // vier Augen wie eine Stufe (`entschieden_je`, kern/vorgaenge.mjs; Fremdtest 13 nach K37, Runde 2).
@@ -191,7 +205,9 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
       const { status, datensatz, vorgang: danach, fehler } = await kern.verschieben(vorgang, rumpf, wer, (id, wer) => einreichen(anfrage, id, wer), (id, satz) =>
         ablage.fortschreiben(id, { status: "in arbeit", hinweis: satz })
       );
-      json(antwort, status, fehler ? { fehler, vorgang: danach } : { datensatz: gefiltert(datensatz), vorgang: danach });
+      // Die Zahlen an den Reitern zählen auch nach dem Ziehen nur, was der Fragende liest (Fremdtests 11, 13 und 15 nach K37, Runde 3).
+      const gelesen = !fehler && datensatz ? (await kern.holen((await ablage.eines(vorgang.id)) ?? vorgang, { wer, sieht: seine.sieht })) ?? datensatz : datensatz;
+      json(antwort, status, fehler ? { fehler, vorgang: danach } : { datensatz: gefiltert(gelesen), vorgang: danach });
       return true;
     }
     // Notizen und Anhänge, die sich auf ein eingeschränktes Feld beziehen, sieht nur, wer das Feld sieht, und wer sie

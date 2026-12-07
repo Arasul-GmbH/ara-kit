@@ -140,6 +140,12 @@ mitschreiber.push(async ({ vorgang, was, wer, angaben }) => {
   if (!["ausgang", "abgelehnt", "genehmigt"].includes(was) || !angaben?.begruendung || !vorgang?.id) return;
   const wort = was === "ausgang" ? `„${angaben.wort ?? angaben.ausgang}“` : was === "genehmigt" ? "Ja" : "Nein";
   const text = `${angaben.name ? `${angaben.name}: ` : ""}${wort}. Begründung: ${angaben.begruendung}`.slice(0, 2000);
+  // An einer Weiche, deren Ausgang der letzte Schritt ist, kommen „ausgang“ und „genehmigt“ mit derselben Begründung: sie steht
+  // einmal da, als Ausgang (Fremdtests 11 bis 14 nach K37, Runde 3: die zweite hieß „Ja“, und ein Ja gibt es an der Weiche nicht).
+  if (was === "genehmigt") {
+    const letzte = (await datensatzAblage(db).notizen(vorgang.id)).at(-1);
+    if (letzte && letzte.von === (wer || "unbekannt") && String(letzte.text ?? "").endsWith(`Begründung: ${angaben.begruendung}`.slice(0, 2000)) && /^(.*: )?„/.test(String(letzte.text ?? ""))) return;
+  }
   const gespeichert = (await datensatzAblage(db).eines(vorgang.id))?.angaben ?? {};
   const nur_fuer = [...new Set([...BEZUG.felderDerStufe(angaben.flow ?? vorgang.flow), ...erwaehnteFelder(text, { felder: FORMULAR.felder, sicht: SICHT, angaben: gespeichert })])];
   await datensatzAblage(db).notieren({ vorgang: vorgang.id, von: wer || "unbekannt", text, nur_fuer });
@@ -217,6 +223,8 @@ const datensaetze = datensatzWege({
   von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,
   // Wer welches Feld sieht und ändert (kern/sicht.mjs, aus dem Plan): wer es ist, sagen die Kopfzeilen des Geräts.
   felder: (anfrage) => feldSicht(geraet.angemeldet(anfrage.headers), { entscheider: ENTSCHEIDER }),
+  // Bevor jemand an einem wartenden Vorgang etwas ändert, der Stand vom Gerät (Fremdtest 11 nach K37, Runde 3).
+  aktuell: (id) => vorgangsKern.aktuell(id),
 });
 const abschlussToken = vereinbarung.umgebung?.abschluss_token || null;
 const abschlussAnnahme = abschlussKern({

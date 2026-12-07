@@ -354,6 +354,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
     auswahl,
     formular: { titel: formular.titel, quelle: formular.quelle, felder: formular.felder, anhaenge: formular.anhaenge ?? [] },
     grenzeBytes: ANHANG_GRENZE_BYTES,
+    // Die Felder, an denen die Bedingung einer späteren Stufe hängt (kern/bezug.mjs): vor dem Ändern holt der Weg den Stand vom Gerät.
+    bezug: { bedingungsFelder: [...(bezug?.bedingungsFelder ?? [])] },
 
     /**
      * Die Datensätze zu den Vorgängen, die der Fragende sieht. Die Liste der Vorgänge kommt herein,

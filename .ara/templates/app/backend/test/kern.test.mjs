@@ -1152,3 +1152,19 @@ test("K37: ein Betrag, an dem eine spätere Stufe hängt, lässt sich berichtige
   const zustimmung = { id: 1, status: "wartet", flow: "freigabe_zustimmung" };
   assert.equal((await kern.speichern(zustimmung, { angaben: { schadenswert: 30000 } })).status, 409, "während der Zustimmung bleibt der Betrag");
 });
+
+test("K37: bevor jemand an einem wartenden Vorgang etwas ändert, holt `aktuell` den Stand vom Gerät; ohne Auskunft heißt es unsicher", async () => {
+  const w = mitWeiche();
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber") }, name: "Probe", ...WEICHE });
+  await kern.anlegen({ titel: "Krone", text: "", von: "seidel" });
+  await kern.einreichen(1);
+  // Am Gerät ist „Labor“ gewählt, die App hat es noch nicht abgeholt (Fremdtest 11 nach K37, Runde 3).
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "labor");
+  const { vorgang, unsicher } = await kern.aktuell(1);
+  assert.equal(unsicher, false);
+  assert.notEqual(vorgang.lauf, "1", "die Entscheidung der Prüfung ist abgeholt, bevor jemand den Betrag ändert");
+  const stumm = vorgaenge({ ablage: w.ablage, geraet: { ...w.anschluss("freigabe"), freigaben: async () => ({ fehler: "Gerät nicht erreichbar" }) }, name: "Probe", ...WEICHE });
+  const wartend = (await w.ablage.alle()).find((v) => v.status === "wartet");
+  if (wartend) assert.equal((await stumm.aktuell(wartend.id)).unsicher, true, "ohne Auskunft des Geräts weiß die App nicht, ob entschieden ist");
+});
