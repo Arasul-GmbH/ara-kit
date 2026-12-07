@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.108.0 (2026-12-07)
+
+Contract: up to 17
+
+- **Ausgang mit Begründung und Restfunde aus K35 (K36, Kontrakt 17, Marken 6.3.0).** (1) **Kontrakt 17:** zu jedem Ausgang einer Weiche geht eine freiwillige Begründung mit; die Seite Freigaben der App schickt sie (`begruendung`), die App legt sie als Notiz an den Vorgang, und wer in der nächsten Stufe entscheidet, liest sie dort. Eine Weiche ohne Nein zeigt keinen Knopf „Ablehnen“ mehr (Marken 6.3.0, `kenntNein`); ein ablehnender Ausgang („Ablehnung“, „Zurückweisung“) ist ein Knopf wie die anderen und gilt in der App als Nein (`nein: true` in `AUSGAENGE`), auch neben nur einem anderen Ausgang. `--check` hält eine Weiche an einem Gerät vor Kontrakt 17 an. (2) **Spalte je Stufe:** jede Stufe, die nach der ersten entscheidet, bekommt am Board eine Spalte gleich hinter der Freigabe (`jeStufe` in `kern/stufen.mjs`), die Karte steht dort, solange diese Stufe entscheidet, und der Datensatz sagt „wartet auf“ diese Stufe; ein Fall, der nach dem Nein einer späteren Stufe zur Klärung zurückkommt, steht unter „In Klärung“, auch während die frühere noch einmal entscheidet. (3) **Anhänge aus dem Plan:** eine Zeile vom Typ „Anhang“ unter „Felder je Formular“ wird ein Anhang des Formulars mit Pflicht (`anhaenge` in `kern/formular.json`); „Neu“ fragt je Anhang nach Dateien, ein Pflichtanhang hält das Weitergeben an, bis eine Datei seiner Art da ist, und nennt der Plan Anhänge, kommen sie auch dazu, während entschieden wird. (4) **Wer zieht hierher, Erst wenn eingetragen:** die Tabelle „Stände am Board“ hat zwei Spalten mehr; nach einer Spalte zieht nur, wen der Plan nennt (403 sonst, und sie steht für andere nicht unter `darf.nach`), und erst, wenn die genannten Felder eingetragen sind, die ihrerseits erst nach der Entscheidung eingetragen werden. (5) **README:** „Wer was sieht“ schreibt das Kit bei `--plan-aktiv`, `--formular` und Muster 7 jedes Mal neu aus dem, was die App tut (Vorgänge, Felder, Board, Anhänge, Begründung); „So probieren Sie sie aus“ nennt, wer entscheidet, und die Knöpfe beim ersten Mal ohne den Ausgang, den erst die Klärung bringt. (6) **Kleines:** kein zerbrochener Satz zum Ausgang nach der Klärung im Plan, keine Klammer in der Klammer in der Beschreibung eines Flows.
+
 ## 0.107.0 (2026-12-06)
 
 Contract: up to 16

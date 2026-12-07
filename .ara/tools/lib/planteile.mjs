@@ -262,23 +262,23 @@ export function alleAusText(text) {
  */
 export function staendeEntwurf({ ersteStufe, wer = null, weiche = false, danach = [], erledigt = null, klaeren = false }) {
   const de = t("en", "de") === "de";
-  const kopf = de ? "| Stand | Art | Was dort geschieht |" : "| State | Kind | What happens there |";
+  const kopf = de ? "| Stand | Art | Was dort geschieht | Wer zieht hierher | Erst wenn eingetragen |" : "| State | Kind | What happens there | Who drags here | Only when entered |";
   const zeilen = de
     ? [
-        "| Entwurf | Anfang | angelegt, noch nicht eingereicht |",
-        `| ${ersteStufe || "Freigabe"} | Freigabe | ${wer ? `${wer} entscheidet` : "die Stufe entscheidet"} |`,
-        `| ${weiche ? "Entschieden" : "Freigegeben"} | danach | ${weiche ? "entschieden; es geht weiter wie nach dem gewählten Ausgang" : "freigegeben, die Arbeit danach beginnt"} |`,
-        `| Erledigt | danach | ${erledigt ? String(erledigt).replace(/\|/g, "/").replace(/\s+/g, " ") : "fertig"} |`,
-        klaeren ? "| In Klärung | daneben | nach einem Nein zurück in Arbeit, mit dem Grund |" : "| Zurückgestellt | daneben | ruht, mit Grund |",
-        "| Abgelehnt | abgelehnt | abgelehnt, mit der Begründung |",
+        "| Entwurf | Anfang | angelegt, noch nicht eingereicht | - | - |",
+        `| ${ersteStufe || "Freigabe"} | Freigabe | ${wer ? `${wer} entscheidet` : "die Stufe entscheidet"} | - | - |`,
+        `| ${weiche ? "Entschieden" : "Freigegeben"} | danach | ${weiche ? "entschieden; es geht weiter wie nach dem gewählten Ausgang" : "freigegeben, die Arbeit danach beginnt"} | - | - |`,
+        `| Erledigt | danach | ${erledigt ? String(erledigt).replace(/\|/g, "/").replace(/\s+/g, " ") : "fertig"} | - | - |`,
+        klaeren ? "| In Klärung | daneben | nach einem Nein zurück in Arbeit, mit dem Grund | - | - |" : "| Zurückgestellt | daneben | ruht, mit Grund | - | - |",
+        "| Abgelehnt | abgelehnt | abgelehnt, mit der Begründung | - | - |",
       ]
     : [
-        "| Draft | start | created, not submitted yet |",
-        `| ${ersteStufe || "Approval"} | approval | ${wer ? `${wer} decides` : "the stage decides"} |`,
-        `| ${weiche ? "Decided" : "Approved"} | after | ${weiche ? "decided; it goes on as after the chosen outcome" : "approved, the work after it begins"} |`,
-        `| Done | after | ${erledigt ? String(erledigt).replace(/\|/g, "/").replace(/\s+/g, " ") : "finished"} |`,
-        klaeren ? "| In clarification | aside | back after a no, with the reason |" : "| On hold | aside | resting, with a reason |",
-        "| Rejected | rejected | rejected, with the reason |",
+        "| Draft | start | created, not submitted yet | - | - |",
+        `| ${ersteStufe || "Approval"} | approval | ${wer ? `${wer} decides` : "the stage decides"} | - | - |`,
+        `| ${weiche ? "Decided" : "Approved"} | after | ${weiche ? "decided; it goes on as after the chosen outcome" : "approved, the work after it begins"} | - | - |`,
+        `| Done | after | ${erledigt ? String(erledigt).replace(/\|/g, "/").replace(/\s+/g, " ") : "finished"} | - | - |`,
+        klaeren ? "| In clarification | aside | back after a no, with the reason | - | - |" : "| On hold | aside | resting, with a reason | - | - |",
+        "| Rejected | rejected | rejected, with the reason | - | - |",
       ];
   const vorschlag = danach.length
     ? de
@@ -287,11 +287,11 @@ export function staendeEntwurf({ ersteStufe, wer = null, weiche = false, danach 
     : "";
   return [
     de
-      ? "Eine Zeile je Spalte des Boards, in der Reihenfolge des Ablaufs. Art: „Anfang“ (dort wird angelegt), „Freigabe“ (genau eine: dort entscheidet die Stufe, über sie hinaus kommt ein Vorgang nur durch die Entscheidung), „danach“ (dorthin rückt ein entschiedener Vorgang, die erste von selbst, die weiteren zieht ein Mensch), „daneben“ (neben dem Ablauf, mit Grund) und „abgelehnt“ (genau eine daneben). Das Kit schreibt daraus das Board (backend/kern/stufen.mjs)."
-      : "One row per column of the board, in the order of the process. Kind: \"start\" (cases are created there), \"approval\" (exactly one: the stage decides there, past it a case comes only by the decision), \"after\" (a decided case moves there, the first by itself, the others a person drags), \"aside\" (beside the process, with a reason) and \"rejected\" (exactly one aside). The kit writes the board from it (backend/kern/stufen.mjs).",
+      ? "Eine Zeile je Spalte des Boards, in der Reihenfolge des Ablaufs. Art: „Anfang“ (dort wird angelegt), „Freigabe“ (genau eine: dort entscheidet die Stufe, über sie hinaus kommt ein Vorgang nur durch die Entscheidung), „danach“ (dorthin rückt ein entschiedener Vorgang, die erste von selbst, die weiteren zieht ein Mensch), „daneben“ (neben dem Ablauf, mit Grund) und „abgelehnt“ (genau eine daneben). „Wer zieht hierher“: die Rollen, die einen Fall in diese Spalte ziehen dürfen (ihre Konten unter „Sicht je Feld“), „-“ heißt jeder mit Zugang. „Erst wenn eingetragen“: die Felder, ohne die kein Fall in diese Spalte kommt (etwa „Bestätigung des Mieters“ vor „Erledigt“); sie werden erst nach der Entscheidung eingetragen. Beides nur bei „danach“ und „daneben“. Jede Stufe, die nach der ersten entscheidet, bekommt am Board von selbst eine Spalte gleich hinter der Freigabe. Das Kit schreibt daraus das Board (backend/kern/stufen.mjs)."
+      : "One row per column of the board, in the order of the process. Kind: \"start\" (cases are created there), \"approval\" (exactly one: the stage decides there, past it a case comes only by the decision), \"after\" (a decided case moves there, the first by itself, the others a person drags), \"aside\" (beside the process, with a reason) and \"rejected\" (exactly one aside). \"Who drags here\": the roles allowed to drag a case into this column (their accounts under \"Visibility per field\"), \"-\" means everybody with access. \"Only when entered\": the fields without which no case comes into this column (say \"confirmation of the tenant\" before \"Done\"); they are entered only after the decision. Both only for \"after\" and \"aside\". Every stage that decides after the first gets a column of its own on the board, right behind the approval. The kit writes the board from it (backend/kern/stufen.mjs).",
     "",
     kopf,
-    "| --- | --- | --- |",
+    "| --- | --- | --- | --- | --- |",
     ...zeilen,
   ].join("\n") + vorschlag;
 }

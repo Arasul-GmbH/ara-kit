@@ -13,6 +13,12 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.108.0 (2026-12-07)
+
+Contract: up to 17
+
+- **Outcome with a reason and the remaining findings of K35 (K36, contract 17, Marken 6.3.0).** (1) **Contract 17:** with every outcome of a switch an optional reason goes along; the app's approvals page sends it (`begruendung`), the app puts it on the case as a note, and whoever decides in the next stage reads it there. A switch without a no no longer shows a "Reject" button (Marken 6.3.0, `kenntNein`); a rejecting outcome ("Ablehnung", "Zurückweisung") is a button like the others and counts as a no in the app (`nein: true` in `AUSGAENGE`), also next to just one other outcome. `--check` stops a switch on a device before contract 17. (2) **A column per stage:** every stage that decides after the first gets a column on the board right behind the approval (`jeStufe` in `kern/stufen.mjs`); the card stands there while that stage decides, and the record says it waits for that stage; a case coming back for clarification after a later stage's no stands under "In Klärung", also while the earlier stage decides again. (3) **Attachments from the plan:** a row of type "Anhang" under "Fields per form" becomes an attachment of the form with its requirement (`anhaenge` in `kern/formular.json`); "Neu" asks for files per attachment, a required attachment holds the hand-over until a file of its kind is there, and if the plan names attachments they can also be added while the decision is open. (4) **Who drags here, only when entered:** the table "States on the board" has two more columns; into a column drags only whom the plan names (403 otherwise, and for others it is not under `darf.nach`), and only once the named fields are entered, which in turn are entered only after the decision. (5) **README:** the kit rewrites "Wer was sieht" at `--plan-aktiv`, `--formular` and pattern 7 every time from what the app does (cases, fields, board, attachments, reason); "So probieren Sie sie aus" names who decides and the buttons of the first time, without the outcome only the clarification brings. (6) **Small:** no broken sentence about the outcome after the clarification in the plan, no bracket inside a bracket in a flow's description.
+
 ## 0.107.0 (2026-12-06)
 
 Contract: up to 16
