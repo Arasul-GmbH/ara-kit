@@ -173,7 +173,9 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
         if (stand?.vorgang) vorgang = (await ablage.eines(vorgang.id)) ?? vorgang;
         const bedingung = new Set(kern.bezug?.bedingungsFelder ?? []);
         const heikel = Object.keys(rumpf.angaben ?? {}).filter((f) => bedingung.has(f));
-        if (stand?.unsicher && heikel.length) {
+        // Findet der Kern den Vorgang nicht (eine Sicht, die ihn nicht kennt), gilt dasselbe wie ohne Auskunft (Fremdtests 12
+        // und 14 nach K37, Runde 4: unter Muster 7 sah `aktuell` keinen Vorgang, und die Zustimmung ließ sich umgehen).
+        if ((stand?.unsicher || !stand?.vorgang) && heikel.length) {
           const namen = heikel.map((f) => kern.formular?.felder?.find((x) => x.name === f)?.bezeichnung ?? f);
           json(antwort, 409, { fehler: `Ob über Vorgang ${vorgang.id} schon entschieden ist, sagt das Gerät gerade nicht. ${namen.join(", ")} bleibt deshalb, wie es ist; bitte gleich noch einmal versuchen.` });
           return true;

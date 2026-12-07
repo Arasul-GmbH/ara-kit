@@ -46,6 +46,13 @@
     },
     {
       "file": "backend/server.mjs",
+      "optional": true,
+      "replace": "  aktuell: (id) => vorgangsKern.aktuell(id),\n",
+      "with": "  aktuell: (id) => vorgangsKernJeSicht({ benutzer: NAME, alle: true }).aktuell(id),\n",
+      "hand": "die App holt vor dem Ändern eines wartenden Vorgangs noch nicht den Stand vom Gerät (Vorlage ab Kit 0.110.0). Zieht sie es nach, fragt der Kern in einer Sicht, die den Vorgang sieht: ohne sie fand er unter den Mandanten keinen, und eine Stufe ließ sich umgehen (Fremdtests 12 und 14 nach K37, Runde 4)."
+    },
+    {
+      "file": "backend/server.mjs",
       "before": [
         "  if (pfad === \"/vorgaenge\" && anfrage.method === \"GET\") {"
       ],
