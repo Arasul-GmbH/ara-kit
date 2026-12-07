@@ -1294,6 +1294,9 @@ function offeneKonten(planText) {
  */
 function geraetKontenLesen() {
   const args = [join(ROOT, ".ara", "tools", "app.mjs"), "--konten", "--json", "--device", str(arg.device), ...(str(arg.customer) ? ["--customer", str(arg.customer)] : [])];
+  // Wie die Sitzung als Administrator zustande kommt, gilt auch für diesen Abruf.
+  for (const name of ["password-ref", "login-user", "login-path", "login-user-field", "login-password-field", "base"]) if (str(arg[name])) args.push(`--${name}`, str(arg[name]));
+  if (arg.insecure) args.push("--insecure");
   const lauf = spawnSync(process.execPath, args, { encoding: "utf8", env: process.env, timeout: 60000 });
   if (lauf.status !== 0) return { ok: false, grund: String(lauf.stderr || lauf.stdout || "").trim().split("\n").pop() || t("no answer", "keine Antwort") };
   try {
