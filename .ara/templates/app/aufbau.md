@@ -32,7 +32,12 @@ Plan erledigt ist:
 - **Wer welches Feld sieht, folgt dem Plan.** `backend/kern/sicht.mjs` (aus „Sicht je Feld“)
   sagt je Feld, welche Rollen es sehen und eintragen, und je Rolle ihre Konten am Gerät. Das
   Backend nimmt ein Feld aus jeder Antwort an jemanden, der es nicht sieht, und weist einen
-  Eintrag mit 403 ab; die Oberfläche zeigt nur, was ankommt.
+  Eintrag mit 403 ab; die Oberfläche zeigt nur, was ankommt. Begründungen, Notizen und Anhänge,
+  die sich auf ein solches Feld beziehen (sie nennen es oder seinen Betrag, oder sie entstehen in
+  einer Stufe, die darüber entscheidet, `backend/kern/bezug.mjs`), bekommt auch nur, wer das Feld
+  sieht, und wer sie schrieb. In der Klärung nach einem Nein trägt ein eingeschränktes Feld nur
+  ein, wer es sieht, und der Betrag, über den entschieden wurde, bleibt, wenn es einen Wert nach
+  dem Nein gibt.
 - **Das Formular „Neu“ folgt dem Plan.** Seine Felder stehen in `backend/kern/formular.json`,
   und die schreibt das Kit aus dem Abschnitt „Felder je Formular“ des aktiven Plans
   (`--plan-aktiv`, noch einmal mit `--formular`); `--build` hält an, solange beide nicht

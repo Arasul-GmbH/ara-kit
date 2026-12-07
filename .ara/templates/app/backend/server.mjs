@@ -74,7 +74,8 @@ import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
 import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, ERSTER_FLOW, FRIST, KLAEREN_AN, KLAERUNG, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
-import { alleAktenKonten, feldSicht } from "./kern/sicht.mjs";
+import { SICHT, alleAktenKonten, feldSicht } from "./kern/sicht.mjs";
+import { erwaehnteFelder, stufenBezug } from "./kern/bezug.mjs";
 import { datensatzWege } from "./wege/datensaetze.mjs";
 import { geraet as anschluss, vereinbarungLesen } from "./arasul.mjs";
 
@@ -131,11 +132,17 @@ const BOARD = jeStufe(STUFEN, { namen: NAMEN, erster: ERSTER_FLOW, zwillinge: ZW
 // sie, wer in der nächsten Stufe entscheidet (Fremdtest 11 nach K35: „Worauf es sich stützt: die Begründung von Frau Brückner“).
 // Ebenso die Begründung eines Neins, an jeder Stufe: wer klärt oder nachverhandelt, liest sie unter „Notizen“ (Fremdtests
 // 11, 12 und 14 nach K36: das Nein der späteren Stufe stand nur als Grund an der Karte und war nach dem Nachtrag weg).
+// Je Stufe die eingeschränkten Felder, auf die sie sich bezieht (kern/bezug.mjs, K37): eine Begründung aus ihr sieht nur,
+// wer diese Felder sieht. Ebenso das Ja mit Begründung, denn auch „genehmigt, 450 Euro angemessen“ nennt den Betrag.
+const BEZUG = stufenBezug({ weiter, wartetAuf: WARTET_AUF, beiNein: BEI_NEIN, felder: FORMULAR.felder, sicht: SICHT, eilig: EILIG, klaerung: KLAERUNG });
+const bezeichnungVon = (name) => FORMULAR.felder.find((f) => f.name === name)?.bezeichnung ?? name;
 mitschreiber.push(async ({ vorgang, was, wer, angaben }) => {
-  if (!["ausgang", "abgelehnt"].includes(was) || !angaben?.begruendung || !vorgang?.id) return;
-  const wort = was === "ausgang" ? `„${angaben.wort ?? angaben.ausgang}“` : "Nein";
+  if (!["ausgang", "abgelehnt", "genehmigt"].includes(was) || !angaben?.begruendung || !vorgang?.id) return;
+  const wort = was === "ausgang" ? `„${angaben.wort ?? angaben.ausgang}“` : was === "genehmigt" ? "Ja" : "Nein";
   const text = `${angaben.name ? `${angaben.name}: ` : ""}${wort}. Begründung: ${angaben.begruendung}`.slice(0, 2000);
-  await datensatzAblage(db).notieren({ vorgang: vorgang.id, von: wer || "unbekannt", text });
+  const gespeichert = (await datensatzAblage(db).eines(vorgang.id))?.angaben ?? {};
+  const nur_fuer = [...new Set([...BEZUG.felderDerStufe(angaben.flow ?? vorgang.flow), ...erwaehnteFelder(text, { felder: FORMULAR.felder, sicht: SICHT, angaben: gespeichert })])];
+  await datensatzAblage(db).notieren({ vorgang: vorgang.id, von: wer || "unbekannt", text, nur_fuer });
 });
 // Was nach dem Ja einer Stufe kommt (kern/weiter.mjs), mit den Angaben aus dem Formular „Neu“, und
 // ob jedes Pflichtfeld des Formulars einen Wert hat, bevor ein Vorgang in die Freigabe geht.
@@ -186,6 +193,8 @@ const vorgangsKern = kern({
   klaerenAn: KLAEREN_AN,
   klaerung: KLAERUNG,
   eilFall,
+  // Die Begründung einer Stufe mit eingeschränkter Sicht steht nur in der gefilterten Notiz, nicht am Vorgang (K37).
+  geheim: (flow) => BEZUG.felderDerStufe(flow).map(bezeichnungVon),
   // Wer einreicht, entscheidet nie selbst: das setzt das Gerät durch, ohne Regel der App (der
   // Kontrakt sagt es unter `freigaben`). `regel` zieht den Kreis nur enger, mit `entscheider`;
   // eine Fach-App nennt dort die Zuständigen eines Vorgangs (Muster 7).
@@ -199,7 +208,7 @@ const vorgangsKern = kern({
 // Freigabe ziehen heißt einreichen, über den Kern der Vorgänge. `sicht` gibt die Vorgänge, die der
 // Fragende sieht; die Vorlage sieht alle, ein Muster mit eigener Sicht setzt sie hier ein.
 const datensaetze = datensatzWege({
-  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: BOARD, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id), klaerungsFlows: Object.values(KLAERUNG ?? {}), wartetAuf: Object.values(WARTET_AUF ?? {}).flat(), ausgaenge: AUSGAENGE }),
+  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: BOARD, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id), klaerungsFlows: Object.values(KLAERUNG ?? {}), wartetAuf: Object.values(WARTET_AUF ?? {}).flat(), ausgaenge: AUSGAENGE, bezug: BEZUG, eingeschraenkt: SICHT }),
   sicht: () => vorgangsAblage(db),
   einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),
   von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,

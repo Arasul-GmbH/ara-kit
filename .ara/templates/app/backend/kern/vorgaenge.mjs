@@ -144,6 +144,10 @@ export function vorgaenge({
   klaerenAn = {},
   frist = {},
   jetzt = () => new Date(),
+  // Je Flow die Bezeichnungen der eingeschränkten Felder, auf die sich seine Stufe bezieht (`kern/bezug.mjs`, K37): ihre
+  // Begründung steht dann nicht in Hinweis, Bemerkung und Begründung des Vorgangs, die jeder liest, sondern nur in der
+  // Notiz, die das Backend filtert.
+  geheim = () => [],
 }) {
   /**
    * Der Flow, für den ein Zwilling läuft: ein eiliger Fall („bei Notfall sofort“) läuft in einem Flow mit
@@ -415,6 +419,12 @@ export function vorgaenge({
     // Vorgang geht zurück in Arbeit, ohne Lauf: er lässt sich ändern und nach der Klärung neu einreichen. In jeder
     // Stufe, auch der ersten (Fremdtest 6 nach PR 141: „bei Nein klären sie eine günstigere Lösung“).
     const jetzt = vorgang.flow || flow;
+    // Die Begründung einer Stufe mit eingeschränkter Sicht steht nur in der gefilterten Notiz (K37, Fremdtests 11, 12 und 14
+    // nach K36, Runde 4: „zu teuer, 520 €“ stand als Grund an der Karte, für jeden, auch ohne Sicht auf den Betrag).
+    const nurFuer = (stufe) => (freigabe.begruendung ? geheim(stammVon(stufe)) ?? [] : []);
+    const offeneBegruendung = (stufe) => (nurFuer(stufe).length ? null : freigabe.begruendung || null);
+    const grundTeil = (stufe, vor) =>
+      !freigabe.begruendung ? "" : nurFuer(stufe).length ? `; die Begründung steht unter „Notizen“, für wer ${nurFuer(stufe).map((x) => `„${x}“`).join(", ")} sieht` : `${vor}${String(freigabe.begruendung).trim().replace(/[.!?]+$/, "")}`;
     // Nein an einer Weiche, deren einer Ausgang „Ablehnung“ heißt: das Nein ist dieser Ausgang (`BEI_NEIN` „ausgang:<kennung>“).
     // Der Vorgang ist entschieden, mit der Begründung, und es geht weiter wie nach diesem Ausgang; sonst stünden „Ablehnen“
     // und „Ablehnung“ als zwei Knöpfe nebeneinander (Fremdtest 13 nach K34, Runde 4).
@@ -438,8 +448,8 @@ export function vorgaenge({
         ...vorgang,
         status: "abgelehnt",
         entschieden_von: freigabe.entschieden_von || null,
-        begruendung: freigabe.begruendung || null,
-        bemerkung: `${nameVon(stufe)}: „${wort}“${freigabe.begruendung ? `, Begründung: ${String(freigabe.begruendung).trim().replace(/[.!?]+$/, "")}` : ""}.`,
+        begruendung: offeneBegruendung(stufe),
+        bemerkung: `${nameVon(stufe)}: „${wort}“${grundTeil(stufe, ", Begründung: ")}.`,
         hinweis: null,
       });
     }
@@ -463,7 +473,7 @@ export function vorgaenge({
             const neu = await mitFrist(await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? ziel }), gestartet ?? ziel);
             return await ablage.fortschreiben(vorgang.id, {
               ...neu,
-              hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Der Vorgang liegt zur Klärung wieder bei „${nameVon(ziel)}“.`,
+              hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${grundTeil(jetzt, ": ")}. Der Vorgang liegt zur Klärung wieder bei „${nameVon(ziel)}“.`,
             });
           }
         } finally {
@@ -478,7 +488,7 @@ export function vorgaenge({
       return await ablage.zurueckInArbeit(vorgang.id, {
         // "weiter:<stufe davor>": neu eingereicht fragt der Fall `weiter` ab dort, nicht die Stufe selbst.
         flow: neu ? `weiter:${davor ?? ""}` : ziel,
-        hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Der Vorgang ist zurück in Arbeit: klären, ändern und neu einreichen, ${wohin}${davor ? `; was davor genehmigt war, bleibt genehmigt` : ""}.`,
+        hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${grundTeil(jetzt, ": ")}. Der Vorgang ist zurück in Arbeit: klären, ändern und neu einreichen, ${wohin}${davor ? `; was davor genehmigt war, bleibt genehmigt` : ""}.`,
       });
     }
 
@@ -488,15 +498,15 @@ export function vorgaenge({
       return await ablage.fortschreiben(vorgang.id, {
         status: "genehmigt",
         entschieden_von: freigabe.entschieden_von || null,
-        begruendung: freigabe.begruendung || null,
-        bemerkung: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.begruendung ? `: ${freigabe.begruendung}` : ""}. Es gilt, was vorher genehmigt war.`,
+        begruendung: offeneBegruendung(jetzt),
+        bemerkung: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${grundTeil(jetzt, ": ")}. Es gilt, was vorher genehmigt war.`,
         hinweis: null,
       });
     }
 
     if (stand !== vorgang.status && stand !== "wartet") {
       const angaben = {
-        ...(freigabe.begruendung ? { begruendung: freigabe.begruendung, name: nameVon(jetzt) } : {}),
+        ...(freigabe.begruendung ? { begruendung: freigabe.begruendung, name: nameVon(jetzt), flow: jetzt } : {}),
         ...(freigabe.entschieden_am ? { entschieden_am: freigabe.entschieden_am } : {}),
       };
       await melde(vorgang, stand, freigabe.entschieden_von, Object.keys(angaben).length ? angaben : null);
@@ -504,7 +514,7 @@ export function vorgaenge({
     return await ablage.fortschreiben(vorgang.id, {
       status: stand,
       entschieden_von: freigabe.entschieden_von || null,
-      begruendung: freigabe.begruendung || null,
+      begruendung: offeneBegruendung(jetzt),
       bemerkung: stand === "genehmigt" ? await satzDanach(vorgang) : null,
       hinweis: null,
     });

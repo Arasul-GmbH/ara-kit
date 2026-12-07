@@ -62,11 +62,13 @@ export interface Datensatz {
   darf: { aendern: boolean; nach: string[]; nachtragen?: string[] };
 }
 
+/** `nur_fuer`: die Bezeichnungen der eingeschränkten Felder, auf die sich ein Eintrag bezieht; nur wer sie sieht, bekommt ihn (K37). */
 export interface Notiz {
   id: number;
   von: string;
   am: string;
   text: string;
+  nur_fuer?: string[];
 }
 
 export interface Anhang {
@@ -76,6 +78,7 @@ export interface Anhang {
   groesse: number;
   von: string;
   am: string;
+  nur_fuer?: string[];
 }
 
 export function useStufen(): UseQueryResult<Stufen> {

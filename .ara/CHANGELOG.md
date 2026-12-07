@@ -13,6 +13,12 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.109.0 (2026-12-07)
+
+Contract: up to 17
+
+- **Rights also during clarification and on reasons and attachments (K37, external tests 11 to 14 after K36, round 4).** (1) **Clarification:** after a no, a restricted field is entered only by whoever may change it under visibility per field and also sees it (otherwise 403). If there is a value after the no ("smaller credit"), only that value changes during clarification; the amount the condition depends on stays (409 with a sentence), and submitted again the stage comes back as soon as the new value is above its threshold. Without such a value the amount itself is what clarification changes. `darf.nachtragen` tells the interface the same. (2) **Reason, note, attachment:** the new `backend/kern/bezug.mjs` says per stage which restricted fields it refers to (from the condition in `weiter`, `WARTET_AUF` and the value after the no). What is created in such a stage, what names a restricted field or its amount, or what is created that way explicitly (`felder` on the note, `x-nur-fuer` on the attachment) carries `nur_fuer` (migration 008) and goes only to whoever sees every one of these fields, and to its author; the backend filters list and bytes. Notice, remark and reason on the case no longer name the reason of such a stage, they point to the note; a yes with a reason becomes a note too. The entry says "only for whoever sees …". (3) **Deadline:** if the sheet names no deadline for a stage, its step has no `frist_minuten` any more (instead of the scaffold's 24 hours), and the app's approvals page shows no deadline there (`OHNE_FRIST` in `frontend/src/freigaben.ts`). (4) README and `aufbau.md` describe the rules instead of only warning against the amount in the reason.
+
 ## 0.108.0 (2026-12-07)
 
 Contract: up to 17

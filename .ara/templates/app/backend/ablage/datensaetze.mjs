@@ -39,7 +39,7 @@ function alsDatensatz(zeile) {
 }
 
 function alsNotiz(zeile) {
-  return { id: Number(zeile.id), vorgang: Number(zeile.vorgang), von: zeile.von, am: zeile.am, text: zeile.text };
+  return { id: Number(zeile.id), vorgang: Number(zeile.vorgang), von: zeile.von, am: zeile.am, text: zeile.text, nur_fuer: alsListe(zeile.nur_fuer) };
 }
 
 function alsAnhang(zeile) {
@@ -51,6 +51,7 @@ function alsAnhang(zeile) {
     groesse: Number(zeile.groesse),
     von: zeile.von,
     am: zeile.am,
+    nur_fuer: alsListe(zeile.nur_fuer),
   };
 }
 
@@ -100,7 +101,7 @@ export function datensatzAblage(db) {
 
     /** Die Notizen eines Vorgangs, die älteste oben. */
     async notizen(vorgang) {
-      return (await db.abfrage("SELECT id, vorgang, von, am, text FROM notizen WHERE vorgang = $1 ORDER BY id", [vorgang])).map(alsNotiz);
+      return (await db.abfrage("SELECT id, vorgang, von, am, text, nur_fuer FROM notizen WHERE vorgang = $1 ORDER BY id", [vorgang])).map(alsNotiz);
     },
 
     /** Wie viele Notizen und Anhänge je Vorgang liegen, für die Zahlen an den Reitern. */
@@ -116,34 +117,36 @@ export function datensatzAblage(db) {
       return zahlen;
     },
 
-    async notieren({ vorgang, von, text }) {
+    /** `nur_fuer`: die eingeschränkten Felder, auf die sich die Notiz bezieht (K37); leer sieht sie jeder mit dem Vorgang. */
+    async notieren({ vorgang, von, text, nur_fuer = [] }) {
       return alsNotiz(
-        await db.eine("INSERT INTO notizen (vorgang, von, am, text) VALUES ($1, $2, $3, $4) RETURNING id, vorgang, von, am, text", [
+        await db.eine("INSERT INTO notizen (vorgang, von, am, text, nur_fuer) VALUES ($1, $2, $3, $4, $5) RETURNING id, vorgang, von, am, text, nur_fuer", [
           vorgang,
           von,
           new Date().toISOString(),
           text,
+          nur_fuer?.length ? JSON.stringify(nur_fuer) : null,
         ])
       );
     },
 
     /** Die Anhänge eines Vorgangs, ohne ihre Bytes. */
     async anhaenge(vorgang) {
-      return (await db.abfrage("SELECT id, vorgang, name, typ, groesse, von, am FROM anhaenge WHERE vorgang = $1 ORDER BY id", [vorgang])).map(alsAnhang);
+      return (await db.abfrage("SELECT id, vorgang, name, typ, groesse, von, am, nur_fuer FROM anhaenge WHERE vorgang = $1 ORDER BY id", [vorgang])).map(alsAnhang);
     },
 
     /** Ein Anhang mit seinen Bytes, oder `null`. */
     async anhang(vorgang, id) {
-      const zeile = await db.eine("SELECT id, vorgang, name, typ, groesse, inhalt, von, am FROM anhaenge WHERE vorgang = $1 AND id = $2", [vorgang, id]);
+      const zeile = await db.eine("SELECT id, vorgang, name, typ, groesse, inhalt, von, am, nur_fuer FROM anhaenge WHERE vorgang = $1 AND id = $2", [vorgang, id]);
       return zeile ? { ...alsAnhang(zeile), inhalt: Buffer.from(zeile.inhalt) } : null;
     },
 
-    async anhaengen({ vorgang, name, typ, inhalt, von }) {
+    async anhaengen({ vorgang, name, typ, inhalt, von, nur_fuer = [] }) {
       return alsAnhang(
         await db.eine(
-          `INSERT INTO anhaenge (vorgang, name, typ, groesse, inhalt, von, am)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, vorgang, name, typ, groesse, von, am`,
-          [vorgang, name, typ, inhalt.length, inhalt, von, new Date().toISOString()]
+          `INSERT INTO anhaenge (vorgang, name, typ, groesse, inhalt, von, am, nur_fuer)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, vorgang, name, typ, groesse, von, am, nur_fuer`,
+          [vorgang, name, typ, inhalt.length, inhalt, von, new Date().toISOString(), nur_fuer?.length ? JSON.stringify(nur_fuer) : null]
         )
       );
     },

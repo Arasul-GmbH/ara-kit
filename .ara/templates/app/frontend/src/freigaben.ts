@@ -35,6 +35,16 @@ export function appKennung(pfad: string = window.location.pathname): string {
   return /^\/apps\/([^/]+)\//.exec(pfad)?.[1] ?? "";
 }
 
+/**
+ * Die Stufen, für die das Prozessblatt keine Frist nennt (`stufe` am Schritt des Flows). Ihr Schritt hat kein
+ * `frist_minuten`, und die Frist, die das Gerät trotzdem setzt (wie lange es die Anfrage offen hält), ist keine des
+ * Hauses: diese Seite zeigt sie nicht und markiert nichts als knapp (K37, Fremdtest 11 nach K36, Runde 4). Das Kit
+ * schreibt die Liste aus dem Blatt.
+ */
+export const OHNE_FRIST: string[] = [];
+
+const fristVon = (anfrage: { stufe?: string | null; frist?: string | null }) => (anfrage.stufe && OHNE_FRIST.includes(anfrage.stufe) ? null : anfrage.frist ?? null);
+
 /** Was das Gerät einer Freigabe mitgibt. Nur, was diese Ansicht liest. */
 interface Anfrage {
   id: string | number;
@@ -71,7 +81,7 @@ export function alsEintrag(anfrage: Anfrage): FreigabeEintrag {
     zusammenhang: anfrage.zusammenhang,
     herkunft: anfrage.stufe_bezeichnung ? `Stufe ${anfrage.stufe_bezeichnung}` : null,
     einreicher: anfrage.einreicher,
-    frist: anfrage.frist,
+    frist: fristVon(anfrage),
     angefragtAm: anfrage.angefragt_am,
     felder: anfrage.felder,
     original: anfrage.original,
@@ -123,7 +133,7 @@ export function useBeiAnderen(): UseQueryResult<BeiAnderen[]> {
       }
       return (Array.isArray(anfragen) ? anfragen : [])
         .filter((anfrage) => anfrage.app_id === kennung)
-        .map((anfrage) => ({ id: anfrage.id, titel: anfrage.titel, liegtBei: anfrage.liegt_bei ?? null, frist: anfrage.frist ?? null }));
+        .map((anfrage) => ({ id: anfrage.id, titel: anfrage.titel, liegtBei: anfrage.liegt_bei ?? null, frist: fristVon(anfrage) }));
     },
   });
 }

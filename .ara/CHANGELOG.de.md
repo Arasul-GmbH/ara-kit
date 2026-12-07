@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.109.0 (2026-12-07)
+
+Contract: up to 17
+
+- **Rechte auch in der Klärung und an Begründungen und Anhängen (K37, Fremdtests 11 bis 14 nach K36, Runde 4).** (1) **Klärung:** nach einem Nein trägt ein eingeschränktes Feld nur ein, wer es laut Sicht je Feld ändern darf und es auch sieht (sonst 403). Gibt es einen Wert nach dem Nein („Kleinere Gutschrift“), ändert sich in der Klärung nur er; der Betrag, an dem die Bedingung hängt, bleibt (409 mit Satz), und neu eingereicht kommt die Stufe wieder, sobald der neue Wert über ihrer Schwelle liegt. Ohne solchen Wert ist der Betrag selbst, was die Klärung ändert. `darf.nachtragen` sagt der Oberfläche dasselbe. (2) **Begründung, Notiz, Anhang:** neues `backend/kern/bezug.mjs` sagt je Stufe, auf welche eingeschränkten Felder sie sich bezieht (aus der Bedingung in `weiter`, `WARTET_AUF` und dem Wert nach dem Nein). Was in einer solchen Stufe entsteht, was ein eingeschränktes Feld beim Namen oder mit seinem Betrag nennt, oder was ausdrücklich so angelegt wird (`felder` an der Notiz, `x-nur-fuer` am Anhang), trägt `nur_fuer` (Migration 008) und geht nur an, wer jedes dieser Felder sieht, und an den, der es schrieb; das Backend filtert Liste und Bytes. Hinweis, Bemerkung und Begründung am Vorgang nennen die Begründung einer solchen Stufe nicht mehr, sie verweisen auf die Notiz; das Ja mit Begründung wird auch Notiz. Am Eintrag steht „nur für, wer … sieht“. (3) **Frist:** nennt das Blatt für eine Stufe keine Frist, hat ihr Schritt kein `frist_minuten` mehr (statt der 24 Stunden der Vorlage), und die Freigabeseite der App zeigt dort keine Frist (`OHNE_FRIST` in `frontend/src/freigaben.ts`). (4) README und `aufbau.md` beschreiben die Regeln, statt vor dem Betrag in der Begründung nur zu warnen.
+
 ## 0.108.0 (2026-12-07)
 
 Contract: up to 17

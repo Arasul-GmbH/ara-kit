@@ -815,8 +815,23 @@ function createApp(name) {
         // Eine Weiche (Kontrakt 16): der Schritt fragt nach einem Ausgang statt nach Ja oder Nein.
         const worte = fields.ausgaenge?.[stufe.name];
         if (worte) text = text.replace(new RegExp(`( {6}stufe: ${stufe.name}\\n(?: {6,}.*\\n)*? {6}frist_minuten: \\d+\\n)`), (block) => `${block}      ausgaenge: [${worte.map((w) => JSON.stringify(w)).join(", ")}]\n`);
+        // Nennt das Blatt keine Frist, hat ihr Schritt keine (K37, Fremdtest 11 nach K36, Runde 4: 24 Stunden der Vorlage am
+        // Inhaber, der im Haus keine Frist hat). Ohne `frist_minuten` hält das Gerät die Anfrage nach seiner eigenen Vorgabe
+        // offen; die App zeigt dann keine Frist (`OHNE_FRIST` in frontend/src/freigaben.ts) und markiert nichts überfällig.
+        if (entscheidung && !entscheidung.frist) text = text.replace(new RegExp(`( {6}stufe: ${stufe.name}\\n(?: {6,}.*\\n)*?) {6}frist_minuten: \\d+\\n`), "$1");
       }
       writeFileSync(flowFile, text);
+    }
+    // Die Stufen ohne Frist im Blatt nennt die Freigabeseite der App, damit sie die Frist des Geräts dort nicht zeigt (K37).
+    // Eine Stufe mit eiligem Zwilling hat dort eine Frist und bleibt draußen: beide tragen denselben Namen.
+    const ohneFrist = stufen.filter((st) => {
+      const e = blatt.entscheidungen.find((x) => stageSlug(x.stufe) === st.name);
+      return e && !e.frist && !fields.eilig?.[st.name];
+    });
+    const freigabenTs = join(dir, "frontend", "src", "freigaben.ts");
+    if (ohneFrist.length && existsSync(freigabenTs)) {
+      const ts = readFileSync(freigabenTs, "utf8");
+      writeFileSync(freigabenTs, ts.replace(/^export const OHNE_FRIST: string\[\] = \[\];$/m, `export const OHNE_FRIST: string[] = [${ohneFrist.map((st) => JSON.stringify(st.name)).join(", ")}];`));
     }
   }
   if (fields.ausgaenge || fields.eilig || blatt?.entscheidungen.length) weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe });
@@ -1090,10 +1105,12 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
     let name = eilFlowName(flow);
     for (let n = 2; zwillinge.includes(name) || vorhanden(name); n++) name = `${eilFlowName(flow).slice(0, 31 - String(n).length - 1)}_${n}`;
     let text = readFileSync(join(dir, "flows", `${flow}.md`), "utf8");
+    // Die kürzere Frist an den Schritt der Stufe; hat er keine (das Blatt nennt sonst keine Frist, K37), gleich unter die Stufe.
+    const mitFrist = new RegExp(`( {6}stufe: ${stufe}\\n(?: {6,}.*\\n)*?) {6}frist_minuten: \\d+\\n`);
+    text = mitFrist.test(text) ? text.replace(mitFrist, (_, kopf) => `${kopf}      frist_minuten: ${eil.minuten}\n`) : text.replace(new RegExp(`( {6}stufe: ${stufe}\\n)`), (kopf) => `${kopf}      frist_minuten: ${eil.minuten}\n`);
     text = text
       .replace(/^name:\s*\S+/m, `name: ${name}`)
       .replace(/^# (?:Bedingung|Zeitpunkt|Zweig|Ausgang): .*\n/gm, "")
-      .replace(new RegExp(`( {6}stufe: ${stufe}\\n[\\s\\S]*?frist_minuten: )\\d+`), (_, kopf) => `${kopf}${eil.minuten}`)
       .replace(/^---\n/, `---\n# Eilig: ${eil.wort}. Zwilling von ${flow} mit der Frist ${eil.minuten} Minuten: die App startet ihn statt ${flow}, wenn eine Angabe des Falls „${eil.wort}“ ist (EILIG in backend/kern/weiter.mjs).\n`)
       .replace(/^beschreibung: (.*)$/m, (_, b) => `beschreibung: ${JSON.stringify(`${b.replace(/^"|"$/g, "").replace(/[.\s]+$/, "")}, bei ${eil.wort} mit kürzerer Frist.`)}`);
     writeFileSync(join(dir, "flows", `${name}.md`), text);
@@ -1505,7 +1522,11 @@ function readmeSichtSchreiben(app) {
     zeilen.push(`- **Anhänge**: ${formular.anhaenge.map((a) => `${a.bezeichnung}${a.pflicht ? " (Pflicht, bevor der Vorgang weitergeht)" : ""}`).join(", ")}. „Neu“ fragt danach, im Datensatz kommen sie unter „Anhänge“ dazu, auch während entschieden wird.`);
   }
   zeilen.push("- **Begründung**: was jemand zu seiner Entscheidung schreibt, steht danach am Vorgang unter „Notizen“; dort liest es, wer als Nächstes entscheidet.");
-  zeilen.push("  Die Begründung lesen alle, die den Vorgang sehen, auch wer ein eingeschränktes Feld nicht sieht: einen solchen Betrag nicht in die Begründung schreiben.");
+  // K37: die App schützt Begründung, Notiz und Anhang selbst, statt nur zu warnen (Fremdtests 11, 12 und 14 nach K36, Runde 4).
+  if (regeln.length) {
+    zeilen.push("  Eine Begründung, eine Notiz oder ein Anhang, der sich auf ein eingeschränktes Feld bezieht, ist nur für, wer das Feld sieht, und für den, der ihn schrieb: das Backend lässt ihn für alle anderen weg. Dazu bezieht er sich, wenn er das Feld beim Namen oder seinen Betrag nennt, wenn er in einer Stufe entsteht, die über das Feld entscheidet, oder wenn man ihn ausdrücklich so anlegt. Am Eintrag steht dann „nur für, wer … sieht“, und der Grund an der Karte verweist auf die Notiz, statt die Begründung zu nennen.");
+    zeilen.push("- **Klärung nach einem Nein**: ein eingeschränktes Feld trägt dort nur ein, wer es sieht und ändern darf. Gibt es einen Wert nach dem Nein, ändert sich nur er; der Betrag, über den entschieden wurde, bleibt, und neu eingereicht kommt die Stufe wieder, sobald der neue Wert über ihrer Schwelle liegt.");
+  }
   const abschnitt = `## Wer was sieht\n\n${zeilen.join("\n")}\n`;
   // „Wer entscheidet“ unter „Wer was darf“: je Stufe, wer am Gerät wirklich entscheidet (ENTSCHEIDER), nicht nur die Person aus dem
   // Blatt (Fremdtest 13 nach K36: beide Stufen bei den Administratoren, die README nannte nur die Personen).
