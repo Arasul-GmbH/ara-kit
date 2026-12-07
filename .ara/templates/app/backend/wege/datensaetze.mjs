@@ -91,7 +91,7 @@ function typ(anfrage) {
 }
 
 /** Wer alles sieht und ändert: ohne `felder` (eine App von vor 0.107.0) bleibt jede Angabe, wie sie ist. */
-const ALLE_FELDER = { sieht: () => true, aendert: () => true, eingeschraenkt: () => false, angaben: (a) => a ?? {}, verboten: () => [], wer: () => "", inRolle: () => true };
+const ALLE_FELDER = { sieht: () => true, aendert: () => true, eingeschraenkt: () => false, angaben: (a) => a ?? {}, verboten: () => [], wer: () => "", werSieht: () => "", inRolle: () => true };
 
 export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALLE_FELDER, aktuell = null }) {
   return async function bedienen(anfrage, antwort, pfad) {
@@ -157,12 +157,20 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
       // Ein Feld eintragen, das die Person nicht ändern darf, weist das Backend ab, nicht nur die Oberfläche.
       // In der Klärung nach einem Nein ändert ein eingeschränktes Feld nur, wer es auch sieht: blind überschrieben, ließe
       // sich die Stufe, die Nein sagte, mit einem kleineren Betrag umgehen (K37, Fremdtest 13 nach K36, Runde 4).
+      // Ebenso, solange entschieden wird (Fremdtest 13 nach K38, Runde 2: die Disposition, die den Schadenswert beim Anlegen
+      // einträgt und nicht sieht, setzte ihn während der Prüfung von 800 auf 50 Euro). Beim Anlegen bleibt das blinde Eintragen.
       const inKlaerung = vorgang.status === "in arbeit" && Boolean(vorgang.flow);
-      const blind = (feld) => inKlaerung && seine.eingeschraenkt?.(feld) && !seine.sieht(feld);
-      const verboten = rumpf.angaben && typeof rumpf.angaben === "object" ? [...new Set([...seine.verboten(rumpf.angaben), ...Object.keys(rumpf.angaben).filter(blind)])] : [];
-      if (verboten.length) {
-        const namen = verboten.map((f) => kern.formular?.felder?.find((x) => x.name === f)?.bezeichnung ?? f);
-        json(antwort, 403, { fehler: `${namen.join(", ")} ${verboten.length === 1 ? "trägt" : "tragen"} ${inKlaerung ? "in der Klärung " : ""}nur ein, wer dazu gehört${inKlaerung ? " und es sieht" : ""}: ${[...new Set(verboten.map((f) => seine.wer(f)))].join("; ")}.` });
+      const eingereicht = inKlaerung || vorgang.status === "wartet";
+      const blind = (feld) => eingereicht && seine.eingeschraenkt?.(feld) && !seine.sieht(feld);
+      const angegeben = rumpf.angaben && typeof rumpf.angaben === "object" ? Object.keys(rumpf.angaben) : [];
+      const verboten = [...new Set(seine.verboten(rumpf.angaben ?? {}))];
+      const blinde = angegeben.filter((f) => blind(f) && !verboten.includes(f));
+      if (verboten.length || blinde.length) {
+        const bez = (f) => kern.formular?.felder?.find((x) => x.name === f)?.bezeichnung ?? f;
+        const saetze = [];
+        if (verboten.length) saetze.push(`${verboten.map(bez).join(", ")} ${verboten.length === 1 ? "trägt" : "tragen"} nur ein, wer dazu gehört: ${[...new Set(verboten.map((f) => seine.wer(f)))].join("; ")}.`);
+        if (blinde.length) saetze.push(`${blinde.map(bez).join(", ")} ${blinde.length === 1 ? "ändert" : "ändern"} nach dem Einreichen nur, wer es auch sieht${seine.werSieht ? `: ${[...new Set(blinde.map((f) => seine.werSieht(f)))].join("; ")}` : ""}.`);
+        json(antwort, 403, { fehler: saetze.join(" ") });
         return true;
       }
       // Wartet der Vorgang, erst den Stand vom Gerät: hat die Stufe schon entschieden und die App es noch nicht abgeholt, gilt

@@ -993,7 +993,7 @@ test("K37: in der Klärung bleibt der Betrag, über den entschieden wurde; es ä
   assert.equal(umgehen.status, 409, "der Schadenswert geht in der Klärung nicht von 800 auf 100 Euro");
   assert.match(umgehen.fehler, /Schadenswert bleibt, worüber entschieden wurde.*„Kleinere Gutschrift“/);
   assert.equal((await kern.speichern(klaerung, { angaben: { schadenswert: 80000 } })).status, 200, "derselbe Wert noch einmal ändert nichts");
-  assert.equal((await kern.speichern(klaerung, { angaben: { ware: "Joghurt" } })).status, 200, "was keine Bedingung trägt, bleibt änderbar");
+  assert.equal((await kern.speichern(klaerung, { angaben: { ware: "Joghurt" } })).status, 409, "auch ohne Bedingung bleibt, was die Stufe davor genehmigt hat (Fremdtest 15 nach K38, Runde 2)");
   assert.equal((await kern.speichern(klaerung, { angaben: { gutschrift: 60000 } })).status, 200);
   // Neu eingereicht fragt `weiter` mit dem Wert nach dem Nein: über der Schwelle kommt die Zustimmung wieder, darunter nicht.
   assert.equal(SCHWELLE("freigabe", { schadenswert: 80000, gutschrift: 60000 }, "kulanz"), "freigabe_zustimmung");
@@ -1006,7 +1006,13 @@ test("K37: in der Klärung bleibt der Betrag, über den entschieden wurde; es ä
   const kleiner = await ohne.speichern(klaerung, { angaben: { schadenswert: 35000 } });
   assert.equal(kleiner.status, 409, "der Betrag geht ohne Wert nach dem Nein in der Klärung nicht herunter");
   assert.match(kleiner.fehler, /noch einmal darüber/);
-  assert.equal((await ohne.speichern(klaerung, { angaben: { ware: "Zirkon" } })).status, 200, "anderes bleibt änderbar");
+  // Das Ja der Stufe davor gilt weiter, also bleibt auch, was sie gesehen hat (Fremdtests 14 und 15 nach K38, Runde 2).
+  const anders = await ohne.speichern(klaerung, { angaben: { ware: "Zirkon" } });
+  assert.equal(anders.status, 409, "der Inhalt bleibt, wie die Stufe davor ihn genehmigt hat");
+  assert.match(anders.fehler, /Stufe davor hat den Fall so genehmigt/);
+  // Sagte die erste Stufe Nein, entscheidet sie über den geänderten Fall neu: dann ändert sich der Inhalt.
+  const vorn = { id: 1, status: "in arbeit", flow: "weiter:" };
+  assert.equal((await ohne.speichern(vorn, { angaben: { ware: "Zirkon" } })).status, 200, "nach dem Nein der ersten Stufe bleibt der Inhalt änderbar");
 });
 
 test("K37: was erst nach der Freigabe entsteht, geht in der Klärung nicht, und danach nicht über den entschiedenen Betrag", async () => {
@@ -1054,6 +1060,36 @@ test("K38: nennt ENTSCHEIDER Konten, zählt nur deren Entscheidung; ein anderes 
   w.stand.set("3", "genehmigt");
   const [v] = await kern.auflisten();
   assert.equal(v.status, "genehmigt", "der Inhaber stimmt zu");
+});
+
+test("K38: unter Muster 7 geht „nicht genannt“ vor „nicht zuständig“, und ein nicht genanntes Konto fragt die Stufe neu an", async () => {
+  // Fremdtests 12 und 14 nach K38, Runde 2: die Zuständigkeit der Mandanten fragt dieselben Konten; sie griff zuerst, der Fall
+  // stand auf „ohne entscheidung“ statt neu angefragt.
+  const w = mitWeiche();
+  const gemeldet = [];
+  const konten = { freigabe: ["brueckner"], freigabe_inhaber: ["inhaber"] };
+  const ausgezogen = new Set();
+  const zustaendig = async (_v, konto, { flow }) => (konten[flow.split(":").pop().replace(/_eilig$/, "")] ?? []).includes(konto) && !ausgezogen.has(konto);
+  const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber") }, name: "Probe", ...WEICHE, zustaendig, entscheider: { freigabe: { konten: konten.freigabe }, freigabe_inhaber: { konten: konten.freigabe_inhaber } }, namen: { freigabe: "Prüfung", freigabe_inhaber: "Zustimmung" }, melden: async (e) => gemeldet.push(e) });
+  await kern.anlegen({ titel: "Krone", text: "", von: "seidel" });
+  await kern.einreichen(1);
+  w.stand.set("1", "genehmigt");
+  w.ausgang.set("1", "labor");
+  w.wer.set("1", "admin2");
+  const [fremd] = await kern.auflisten();
+  assert.equal(fremd.status, "wartet");
+  assert.equal(fremd.lauf, "2", "die Prüfung ist neu angefragt");
+  assert.match(fremd.hinweis, /entscheiden soll laut Plan brueckner/);
+  assert.ok(gemeldet.some((e) => e.angaben?.grund === "nicht genannt"));
+  assert.ok(!gemeldet.some((e) => e.angaben?.grund === "nicht mehr zuständig"));
+  // Wer laut Zuordnung nicht mehr zuständig ist, zählt weiter nicht (wie bisher, der Fall wartet auf ein neues Einreichen).
+  ausgezogen.add("brueckner");
+  w.stand.set("2", "genehmigt");
+  w.ausgang.set("2", "labor");
+  w.wer.set("2", "brueckner");
+  const [weg] = await kern.auflisten();
+  assert.equal(weg.status, "ohne entscheidung");
+  assert.match(weg.hinweis, /nicht mehr zuständig/);
 });
 
 test("K37: vier Augen, wer an einem Vorgang eine Stufe entschied, entscheidet eine andere nicht; die Stufe wird neu angefragt", async () => {
@@ -1170,6 +1206,13 @@ test("K37: ein Betrag, an dem eine spätere Stufe hängt, lässt sich berichtige
   const [d] = await kern.auflisten([pruefung]);
   assert.ok(d.darf.nachtragen.includes("schadenswert"), "die Prüfung bekommt die Materialkosten angeboten");
   assert.equal((await kern.speichern(pruefung, { angaben: { schadenswert: 45000 } })).status, 200, "0 Euro vom Anlegen lässt sich in der Prüfung berichtigen (Fremdtest 11 nach K37, Runde 2)");
+  // Nach unten nicht: der Prüfer senkte 800 auf 450 Euro, wählte Kulanz, und der Geschäftsführer wurde nicht gefragt
+  // (Fremdtest 13 nach K38, Runde 2). Nach oben schon.
+  const tiefer = await kern.speichern(pruefung, { angaben: { schadenswert: 30000 } });
+  assert.equal(tiefer.status, 409, "450 auf 300 Euro, während die Prüfung entscheidet");
+  assert.match(tiefer.fehler, /nicht nach unten/);
+  assert.equal((await kern.speichern(pruefung, { angaben: { schadenswert: null } })).status, 409, "leeren ist auch nach unten");
+  assert.equal((await kern.speichern(pruefung, { angaben: { schadenswert: 80000 } })).status, 200, "450 auf 800 Euro geht");
   const zustimmung = { id: 1, status: "wartet", flow: "freigabe_zustimmung" };
   assert.equal((await kern.speichern(zustimmung, { angaben: { schadenswert: 30000 } })).status, 409, "während der Zustimmung bleibt der Betrag");
 });

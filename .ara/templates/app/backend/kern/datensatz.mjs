@@ -267,12 +267,28 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
   }
 
   /**
+   * Steht in der Klärung das Ja einer früheren Stufe, das neu eingereicht weiter gilt? Ja nach dem Nein einer späteren Stufe
+   * („weiter:<stufe davor>“ oder die spätere Stufe selbst); nein, wenn die erste Stufe Nein sagte oder eine frühere Stufe
+   * selbst klärt (ihr Zwilling, `KLAERUNG`): dann entscheidet sie über den geänderten Fall neu.
+   */
+  function fruehesJaBleibt(vorgang) {
+    const f = vorgang.flow;
+    if (!f || vorgang.status !== "in arbeit") return false;
+    if (f.startsWith("weiter:")) return f.length > "weiter:".length;
+    if (klaerungsFlows.includes(f)) return false;
+    return Boolean(ERSTER_FLOW) && !ersteStufeEntscheidet(vorgang);
+  }
+
+  /**
    * In der Klärung gesperrt: die Felder einer Bedingung, außer dem Wert nach dem Nein, und was erst nach der Freigabe
    * nachgetragen wird (`nachher`, „die Buchhaltung bucht die Gutschrift“): das entsteht, wenn entschieden ist, nicht in der
    * Klärung davor (Fremdtest 13 nach K37, Runde 1: die Gutschrift ging in der Klärung auf 800 Euro, nach dem Nein zu 800).
    */
   function inKlaerungGesperrt(vorgang, namen) {
     const offen = new Set(klaerbar(vorgang));
+    // Bleibt das Ja einer früheren Stufe stehen, bleibt auch, was sie gesehen hat: Kunde, Kennzeichen, Beanstandung (Fremdtests
+    // 14 und 15 nach K38, Runde 2: in der Klärung wurde der Antrag zu einem anderen Auto, und die Prüfung sah ihn nicht wieder).
+    if (fruehesJaBleibt(vorgang)) return namen.filter((name) => !offen.has(name));
     const bedingung = new Set(bezug?.bedingungsFelder ?? []);
     const nachher = new Set((formular.felder ?? []).filter((f) => f.nachher).map((f) => f.name));
     return namen.filter((name) => (bedingung.has(name) || nachher.has(name)) && !offen.has(name));
@@ -438,6 +454,16 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
           return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist ${wie}; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.join(", ")}). Nachtragen geht nur in leere Felder.` };
         }
       }
+      // Berichtigen, solange die erste Stufe entscheidet, geht bei einem Betrag, an dem eine spätere Stufe hängt, nur nach oben
+      // (Fremdtest 13 nach K38, Runde 2: der Prüfer senkte den Schadenswert von 800 auf 450 Euro, wählte Kulanz, und der
+      // Geschäftsführer wurde nicht gefragt). Ein zu hoher Betrag fragt die spätere Stufe einmal zu viel; ein zu niedriger umginge sie.
+      if (nachtrag && vorgang.status === "wartet") {
+        const gelesen = formular.angabenLesen(rumpf.angaben).angaben ?? {};
+        const tiefer = Object.keys(rumpf.angaben).filter((name) => vorErsterEntscheidung(name, vorgang) && typeof da.angaben?.[name] === "number" && da.angaben[name] > 0 && (leerWert(rumpf.angaben[name]) || (typeof gelesen[name] === "number" && gelesen[name] < da.angaben[name])));
+        if (tiefer.length) {
+          return { status: 409, datensatz: null, fehler: `${tiefer.map(bezeichnungVon).join(", ")} lässt sich berichtigen, solange entschieden wird, aber nicht nach unten: ein kleinerer Betrag hielte eine spätere Stufe fern. Ist er zu hoch, entscheidet die spätere Stufe mit; ein kleinerer Betrag geht über ein Nein und die Klärung.` };
+        }
+      }
       // Ein Betrag nach der Freigabe liegt nicht über dem, worüber entschieden wurde (`hoechstens`).
       if (nachtrag && vorgang.status === "genehmigt") {
         const grenze = hoechstens(da, vorgang);
@@ -463,7 +489,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
           return {
             status: 409,
             datensatz: null,
-            fehler: `${gesperrt.map(bezeichnungVon).join(", ")} bleibt, worüber entschieden wurde.${statt.length ? ` In der Klärung ändert sich ${statt.map((x) => `„${x}“`).join(", ")}; das zählt neu eingereicht.` : " Neu eingereicht entscheidet die Stufe, die Nein sagte, auf demselben Weg noch einmal darüber."}`,
+            fehler: `${gesperrt.map(bezeichnungVon).join(", ")} bleibt, worüber entschieden wurde${fruehesJaBleibt(vorgang) ? ": die Stufe davor hat den Fall so genehmigt, und ihr Ja gilt neu eingereicht weiter. Ist der Fall selbst ein anderer, legen Sie ihn neu an" : ""}.${statt.length ? ` In der Klärung ändert sich ${statt.map((x) => `„${x}“`).join(", ")}; das zählt neu eingereicht.` : " Neu eingereicht entscheidet die Stufe, die Nein sagte, auf demselben Weg noch einmal darüber."}`,
           };
         }
       }
