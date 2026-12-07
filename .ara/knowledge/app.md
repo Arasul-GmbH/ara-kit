@@ -87,7 +87,7 @@ was guessed.
    where the sidebar leads.
 2. **Fields per form.** Per form, per field: the label as the human knows it, the type (text,
    long text, number, amount, date, yes/no, choice, e-mail, phone; a file is an attachment, type "Anhang", required if nobody decides without it), required or optional, an example value, the check rule
-   (range, format, "end not before start"; quote a choice value containing "or"). A second amount after a no: requirement "nach Nein". Which fields the approver sees, and which the
+   (range, format, "end not before start"; quote a choice value containing "or"). A second amount after a no: requirement "nach Nein". A field on one way only (the credit note only bei Kulanz): requirement "nachtragen bei <outcome>"; if per way another person pulls into a column, under "who pulls here" "Objektleitung bei Nachreinigung; Buchhaltung bei Gutschrift". Which fields the approver sees, and which the
    submitter may no longer change after sending. The first form becomes the app's form "Neu" at
    `--plan-aktiv`; `--build` holds both together.
 3. **Buttons per role.** A grid of role by page: which button is there, what it does, what state

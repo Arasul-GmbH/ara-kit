@@ -88,7 +88,7 @@ nichts darin wurde geraten.
    Seitenleiste führt.
 2. **Felder je Formular.** Je Formular, je Feld: die Beschriftung, wie der Mensch sie kennt, der
    Typ (Text, Langtext, Zahl, Betrag, Datum, Ja/Nein, Auswahl mit Werten, E-Mail, Telefon; eine Datei ist ein Anhang, Typ „Anhang“, Pflicht, wenn ohne sie niemand entscheidet), Pflicht oder freiwillig, ein Beispielwert,
-   die Prüfregel (Bereich, Format, „Ende nicht vor Beginn"; ein Auswahlwert mit „oder“ in Anführungszeichen). Ein zweiter Betrag nach einem Nein: Pflicht „nach Nein“. Welche Felder der Freigebende sieht
+   die Prüfregel (Bereich, Format, „Ende nicht vor Beginn"; ein Auswahlwert mit „oder“ in Anführungszeichen). Ein zweiter Betrag nach einem Nein: Pflicht „nach Nein“. Ein Feld nur auf einem Weg (die Gutschrift nur bei Kulanz): Pflicht „nachtragen bei <Ausgang>“; zieht je Weg ein anderer Mensch in eine Spalte, unter „Wer zieht hierher“ „Objektleitung bei Nachreinigung; Buchhaltung bei Gutschrift“. Welche Felder der Freigebende sieht
    und welche der Einreichende nach dem Absenden nicht mehr ändern darf. Das erste Formular wird
    bei `--plan-aktiv` das Formular „Neu“ der App; `--build` hält beide zusammen.
 3. **Buttons je Rolle.** Ein Raster aus Rolle und Seite: welcher Button da ist, was er tut, in
