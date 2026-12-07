@@ -72,7 +72,7 @@ export function weiterEntscheider(weiterText) {
 }
 
 /** Sagt das Blatt selbst, dass die Administratoren entscheiden? Dann ist „admin“ die Antwort, nicht zu weit. */
-const nenntAdmins = (wer) => /\badmin\w*|\bit[- ]?(?:abteilung|leitung)\b/i.test(String(wer ?? ""));
+const nenntAdmins = (wer) => /\badministrator\w*|\bIT[- ](?:Abteilung|Leitung)\b/i.test(String(wer ?? "").replace(/\b(?:Frau|Herrn?)\s+\S+/g, ""));
 
 /** Die Stufen aus dem Blatt, die eine Person oder Rolle im Haus entscheidet. */
 function stufenImHaus(sheet) {
