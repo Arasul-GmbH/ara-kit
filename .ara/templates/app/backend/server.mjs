@@ -120,6 +120,13 @@ const { db, angewandt, stand } = await oeffnen({ adresse, datei: join(DATEN, "{{
 // seine Liste. Die Vorlage sieht alle Vorgänge, also findet jeder alle. Ein Muster mit eigener Liste
 // hängt seine Quelle an (`suchquellen.push`); eines, das die Liste enger zieht, ersetzt diese Zeile.
 const suchquellen = [vorgangsQuelle(() => vorgangsAblage(db))];
+// Die Begründung zu einem Ausgang (Kontrakt 17) steht danach am Vorgang, als Notiz dessen, der entschieden hat: dort liest
+// sie, wer in der nächsten Stufe entscheidet (Fremdtest 11 nach K35: „Worauf es sich stützt: die Begründung von Frau Brückner“).
+mitschreiber.push(async ({ vorgang, was, wer, angaben }) => {
+  if (was !== "ausgang" || !angaben?.begruendung || !vorgang?.id) return;
+  const text = `${angaben.name ? `${angaben.name}: ` : ""}„${angaben.wort ?? angaben.ausgang}“. Begründung: ${angaben.begruendung}`.slice(0, 2000);
+  await datensatzAblage(db).notieren({ vorgang: vorgang.id, von: wer || "unbekannt", text });
+});
 // Was nach dem Ja einer Stufe kommt (kern/weiter.mjs), mit den Angaben aus dem Formular „Neu“, und
 // ob jedes Pflichtfeld des Formulars einen Wert hat, bevor ein Vorgang in die Freigabe geht.
 const angabenVon = async (vorgang) => (await datensatzAblage(db).eines(vorgang.id))?.angaben ?? {};

@@ -592,9 +592,11 @@ export function deriveApp(sheet) {
   if (always.length) out.stufen = always.map((r) => r.stage).join(",");
   if (some.length) out.bedingt = some.map((r) => `${r.stage}=${faelleVon(r).replace(/[|]/g, "/")}`).join("|");
   const weichen = decided.filter((r) => Array.isArray(parseAusgaenge(r.outcomes)));
-  // Der Ausgang gleichen Sinns wie „Ablehnen“ ist kein eigener Knopf: ihn trägt das Nein (`nein` in parseAusgaenge).
+  // Der Ausgang gleichen Sinns wie „Ablehnen“ ist seit Kontrakt 17 ein Knopf wie jeder andere: eine Weiche ohne Ausgang
+  // `nein` zeigt keinen Knopf „Ablehnen“ mehr, und zu jedem Ausgang geht eine Begründung mit (J65). Die App behandelt ihn
+  // wie ein Nein, das diesen Ausgang wählt (`nein: true` in AUSGAENGE).
   const klaerung = klaerungsAusgaenge(sheet);
-  if (weichen.length) out.weiche = weichen.map((r) => `${r.stage}=${[...parseAusgaenge(r.outcomes).filter((a) => !a.nein).map((a) => a.wort), ...(klaerung.has(r) ? [klaerung.get(r).wort] : [])].join(",")}`).join("|");
+  if (weichen.length) out.weiche = weichen.map((r) => `${r.stage}=${[...parseAusgaenge(r.outcomes).map((a) => a.wort), ...(klaerung.has(r) ? [klaerung.get(r).wort] : [])].join(",")}`).join("|");
   const zweige = decided.filter((r) => zweigVonRow.get(r));
   if (zweige.length) out.zweig = zweige.map((r) => `${r.stage}=${zweigVonRow.get(r).stufe}:${zweigVonRow.get(r).ausgang.wort}`).join("|");
   const eilige = decided.map((r) => [r, eilFrist(sheet, r)]).filter(([, e]) => e);
@@ -843,8 +845,10 @@ export function parseAusgaenge(cell) {
   // Ein Ausgang, der „ablehnen“ heißt, wäre ein zweiter Knopf neben „Ablehnen“, das jede Freigabe hat (Fremdtest 13 nach K34,
   // Runde 4: „Ablehnung“ und „Ablehnen“ nebeneinander, das eine entschied, das andere gab zurück). Bleiben ohne ihn zwei
   // Ausgänge, ist „Ablehnen“ dieser Weg: mit Begründung, und danach geht es weiter wie an seinem Schritt.
+  // Seit Kontrakt 17 bleibt er ein Knopf wie die anderen (eine Weiche ohne Nein zeigt kein „Ablehnen“); `nein` sagt nur noch,
+  // dass der Fall danach als abgelehnt gilt, wenn keine Stufe mehr kommt. Darum auch bei nur zwei Ausgängen.
   const nein = out.filter((a) => ABLEHN_WORT.test(flach(a.wort).trim()));
-  if (nein.length === 1 && out.length - 1 >= 2) nein[0].nein = true;
+  if (nein.length === 1) nein[0].nein = true;
   return out;
 }
 
@@ -1104,8 +1108,8 @@ export function planSections(sheet, sheetRef) {
     const e = entscheidungen.find((x) => x.stufe === r.stage.trim());
     return e?.ausgaenge?.length
       ? t(
-          `. Outcomes: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter}${a.nein ? `; the button "Reject", with a reason` : ""})`).join("; ")}`,
-          `. Ausgänge: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter}${a.nein ? `; der Knopf „Ablehnen“, mit Begründung` : ""})`).join("; ")}`
+          `. Outcomes: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter}${a.nein ? `; counts as rejected afterwards` : ""})`).join("; ")}; with each a reason can go along`,
+          `. Ausgänge: ${e.ausgaenge.map((a) => `${a.wort} (${a.weiter}${a.nein ? `; der Fall gilt danach als abgelehnt` : ""})`).join("; ")}; zu jedem lässt sich eine Begründung mitgeben`
         )
       : "";
   };

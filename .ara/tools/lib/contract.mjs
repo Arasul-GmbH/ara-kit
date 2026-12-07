@@ -92,6 +92,10 @@ export const KIT_CONTRACT_VERSIONS = Object.freeze([
     version: 16,
     kann: "Eine Entscheidung darf eine Weiche sein und eine Stufe einen eigenen Entscheider haben. Die Weiche: ein Freigabe-Schritt nennt unter `parameter.ausgaenge` zwei bis fünf benannte Ausgänge statt Ja/Nein; das Gerüst schreibt sie aus der Spalte „Ausgänge“ des Prozessblatts, die App liest den gewählten Ausgang an der Freigabe und startet je Ausgang den Folge-Flow (`kern/weiter.mjs`), und die Seite Freigaben zeigt je Ausgang einen Knopf. Der Entscheider: die App nennt beim Start jeder Stufe die Konten aus dem Plan (`ENTSCHEIDER` in `kern/weiter.mjs`), so entscheidet nur, wen das Blatt nennt; die README nennt den Schritt in der Verwaltung, mit dem der Administrator ihn je Stufe zusätzlich festlegt. `--check` hält Ausgänge an, die weniger als zwei, mehr als fünf oder doppelt sind, und an einem Gerät vor Kontrakt 16. Was das Gerät beim Entscheiden prüft, sagt sein Kontrakt, nicht das Kit.",
   },
+  {
+    version: 17,
+    kann: "Zu jedem Ausgang einer Weiche (und zu Ja) geht eine freiwillige Begründung mit (`begruendung` beim Bestätigen), und eine Weiche ohne Ausgang `nein`, `ablehnen` oder `abgelehnt` zeigt keinen Knopf „Ablehnen“. Das Kit faltet deshalb einen ablehnenden Ausgang („Ablehnung“, „Zurückweisung“) nicht mehr in den Knopf „Ablehnen“, sondern lässt ihn ein Ausgang wie jeder andere sein; die App behandelt ihn wie ein Nein, das diesen Ausgang wählt (`nein: true` in `AUSGAENGE`). Die Seite Freigaben der App schickt die Begründung mit, die App legt sie als Notiz an den Vorgang, und wer in der nächsten Stufe entscheidet, liest sie dort. Was das Gerät mit der Begründung tut, sagt sein Kontrakt, nicht das Kit.",
+  },
 ]);
 
 /** Die höchste Fassung, die dieses Kit versteht. */

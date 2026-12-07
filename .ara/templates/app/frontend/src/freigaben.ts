@@ -7,7 +7,7 @@
  *
  *   `GET  /api/freigabe-anfragen`                   was bei mir liegt
  *   `GET  /api/freigabe-anfragen/bei-anderen`       was ich entscheiden dürfte, das bei einem anderen liegt
- *   `POST /api/freigabe-anfragen/<id>/bestaetigen`  freigeben, mit den geänderten Feldern; an einer Weiche mit dem Ausgang
+ *   `POST /api/freigabe-anfragen/<id>/bestaetigen`  freigeben, mit den geänderten Feldern; an einer Weiche mit dem Ausgang und der Begründung
  *   `POST /api/freigabe-anfragen/<id>/ablehnen`     ablehnen, mit Grund
  *   `POST /api/freigabe-anfragen/<id>/uebernehmen`  liegt danach bei mir
  *
@@ -141,11 +141,13 @@ export function useUebernehmen() {
 export function useBestaetigen() {
   const speicher = useQueryClient();
   return useMutation({
-    // An einer Weiche (Kontrakt 16) geht der gewählte Ausgang mit; ohne ihn antwortet das Gerät dort 400.
-    mutationFn: ({ id, felder, ausgang }: { id: FreigabeEintrag["id"]; felder?: Record<string, string>; ausgang?: string }) =>
+    // An einer Weiche (Kontrakt 16) geht der gewählte Ausgang mit; ohne ihn antwortet das Gerät dort 400. Seit Kontrakt 17 dazu
+    // die freiwillige Begründung: sie steht danach an der Anfrage und am Lauf, und die App legt sie als Notiz an den Vorgang.
+    mutationFn: ({ id, felder, ausgang, begruendung }: { id: FreigabeEintrag["id"]; felder?: Record<string, string>; ausgang?: string; begruendung?: string }) =>
       holeGeraet<{ korrekturen?: unknown[]; ausgang?: string }>(`/api/freigabe-anfragen/${id}/bestaetigen`, {
         ...(felder ? { felder } : {}),
         ...(ausgang ? { ausgang } : {}),
+        ...(begruendung ? { begruendung } : {}),
       }),
     onSuccess: () => {
       void speicher.invalidateQueries({ queryKey: ["freigaben"] });

@@ -311,7 +311,7 @@ export function vorgaenge({
       .map((eintrag) => eintrag.ausgang)
       .find((a) => typeof a === "string" && a && a !== "ja" && a !== "nein");
 
-    const stand = STATUS[freigabe.status];
+    let stand = STATUS[freigabe.status];
     if (!stand) {
       return await ablage.fortschreiben(vorgang.id, {
         ...vorgang,
@@ -333,6 +333,11 @@ export function vorgaenge({
       }
     }
 
+    // Ein ablehnender Ausgang („Zurückweisung“, `nein: true` in AUSGAENGE) ist seit Kontrakt 17 ein Knopf wie die anderen: das
+    // Gerät meldet ihn als Ja mit diesem Ausgang. Für die App ist er das Nein, das diesen Ausgang wählt (unten, `neinAusgang`).
+    const alsNein = Boolean(gewaehlt && stand === "genehmigt" && ausgaenge[stammVon(vorgang.flow || flow)]?.[gewaehlt]?.nein);
+    if (alsNein) stand = "abgelehnt";
+
     // Ein Ausgang, den erst die Klärung nach dem Nein einer späteren Stufe bringt (`nachKlaerung` in `AUSGAENGE`), gilt erst,
     // wenn diese Weiche schon einmal entschieden hat: beim ersten Mal gewählt, ginge die spätere Stufe nie (Fremdtest 11
     // nach K35, Runde 2). Der Vorgang geht dann zurück in Arbeit, mit dem Satz dazu, und wird neu eingereicht.
@@ -350,7 +355,8 @@ export function vorgaenge({
       const stufe = stammVon(vorgang.flow || flow);
       vorgang = { ...vorgang, ausgaenge: { ...(vorgang.ausgaenge ?? {}), [stufe]: gewaehlt } };
       if (typeof ablage.ausgangMerken === "function") await ablage.ausgangMerken(vorgang.id, stufe, gewaehlt);
-      await melde(vorgang, "ausgang", freigabe.entschieden_von, { flow: stufe, ausgang: gewaehlt, wort: ausgaenge[stufe]?.[gewaehlt]?.wort ?? gewaehlt });
+      // Die Begründung zum Ausgang (Kontrakt 17) geht mit: die App legt sie als Notiz an den Vorgang, dort liest sie die nächste Stufe.
+      await melde(vorgang, "ausgang", freigabe.entschieden_von, { flow: stufe, ausgang: gewaehlt, wort: ausgaenge[stufe]?.[gewaehlt]?.wort ?? gewaehlt, name: nameVon(stufe), ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
     }
 
     // Ja in dieser Stufe, und es kommt noch eine: der Vorgang wartet weiter, mit dem Lauf der nächsten.
@@ -406,13 +412,13 @@ export function vorgaenge({
     // Nein an einer Weiche, deren einer Ausgang „Ablehnung“ heißt: das Nein ist dieser Ausgang (`BEI_NEIN` „ausgang:<kennung>“).
     // Der Vorgang ist entschieden, mit der Begründung, und es geht weiter wie nach diesem Ausgang; sonst stünden „Ablehnen“
     // und „Ablehnung“ als zwei Knöpfe nebeneinander (Fremdtest 13 nach K34, Runde 4).
-    const neinAusgang = /^ausgang:(.+)$/.exec(String(beiNein[stammVon(jetzt)] ?? ""))?.[1] ?? null;
+    const neinAusgang = alsNein ? gewaehlt : /^ausgang:(.+)$/.exec(String(beiNein[stammVon(jetzt)] ?? ""))?.[1] ?? null;
     if (stand === "abgelehnt" && vorgang.status === "wartet" && neinAusgang && !unterwegs.has(vorgang.id)) {
       const stufe = stammVon(jetzt);
       const wort = ausgaenge[stufe]?.[neinAusgang]?.wort ?? neinAusgang;
       vorgang = { ...vorgang, ausgaenge: { ...(vorgang.ausgaenge ?? {}), [stufe]: neinAusgang } };
       if (typeof ablage.ausgangMerken === "function") await ablage.ausgangMerken(vorgang.id, stufe, neinAusgang);
-      await melde(vorgang, "ausgang", freigabe.entschieden_von, { flow: stufe, ausgang: neinAusgang, wort, ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
+      await melde(vorgang, "ausgang", freigabe.entschieden_von, { flow: stufe, ausgang: neinAusgang, wort, name: nameVon(stufe), ...(freigabe.begruendung ? { begruendung: freigabe.begruendung } : {}) });
       unterwegs.add(vorgang.id);
       try {
         const weiterGelaufen = await naechsteStufe(vorgang, freigabe);

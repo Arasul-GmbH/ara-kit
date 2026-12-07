@@ -1023,10 +1023,9 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
       const aus = e?.ausgaenge?.find((a) => a.kennung === stageSlug(w) || a.wort === w);
       // Ein Ausgang, den erst die Klärung nach dem Nein einer späteren Stufe bringt („ob eine Nacharbeit reicht“), gilt erst
       // beim zweiten Mal an dieser Weiche: sonst ließe sich die spätere Stufe umgehen (Fremdtest 11 nach K35, Runde 2).
-      return `${stageSlug(w)}: { wort: ${JSON.stringify(w)}, weiter: ${aus?.weiter ? JSON.stringify(aus.weiter) : "null"}${aus?.ergaenzt ? ", nachKlaerung: true" : ""} }`;
+      // Ein ablehnender Ausgang („Zurückweisung“) ist seit Kontrakt 17 ein Knopf wie die anderen; die App behandelt ihn wie ein Nein.
+      return `${stageSlug(w)}: { wort: ${JSON.stringify(w)}, weiter: ${aus?.weiter ? JSON.stringify(aus.weiter) : "null"}${aus?.ergaenzt ? ", nachKlaerung: true" : ""}${aus?.nein ? ", nein: true" : ""} }`;
     });
-    // Der Ausgang, den das Nein trägt, steht nicht am Flow (dort wäre er ein zweiter Knopf neben „Ablehnen“), aber hier: der Vorgang nennt ihn.
-    for (const a of e?.ausgaenge?.filter((x) => x.nein) ?? []) je.push(`${a.kennung}: { wort: ${JSON.stringify(a.wort)}, weiter: ${a.weiter ? JSON.stringify(a.weiter) : "null"}, nein: true }`);
     return `  ${flowDerStufe(stufe)}: { ${je.join(", ")} },`;
   });
   if (ausgaengeZeilen.length) weiterText = weiterText.replace(/^export const AUSGAENGE = \{\n/m, (m) => `${m}${ausgaengeZeilen.join("\n")}\n`);
