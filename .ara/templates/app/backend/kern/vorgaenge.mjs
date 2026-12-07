@@ -331,6 +331,41 @@ export function vorgaenge({
       });
     }
 
+    // Eine Entscheidung eines Kontos, das `ENTSCHEIDER` nicht nennt, fragt die Stufe neu an, mit denselben Konten.
+    async function neuAnfragen(stufe, satz) {
+      if (typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
+        unterwegs.add(vorgang.id);
+        try {
+          const { lauf, flow: gestartet } = await starten(vorgang, stufe);
+          if (lauf !== null) {
+            const neu = await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? stufe });
+            return await ablage.fortschreiben(vorgang.id, { ...neu, hinweis: `${satz}; die Stufe ist neu angefragt.` });
+          }
+        } finally {
+          unterwegs.delete(vorgang.id);
+        }
+      }
+      return await ablage.fortschreiben(vorgang.id, {
+        ...vorgang,
+        status: "ohne entscheidung",
+        entschieden_von: freigabe.entschieden_von,
+        hinweis: `${satz}; der Vorgang muss neu eingereicht werden.`,
+      });
+    }
+
+    // Nicht genannt (K38, Fremdtests 11 und 15 nach K38, Runde 1): nennt `ENTSCHEIDER` für die Stufe Konten, zählt nur deren
+    // Entscheidung. Die App nennt sie dem Gerät beim Start; lässt das Gerät doch jemand anderen entscheiden (ein Administrator,
+    // der den Kreis in der Verwaltung weiter zog), zählt es nicht, und die Stufe wird neu angefragt. Das steht vor der
+    // Zuständigkeit der Mandanten (Muster 7), die dieselben Konten fragt und den Grund sonst „nicht mehr zuständig“ nennt.
+    if (freigabe.entschieden_von && (stand === "genehmigt" || stand === "abgelehnt")) {
+      const stufe = stammVon(vorgang.flow || flow);
+      const soll = entscheider[stufe];
+      if (Array.isArray(soll?.konten) && soll.konten.length && !soll.konten.includes(freigabe.entschieden_von)) {
+        await melde(vorgang, "nicht gezählt", freigabe.entschieden_von, { grund: "nicht genannt", flow: stufe });
+        return await neuAnfragen(stufe, `${freigabe.entschieden_von} hat „${nameVon(stufe)}“ entschieden, entscheiden soll laut Plan ${soll.konten.join(" oder ")}. Die Entscheidung zählt nicht`);
+      }
+    }
+
     // Entschieden hat jemand, der für diesen Vorgang nicht mehr zuständig
     // ist. Das Gerät hat es angenommen, die App zählt es nicht.
     if (freigabe.entschieden_von && (stand === "genehmigt" || stand === "abgelehnt")) {
@@ -342,31 +377,6 @@ export function vorgaenge({
           entschieden_von: freigabe.entschieden_von,
           hinweis: `${freigabe.entschieden_von} hat entschieden und ist für diesen Vorgang nicht mehr zuständig. Die Entscheidung zählt nicht; der Vorgang muss neu eingereicht werden.`,
         });
-      }
-    }
-
-    // Nicht genannt (K38, Fremdtests 11 und 15 nach K38, Runde 1): nennt `ENTSCHEIDER` für die Stufe Konten, zählt nur deren
-    // Entscheidung. Die App nennt sie dem Gerät beim Start; lässt das Gerät doch jemand anderen entscheiden (ein Administrator,
-    // der den Kreis in der Verwaltung weiter zog), zählt es nicht, und die Stufe wird neu angefragt.
-    if (freigabe.entschieden_von && (stand === "genehmigt" || stand === "abgelehnt")) {
-      const stufe = stammVon(vorgang.flow || flow);
-      const soll = entscheider[stufe];
-      if (Array.isArray(soll?.konten) && soll.konten.length && !soll.konten.includes(freigabe.entschieden_von)) {
-        await melde(vorgang, "nicht gezählt", freigabe.entschieden_von, { grund: "nicht genannt", flow: stufe });
-        const satz = `${freigabe.entschieden_von} hat „${nameVon(stufe)}“ entschieden, entscheiden soll laut Plan ${soll.konten.join(" oder ")}. Die Entscheidung zählt nicht`;
-        if (typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
-          unterwegs.add(vorgang.id);
-          try {
-            const { lauf, flow: gestartet } = await starten(vorgang, stufe);
-            if (lauf !== null) {
-              const neu = await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? stufe });
-              return await ablage.fortschreiben(vorgang.id, { ...neu, hinweis: `${satz}; die Stufe ist neu angefragt.` });
-            }
-          } finally {
-            unterwegs.delete(vorgang.id);
-          }
-        }
-        return await ablage.fortschreiben(vorgang.id, { ...vorgang, status: "ohne entscheidung", hinweis: `${satz}; der Vorgang muss neu eingereicht werden.` });
       }
     }
 

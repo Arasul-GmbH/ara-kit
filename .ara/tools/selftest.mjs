@@ -18707,7 +18707,7 @@ await checkAsync("K37: Klärung nur für wer sieht und ändern darf, kein Umgehe
     db.prepare("INSERT INTO notizen (vorgang, von, am, text, nur_fuer) VALUES (1, 'albers.senior', '2026-12-07T10:00:00Z', 'Geschäftsführung: Nein. Begründung: 800 Euro sind zu viel', ?)").run(JSON.stringify(["geschaetzter_schadenswert"]));
     db.close();
     a = await als("dispo2", { angaben: { geschaetzter_schadenswert: "100,00" } }, "PUT", "/datensaetze/1");
-    assert(a.status === 403 && /in der Klärung nur ein, wer dazu gehört und es sieht/.test(a.daten?.fehler ?? ""), `die Disposition setzt den Schadenswert in der Klärung blind: ${JSON.stringify(a)}`);
+    assert(a.status === 403 && /nach dem Einreichen nur, wer es auch sieht/.test(a.daten?.fehler ?? ""), `die Disposition setzt den Schadenswert in der Klärung blind: ${JSON.stringify(a)}`);
     a = await als("kowalczyk", { angaben: { geschaetzter_schadenswert: "100,00" } }, "PUT", "/datensaetze/1");
     assert(a.status === 409 && /bleibt, worüber entschieden wurde/.test(a.daten?.fehler ?? ""), `der Schadenswert geht in der Klärung an der Zustimmung vorbei: ${JSON.stringify(a)}`);
     a = await als("j.albers", { angaben: { gutschrift: "400,00" } }, "PUT", "/datensaetze/1");
