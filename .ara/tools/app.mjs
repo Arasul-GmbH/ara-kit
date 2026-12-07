@@ -1560,6 +1560,9 @@ function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen
     : "";
   teil = teil.split(alt).join(neuSatz).replace(/ „[^“]+“(?:, „[^“]+“)* (?:steht|stehen) nicht in „Neu“: [^\n]*?ob die Stufe kommt\./g, neuSatz);
   if (spaeter.length) teil = teil.replace(/Einen solchen Fall anlegen und sehen/g, "Einen solchen Fall durchspielen und sehen");
+  // Stand der Satz nie da (die Vorlage schrieb ihn nur bei einem Feld „nachher“), kommt er an die Zeile der späteren Stufe
+  // (Fremdtest 14 nach K36, Runde 3: ohne geschätzten Betrag blieb „Gutschrift“ auf „Angabe fehlt“, und die README schwieg).
+  if (spaeter.length && !teil.includes(neuSatz.trim())) teil = teil.replace(/^(\d+\. Die Stufe „[^\n]*?)$/m, (z) => `${z}${neuSatz}`);
   // Je spätere Stufe ihr Nein (BEI_NEIN): sonst probiert niemand die Klärung (Fremdtests 12 und 14 nach K36).
   const klaerung = [...(staende?.ablauf ?? []), ...(staende?.aus ?? [])].find((s) => s.klaerung)?.name;
   const abgelehnt = (staende?.aus ?? []).find((s) => s.abgelehnt)?.name ?? "Abgelehnt";
@@ -1644,6 +1647,15 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   // Grenze aus dem Blatt gilt nicht (Fremdtests 13 und 14 nach K36: niemand kam nach „Erledigt“, oder jeder).
   for (const s of [...(staende.staende?.ablauf ?? []), ...(staende.staende?.aus ?? [])]) {
     if (!s.ziehen?.length || !sicht?.rollen) continue;
+    const jeWeg = Object.entries(s.ziehenBei ?? {}).filter(([, rollen]) => rollen.length && rollen.every(offenRolle));
+    for (const [weg, rollen] of jeWeg) {
+      fehler.push(
+        t(
+          `${STAENDE_KOPF.en}: on the way "${weg}" only ${rollen.join(", ")} may pull into "${s.name}", and no account belongs to them yet: such a case would never get there. Write "- Accounts of the role <role>: <names>" under "${SICHT_KOPF.en}".`,
+          `${STAENDE_KOPF.de}: auf dem Weg „${weg}“ ziehen nach „${s.name}“ nur ${rollen.join(", ")}, und zu ihnen gehört noch kein Konto: ein solcher Fall käme nie dorthin. Schreib unter „${SICHT_KOPF.de}“ „- Konten der Rolle <Rolle>: <Namen>“.`
+        )
+      );
+    }
     if (s.ziehen.every(offenRolle)) {
       fehler.push(
         t(

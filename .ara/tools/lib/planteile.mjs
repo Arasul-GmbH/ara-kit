@@ -125,7 +125,7 @@ export function staendeAusPlan(planText, { bisher = null, wege = null, felder = 
         if (w) zieherBei[w] = [...new Set([...(zieherBei[w] ?? []), ...rollenAus(rollen)])];
       }
     }
-    const zelleOhneBei = Object.keys(zieherBei).length ? String(zieherZelle).split(/\s*;\s*/).map((teil) => teil.replace(/\s+(?:bei|for|on)\s+.+$/i, "")).join("; ") : zieherZelle;
+    const zelleOhneBei = ohneWeg(zieherZelle);
     const zieher = rollenAus(zelleOhneBei).filter((r) => !/^(?:jede[rsm]?|alle|everybody|anyone)$/i.test(r));
     if (zieher.length && (art === "danach" || art === "daneben")) eintrag.ziehen = zieher;
     if (Object.keys(zieherBei).length && (art === "danach" || art === "daneben")) eintrag.ziehenBei = zieherBei;
@@ -311,6 +311,11 @@ export function staendeEntwurf({ ersteStufe, wer = null, weiche = false, danach 
 // --- Sicht je Feld -----------------------------------------------------------------------------------------------
 
 /** Rollen aus einer Zelle: „Büro, Qualitätsbeauftragte und Inhaber“ zu drei Rollen. */
+/** Die Zelle „Wer zieht hierher“ ohne die Wege: „Objektleitung bei Nachreinigung; Buchhaltung bei Gutschrift“ zu den Rollen. */
+export function ohneWeg(zelle) {
+  return leer(zelle) ? zelle : String(zelle).split(/\s*;\s*/).map((teil) => teil.replace(/\s+(?:bei|for|on)\s+.+$/i, "")).join("; ");
+}
+
 export function rollenAus(zelle) {
   if (leer(zelle)) return [];
   return String(zelle)
@@ -349,7 +354,7 @@ export function sichtAusPlan(planText, felder = []) {
   const alleAkten = alleZeile === undefined ? [] : rollenAus(alleZeile);
   // Wer in eine Spalte des Boards zieht („Wer zieht hierher“ unter „Stände am Board“): diese Rollen brauchen ihre Konten hier.
   const staende = abschnitt(planText, [STAENDE_KOPF.de, STAENDE_KOPF.en]);
-  const zieher = [...new Set((staende?.tabelle ?? []).flatMap((r) => (["danach", "daneben"].includes(artVon(r[1])) ? rollenAus(r[3]) : [])).filter((r) => !/^(?:jede[rsm]?|alle|everybody|anyone)$/i.test(r)))];
+  const zieher = [...new Set((staende?.tabelle ?? []).flatMap((r) => (["danach", "daneben"].includes(artVon(r[1])) ? rollenAus(ohneWeg(r[3])) : [])).filter((r) => !/^(?:jede[rsm]?|alle|everybody|anyone)$/i.test(r)))];
   if (!teil && !zieher.length) return null;
   if (teil && !teil.tabelle.filter(([f]) => !leer(f)).length && !alleAkten.length && !zieher.length) return null;
   const regeln = {};
