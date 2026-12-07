@@ -15,6 +15,13 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.111.0 (2026-12-07)
+
+Contract: up to 17
+
+- **Wer entscheidet, folgt dem Prozessblatt (K38, Fremdtests 11 und 12 nach K37, Runde 4).** Nennt das Blatt für eine Stufe eine Person („die Leiterin Technik“, „Frau Brückner“) oder eine Rolle („eine Technikerin (Frau Graf oder Frau Ilić)“), halten `app.mjs --plan-aktiv`, `--formular`, `--build`, `--check` und `process.mjs --check` an, wenn der Plan die Stufe „admin“ oder „alle“ gibt, noch „offen“ lässt, oder `ENTSCHEIDER` in `backend/kern/weiter.mjs` sie den Administratoren oder jedem gibt. Die Meldung sagt, welche Zeile, und schlägt die Konten aus den Namen des Blattes vor („Konten am Gerät: Annahme: graf, ilic“). Bis 0.110.0 ging „admin“ mit einem Satz durch, und eine Technikerin stimmte einem Kostenvoranschlag zu, den nur die Leiterin Technik freigeben soll. `process.mjs --check` prüft dazu jede App, deren Plan aus dem Blatt stammt.
+- **`--new --prozess --device`** liest die Konten am Gerät (neu: `app.mjs --device <gerät> --konten`, nur Namen) und setzt für jede Stufe, deren Namen aus dem Blatt genau ein Konto trägt, dieses Konto ohne Rückfrage in den Plan; sonst bleibt die Frage im Interview, mit dem Vorschlag aus dem Blatt.
+
 ## 0.110.0 (2026-12-07)
 
 Contract: up to 17

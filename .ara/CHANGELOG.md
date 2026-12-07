@@ -13,6 +13,13 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.111.0 (2026-12-07)
+
+Contract: up to 17
+
+- **Who decides follows the process sheet (K38, outside tests 11 and 12 after K37, round 4).** If the sheet names a person ("die Leiterin Technik", "Frau Brückner") or a role ("eine Technikerin (Frau Graf oder Frau Ilić)") for a stage, `app.mjs --plan-aktiv`, `--formular`, `--build`, `--check` and `process.mjs --check` stop when the plan gives the stage to "admin" or "alle", leaves it "open", or `ENTSCHEIDER` in `backend/kern/weiter.mjs` gives it to the administrators or everybody. The message names the line and proposes the accounts from the names in the sheet ("accounts on the device: Assumption: graf, ilic"). Up to 0.110.0 "admin" passed with one sentence, and a technician approved a cost estimate only the head of technology should approve. `process.mjs --check` also checks every app whose plan comes from the sheet.
+- **`--new --prozess --device`** reads the accounts on the device (new: `app.mjs --device <device> --konten`, names only) and, for each stage whose name from the sheet exactly one account carries, sets that account in the plan without asking; otherwise the question stays in the interview, with the proposal from the sheet.
+
 ## 0.110.0 (2026-12-07)
 
 Contract: up to 17

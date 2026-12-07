@@ -25,7 +25,7 @@ what stands on the device, `--status` asks there.
 Look whether the work has a process sheet, the page `/process` writes about how it runs today
 (`.ara/knowledge/process.md`): `node .ara/tools/process.mjs --list [--customer <customer>]`.
 
-- **Complete:** the file comes first, it holds no guess, and the rest of the interview then fills the plan. Create the app with `node .ara/tools/app.mjs --app <name> --new --prozess <id>
+- **Complete:** the file comes first, it holds no guess. Create the app with `node .ara/tools/app.mjs --app <name> --new --prozess <id>
   [--customer <customer>]`. Title, stages, fields, trigger and a prefilled plan come from the sheet,
   and **what stands in it you do not ask again**: the work step, who uses it, the data, the steps,
   where a human decides, who may see what (as the draft for the roles), what does not belong to it,
@@ -37,7 +37,8 @@ Look whether the work has a process sheet, the page `/process` writes about how 
   `backend/kern/weiter.mjs`, tested with and without it: until then **`--build` stops**. Field and
   threshold ("over 1,000 euros") the kit writes itself at `--plan-aktiv`, with test.
   **A branch** (outcomes, contract 16): the kit writes `ausgaenge`, `ausgang === "…"` with test,
-  `ENTSCHEIDER` from "accounts on the device" (ask per stage) and the urgent twin `<flow>_eilig.md`.
+  `ENTSCHEIDER` from "accounts on the device" (per stage; never "admin" or "alle" for a
+  person or role of the sheet) and the urgent twin `<flow>_eilig.md`.
   `FRIST`: working days, counted by the app.
 - **With gaps** (`process.mjs --check <id>`): back to `/process`, never build on it.
 - **None, and nobody said how the work runs:** offer `/process` first, in one sentence.

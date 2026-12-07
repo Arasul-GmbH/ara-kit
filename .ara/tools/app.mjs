@@ -8,6 +8,7 @@
  *   node .ara/tools/app.mjs --app beispiel                    situation and next step
  *   node .ara/tools/app.mjs --app beispiel --new              file from the scaffold
  *   node .ara/tools/app.mjs --app beispiel --new --prozess <sheet>   the same, out of a process sheet (see process.mjs), with the plan prefilled
+ *   node .ara/tools/app.mjs --device orin --app beispiel --new --prozess <sheet>   the same; who decides gets their account when exactly one on the device fits the sheet
  *   node .ara/tools/app.mjs --app beispiel --new --prozess <sheet> --erneuern   build it again from the corrected sheet, keeping the plan (only before --plan-aktiv)
  *   node .ara/tools/app.mjs --app beispiel --plan "<title>"   new plan, open
  *   node .ara/tools/app.mjs --app beispiel --plan "<title>" --meldungen 9,12   the same, for these feedback items
@@ -36,6 +37,7 @@
  *   node .ara/tools/app.mjs --device orin --app beispiel --remove --confirm beispiel
  *   node .ara/tools/app.mjs --device orin --app beispiel --share anna   share it with an account, staging
  *   node .ara/tools/app.mjs --device orin --app beispiel --unshare anna
+ *   node .ara/tools/app.mjs --device orin --konten [--json]   the names of the accounts on the device, as administrator
  *   node .ara/tools/app.mjs --device rechner --app beispiel --compose   device without Arasul
  *
  * `--check` and `--deploy` also take a folder: `--deploy <folder>` deploys a
@@ -67,6 +69,7 @@
  *   node .ara/tools/app.mjs --app beispiel                    Lage und nächster Schritt
  *   node .ara/tools/app.mjs --app beispiel --new              Akte aus der Vorlage
  *   node .ara/tools/app.mjs --app beispiel --new --prozess <blatt>   dasselbe aus einem Prozessblatt (siehe process.mjs), mit vorbefülltem Plan
+ *   node .ara/tools/app.mjs --device orin --app beispiel --new --prozess <blatt>   dasselbe; wer entscheidet, bekommt sein Konto, wenn am Gerät genau eines zum Blatt passt
  *   node .ara/tools/app.mjs --app beispiel --plan "<titel>"   neuer Plan, offen
  *   node .ara/tools/app.mjs --app beispiel --plan "<titel>" --meldungen 9,12   dasselbe, zu diesen Rückmeldungen
  *   node .ara/tools/app.mjs --app beispiel --plan-aktiv <datei>
@@ -87,6 +90,7 @@
  *   node .ara/tools/app.mjs --device orin --app beispiel --remove --confirm beispiel
  *   node .ara/tools/app.mjs --device orin --app beispiel --share anna   einem Konto freigeben, Teststand
  *   node .ara/tools/app.mjs --device orin --app beispiel --unshare anna
+ *   node .ara/tools/app.mjs --device orin --konten [--json]   die Namen der Konten am Gerät, als Administrator
  *   node .ara/tools/app.mjs --device rechner --app beispiel --compose   Gerät ohne Arasul
  *
  * `--check` und `--deploy` nehmen auch einen Ordner: `--deploy <ordner>` spielt
@@ -236,7 +240,7 @@ if (process.argv.length <= 2) {
         "On the computer:",
         "  --app <name>             which app. Alone: situation and next step",
         "  --new                    create the file from the scaffold",
-        "  --prozess <sheet>        with --new: take title, stages, fields and trigger from a process sheet (id or path, --customer <customer> for a customer's) and write the plan from it",
+        "  --prozess <sheet>        with --new: take title, stages, fields and trigger from a process sheet (id or path, --customer <customer> for a customer's) and write the plan from it; with --device, who decides gets their account when exactly one on the device fits the name in the sheet",
         '  --titel "<title>"        display name of the app, otherwise the id',
         '  --beschreibung "<line>"  what the app is for',
         "  --symbol <name>          the picture of the app, an icon name from lucide.dev (file-text). With --new it goes into the new app, without it into app.json of an existing one; --new without it picks the first suggestion",
@@ -279,6 +283,7 @@ if (process.argv.length <= 2) {
         "  --live                   switch staging live",
         "  --back                   back to the previous live version",
         "  --remove --confirm <id>  remove the app, with containers and volumes",
+        "  --konten                 the names of the accounts on the device, as administrator (--json)",
         "  --share <account>        share the app with an account, as administrator",
         "  --stand test|live        with --share: which slot, otherwise test",
         "  --unshare <account>      take the share back",
@@ -297,7 +302,7 @@ if (process.argv.length <= 2) {
         "Am Rechner:",
         "  --app <name>             welche App. Allein: Lage und nächster Schritt",
         "  --new                    Akte aus der Vorlage anlegen",
-        "  --prozess <blatt>        mit --new: Titel, Stufen, Felder und Auslöser aus einem Prozessblatt nehmen (Kennung oder Pfad, --customer <kunde> bei einem Kundenblatt) und den Plan daraus schreiben",
+        "  --prozess <blatt>        mit --new: Titel, Stufen, Felder und Auslöser aus einem Prozessblatt nehmen (Kennung oder Pfad, --customer <kunde> bei einem Kundenblatt) und den Plan daraus schreiben; mit --device bekommt, wer entscheidet, sein Konto, wenn am Gerät genau eines zum Namen im Blatt passt",
         '  --titel "<titel>"        Anzeigename der App, sonst die Kennung',
         '  --beschreibung "<satz>"  wozu die App da ist',
         "  --symbol <name>          das Bild der App, ein Bildname von lucide.dev (file-text). Mit --new in die neue App, ohne in die app.json einer bestehenden; --new ohne nimmt den ersten Vorschlag",
@@ -340,6 +345,7 @@ if (process.argv.length <= 2) {
         "  --live                   den Teststand live schalten",
         "  --back                   auf die vorige Live-Version zurück",
         "  --remove --confirm <id>  App entfernen, samt Containern und Volumen",
+        "  --konten                 die Namen der Konten am Gerät, als Administrator (--json)",
         "  --share <konto>          die App einem Konto freigeben, als Administrator",
         "  --stand test|live        mit --share: welcher Stand, sonst test",
         "  --unshare <konto>        die Freigabe zurücknehmen",

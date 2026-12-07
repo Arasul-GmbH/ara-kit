@@ -17595,6 +17595,7 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     assert(/keine Frist: die App markiert dort nichts|Frist der Stufe/.test(planText) && /## Stände am Board[\s\S]*?\| [^|\n]+ \| Freigabe \|/.test(planText) && /Beispielfirmen/.test(planText) && /\| freigabe \| ein Satz über die Entscheidung/.test(planText) && /\| freigabe_widerspruch \| ein Satz/.test(planText) && /schließt von jeder Freigabe aus, wer den Vorgang in der App angelegt hat\. Laut Blatt stößt ihn an: Patientin oder Patient/.test(planText), "was die Vorlage mitbringt, steht nicht als Annahme im Plan");
     assert(/Auslöser: eine Patientin oder ein Patient gibt ein Rezept am Empfang ab; wie oft: rund 300/.test(planText), "die Zeile Auslöser im Plan hat doppelte Satzzeichen");
     beantworten(join(dir, "plans", "offen", plan));
+    kontenEinsetzen(join(dir, "plans", "offen", plan), ["Annahme: praxismanagerin", "Annahme: inhaber"]);
     run = tool("app.mjs", ["--app", name, "--plan-aktiv", plan, "--keine-fragen"], "", env);
     assert(run.status === 0 && schritte().includes("interview"), `der beantwortete Plan wird nicht aktiv: ${run.stderr}`);
     const interview = JSON.parse(readFileSync(nachweisDatei, "utf8")).schritte.find((x) => x.name === "interview");
@@ -17914,6 +17915,8 @@ await checkAsync("Fremdtest 6 und 7 nach PR 141: ohne Stufe immer kein freigabe,
     const plan = readdirSync(join(dir, "plans", "offen"))[0];
     beantworten(join(dir, "plans", "offen", plan));
     felderEinsetzen(join(dir, "plans", "offen", plan), tabelle);
+    // Wer laut Blatt entscheidet, bekommt ein Konto, nicht „offen“ (K38).
+    kontenEinsetzen(join(dir, "plans", "offen", plan), ["Annahme: probe", "Annahme: probe", "Annahme: probe"]);
     return { plan, run: tool("app.mjs", ["--app", name, "--plan-aktiv", plan, "--keine-fragen"], "", env) };
   };
   try {
@@ -18321,6 +18324,85 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     rmSync(work, { recursive: true, force: true });
     rmSync(lDir, { recursive: true, force: true });
     rmSync(sDir, { recursive: true, force: true });
+    if (merker === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, merker);
+  }
+});
+
+await checkAsync("K38: Wer entscheidet, folgt dem Prozessblatt: admin oder alle für eine benannte Person oder Rolle halten --plan-aktiv, --formular, --build und process.mjs --check an; --new --prozess setzt ein eindeutiges Konto vom Gerät", async () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-k38-"));
+  const env = { ARA_LANGUAGE: "de" };
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const merker = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  const name = "selftest-k38-labor";
+  const dir = join(ROOT, "apps", name);
+  try {
+    const ent = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "entscheider.mjs")).href);
+    const proc = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "process.mjs")).href);
+    // Die Namen aus „Wer entscheidet“, und was eine Zeile im Plan sagt.
+    assert(JSON.stringify(ent.namenAusBlatt("eine Technikerin (Frau Graf oder Frau Ilić)")) === '["Graf","Ilić"]' && JSON.stringify(ent.namenAusBlatt("die Leiterin Technik")) === "[]" && ent.kontoForm("Brückner") === "brueckner" && ent.kontoForm("Szymańska") === "szymanska", "die Namen aus dem Blatt werden falsch gelesen");
+    assert(ent.antwortLesen("Annahme: admin").art === "admin" && ent.antwortLesen("alle").art === "alle" && ent.antwortLesen("offen. Frage für /app: x. Vorschlag aus dem Blatt: graf").art === "offen" && JSON.stringify(ent.antwortLesen("Annahme: graf, ilic").konten) === '["graf","ilic"]', "die Antwort im Plan wird falsch gelesen");
+    const l = join(work, "reklamationen.md");
+    writeFileSync(l, BLATT_K34_LABOR);
+    const sheet = proc.parseSheet(l);
+    // Eindeutig am Gerät: genau ein Konto zu „Brückner“; der Inhaber hat keinen Namen im Blatt und bleibt offen.
+    const z = ent.kontenZuordnen(sheet, [{ name: "s.brueckner" }, { name: "buero" }, { name: "albrecht", anzeige: "Jens Albrecht" }]);
+    assert(JSON.stringify(z.get("Prüfung")?.konten) === '["s.brueckner"]' && z.get("Inhaber")?.offen, `die Zuordnung zum Gerät stimmt nicht: ${JSON.stringify([...z])}`);
+    const zwei = ent.kontenZuordnen(sheet, [{ name: "brueckner" }, { name: "x", anzeige: "Sabine Brückner" }]);
+    assert(/mehreren Konten/.test(zwei.get("Prüfung")?.offen ?? ""), "zwei passende Konten gelten als eindeutig");
+    const eingesetzt = ent.kontenInPlan("- Nach Schritt 1, Prüfung: Frau Brückner. Entscheidet: Person, Konten am Gerät: offen. Frage für /app: x\n- Nach Schritt 4, Inhaber: der Inhaber. Entscheidet: Person, Konten am Gerät: offen. Frage für /app: y", z);
+    assert(/Prüfung: .*Konten am Gerät: s\.brueckner \(vom Gerät: das einzige Konto zu Brückner\)$/m.test(eingesetzt.text) && /Inhaber: .*Konten am Gerät: offen\. Frage für \/app: y$/m.test(eingesetzt.text) && ent.planEntscheider(eingesetzt.text).get("Prüfung").konten[0] === "s.brueckner", `das eindeutige Konto steht nicht im Plan, oder das offene ist überschrieben: ${eingesetzt.text}`);
+
+    let run = tool("app.mjs", ["--app", name, "--new", "--prozess", l], "", env);
+    assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
+    const planName = readdirSync(join(dir, "plans", "offen"))[0];
+    const plan = join(dir, "plans", "offen", planName);
+    assert(/Prüfung: .*Konten am Gerät: offen\. Frage für \/app: .*nicht admin oder alle.*Vorschlag aus dem Blatt: brueckner$/m.test(readFileSync(plan, "utf8")), "der Plan schlägt das Konto aus dem Blatt nicht vor");
+    beantworten(plan);
+    felderEinsetzen(plan, FELDER_K34_LABOR);
+    const rein = readFileSync(plan, "utf8");
+    // admin für Frau Brückner, alle für den Inhaber: --plan-aktiv hält an und sagt, was zu tun ist.
+    kontenEinsetzen(plan, ["Annahme: admin", "alle"]);
+    run = tool("app.mjs", ["--app", name, "--plan-aktiv", planName, "--keine-fragen"], "", env);
+    let alles = `${run.stdout}${run.stderr}`;
+    assert(run.status !== 0 && /Stufe „Prüfung“: laut Prozessblatt entscheidet sie Frau Brückner[^,]*, eine Person, aber der Plan gibt sie „admin“/.test(alles) && /etwa „Konten am Gerät: Annahme: brueckner“/.test(alles) && /Stufe „Inhaber“: .*„alle“/.test(alles), `--plan-aktiv lässt admin oder alle für eine benannte Person durch: ${alles}`);
+    writeFileSync(plan, rein);
+    kontenEinsetzen(plan, ["brueckner"]);
+    run = tool("app.mjs", ["--app", name, "--plan-aktiv", planName, "--keine-fragen"], "", env);
+    alles = `${run.stdout}${run.stderr}`;
+    assert(run.status !== 0 && /Stufe „Inhaber“: .*im Plan steht noch „offen“/.test(alles), `--plan-aktiv lässt eine offene Stufe einer Person durch: ${alles}`);
+    // Das offene Blatt mit einer offenen Zeile ist ein Hinweis, mit admin ein Befund.
+    run = tool("process.mjs", ["--check", l], "", env);
+    assert(run.status === 0 && /HINWEIS {2}App selftest-k38-labor: Stufe „Inhaber“: .*Vorschlag|HINWEIS {2}App selftest-k38-labor: Stufe „Inhaber“/.test(run.stdout), `process.mjs --check nennt die offene Zeile nicht als Hinweis: ${run.stdout}${run.stderr}`);
+    writeFileSync(plan, rein);
+    kontenEinsetzen(plan, ["brueckner", "albrecht"]);
+    run = tool("app.mjs", ["--app", name, "--plan-aktiv", planName, "--keine-fragen"], "", env);
+    assert(run.status === 0, `--plan-aktiv mit den Konten scheitert: ${run.stdout}${run.stderr}`);
+    run = tool("process.mjs", ["--check", l], "", env);
+    assert(run.status === 0 && /vollständig\./.test(run.stdout), `process.mjs --check hält trotz der Konten an: ${run.stdout}${run.stderr}`);
+    // Die App von Hand weiter gefasst: --build und process.mjs --check halten an, --formular schreibt den Plan zurück.
+    const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
+    const weiterText = readFileSync(weiterDatei, "utf8");
+    assert(/^ {2}freigabe: \{ konten: \["brueckner"\] \}, .*Konten am Gerät laut Plan: brueckner\./m.test(weiterText), `ENTSCHEIDER trägt das Konto nicht: ${weiterText}`);
+    writeFileSync(weiterDatei, weiterText.replace(/^ {2}freigabe: \{ konten: \["brueckner"\] \},/m, '  freigabe: { rolle: "admin" },'));
+    run = tool("app.mjs", ["--app", name, "--build"], "", env);
+    alles = `${run.stdout}${run.stderr}`;
+    assert(run.status !== 0 && /gibt eine Stufe mehr Menschen, als das Prozessblatt nennt/.test(alles) && /die App gibt sie den Administratoren \(ENTSCHEIDER, freigabe/.test(alles) && /Der Plan nennt brueckner/.test(alles), `--build baut trotz admin in ENTSCHEIDER: ${alles}`);
+    run = tool("process.mjs", ["--check", l], "", env);
+    assert(run.status !== 0 && /FEHLT {2}App selftest-k38-labor: Stufe „Prüfung“/.test(run.stdout) && /vollständig, aber eine App daraus entscheidet anders als das Blatt/.test(run.stdout), `process.mjs --check übersieht admin in der App: ${run.stdout}${run.stderr}`);
+    run = tool("app.mjs", ["--app", name, "--formular"], "", env);
+    assert(run.status === 0 && /^ {2}freigabe: \{ konten: \["brueckner"\] \},/m.test(readFileSync(weiterDatei, "utf8")), `--formular schreibt das Konto nicht zurück: ${run.stdout}${run.stderr}`);
+    // Im aktiven Plan auf admin gestellt: --formular hält an, bevor es schreibt.
+    const aktiv = join(dir, "plans", "aktiv", planName);
+    const aktivText = readFileSync(aktiv, "utf8");
+    writeFileSync(aktiv, aktivText.replace(/(Prüfung: .*Konten am Gerät: )brueckner/, "$1admin"));
+    run = tool("app.mjs", ["--app", name, "--formular"], "", env);
+    assert(run.status !== 0 && /Stufe „Prüfung“/.test(`${run.stdout}${run.stderr}`) && /^ {2}freigabe: \{ konten: \["brueckner"\] \},/m.test(readFileSync(weiterDatei, "utf8")), `--formular schreibt admin für Frau Brückner: ${run.stdout}${run.stderr}`);
+    writeFileSync(aktiv, aktivText);
+    return "admin, alle und offen halten an, mit dem Vorschlag aus dem Blatt; ENTSCHEIDER von Hand weiter gefasst hält --build und process.mjs --check; ein eindeutiges Konto vom Gerät kommt ohne Frage in den Plan";
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
     if (merker === null) rmSync(stateFile, { force: true });
     else writeFileSync(stateFile, merker);
   }
