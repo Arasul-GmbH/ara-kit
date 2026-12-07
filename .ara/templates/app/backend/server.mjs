@@ -150,7 +150,7 @@ const eilFall = async (vorgang, wort) => {
       ((wert === true || (typeof wert === "string" && /^(ja|yes|true)$/i.test(wert.trim()))) && alsKennung(feld).includes(kennung))
   );
 };
-const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensatzAblage(db).eines(vorgang.id)) ?? {});
+const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensatzAblage(db).eines(vorgang.id)) ?? {}, await datensatzAblage(db).anhaenge(vorgang.id));
 // Welche Werte noch fehlen, bevor `weiter` an dieser Stelle entscheiden kann (WARTET_AUF in kern/weiter.mjs), mit ihrer Bezeichnung.
 const wartetAufAngaben = async (vorgang, nach) => {
   const angaben = await angabenVon(vorgang);

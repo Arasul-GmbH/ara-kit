@@ -63,10 +63,19 @@ export function istPflicht(feld: Feld, werte: Record<string, string>): boolean {
   return feld.pflicht || (!!feld.pflichtWenn && werte[feld.pflichtWenn.feld] === feld.pflichtWenn.wert);
 }
 
+/** Ein Anhang, den der Plan nennt („Fotos“, „Frachtbrief“), mit Pflicht: vor dem Einreichen muss er da sein. */
+export interface PlanAnhang {
+  name: string;
+  bezeichnung: string;
+  pflicht?: boolean;
+  beispiel?: string;
+}
+
 export interface Formular {
   titel: string;
   quelle?: string;
   felder: Feld[];
+  anhaenge?: PlanAnhang[];
 }
 
 /** Die Namen mit eigenem Platz in der Vorlage; alle anderen Felder stehen in `angaben`. */

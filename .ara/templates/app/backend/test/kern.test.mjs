@@ -841,3 +841,22 @@ test("„Wer zieht hierher“: die Rolle aus dem Plan, sonst nicht", () => {
   assert.equal(feldSicht({ benutzer: "petersen" }, { rollen }).inRolle(["Buchhaltung"]), true);
   assert.equal(feldSicht({ benutzer: "dispo1" }, { rollen }).inRolle(["Buchhaltung"]), false);
 });
+
+import { formular as formularAus, anhangArt } from "../kern/formular.mjs";
+
+test("Anhänge aus dem Plan: ein Pflichtanhang hält das Einreichen an, bis eine Datei seiner Art da ist; anhängen geht auch, während entschieden wird", async () => {
+  const f = formularAus({ titel: "Schaden", felder: [], anhaenge: [{ name: "fotos", bezeichnung: "Fotos", pflicht: true }, { name: "frachtbrief", bezeichnung: "Frachtbrief", pflicht: true }] });
+  assert.match(f.vollstaendig({}, []), /Fotos \(Anhang\), Frachtbrief \(Anhang\)/);
+  assert.match(f.vollstaendig({}, [{ name: "Fotos: palette.jpg" }, { name: "lieferschein.pdf" }]), /Frachtbrief \(Anhang\)/, "eine Datei ohne Art zählt nicht als Frachtbrief");
+  assert.equal(f.vollstaendig({}, [{ name: "Fotos: palette.jpg" }, { name: "Frachtbrief: fb.pdf" }]), true);
+  assert.equal(anhangArt("frachtbrief: x.pdf", f.anhaenge)?.name, "frachtbrief");
+  const { ablage } = gespielt();
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular: f });
+  const waehrend = await kern.anhaengen({ id: 1, status: "wartet" }, { name: "fb.pdf", typ: "application/pdf", inhalt: Buffer.from("x"), art: "frachtbrief" }, "dispo1");
+  assert.equal(waehrend.status, 201, "nennt der Plan Anhänge, kommen sie auch während der Entscheidung dazu");
+  assert.equal(waehrend.anhang.name, "Frachtbrief: fb.pdf");
+  const fremd = await kern.anhaengen({ id: 1, status: "in arbeit" }, { name: "a.pdf", typ: "application/pdf", inhalt: Buffer.from("x"), art: "rechnung" }, "dispo1");
+  assert.equal(fremd.status, 400);
+  const ohnePlan = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL });
+  assert.equal((await ohnePlan.anhaengen({ id: 1, status: "wartet" }, { name: "a.pdf", typ: "application/pdf", inhalt: Buffer.from("x") }, "x")).status, 409, "ohne Anhänge im Plan bleibt es wie bisher");
+});

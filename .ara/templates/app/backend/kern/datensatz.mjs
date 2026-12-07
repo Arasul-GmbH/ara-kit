@@ -218,7 +218,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
   const kern = {
     stufen,
     auswahl,
-    formular: { titel: formular.titel, quelle: formular.quelle, felder: formular.felder },
+    formular: { titel: formular.titel, quelle: formular.quelle, felder: formular.felder, anhaenge: formular.anhaenge ?? [] },
     grenzeBytes: ANHANG_GRENZE_BYTES,
 
     /**
@@ -415,11 +415,18 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       return await ablage.anhang(vorgang.id, id);
     },
 
-    async anhaengen(vorgang, { name, typ, inhalt }, von) {
-      if (vorgang.status === "wartet") return { status: 409, anhang: null, fehler: `Über Vorgang ${vorgang.id} wird gerade entschieden; ein Anhang kommt danach dazu.` };
+    async anhaengen(vorgang, { name, typ, inhalt, art = null }, von) {
+      // Nennt der Plan Anhänge (Fotos, Frachtbrief), kommen sie auch dazu, während entschieden wird: wer entscheidet, stützt
+      // sich darauf, und eine Datei, die erst später kommt, hält niemand an (Fremdtests 13 und 14 nach K35). Sonst nicht.
+      const planAnhaenge = formular.anhaenge ?? [];
+      if (vorgang.status === "wartet" && !planAnhaenge.length) return { status: 409, anhang: null, fehler: `Über Vorgang ${vorgang.id} wird gerade entschieden; ein Anhang kommt danach dazu.` };
       if (!ANHANG_TYPEN.has(typ)) return { status: 415, anhang: null, fehler: "Angehängt werden Bilder (JPEG, PNG, WebP, GIF) und PDF." };
       if (!inhalt?.length) return { status: 400, anhang: null, fehler: "Die Datei war leer." };
-      const sauber = String(name || "Anhang").replace(/[\\/\0]/g, "_").slice(0, 200);
+      const gewollt = art ? planAnhaenge.find((a) => a.name === art) : null;
+      if (art && !gewollt) return { status: 400, anhang: null, fehler: `Einen Anhang „${art}“ kennt dieses Formular nicht.` };
+      const roh = String(name || "Anhang").replace(/[\\/\0]/g, "_");
+      // Die Art steht vorn im Namen („Frachtbrief: scan.pdf“): daran erkennt die App einen Pflichtanhang.
+      const sauber = (gewollt && !roh.toLowerCase().startsWith(`${gewollt.bezeichnung.toLowerCase()}:`) ? `${gewollt.bezeichnung}: ${roh}` : roh).slice(0, 200);
       return { status: 201, anhang: await ablage.anhaengen({ vorgang: vorgang.id, name: sauber, typ, inhalt, von: von || "unbekannt" }), fehler: null };
     },
 

@@ -368,7 +368,11 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
   const notieren = useNotieren(offenId ?? 0);
   const anhaengen = useAnhaengen(offenId ?? 0);
   // Den Reiter „Positionen“ gibt es nur, wenn das Formular Positionen hat (oder schon welche da sind).
-  const formularFelder = useFormular().data?.felder;
+  const formularDaten = useFormular().data;
+  const formularFelder = formularDaten?.felder;
+  // Die Anhänge, die der Plan nennt (Fotos, Frachtbrief): je einer mit eigenem Feld, und sie kommen auch dazu, während
+  // entschieden wird (Fremdtests 13 und 14 nach K35).
+  const planAnhaenge = formularDaten?.anhaenge ?? [];
 
   const x = letzter.current;
   if (!x) return null;
@@ -441,6 +445,31 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
                     {anhaengen.error instanceof Error ? anhaengen.error.message : "Die App hat keine Verbindung zum Gerät."}
                   </Meldung>
                 )}
+                {planAnhaenge.length > 0 && (
+                  <div className="flex flex-col gap-3" data-kennzeichen="plan-anhaenge">
+                    {planAnhaenge.map((a) => {
+                      const da = (anhaenge.data?.anhaenge ?? []).some((x) => x.name.toLowerCase().startsWith(`${a.bezeichnung.toLowerCase()}:`));
+                      return (
+                        <div key={a.name} className="flex flex-col gap-1">
+                          <Label htmlFor={`anhang-${a.name}`}>
+                            {a.bezeichnung}{" "}
+                            <span className="text-ui-xs font-normal text-muted-foreground">{da ? "angehängt" : a.pflicht ? "Pflicht, fehlt noch" : "freiwillig"}</span>
+                          </Label>
+                          <Input
+                            id={`anhang-${a.name}`}
+                            type="file"
+                            accept="image/*,application/pdf"
+                            multiple
+                            onChange={(e) => {
+                              for (const datei of Array.from(e.target.files ?? [])) anhaengen.mutate({ datei, art: a.name });
+                              e.target.value = "";
+                            }}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 <Anhaenge
                   kennzeichen="anhaenge"
                   anhaenge={(anhaenge.data?.anhaenge ?? []).map((a) => ({
@@ -451,11 +480,11 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
                     unterzeile: `${a.von} · ${wann(a.am)}`,
                   }))}
                   beiOeffnen={(a) => setDatei({ id: Number(a.id), name: a.name, art: a.art === "pdf" ? "pdf" : "bild" })}
-                  beiHinzufuegen={wartet ? undefined : (liste) => liste[0] && anhaengen.mutate(liste[0])}
+                  beiHinzufuegen={wartet && !planAnhaenge.length ? undefined : (liste) => liste[0] && anhaengen.mutate({ datei: liste[0] })}
                   annehmen="image/*,application/pdf"
                   hinzufuegenText="Datei anhängen"
                   fotoText="Foto aufnehmen"
-                  leerText={wartet ? "Kein Anhang. Während der Freigabe kommt keiner dazu." : "Noch kein Anhang. Bild oder PDF bis 2 MB."}
+                  leerText={wartet && !planAnhaenge.length ? "Kein Anhang. Während der Freigabe kommt keiner dazu." : "Noch kein Anhang. Bild oder PDF bis 2 MB."}
                 />
               </>
             )}

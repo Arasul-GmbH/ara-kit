@@ -11,7 +11,7 @@
  *   GET    /datensaetze/{id}/notizen            die Notizen, die älteste oben
  *   POST   /datensaetze/{id}/notizen            eine Notiz, `{ text }`
  *   GET    /datensaetze/{id}/anhaenge           die Anhänge, ohne Bytes
- *   POST   /datensaetze/{id}/anhaenge           Bytes im Rumpf, Name in `x-dateiname`, Typ in `content-type`
+ *   POST   /datensaetze/{id}/anhaenge           Bytes im Rumpf, Name in `x-dateiname`, Typ in `content-type`, Art aus dem Plan in `x-anhang-art`
  *   GET    /datensaetze/{id}/anhaenge/{nr}      die Bytes eines Anhangs
  *   DELETE /datensaetze/{id}/anhaenge/{nr}      einen Anhang entfernen, nur in Arbeit
  *
@@ -195,7 +195,7 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
         json(antwort, 413, { fehler: `Größer als ${(kern.grenzeBytes / 1_000_000).toLocaleString("de-DE")} MB nimmt diese App nicht an.` });
         return true;
       }
-      const { status, anhang, fehler } = await kern.anhaengen(vorgang, { name: dateiname(anfrage), typ: typ(anfrage), inhalt }, wer);
+      const { status, anhang, fehler } = await kern.anhaengen(vorgang, { name: dateiname(anfrage), typ: typ(anfrage), inhalt, art: anfrage.headers["x-anhang-art"] ? String(anfrage.headers["x-anhang-art"]) : null }, wer);
       json(antwort, status, fehler ? { fehler } : { anhang });
       return true;
     }

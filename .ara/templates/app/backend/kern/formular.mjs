@@ -97,13 +97,23 @@ export function wertLesen(feld, roh) {
   }
 }
 
+/** Die Art eines Anhangs aus seinem Namen („Frachtbrief: scan.pdf“), oder `null`. */
+export function anhangArt(name, anhaenge = []) {
+  const vorn = String(name ?? "").split(":")[0].trim().toLowerCase();
+  return anhaenge.find((a) => a.bezeichnung.toLowerCase() === vorn) ?? null;
+}
+
 export function formular(daten) {
   const felder = (daten.felder ?? []).filter((f) => f && typeof f.name === "string");
   const eigene = felder.filter((f) => !EIGENE_PLAETZE.includes(f.name));
+  // Die Anhänge, die der Plan nennt („Fotos“, „Frachtbrief“), je mit Pflicht. Ein Anhang trägt seine Art vorn im Namen
+  // („Frachtbrief: scan.pdf“): so prüft `vollstaendig`, dass jeder Pflichtanhang da ist, nicht nur irgendeine Datei.
+  const anhaenge = (daten.anhaenge ?? []).filter((a) => a && typeof a.name === "string");
   return {
     titel: daten.titel || "Neuer Vorgang",
     quelle: daten.quelle || "vorlage",
     felder,
+    anhaenge,
 
     /**
      * Die Angaben aus einer Anfrage, geprüft, nur die Felder dieses Formulars. Zurück kommt
@@ -127,13 +137,16 @@ export function formular(daten) {
      * Hat jedes Pflichtfeld einen Wert? `true`, oder der Satz, was fehlt. `datensatz` ist der
      * gespeicherte Datensatz (mit `angaben`); `titel` und `text` prüft der Weg, der den Vorgang anlegt.
      */
-    vollstaendig(datensatz = {}) {
+    vollstaendig(datensatz = {}, dateien = []) {
       const wert = (name) => (EIGENE_PLAETZE.includes(name) ? datensatz[name] : (datensatz.angaben ?? {})[name]);
       const fehlt = felder
         .filter((f) => (f.pflicht || (f.pflichtWenn && wert(f.pflichtWenn.feld) === f.pflichtWenn.wert)) && !["titel", "text"].includes(f.name))
         .filter((f) => leer(EIGENE_PLAETZE.includes(f.name) ? datensatz[f.name] : (datensatz.angaben ?? {})[f.name]))
         .map((f) => f.bezeichnung || f.name);
-      return fehlt.length ? `Es fehlt noch: ${fehlt.join(", ")}. Erst dann geht der Vorgang in die Freigabe.` : true;
+      // Ein Pflichtanhang ist da, wenn ein Anhang seine Art trägt (`anhangArt`).
+      const ohne = anhaenge.filter((a) => a.pflicht && !(dateien ?? []).some((d) => anhangArt(d.name, anhaenge)?.name === a.name)).map((a) => `${a.bezeichnung} (Anhang)`);
+      const alles = [...fehlt, ...ohne];
+      return alles.length ? `Es fehlt noch: ${alles.join(", ")}. Erst dann geht der Vorgang in die Freigabe.` : true;
     },
   };
 }
