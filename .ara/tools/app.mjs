@@ -466,7 +466,7 @@ function whichApp() {
   return null;
 }
 
-const DEVICE_ACTIONS = ["contract", "check", "deploy", "status", "logs", "live", "back", "remove", "compose", "share", "unshare"];
+const DEVICE_ACTIONS = ["contract", "check", "deploy", "status", "logs", "live", "back", "remove", "compose", "share", "unshare", "konten"];
 const wantsDevice = DEVICE_ACTIONS.some((name) => arg[name] !== undefined);
 
 // --- Am Rechner: die Akte ----------------------------------------------------
@@ -4011,6 +4011,22 @@ if (arg.deploy !== undefined) {
   process.exit(0);
 }
 
+// Die Konten am Gerät, nur ihre Namen: für `--new --prozess --device`, das daraus setzt, wer entscheidet (K38).
+if (arg.konten) {
+  const ways = shareSource();
+  if (!ways.accounts?.name) {
+    fail(t(`${place} says nowhere the kit can read it how its accounts are listed.`, `${place} sagt nirgends, wo das Kit es lesen kann, wie es seine Konten listet.`));
+  }
+  const token = adminToken();
+  const antwort = await call({ base, method: ways.accounts.verb, path: ways.accounts.path, key: `Bearer ${token}`, keyHeader: "Authorization", insecure: link.insecure }).catch((error) => fail(error.message));
+  if (!antwort.ok) fail(t(`${place} does not list its accounts.\n`, `${place} listet seine Konten nicht.\n`) + reason(antwort));
+  const anzeigeFeld = (k) => k?.anzeigename ?? k?.display_name ?? k?.displayName ?? k?.full_name ?? k?.vollname ?? k?.voller_name ?? "";
+  const konten = listOf(antwort.data).map((k) => ({ name: String(k?.[ways.accounts.name] ?? ""), anzeige: String(anzeigeFeld(k) || "") })).filter((k) => k.name);
+  if (arg.json) console.log(JSON.stringify({ device: place, konten }, null, 2));
+  else console.log([t(`Accounts on ${place}:`, `Konten auf ${place}:`), ...konten.map((k) => `- ${k.name}${k.anzeige ? ` (${k.anzeige})` : ""}`)].join("\n"));
+  process.exit(0);
+}
+
 // --- Was mit einer App, die schon am Gerät ist -------------------------------
 
 const app = whichApp();
@@ -4355,21 +4371,6 @@ async function share() {
 
 if (arg.share !== undefined || arg.unshare !== undefined) await share();
 
-// Die Konten am Gerät, nur ihre Namen: für `--new --prozess --device`, das daraus setzt, wer entscheidet (K38).
-if (arg.konten) {
-  const ways = shareSource();
-  if (!ways.accounts?.name) {
-    fail(t(`${place} says nowhere the kit can read it how its accounts are listed.`, `${place} sagt nirgends, wo das Kit es lesen kann, wie es seine Konten listet.`));
-  }
-  const token = adminToken();
-  const antwort = await call({ base, method: ways.accounts.verb, path: ways.accounts.path, key: `Bearer ${token}`, keyHeader: "Authorization", insecure: link.insecure }).catch((error) => fail(error.message));
-  if (!antwort.ok) fail(t(`${place} does not list its accounts.\n`, `${place} listet seine Konten nicht.\n`) + reason(antwort));
-  const anzeigeFeld = (k) => k?.anzeigename ?? k?.display_name ?? k?.displayName ?? k?.full_name ?? k?.vollname ?? k?.voller_name ?? "";
-  const konten = listOf(antwort.data).map((k) => ({ name: String(k?.[ways.accounts.name] ?? ""), anzeige: String(anzeigeFeld(k) || "") })).filter((k) => k.name);
-  if (arg.json) console.log(JSON.stringify({ device: place, konten }, null, 2));
-  else console.log([t(`Accounts on ${place}:`, `Konten auf ${place}:`), ...konten.map((k) => `- ${k.name}${k.anzeige ? ` (${k.anzeige})` : ""}`)].join("\n"));
-  process.exit(0);
-}
 
 if (arg.status) {
   const found = await endpoint("GET", `/api/v1/external/apps/${app}`);
