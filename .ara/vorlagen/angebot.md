@@ -8,8 +8,8 @@
 > Fehlt ein Feld, wird es dort nachgetragen und nicht hier erfunden.
 >
 > **Preise kommen aus deiner Kalkulation.** Deine Einkaufspreise stehen im
-> Abschnitt "Einkaufspreise" von `business/company.md` und die verbindliche
-> Quelle dafür ist das Partnerportal. Rechnen macht der Skill `pricing`.
+> Abschnitt "Einkaufspreise" von `business/company.md`. Arasul ist ein Abo je
+> Firma und damit ein laufender Posten, nie ein Einmalpreis. Rechnen macht der Skill `pricing`.
 > **Deine Einkaufspreise und deine Marge dürfen in diesem Dokument nirgends
 > auftauchen**, auch nicht in einem Kommentar, auch nicht in einer Zwischenzeile.
 > Was der Kunde sieht, sind deine Verkaufspreise.
@@ -49,15 +49,21 @@ customers/<kunde>/history/.}
 | Pos | Leistung | Menge | Einzelpreis netto | Gesamt netto |
 | --- | --- | --- | --- | --- |
 | 1 | {Hardware, falls über mich beschafft} | 1 | {Betrag} Euro | {Betrag} Euro |
-| 2 | Arasul-Lizenz, einmalig und unbefristet, an das Gerät gebunden | 1 | {Betrag} Euro | {Betrag} Euro |
+| 2 | Arasul-Abo, Stufe {Stufe} ({Nutzergrenze}), ein Jahr, für ein Gerät, Updates enthalten | 1 | {Betrag} Euro | {Betrag} Euro |
 | 3 | Installation und Datenanbindung, {n} Tage vor Ort | 1 | {Betrag} Euro | {Betrag} Euro |
 | 4 | Schulung, ein Tag vor Ort | {0 oder 1} | {Betrag} Euro | {Betrag} Euro |
-| 5 | Wartung und Sicherheits-Updates, erstes Jahr | 1 | {Betrag} Euro | {Betrag} Euro |
+| 5 | Meine Betreuung, erstes Jahr | 1 | {Betrag} Euro | {Betrag} Euro |
 | | **Summe netto** | | | **{Betrag} Euro** |
 
-Die Wartung im ersten Jahr ist im Paketpreis enthalten (Position 5). Ab dem
-zweiten Jahr beträgt sie {Betrag} Euro netto pro Jahr, jährlich mit einer Frist
-von drei Monaten zum Ende der Laufzeit kündbar.
+Das Arasul-Abo ist ein laufender Posten, die Tabelle nennt den Preis für ein
+Jahr. Es verlängert sich um je ein Jahr und ist mit einer Frist von drei Monaten
+zum Ende des Vertragsjahres kündbar. Das Recht, Arasul zu nutzen, besteht für die
+Laufzeit des Abos. Nach ihrem Ende läuft die Software 30 Tage weiter, danach
+lassen sich die Daten lesen und ausgeben, aber nicht mehr bearbeiten.
+
+Meine Betreuung ist davon getrennt und beträgt ab dem zweiten Jahr {Betrag} Euro
+netto pro Jahr, jährlich mit einer Frist von drei Monaten zum Ende der Laufzeit
+kündbar.
 
 Alle Beträge netto. Die Umsatzsteuer wird nach den geltenden Sätzen
 hinzugerechnet. Bei Unternehmen aus dem EU-Ausland mit gültiger USt-IdNr. gilt
@@ -191,8 +197,9 @@ PRÜFLISTE, VOR DEM VERSENDEN ABARBEITEN:
       ZWINGEND drin und derselbe Vorbehalt im Kaufvertrag mit dem Kunden ebenso.
       Ohne beides ist der Verkauf das Verschweigen eines
       offenbarungspflichtigen Umstands, § 444 BGB
-- [ ] Wartungspreis Jahr 1 und ab Jahr 2 einzeln gerechnet. Sie sind
-      verschieden, und in der Tabelle steht nur der erste
+- [ ] Arasul-Abo als laufender Posten: Stufe, Nutzergrenze, Preis für ein Jahr.
+      Nirgends "einmalig" oder "unbefristet"
+- [ ] Die eigene Betreuung steht getrennt vom Abo, mit dem Preis ab Jahr 2
 - [ ] Gültigkeitsdatum gesetzt und als Wiedervorlage in customer.md eingetragen
 - [ ] Kein {Platzhalter} mehr im Text. node .ara/tools/pdf.mjs prüft das
 - [ ] Keine Gedankenstriche als Trenner, keine Emojis

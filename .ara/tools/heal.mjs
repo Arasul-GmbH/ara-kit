@@ -48,6 +48,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { stopInCloud } from "./lib/cloud.mjs";
 import { t } from "./lib/i18n.mjs";
 import { ROOT, fail, helpOnly, now, parseArgs, readDevice, sshArgs as sshArgsFrom } from "./lib/kit.mjs";
 import {
@@ -64,6 +65,7 @@ import {
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
+stopInCloud({ json: Boolean(arg.json) });
 const str = (v) => (typeof v === "string" ? v : null);
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 

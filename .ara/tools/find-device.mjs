@@ -26,11 +26,13 @@
 import { spawnSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import { connect } from "node:net";
+import { stopInCloud } from "./lib/cloud.mjs";
 import { t } from "./lib/i18n.mjs";
 import { helpOnly, parseArgs } from "./lib/kit.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
+stopInCloud({ json: Boolean(arg.json) });
 const STANDARD_PORTS = [22, 2222, 443, 80, 3001];
 
 function tcpPruefen(host, port, frist = 2000) {

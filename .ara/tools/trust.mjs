@@ -35,6 +35,7 @@
 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cloudLines, inCloud } from "./lib/cloud.mjs";
 import { t } from "./lib/i18n.mjs";
 import { helpOnly } from "./lib/kit.mjs";
 import { claudeTrust, codexTrust, handgriff } from "./lib/trust.mjs";
@@ -51,6 +52,13 @@ if (process.argv.includes("--json")) {
 }
 
 if (process.argv.includes("--hook")) {
+  // In einer Cloud-Sitzung gibt es die Vertrauensfrage nicht. Dort sagt der Startschritt, was
+  // hier geht und was nicht, bevor jemand ein Gerät sucht oder seine Arbeit verliert.
+  if (inCloud()) {
+    const text = `${t("Note for the agent", "Hinweis an den Agenten")}: ${cloudLines().join(" ")}`;
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } }));
+    process.exit(0);
+  }
   // Der Startschritt von Claude Code läuft auch in einem nicht bestätigten Ordner (Hooks in
   // den Einstellungen zählen dort). Ist alles gut, schweigt er.
   if (claude.state !== "untrusted") process.exit(0);

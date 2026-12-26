@@ -59,6 +59,7 @@
   "backup_repo": "",
   "first_device": "steht noch nicht fest",
   "first_device_state": "ordered",
+  "users": "9",
   "first_app": "Urlaubsantrag: Mitarbeiter stellt, Meister gibt frei, Büro sieht den Plan",
   "about": "Du leitest die Arbeitsvorbereitung und kümmerst dich nebenbei um die IT im Haus. Du kennst jeden Ablauf in der Firma, aber Linux und Container sind neu für dich, darum willst du viel erklärt bekommen.",
   "working": "Du willst mitlernen: Ara sagt, was sie tut, während sie es tut. Vor jeder Änderung am Gerät wirst du gefragt.",

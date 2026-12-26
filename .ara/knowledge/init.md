@@ -1,8 +1,9 @@
 # Procedure: /init
 
 > **When do you need this?** At `/init`. If `business/profile.md` is missing, it is the first time,
-> and the long part applies: the onboarding in ten rounds. If the file exists, the short part at the
-> end applies: bring the kit up to date, offer commands, complete the profile.
+> and the onboarding applies: for new people the short way with three rounds of questions, otherwise
+> ten. If the file exists, the part at the end applies: bring the kit up to date, offer commands,
+> complete the profile.
 >
 > **Knowledge for it:** `.ara/knowledge/security.md` for the three levels in round 5,
 > `.ara/knowledge/browser.md` for round 8, `.ara/knowledge/transfer.md` for a kit that was handed over
@@ -17,11 +18,60 @@ with and what they intend. The computer can do what it has to. The commands for 
 place. There is a concrete next step.
 
 The profile is the context every other command reads. What stands here never has to be asked again.
-Reckon with a good half hour.
+The short way takes a few minutes, the whole one a good half hour.
 
-**No token, no account.** The onboarding needs no token and no portal. That is only asked for when
-Arasul gets installed on a device, see `.ara/knowledge/device.md`. Whoever already has one can store
-it with `node .ara/tools/secrets.mjs --set ARASUL_TOKEN`, that is not a round here.
+**No code, no account, no price.** The kit is free, and the onboarding needs nothing from Arasul. An
+installation code is only asked for when Arasul gets installed on a device, see
+`.ara/knowledge/device.md`. If somebody already has one, tell them its turn comes then, and do not ask
+for it here.
+
+### Before the first tool runs
+
+The kit's tools need Node, and the kit is fetched with git. If Node is missing, the technical check
+cannot start either. So look yourself first: `node --version`, `git --version`.
+
+- **Both there, Node 20 or newer:** not a word about it, carry on.
+- **Something is missing:** say in one sentence what it is, and offer to install it. Node is the
+  program the kit's tools run with; git fetches the kit and keeps every version of a file. After a yes
+  you run what works without a password, and name the one handgrip only the human can do:
+
+  | System | git | Node |
+  |---|---|---|
+  | macOS | `xcode-select --install`, a window opens, confirm it | download the LTS package from <https://nodejs.org> and click through it, with Homebrew `brew install node` |
+  | Windows | `winget install Git.Git` | `winget install OpenJS.NodeJS.LTS` |
+  | Linux | `sudo apt install git` or the package manager of the distribution | LTS along <https://nodejs.org/en/download>, the package of the distribution is often too old |
+
+- **Look once more afterwards.** If the new program is not found, the app or the terminal has to be
+  quit and opened again once. Say alongside that the folder stays and that it goes on with `/init`.
+
+- **Started from the website, the session often runs in another folder** and has only fetched the kit
+  into `ara-kit`. Then you work in there with full paths, and the commands of the kit are not known to
+  the session yet. Say at the end, in one sentence: from now on open the folder `ara-kit` in Claude,
+  then `/process`, `/app` and the rest are there.
+
+### In a cloud session
+
+Whoever starts on the phone or in the browser sits in a cloud session of Claude Code: the kit is
+already there, Node and git too, but it runs on a computer of Anthropic. The technical check
+recognises that and writes a section "Cloud session". Then this holds:
+
+- **Say it in two sentences before you ask:** here a process can be described and an app planned and
+  built; a device in the company network cannot be reached from here, for that the kit runs on their
+  own computer later.
+- **The short way below applies**, without SSH key, folder trust, keychain and backup.
+- **The next step is the first process** (`/process`, then `/app`), never `/device`. If somebody asks
+  about the installation, say where it works: on the computer. They can buy already now, the code is
+  only needed there and does not get pasted here.
+- **Say honestly where the profile stays:** in `business/` of this session and nowhere else. It is
+  kept out of the repository on purpose, and once the session gets cleared away after a pause, it is
+  gone.
+- **Hand it to them, unasked, at the end of every larger stage:** `node .ara/tools/init.mjs --pack`
+  prints profile, process sheets and app plans as one readable text. Show it as a code block to copy.
+  Built source code is not in it, it comes into being again from the plan.
+
+**Arrived on the computer** the human pastes this text into the chat. Write it unchanged with your
+file tool into a file under `business/`, call `node .ara/tools/init.mjs --unpack <file>` and delete the
+file afterwards. Nothing existing gets overwritten, and the tool creates the commands right away.
 
 ### Three rules that carry this procedure
 
@@ -64,12 +114,23 @@ missing.
 
 ### What must be clear
 
-The rule is in `AGENTS.md`, "Every command asks to full depth". The onboarding takes at least three rounds with questions. Rounds 2 to 9 below are the way there, and none may be skipped for a point on this list.
+The rule is in `AGENTS.md`, "Every command asks to full depth". The onboarding takes at least three rounds with questions.
+
+**The short way is the normal case for everybody who starts new**, and it has exactly these three:
+
+1. Round 2: language and branch. If the human or the text from the website already says which language, it is decided: ask only for the branch and what the first process is about.
+2. Round 3: who you are, what your company does, what you can do yourself. From round 5 only how much should be explained.
+3. From rounds 6 and 9: which process should get better first, how many people will work with it, and whether a device is already there.
+
+After that you write the profile (round 10) and start with the process. The defaults apply: security level standard, secrets in `.env`, browser on. Name them in one sentence. The rest you ask when the work needs it: what the house works with (round 4) at the first app, SSH key (round 8) at the first device, company details (round 7) at the first offer, the backup (round 9) as soon as something exists that is worth backing up.
+
+The whole way, rounds 2 to 9, you take when the human wants it or starts as a partner. Then none may be skipped for a point on this list. The list:
 
 - The language, and the branch: partner or company. Always first.
 - Who the human is, what the house does, and what they can do themselves.
 - What the house works with today, per area, and what it wants to keep.
 - How much explanation they want, and which security level.
+- How many people will work with Arasul, themselves included: the kit recommends the stage of the subscription by it later.
 - What they intend with the kit in the next months: a first customer, a first app, a first device, their own machine.
 - Partner: the company details, whether the kit may write invoices, and that the prices come with `/calculation`.
 - Access: where secrets lie, which SSH key, whether the browser may start by itself.
@@ -211,7 +272,9 @@ This round is the reason the kit makes usable suggestions later. The questions h
 
 1. What should the device be there for: search in your own documents, processes in the house,
    assistance for individual departments?
-2. Who should use it, which departments first?
+2. Who should use it, which departments first, and how many people is that in total, you included?
+   The number goes into the frontmatter as `users`. The kit recommends the stage of the subscription by
+   it, should Arasul go onto a device later. You name no price here.
 3. What is your bottleneck: time, knowledge about Linux, backing in the house?
 
 Answers in prose into "What I intend". Not as a bullet list of the questions, but as a connected
@@ -230,8 +293,8 @@ markup on hardware, payment terms. Into `business/company.md`.
 > anything, without an address I cannot produce an offer. What you do not have at hand now we catch up
 > on later.
 
-**The remaining prices are not asked for here.** A complete offer needs ten numbers, three of them
-stand there now. The other seven, among them the three purchase prices, `/calculation` fetches, and
+**The remaining prices are not asked for here.** A complete offer needs nine numbers, three of them
+stand there now. The other six, among them the two purchase prices, `/calculation` fetches, and
 for one reason: the purchase prices are Arasul's numbers, they change, and in an onboarding that
 happens exactly once they would quietly go stale. Say that in one sentence and name `/calculation` as
 the next step when offers are coming up.

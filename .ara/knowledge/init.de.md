@@ -1,8 +1,8 @@
 # Verfahren: /init
 
 > **Wann brauchst du das?** Bei `/init`. Fehlt `business/profile.md`, ist es das erste
-> Mal, und es gilt der lange Teil: das Onboarding in zehn Runden. Existiert die Datei,
-> gilt der kurze Teil am Ende: Kit nachziehen, Befehle anbieten, Profil ergänzen.
+> Mal: das Onboarding, für neue Leute auf dem kurzen Weg mit drei Fragerunden, sonst in zehn.
+> Existiert die Datei, gilt der Teil am Ende: Kit nachziehen, Befehle anbieten, Profil ergänzen.
 >
 > **Wissen dazu:** `.ara/knowledge/security.de.md` für die drei Stufen in Runde 5,
 > `.ara/knowledge/browser.de.md` für Runde 8, `.ara/knowledge/transfer.de.md` für ein Kit, das dir
@@ -17,12 +17,63 @@ arbeitet und was er vorhat. Der Rechner kann, was er können muss. Die Befehle f
 Zweig liegen bereit. Es gibt einen konkreten nächsten Schritt.
 
 Das Profil ist der Kontext, den jeder andere Befehl liest. Was hier steht, muss später nie
-wieder gefragt werden. Rechne mit einer knappen halben Stunde.
+wieder gefragt werden. Der kurze Weg dauert ein paar Minuten, der ganze eine knappe halbe
+Stunde.
 
-**Kein Token, kein Konto.** Das Onboarding braucht kein Token und kein Portal. Danach
-gefragt wird erst, wenn auf einem Gerät Arasul installiert wird, siehe
-`.ara/knowledge/device.de.md`. Wer schon eines hat, kann es mit
-`node .ara/tools/secrets.mjs --set ARASUL_TOKEN` hinterlegen, das ist keine Runde hier.
+**Kein Code, kein Konto, kein Preis.** Das Kit ist kostenlos, und das Onboarding braucht
+nichts von Arasul. Nach einem Installationscode wird erst gefragt, wenn auf einem Gerät
+Arasul installiert wird, siehe `.ara/knowledge/device.de.md`. Hat jemand schon einen, sag
+ihm, dass er dann drankommt, und frag hier nicht danach.
+
+### Bevor das erste Werkzeug läuft
+
+Die Werkzeuge des Kits brauchen Node, und geholt wird das Kit mit git. Fehlt Node, kann auch
+der Technikcheck nicht starten. Sieh darum zuerst selbst nach: `node --version`, `git --version`.
+
+- **Beides da, Node ab 20:** kein Wort darüber, weiter.
+- **Etwas fehlt:** sag in einem Satz, was es ist, und biete an, es zu installieren. Node ist das
+  Programm, mit dem die Werkzeuge des Kits laufen; git holt das Kit und hebt jeden Stand einer
+  Datei auf. Nach einem Ja führst du aus, was ohne Passwort geht, und nennst dem Menschen den
+  einen Handgriff, den nur er machen kann:
+
+  | System | git | Node |
+  |---|---|---|
+  | macOS | `xcode-select --install`, es öffnet sich ein Fenster, bestätigen | LTS-Paket von <https://nodejs.org> laden und durchklicken, mit Homebrew `brew install node` |
+  | Windows | `winget install Git.Git` | `winget install OpenJS.NodeJS.LTS` |
+  | Linux | `sudo apt install git` oder der Paketmanager der Distribution | LTS nach <https://nodejs.org/en/download>, das Paket der Distribution ist oft zu alt |
+
+- **Danach noch einmal nachsehen.** Wird das neue Programm nicht gefunden, muss die App oder das
+  Terminal einmal beendet und neu geöffnet werden. Sag dazu, dass der Ordner bleibt und dass es
+  danach mit `/init` weitergeht.
+
+- **Von der Website gestartet, läuft die Sitzung oft in einem anderen Ordner** und hat das Kit nur
+  nach `ara-kit` geholt. Dann arbeitest du dort mit vollen Pfaden, und die Befehle des Kits kennt die
+  Sitzung noch nicht. Sag am Ende in einem Satz: öffne ab jetzt in Claude den Ordner `ara-kit`, dann
+  sind `/process`, `/app` und der Rest da.
+
+### In einer Cloud-Sitzung
+
+Wer am Handy oder im Browser startet, sitzt in einer Cloud-Sitzung von Claude Code: das Kit ist
+schon da, Node und git auch, aber es läuft auf einem Rechner von Anthropic. Der Technikcheck
+erkennt das und schreibt einen Abschnitt „Cloud-Sitzung". Dann gilt:
+
+- **Sag es in zwei Sätzen, bevor du fragst:** hier lässt sich ein Ablauf beschreiben und eine App
+  planen und bauen; ein Gerät im Firmennetz ist von hier nicht erreichbar, dafür läuft das Kit
+  später auf dem eigenen Rechner.
+- **Der kurze Weg unten gilt**, ohne SSH-Schlüssel, Ordner-Freigabe, Schlüsselbund und Sicherung.
+- **Der nächste Schritt ist der erste Ablauf** (`/process`, danach `/app`), nie `/device`. Fragt
+  jemand nach der Installation, sag, wo sie geht: auf dem Rechner. Kaufen kann er schon jetzt, den
+  Code braucht er erst dort und fügt ihn hier nicht ein.
+- **Sag ehrlich, wo das Profil bleibt:** in `business/` dieser Sitzung und nirgends sonst. Es steht
+  mit Absicht nicht im Repository, und wird die Sitzung nach einer Pause abgeräumt, ist es weg.
+- **Gib es ihm mit, ungefragt, am Ende jeder größeren Etappe:** `node .ara/tools/init.mjs --pack`
+  gibt Profil, Ablaufblätter und App-Pläne als einen lesbaren Text aus. Zeig ihn als Codeblock zum
+  Kopieren. Gebauter Quelltext ist nicht dabei, er entsteht aus dem Plan neu.
+
+**Auf dem Rechner angekommen** fügt der Mensch diesen Text in den Chat ein. Schreib ihn mit deinem
+Dateiwerkzeug unverändert in eine Datei unter `business/`, ruf
+`node .ara/tools/init.mjs --unpack <datei>` auf und lösch die Datei danach. Vorhandenes wird nicht
+überschrieben, und die Befehle legt das Werkzeug gleich an.
 
 ### Drei Regeln, die dieses Verfahren tragen
 
@@ -65,12 +116,23 @@ hinterlegt ist und was fehlt.
 
 ### Was geklärt sein muss
 
-Die Regel steht in `AGENTS.md`, „Every command asks to full depth". Das Onboarding braucht mindestens drei Runden mit Fragen. Die Runden 2 bis 9 unten sind der Weg dorthin, und keine darf wegen eines Punktes dieser Liste entfallen.
+Die Regel steht in `AGENTS.md`, „Every command asks to full depth". Das Onboarding braucht mindestens drei Runden mit Fragen.
+
+**Der kurze Weg ist der Normalfall für jeden, der neu anfängt**, und er hat genau diese drei:
+
+1. Runde 2: Sprache und Zweig. Sagt der Mensch oder der Text von der Website schon, welche Sprache gilt, ist sie entschieden: frag nur den Zweig und worum es beim ersten Ablauf geht.
+2. Runde 3: wer du bist, was deine Firma macht, was du selbst kannst. Dazu aus Runde 5 nur, wie viel erklärt werden soll.
+3. Aus Runde 6 und 9: welcher Ablauf zuerst besser werden soll, wie viele Menschen damit arbeiten werden, und ob schon ein Gerät dasteht.
+
+Danach schreibst du das Profil (Runde 10) und fängst mit dem Ablauf an. Es gelten die Vorgaben: Sicherheitsstufe Standard, Geheimnisse in `.env`, Browser an. Nenn sie in einem Satz. Den Rest holst du nach, wenn die Arbeit ihn braucht: womit das Haus arbeitet (Runde 4) bei der ersten App, SSH-Schlüssel (Runde 8) beim ersten Gerät, Firmendaten (Runde 7) beim ersten Angebot, die Sicherung (Runde 9), sobald etwas entstanden ist, das sich zu sichern lohnt.
+
+Den ganzen Weg, die Runden 2 bis 9, nimmst du, wenn der Mensch ihn will oder als Partner anfängt. Dann darf keine Runde wegen eines Punktes dieser Liste entfallen. Die Liste:
 
 - Die Sprache, und der Zweig: Partner oder Firma. Immer zuerst.
 - Wer der Mensch ist, was das Haus tut, und was er selbst kann.
 - Womit das Haus heute arbeitet, je Bereich, und was es behalten will.
 - Wie viel Erklärung er will, und welche Sicherheitsstufe.
+- Wie viele Menschen mit Arasul arbeiten werden, ihn mitgezählt: danach empfiehlt das Kit später die Stufe des Abos.
 - Was er mit dem Kit in den nächsten Monaten vorhat: einen ersten Kunden, eine erste App, ein erstes Gerät, die eigene Maschine.
 - Partner: die Firmendaten, ob das Kit Rechnungen schreiben darf, und dass die Preise mit `/calculation` kommen.
 - Zugang: wo Geheimnisse liegen, welcher SSH-Schlüssel, ob der Browser von selbst starten darf.
@@ -218,7 +280,9 @@ hängen an der Weiche:
 
 1. Wofür soll das Gerät da sein: Suche in den eigenen Unterlagen, Abläufe im Haus,
    Assistenz für einzelne Abteilungen?
-2. Wer soll es nutzen, welche Abteilungen zuerst?
+2. Wer soll es nutzen, welche Abteilungen zuerst, und wie viele Menschen sind das zusammen, dich
+   mitgezählt? Die Zahl kommt als `users` ins Frontmatter. Danach empfiehlt das Kit die Stufe des
+   Abos, falls Arasul später auf ein Gerät soll. Einen Preis nennst du hier nicht.
 3. Was ist dein Engpass: Zeit, Wissen über Linux, Rückhalt im Haus?
 
 Antworten in Prosa nach „Was ich vorhabe". Nicht als Stichpunktliste der Fragen, sondern
@@ -238,9 +302,9 @@ Logo-Pfad, Stundensatz, Aufschlag auf Hardware, Zahlungsziel. Nach `business/com
 > hast, holen wir später nach.
 
 **Die restlichen Preise werden hier nicht abgefragt.** Ein vollständiges Angebot braucht
-zehn Zahlen, drei davon stehen jetzt da. Die anderen sieben, darunter die drei
+neun Zahlen, drei davon stehen jetzt da. Die anderen sechs, darunter die zwei
 Einkaufspreise, holt `/calculation`, und das aus einem Grund: die Einkaufspreise sind
-Arasuls Zahlen, sie ändern sich, und in einem Onboarding, das genau einmal stattfindet,
+nicht deine Zahlen, sie ändern sich, und in einem Onboarding, das genau einmal stattfindet,
 würden sie still veralten. Sag das in einem Satz und nenne `/calculation` als nächsten
 Schritt, wenn Angebote anstehen.
 

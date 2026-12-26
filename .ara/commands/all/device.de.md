@@ -62,20 +62,22 @@ ist ein Eingriff der Stufe 2: Absicht, Ziel und Rückweg nennen, bestätigen las
 aufrufen. Nur auf Linux.
 
 **Arasul installieren** geht mit `--install arasul`, auf einem unterstützten Gerät, das
-noch keins hat. Dafür braucht es zum ersten Mal einen Geräte-Token, und **einen Befehl
-zum Kaufen gibt es nicht**: der Weg hängt hier. Ist das Urteil unterstützt, läuft nichts
-von Arasul und ist kein Token hinterlegt, sagt das Werkzeug das unter „Nächste Schritte",
-mit dem Link `https://www.arasul.de/kaufen`. Du fragst über das Interview-Werkzeug, ob
-Arasul installiert werden soll, mit dem Link in der Frage: ein Konto ist kostenlos und
-bringt einen kostenlosen Geräte-Token für den persönlichen Gebrauch, jede weitere
-Installation und der kommerzielle Einsatz werden dort gekauft. Einen Preis nennst du nicht,
-er steht auf der Seite.
-Ja heißt: der Mensch fügt den Token hier ein, du gibst ihn über die Leitung hinein,
-`printf '%s' "$TOKEN" | node .ara/tools/device.mjs --licence --store`, nie als Argument
-und nie im Text wiederholt. Das Werkzeug prüft ihn beim Portal, hinterlegt ihn und sagt,
-auf welche Akte installiert wird; passen mehrere, fragst du, welches Gerät. Wer ohne Gerät
-nach dem Kauf fragt, bekommt denselben Weg, `node .ara/tools/device.mjs --licence`.
-Verfahren in `.ara/knowledge/device.de.md`, „Das Token". Die Installation selbst ist auch
+noch keins hat. Dafür braucht es einen Installationscode, und **einen Befehl zum Kaufen gibt
+es nicht**: der Weg hängt hier. Ist das Urteil unterstützt, läuft nichts von Arasul und ist
+kein Code hinterlegt, legt das Werkzeug unter „Arasul kaufen" die fertige Frage hin: die drei
+Stufen des Abos mit Preis und Nutzergrenze, eine empfohlen, und „Ich habe schon einen Code".
+Stell sie so über das Interview-Werkzeug. Preise nennst du nur, wie das Werkzeug sie ausgibt.
+**Eine Stufe:** `node .ara/tools/device.mjs --licence --stage <stufe>` nennt den Link zur
+Kasse; zeig ihn und biete an, ihn zu öffnen (`--open`). Dann bitte um den Installationscode.
+**Der Code:** der Mensch fügt ihn in den Chat ein, du schreibst ihn mit deinem Dateiwerkzeug
+nach `business/.installation-code` und rufst `node .ara/tools/device.mjs --licence --store`
+auf, nie in einem Befehl und nie im Text wiederholt. Das Werkzeug löscht den Zettel, prüft den
+Code beim Portal, hinterlegt ihn und sagt, auf welche Akte installiert wird; passen mehrere,
+fragst du, welches Gerät. Dann geht es ohne Umweg mit der Installation weiter. Wird der Code
+abgelehnt, sagt das Werkzeug warum und was als Nächstes hilft, lies genau das vor. Wer ohne
+Gerät nach dem Kauf fragt, bekommt denselben Weg, `node .ara/tools/device.mjs --licence`.
+Verfahren in `.ara/knowledge/device.de.md`, „Der Installationscode". In einer Cloud-Sitzung ist
+kein Gerät erreichbar, dann verweist du für die Installation auf den eigenen Rechner. Die Installation selbst ist auch
 Stufe 2, es dauert, und die Ausgabe des
 Installers wird mitgelesen. Der Installer bekommt Startpasswort und Netzname mit, denn
 nur dabei entstehen sie am Gerät; das Passwort würfelt das Kit und legt es in die
@@ -85,14 +87,12 @@ bevor es anfängt. In derselben Bestätigung fragst du, ob andere Dienste am Ger
 brauchen, wie es ist, Port 22, Anmeldung mit Passwort oder offene Ports. Wenn ja, bekommt
 der Aufruf `--keep-ssh`, und der Installer lässt SSH und Firewall in Ruhe.
 
-**Die Freischaltung gehört zur Installation.** Ein gekaufter Token ist zugleich der
-Lizenzcode: nach dem Installer holt das Werkzeug den Fingerabdruck vom Gerät, die Lizenz vom
-Portal, spielt sie ein und zeigt Stufe und Grenzen unter „Lizenz". Sag in der Bestätigung,
-dass ein gekaufter Token dabei an dieses Gerät gebunden wird. Ein kostenloser endet ohne
-Fehler auf community; dann fragst du über das Interview-Werkzeug, ob es einen gekauften Code
-gibt, und gibst ihn über die Leitung hinein,
-`printf '%s' "$CODE" | node .ara/tools/device.mjs --name <gerät> --license --pipe`. Auf einem
-Gerät, auf dem Arasul schon läuft, ist `--license` derselbe Schritt für sich, Stufe 2. Code
+**Die Freischaltung gehört zur Installation.** Nach dem Installer holt das Werkzeug den
+Fingerabdruck vom Gerät, die Lizenz vom Portal, spielt sie ein und zeigt Stufe, Grenzen und das
+Ende des bezahlten Zeitraums unter „Lizenz". Sag in der Bestätigung, dass der Installationscode
+dabei an dieses Gerät gebunden wird. Ein Code ohne Zahlung endet ohne Fehler auf community; dann
+bietest du den Kaufdialog an, `--licence --buy`. Auf einem Gerät, auf dem Arasul schon läuft, ist
+`--license` derselbe Schritt für sich, Stufe 2, mit `--pipe` für einen eingefügten Code. Code
 und Lizenz zeigst du nie an. Verfahren in `.ara/knowledge/device.de.md`, „Die Lizenz".
 
 **Danach liest du drei Dinge vor**, und alle stehen am Ende der Ausgabe: was der

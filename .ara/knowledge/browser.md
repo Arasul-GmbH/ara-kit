@@ -56,9 +56,9 @@ later query than a log entry. Put them next to the handover document.
 stands there publicly.
 
 **Operate the partner portal.** Look up orders and purchase prices. Real business data lives
-there, so only when it belongs to the task. **Not the device token:** account and token the
-human fetches themselves at `https://www.arasul.de/kaufen` and pastes the token here, the way
-stands in `.ara/knowledge/device.md`, "The token".
+there, so only when it belongs to the task. **Not the purchase:** the human
+pays at the checkout themselves and pastes the installation code here, the way stands in
+`.ara/knowledge/device.md`, "The installation code".
 
 ## Which tool for what
 

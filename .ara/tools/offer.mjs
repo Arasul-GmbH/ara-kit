@@ -44,7 +44,7 @@
  *       --needs "a|b"                      was der Kunde stellen muss
  *       --schedule "Schritt|Wann;Schritt|Wann"   der Zeitplan
  *       --valid-days <n>                   Gültigkeit, Vorgabe 30
- *       --care-yearly "300,00"             Wartung ab Jahr zwei, sonst care_yearly aus company.md
+ *       --care-yearly "300,00"             Betreuung ab Jahr zwei, sonst care_yearly aus company.md
  *       --platform <name>                  die Plattform ist nicht auf echter Hardware erprobt: der Vorbehalt bleibt
  *       --platform-tried <name>            die Plattform steht auf der Liste der erprobten im Kit: der Vorbehalt entfällt
  *                                          (genau eins von beiden ist Pflicht, die Liste: lib/tried-platforms.mjs)
@@ -162,6 +162,14 @@ const rows = positionArgs.map((text, index) => {
       )
     );
   }
+  if (/arasul/i.test(name) && /einmalig|unbefristet|einmallizenz/i.test(name)) {
+    fail(
+      t(
+        `Line item ${index + 1} promises Arasul for good: "${name}". Arasul is a subscription per company. Write for example "Arasul-Abo, Stufe Team, ein Jahr" with the price for a year.`,
+        `Position ${index + 1} verspricht Arasul auf Dauer: "${name}". Arasul ist ein Abo je Firma. Schreib zum Beispiel "Arasul-Abo, Stufe Team, ein Jahr" mit dem Preis für ein Jahr.`
+      )
+    );
+  }
   return { name, unit, count, total: Math.round(unit * count) };
 });
 const net = rows.reduce((sum, row) => sum + row.total, 0);
@@ -236,13 +244,16 @@ const table = [
   `| | **Summe netto** | | | **${euro(net)}** |`,
 ].join("\n");
 text = text.replace(/\| Pos \| Leistung[\s\S]*?\*\*Summe netto\*\*[^\n]*\n/, `${table}\n`);
-// Der Absatz zur Wartung gilt nur, wenn eine Wartung in der Tabelle steht.
-// Der Preis ab dem zweiten Jahr kommt aus company.md (care_yearly) oder aus --care-yearly.
+// Der Absatz zum Abo gilt nur, wenn eines in der Tabelle steht, der zur Betreuung ebenso.
+// Der Preis der Betreuung ab dem zweiten Jahr kommt aus company.md (care_yearly) oder aus --care-yearly.
+if (!rows.some((r) => /\babo(nnement)?\b/i.test(r.name))) {
+  text = text.replace(/Das Arasul-Abo ist ein laufender Posten[\s\S]*?nicht mehr bearbeiten\.\n\n/, "");
+}
 const careYearly = cents(str(arg["care-yearly"]) || "") ?? cents(company.care_yearly || "");
-if (!rows.some((r) => /wartung/i.test(r.name))) {
-  text = text.replace(/Die Wartung im ersten Jahr[\s\S]*?Laufzeit kündbar\.\n\n/, "");
+if (!rows.some((r) => /betreuung|wartung/i.test(r.name))) {
+  text = text.replace(/Meine Betreuung ist davon getrennt[\s\S]*?kündbar\.\n\n/, "");
 } else if (careYearly !== null) {
-  text = text.replace("{Betrag} Euro netto pro Jahr", `${euro(careYearly)} netto pro Jahr`);
+  text = text.replace(/\{Betrag\} Euro\s+netto pro Jahr/, `${euro(careYearly)} netto pro Jahr`);
 } else {
   noted.push("--care-yearly");
 }

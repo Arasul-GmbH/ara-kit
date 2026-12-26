@@ -1,56 +1,53 @@
 /**
- * Der Kaufweg: Konto, Token, Gerät. Kein eigener Befehl.
+ * Der Kaufweg: Stufe, Kasse, Installationscode, Gerät. Kein eigener Befehl.
  *
- * Vorgabe vom 28.08.2026: „ich will keinen Command haben, der slash kaufen heißt.
- * Das soll direkt angezeigt werden, wenn ich das Gerät einrichte und das dafür
- * kompatibel ist." Der Weg hängt darum an /device, genau dort, wo das Urteil
- * „unterstützt" fällt: liegt kein Token vor, zeigt das Werkzeug den Link, unter
- * dem es ein Konto und einen Token gibt, und nimmt den eingefügten Token danach
- * über die Standardeingabe entgegen. Wer von sich aus nach dem Kauf fragt, geht
- * denselben Weg, ohne einen Befehl kennen zu müssen.
+ * Das Kit ist kostenlos. Bezahlt wird ab dem Moment, in dem Arasul auf ein Gerät soll, und
+ * genau dort hängt der Weg: an /device, sobald das Urteil „unterstützt" fällt oder
+ * `--install arasul` ohne gültigen Code läuft. Das Werkzeug legt dem Agenten eine fertige
+ * Frage hin (Start, Team, Firma, „Ich habe schon einen Code"), nennt danach den Link zur
+ * Kasse, und der Mensch fügt den Code in den Chat ein. Wer von sich aus nach dem Kauf fragt,
+ * geht denselben Weg (`device.mjs --licence`).
  *
- * Was hier steht, ist am 28.08.2026 belegt und keine Vermutung:
+ * Preise und Nutzergrenzen stehen in lib/plans.mjs und nirgends sonst.
  *
- *   - Konto und Token gibt es unter https://www.arasul.de/kaufen.
- *   - Ein Konto ist kostenlos und bringt genau einen kostenlosen Geräte-Token
- *     für den persönlichen Gebrauch. Jede weitere Installation und der
- *     kommerzielle Einsatz werden dort gekauft. Was das kostet, steht auf der
- *     Seite und nicht im Kit: ein Preis hier wäre der erste, der veraltet.
- *   - Der Token hat die Form ara_ und 32 Hexzeichen.
- *   - Geprüft wird er mit GET /api/download?token=<token>&pruefen=1. Die Antwort
- *     ist {ok:true,typ:"device",artefakt:"bereit"}; ein falscher Token gibt
- *     ok:false mit fehler token_ungueltig und einer Meldung, die auf den Kaufweg
- *     zeigt. Ohne pruefen=1 kommt das tar.gz, und das holt mirror.mjs.
+ * **Der Installationscode** hat die Form ara_ und 32 Hexzeichen. Er steht nie in einer
+ * Befehlszeile, einer Ausgabe oder einer Akte. Ein Agent kann nichts in eine Leitung
+ * schreiben, ohne es in den Befehl zu schreiben, darum gibt es den Eingangszettel
+ * `business/.installation-code`: der Agent legt den Code mit seinem Dateiwerkzeug dort ab, und
+ * das Werkzeug liest ihn und löscht den Zettel sofort, auch wenn der Code nicht taugt. Danach
+ * liegt er in der Geheimnis-Ablage, unter ARASUL_TOKEN (der Name ist älter als das Wort
+ * Installationscode und bleibt, damit kein Klon seinen Eintrag verliert). Wer am Terminal
+ * sitzt, kann ihn auch über die Standardeingabe geben.
  *
- * Der Token geht nie auf eine Befehlszeile. Er kommt über die Standardeingabe
- * und liegt danach in der Geheimnis-Ablage, unter ARASUL_TOKEN. Ausgegeben wird
- * er nirgends.
+ * Die Verträge stehen nicht hier, sondern in den Repos, die sie liefern:
  *
- * Seit dem 25.09.2026 (K21) ist ein bezahlter Token zugleich der Lizenzcode.
- * Das Kit tauscht ihn beim Portal gegen eine Lizenz, die an den Fingerabdruck
- * des Geräts gebunden ist, und spielt sie dort ein. Die Verträge dazu stehen
- * nicht hier, sondern in den beiden Repos, die sie liefern:
- *
+ *   - arasul-website, apps/web/docs/api-download.md: GET /api/download?token=…, mit pruefen=1
+ *     nur die Auskunft. `fehler`: token_fehlt 400, token_ungueltig 403 (unbekannt, widerrufen
+ *     oder noch nicht bezahlt), wartung_beendet 403 (Abo beendet), artefakt_fehlt 503,
+ *     dienst_aus 503, quelle_weg 502.
  *   - arasul-website, apps/web/docs/api-license.md: POST /api/license/issue mit
- *     {token, fingerprint}, 200 {license, tier, customer}, sonst JSON mit
- *     `fehler`: anfrage_ungueltig 400, token_unbekannt 401, nicht_bezahlt 403,
- *     anderes_geraet 409, zu_viele_anfragen 429, dienst_aus 503.
+ *     {token, fingerprint}, 200 {license, tier, customer, art, expires_at}, sonst `fehler`:
+ *     anfrage_ungueltig 400, token_unbekannt 401, abo_offen 402, nicht_bezahlt 403,
+ *     abo_beendet 403, anderes_geraet 409, zu_viele_anfragen 429, dienst_aus 503.
  *   - arasul-jet, scripts/util/lizenz-geraet.sh: fingerabdruck, status,
  *     einspielen (Lizenz auf STDIN), je genau eine Zeile JSON.
  *
- * Ein kostenloser Token ist dabei kein Fehler. Das Portal sagt nicht_bezahlt,
- * und das Gerät bleibt auf community, mit den Grenzen, die es selbst meldet.
- * Weder Token noch Lizenz stehen je in einer Ausgabe, einer Akte oder einem
+ * nicht_bezahlt ist kein Abbruch: das Gerät bleibt auf community, mit den Grenzen, die es
+ * selbst meldet. Weder Code noch Lizenz stehen je in einer Ausgabe, einer Akte oder einem
  * Argument.
  */
 
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { listCustomers, listDevices, readFrontmatter, devicePath } from "./kit.mjs";
-import { t } from "./i18n.mjs";
+import { BUSINESS, customerPath, listCustomers, listDevices, readFrontmatter, devicePath } from "./kit.mjs";
+import { inCloud } from "./cloud.mjs";
+import { language, t } from "./i18n.mjs";
 import { getSecret } from "./secrets.mjs";
+import { PLANS, PLANS_ASOF, PRICE_URL, YEAR_IN_MONTHS, checkoutUrl, priceText, recommendPlan, usersText } from "./plans.mjs";
 
-/** Wo Konto und Token entstehen. Die eine Adresse, die das Kit dafür nennt. */
-export const BUY_URL = "https://www.arasul.de/preis";
+/** Wo der Preis steht. Von dort geht es zur Kasse. */
+export const BUY_URL = PRICE_URL;
 
 /** Wo das Portal antwortet. ARASUL_BASIS lenkt es um, für Tests und abweichende Installationen. */
 export const PORTAL_DEFAULT = "https://www.arasul.de";
@@ -59,7 +56,7 @@ export function portalBase() {
   return getSecret("ARASUL_BASIS") || PORTAL_DEFAULT;
 }
 
-/** Die Form des Tokens: ara_ und 32 Hexzeichen, nichts davor, nichts dahinter. */
+/** Die Form des Installationscodes: ara_ und 32 Hexzeichen, nichts davor, nichts dahinter. */
 export const TOKEN_SHAPE = /^ara_[0-9a-f]{32}$/;
 
 /**
@@ -78,7 +75,7 @@ export function cleanToken(raw) {
 export function tokenShape(token) {
   if (!token) return { ok: false, reason: t("nothing was handed in", "es wurde nichts übergeben") };
   if (!token.startsWith("ara_")) {
-    return { ok: false, reason: t("a token starts with ara_", "ein Token beginnt mit ara_") };
+    return { ok: false, reason: t("an installation code starts with ara_", "ein Installationscode beginnt mit ara_") };
   }
   const rest = token.slice(4);
   if (rest.length !== 32) {
@@ -103,10 +100,10 @@ export function tokenShape(token) {
 }
 
 /**
- * Fragt das Portal, ob der Token gilt, ohne das Artefakt zu holen.
+ * Fragt das Portal, ob der Installationscode gilt, ohne das Artefakt zu holen.
  *
- * Zurück kommt, was das Portal sagt, und nie der Token. Ein Portal, das nicht
- * antwortet, ist kein ungültiger Token: das steht dann als `reachable: false`
+ * Zurück kommt, was das Portal sagt, und nie der Code. Ein Portal, das nicht
+ * antwortet, ist kein ungültiger Code: das steht dann als `reachable: false`
  * da, und die Entscheidung bleibt beim Menschen.
  */
 export async function checkToken(token, base = portalBase()) {
@@ -122,8 +119,8 @@ export async function checkToken(token, base = portalBase()) {
       reachable: false,
       status: null,
       message: t(
-        `The portal at ${base} does not answer: ${error.message}`,
-        `Das Portal unter ${base} antwortet nicht: ${error.message}`
+        `The portal at ${base} does not answer (${error.message}). That says nothing about the code. Next: check the internet connection, then try again.`,
+        `Das Portal unter ${base} antwortet nicht (${error.message}). Über den Code sagt das nichts. Als Nächstes: die Internetverbindung prüfen, dann noch einmal.`
       ),
     };
   }
@@ -139,63 +136,216 @@ export async function checkToken(token, base = portalBase()) {
       ok: false,
       reachable: true,
       status: response.status,
-      message: t(
-        `The portal answers with status ${response.status}, but not with the expected answer.`,
-        `Das Portal antwortet mit Status ${response.status}, aber nicht mit der erwarteten Antwort.`
-      ),
+      message: codeAdvice(null, response.status),
     };
   }
   if (data.ok === true) {
+    const ready = data.artefakt !== "fehlt";
     return {
       ok: true,
       reachable: true,
       status: response.status,
       type: data.typ || null,
       artifact: data.artefakt || null,
-      message: t(
-        `The portal confirms the token${data.typ ? ` (type ${data.typ})` : ""}${data.artefakt ? `, artifact ${data.artefakt}` : ""}.`,
-        `Das Portal bestätigt den Token${data.typ ? ` (Typ ${data.typ})` : ""}${data.artefakt ? `, Artefakt ${data.artefakt}` : ""}.`
-      ),
+      version: data.fassung || null,
+      message:
+        t("The portal confirms the installation code.", "Das Portal bestätigt den Installationscode.") +
+        (data.typ === "device"
+          ? t(
+              " It is a free one without a subscription: Arasul can be installed with it, the device keeps its limits on accounts and apps.",
+              " Es ist ein kostenloser ohne Abo: Arasul lässt sich damit installieren, das Gerät behält seine Grenzen bei Konten und Apps."
+            )
+          : "") +
+        (ready ? "" : ` ${codeAdvice("artefakt_fehlt")}`),
     };
   }
-  return {
-    ok: false,
-    reachable: true,
-    status: response.status,
-    error: data.fehler || null,
-    message:
-      t("The portal refuses the token", "Das Portal lehnt den Token ab") +
-      `${data.fehler ? ` (${data.fehler})` : ""}${data.meldung ? `: ${data.meldung}` : "."}`,
-  };
+  const error = typeof data.fehler === "string" ? data.fehler : null;
+  return { ok: false, reachable: true, status: response.status, error, message: codeAdvice(error, response.status) };
 }
 
+/** Diese Antworten sagen: der Code gilt, es hängt an etwas anderem. Er wird darum hinterlegt. */
+export const CODE_HOLDS = Object.freeze(["artefakt_fehlt", "quelle_weg"]);
+
+/** Bei diesen Antworten hilft nur ein anderer Code, also gehört der Kaufdialog dazu. */
+export const CODE_REFUSED = Object.freeze(["token_fehlt", "token_ungueltig", "wartung_beendet"]);
+
+/** Wo eine Firma ihr Abo erneuert und einen Code vom alten Gerät löst. */
+export const PORTAL_PAGE = "https://www.arasul.de/portal";
+
+/** Je Antwort von /api/download: ein Satz, was ist, und der nächste Schritt. */
+export function codeAdvice(error, status = null) {
+  switch (error) {
+    case "token_fehlt":
+      return t(
+        "No installation code reached the portal. Paste it once more.",
+        "Beim Portal kam kein Installationscode an. Füg ihn noch einmal ein."
+      );
+    case "token_ungueltig":
+      return t(
+        "The portal does not accept this installation code: it is mistyped, withdrawn, or the payment has not arrived yet. " +
+          "Next: copy it again from the page after the payment or from the mail; a direct debit can take a few days, the same code works after that.",
+        "Das Portal nimmt diesen Installationscode nicht an: er ist vertippt, widerrufen, oder die Zahlung ist noch nicht eingegangen. " +
+          "Als Nächstes: kopier ihn noch einmal von der Seite nach der Zahlung oder aus der Mail; eine Lastschrift kann ein paar Tage brauchen, danach gilt derselbe Code."
+      );
+    case "wartung_beendet":
+      return t(
+        `The subscription behind this installation code has ended. Next: renew it at ${PORTAL_PAGE}, or buy a new one and paste its code.`,
+        `Das Abo zu diesem Installationscode ist beendet. Als Nächstes: erneuere es unter ${PORTAL_PAGE}, oder schließ ein neues ab und füg dessen Code ein.`
+      );
+    case "artefakt_fehlt":
+      return t(
+        "The code holds, but the portal has no version of Arasul ready right now. Next: the same installation again in a few minutes, the code does not have to be pasted again.",
+        "Der Code gilt, aber das Portal hat gerade keine Fassung von Arasul bereit. Als Nächstes: dieselbe Installation in ein paar Minuten noch einmal, der Code muss nicht neu eingefügt werden."
+      );
+    case "quelle_weg":
+      return t(
+        "The code holds, but the download of Arasul does not answer right now. Next: the same installation again in a few minutes, the code does not have to be pasted again.",
+        "Der Code gilt, aber der Download von Arasul antwortet gerade nicht. Als Nächstes: dieselbe Installation in ein paar Minuten noch einmal, der Code muss nicht neu eingefügt werden."
+      );
+    case "dienst_aus":
+      return t(
+        "The portal cannot check codes right now. That says nothing about the code. Next: try again in a few minutes.",
+        "Das Portal kann gerade keine Codes prüfen. Über den Code sagt das nichts. Als Nächstes: in ein paar Minuten noch einmal."
+      );
+    default:
+      return t(
+        `The portal answers with something the kit does not know (${error || `status ${status}`}). Next: try again later, and if it stays that way write to info@arasul.de.`,
+        `Das Portal antwortet mit etwas, das das Kit nicht kennt (${error || `Status ${status}`}). Als Nächstes: später noch einmal, und wenn es so bleibt, an info@arasul.de schreiben.`
+      );
+  }
+}
+
+/** Der Eingangszettel für den eingefügten Code. ARA_CODE_FILE lenkt ihn für den Selbsttest um. */
+export const CODE_NOTE = "business/.installation-code";
+const CODE_FILE = process.env.ARA_CODE_FILE || join(BUSINESS, ".installation-code");
+
 /**
- * Die Sätze zum Kaufweg, in der Sprache des Profils. Keine Werbung: was ein
- * Konto bringt, was weitere Geräte kosten, wo es das gibt.
+ * Der eingefügte Code: vom Eingangszettel, sonst von der Standardeingabe. Der Zettel wird
+ * gelöscht, bevor jemand den Inhalt ansieht, damit er auch nach einem Fehler nicht liegen bleibt.
  */
-export function buyLines() {
+export async function incomingCode() {
+  if (existsSync(CODE_FILE)) {
+    const raw = readFileSync(CODE_FILE, "utf8");
+    rmSync(CODE_FILE);
+    return raw;
+  }
+  if (process.stdin.isTTY) return "";
+  let raw = "";
+  process.stdin.setEncoding("utf8");
+  for await (const chunk of process.stdin) raw += chunk;
+  return raw;
+}
+
+/** Der Aufruf, der den Eingangszettel liest, prüft und den Code hinterlegt. */
+export const STORE_CALL = "node .ara/tools/device.mjs --licence --store";
+/** Der Aufruf nach der Antwort auf die Frage nach der Stufe. */
+export const STAGE_CALL = `node .ara/tools/device.mjs --licence --stage <${PLANS.map((plan) => plan.id).join("|")}>`;
+
+/** Wie der Code hineinkommt, in einem Satz für den Agenten. */
+export function handInLine(call = STORE_CALL) {
   return t(
-    [
-      `Account and token: ${BUY_URL}`,
-      "An account is free of charge and brings exactly one free device token for personal use.",
-      "Every further installation and commercial use are bought there. What that costs stands on the page.",
-      "A bought token is at the same time the licence code: after the installation the kit unlocks the device with it.",
-      "The token looks like ara_ followed by 32 characters. Paste it here as it is, the kit checks",
-      "it with the portal and stores it. It never appears on a command line and is never displayed.",
-    ],
-    [
-      `Konto und Token: ${BUY_URL}`,
-      "Ein Konto ist kostenlos und bringt genau einen kostenlosen Geräte-Token für den persönlichen Gebrauch.",
-      "Jede weitere Installation und der kommerzielle Einsatz werden dort gekauft. Was das kostet, steht auf der Seite.",
-      "Ein gekaufter Token ist zugleich der Lizenzcode: nach der Installation schaltet das Kit das Gerät damit frei.",
-      "Der Token sieht aus wie ara_ und 32 Zeichen dahinter. Füg ihn hier so ein, wie er ist, das Kit prüft",
-      "ihn beim Portal und hinterlegt ihn. Er steht nie auf einer Befehlszeile und wird nie angezeigt.",
-    ]
+    `As soon as the code stands in the chat: write it with your file tool into ${CODE_NOTE}, nothing else in it, then call ${call}. The tool reads the note and deletes it. ` +
+      "Never put the code into a command and never repeat it.",
+    `Sobald der Code im Chat steht: schreib ihn mit deinem Dateiwerkzeug nach ${CODE_NOTE}, sonst nichts hinein, dann ruf ${call} auf. Das Werkzeug liest den Zettel und löscht ihn. ` +
+      "Schreib den Code nie in einen Befehl und wiederhole ihn nie."
   );
 }
 
-/** Der Aufruf, mit dem der eingefügte Token hineinkommt. Über die Leitung, nicht als Argument. */
-export const STORE_CALL = "printf '%s' \"$TOKEN\" | node .ara/tools/device.mjs --licence --store";
+/**
+ * Die Frage nach der Stufe, fertig für das Interview-Werkzeug: Text, vier Antworten, die
+ * empfohlene zuerst. `people` ist die Angabe `users` aus Profil oder Kundenakte.
+ */
+export function purchaseDialog(people) {
+  const { plan: best, reason } = recommendPlan(people);
+  const stages = [best, ...PLANS.filter((plan) => plan !== best)];
+  return {
+    question: t(
+      "Arasul needs a subscription, per company, whatever the number of apps. Which stage fits?",
+      "Arasul braucht ein Abo, je Firma, gleich wie viele Apps. Welche Stufe passt?"
+    ),
+    options: [
+      ...stages.map((plan) => ({
+        id: plan.id,
+        label: plan === best ? `${plan.name} ${t("(recommended)", "(Empfohlen)")}` : plan.name,
+        description: `${priceText(plan)}, ${usersText(plan)}`,
+      })),
+      {
+        id: "code",
+        label: t("I already have a code", "Ich habe schon einen Code"),
+        description: t("The installation code from the page after the payment or from the mail", "Der Installationscode von der Seite nach der Zahlung oder aus der Mail"),
+      },
+    ],
+    recommended: best.id,
+    reason,
+    source: BUY_URL,
+    as_of: PLANS_ASOF,
+  };
+}
+
+/** Wie viele Menschen damit arbeiten: aus der Kundenakte, im eigenen Haus aus dem Profil. */
+export function peopleOnFile(customer = null) {
+  if (customer) return readFrontmatter(join(customerPath(customer), "customer.md")).fields.users || "";
+  const { fields } = readFrontmatter(join(BUSINESS, "profile.md"));
+  return fields.role === "partner" ? "" : fields.users || "";
+}
+
+/** Öffnet eine Adresse im Browser des Menschen. ARA_OPEN nennt ein anderes Programm, für den Selbsttest. */
+export function openInBrowser(url) {
+  if (inCloud()) return false;
+  const own = process.env.ARA_OPEN;
+  const [command, args] = own
+    ? [own, [url]]
+    : process.platform === "darwin"
+      ? ["open", [url]]
+      : process.platform === "win32"
+        ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
+        : ["xdg-open", [url]];
+  return spawnSync(command, args, { stdio: "ignore", timeout: 10_000 }).status === 0;
+}
+
+/** Der Kaufdialog als Text: was der Agent fragt und was er nach jeder Antwort tut. */
+export function buyLines(people) {
+  const dialog = purchaseDialog(people);
+  return [
+    t("Ask this through the interview tool, now, as one question:", "Frag das jetzt über das Interview-Werkzeug, als eine Frage:"),
+    `  ${dialog.question}`,
+    ...dialog.options.map((option) => `  - ${option.label}: ${option.description}`),
+    t(
+      `Recommended because ${dialog.reason}. Paid yearly in advance it costs ${YEAR_IN_MONTHS} monthly prices (--yearly). Prices as of ${PLANS_ASOF}, source ${BUY_URL}: if the page says something else, the page holds.`,
+      `Empfohlen, weil: ${dialog.reason}. Jährlich im Voraus kostet es ${YEAR_IN_MONTHS} Monatspreise (--yearly). Preise Stand ${PLANS_ASOF}, Quelle ${BUY_URL}: sagt die Seite etwas anderes, gilt die Seite.`
+    ),
+    t(
+      "Codex carries three answers per question: there ask first whether a code is already there, and the stage as the second question of the same round.",
+      "Codex trägt drei Antworten je Frage: dort zuerst fragen, ob schon ein Code da ist, und die Stufe als zweite Frage derselben Runde."
+    ),
+    t(`A stage was chosen: ${STAGE_CALL}. It names the link to the checkout.`, `Eine Stufe ist gewählt: ${STAGE_CALL}. Das nennt den Link zur Kasse.`),
+    t(`A code is there: ask the human to paste it into the chat. ${handInLine()}`, `Ein Code ist da: bitte den Menschen, ihn in den Chat einzufügen. ${handInLine()}`),
+    t(
+      "Not now: nothing gets installed, everything else in the kit works without Arasul, and you do not ask a second time in this session.",
+      "Jetzt nicht: es wird nichts installiert, alles andere im Kit läuft ohne Arasul, und du fragst in dieser Sitzung kein zweites Mal."
+    ),
+  ];
+}
+
+/** Nach der Wahl: der Link zur Kasse, das Angebot, ihn zu öffnen, und die Bitte um den Code. */
+export function checkoutLines(plan, { yearly = false, opened = null, base = portalBase() } = {}) {
+  const url = checkoutUrl(plan, { base, language: language(), yearly });
+  const again = `node .ara/tools/device.mjs --licence --stage ${plan.id}${yearly ? " --yearly" : ""} --open`;
+  return [
+    t(`Checkout for the stage ${plan.name} (${priceText(plan)}, ${usersText(plan)}):`, `Kasse für die Stufe ${plan.name} (${priceText(plan)}, ${usersText(plan)}):`),
+    `  ${url}`,
+    opened === true
+      ? t("It is open in the browser now.", "Sie ist jetzt im Browser offen.")
+      : opened === false
+        ? t("The browser could not be opened from here. Show the human the link, they open it themselves.", "Der Browser ließ sich von hier nicht öffnen. Zeig dem Menschen den Link, er öffnet ihn selbst.")
+        : t(`Show the link and ask through the interview tool whether you should open it in the browser. Yes: ${again}`, `Zeig den Link und frag über das Interview-Werkzeug, ob du ihn im Browser öffnen sollst. Ja: ${again}`),
+    t(
+      "Then ask for the code, in these words: After the payment the page shows your installation code, it starts with ara_. Copy it and paste it here into the chat. The same code comes by mail.",
+      "Dann bitte um den Code, mit diesen Worten: Nach der Zahlung zeigt dir die Seite deinen Installationscode, er beginnt mit ara_. Kopier ihn und füg ihn hier in den Chat ein. Derselbe Code kommt auch per Mail."
+    ),
+    handInLine(),
+  ];
+}
 
 /**
  * Welche Akten es gibt, mit Urteil und Stand von Arasul, damit die Frage „auf
@@ -226,48 +376,56 @@ export function installTargets(devices = knownDevices()) {
 
 // --- Die Freischaltung --------------------------------------------------------
 
-/** Die Route, an der das Portal einen Lizenzcode gegen eine Lizenz tauscht. */
+/** Die Route, an der das Portal einen Installationscode gegen eine Lizenz tauscht. */
 export const ISSUE_PATH = "/api/license/issue";
 
 /**
- * Was das Kit auf jeden `fehler` des Portals tut, nach der Tabelle im Kontrakt.
- * `again` ist der Aufruf, mit dem es noch einmal geht.
+ * Was das Kit auf jeden `fehler` des Portals sagt, nach der Tabelle im Kontrakt: ein Satz,
+ * was ist, und der nächste Schritt. `again` ist der Aufruf, mit dem es noch einmal geht.
  */
 function portalAdvice(error, again) {
   switch (error) {
     case "anfrage_ungueltig":
       return t(
-        "Check the code: ara_ followed by 32 characters, as the portal shows it.",
-        "Prüf den Code: ara_ und 32 Zeichen, so wie das Portal ihn zeigt."
+        `The portal could not read the request. Next: paste the installation code once more, as the page shows it. ${handInLine(`${again} --pipe`)}`,
+        `Das Portal konnte die Anfrage nicht lesen. Als Nächstes: den Installationscode noch einmal einfügen, so wie die Seite ihn zeigt. ${handInLine(`${again} --pipe`)}`
       );
     case "token_unbekannt":
       return t(
-        `The portal knows no such code. It stands in the portal under licences, or at ${BUY_URL}.`,
-        `Das Portal kennt diesen Code nicht. Er steht im Portal unter Lizenzen, oder unter ${BUY_URL}.`
+        `The portal knows no such installation code. Next: copy it from the mail or from ${PORTAL_PAGE} and paste it again. ${handInLine(`${again} --pipe`)}`,
+        `Das Portal kennt diesen Installationscode nicht. Als Nächstes: aus der Mail oder von ${PORTAL_PAGE} kopieren und noch einmal einfügen. ${handInLine(`${again} --pipe`)}`
+      );
+    case "abo_offen":
+      return t(
+        `The last payment of the subscription is still open, a licence that already lies on the device keeps working. Next: check the payment at ${PORTAL_PAGE}, then again: ${again}`,
+        `Die letzte Zahlung des Abos ist noch offen, eine Lizenz, die schon am Gerät liegt, gilt weiter. Als Nächstes: die Zahlung unter ${PORTAL_PAGE} prüfen, dann noch einmal: ${again}`
+      );
+    case "abo_beendet":
+      return t(
+        `The subscription behind this installation code has ended. Next: renew it at ${PORTAL_PAGE}, then again: ${again}`,
+        `Das Abo zu diesem Installationscode ist beendet. Als Nächstes: unter ${PORTAL_PAGE} erneuern, dann noch einmal: ${again}`
       );
     case "anderes_geraet":
       return t(
-        "This code is bound to another device. Whoever owns it releases it in the portal under licences, " +
-          `"Gerätewechsel freigeben". Then again: ${again}. If this device has a code of its own, that one: ` +
-          `printf '%s' "$CODE" | ${again} --pipe`,
-        "Dieser Code ist an ein anderes Gerät gebunden. Wer ihn besitzt, gibt ihn im Portal frei, unter Lizenzen, " +
-          `„Gerätewechsel freigeben". Danach noch einmal: ${again}. Gehört zu diesem Gerät ein eigener Code, dann der: ` +
-          `printf '%s' "$CODE" | ${again} --pipe`
+        `This installation code is bound to another device. Next: if that device is no longer in use, press „Gerät lösen“ at ${PORTAL_PAGE}, then again: ${again}. ` +
+          "If both devices are in use, this one needs a subscription of its own: node .ara/tools/device.mjs --licence --buy",
+        `Dieser Installationscode ist an ein anderes Gerät gebunden. Als Nächstes: ist das andere Gerät nicht mehr im Einsatz, unter ${PORTAL_PAGE} „Gerät lösen“ drücken, dann noch einmal: ${again}. ` +
+          "Laufen beide, braucht dieses ein eigenes Abo: node .ara/tools/device.mjs --licence --buy"
       );
     case "zu_viele_anfragen":
-      return t(`Too many requests. Wait a minute, then again: ${again}`, `Zu viele Anfragen. Eine Minute warten, dann noch einmal: ${again}`);
+      return t(`Too many requests. Next: wait a minute, then again: ${again}`, `Zu viele Anfragen. Als Nächstes: eine Minute warten, dann noch einmal: ${again}`);
     case "dienst_aus":
       return t(
-        `The portal cannot issue a licence right now. Later again: ${again}`,
-        `Das Portal kann gerade keine Lizenz ausstellen. Später noch einmal: ${again}`
+        `The portal cannot issue a licence right now. Next: later again: ${again}`,
+        `Das Portal kann gerade keine Lizenz ausstellen. Als Nächstes: später noch einmal: ${again}`
       );
     default:
-      return t(`Again, once the cause is clear: ${again}`, `Noch einmal, wenn der Grund klar ist: ${again}`);
+      return t(`Next: again, once the cause is clear: ${again}`, `Als Nächstes: noch einmal, wenn der Grund klar ist: ${again}`);
   }
 }
 
 /**
- * Tauscht den Lizenzcode beim Portal gegen eine Lizenz.
+ * Tauscht den Installationscode beim Portal gegen eine Lizenz.
  *
  * Zurück kommt die Lizenz nur im Feld `licence`, und das verlässt dieses Modul
  * nur Richtung Gerät. Ein Portal, das nicht antwortet, ist kein abgelehnter Code.
@@ -297,7 +455,7 @@ export async function issueLicence(token, fingerprint, base = portalBase()) {
     data = null;
   }
   if (response.ok && data && typeof data.license === "string" && data.license) {
-    return { ok: true, reachable: true, status: response.status, licence: data.license, tier: data.tier || null, customer: data.customer || null };
+    return { ok: true, reachable: true, status: response.status, licence: data.license, tier: data.tier || null, customer: data.customer || null, until: data.art === "abo" && data.expires_at ? String(data.expires_at).slice(0, 10) : null };
   }
   const error = data && typeof data.fehler === "string" ? data.fehler : null;
   return {
@@ -307,8 +465,7 @@ export async function issueLicence(token, fingerprint, base = portalBase()) {
     error,
     meldung: data?.meldung || "",
     message: error
-      ? t(`The portal refuses (${error}, status ${response.status})`, `Das Portal lehnt ab (${error}, Status ${response.status})`) +
-        (data?.meldung ? `: ${data.meldung}` : ".")
+      ? ""
       : t(
           `The portal answers with status ${response.status}, but not with a licence.`,
           `Das Portal antwortet mit Status ${response.status}, aber nicht mit einer Lizenz.`
@@ -331,10 +488,10 @@ export function deviceAnswer(run) {
  * Ein Gerät freischalten: Fingerabdruck, Portal, einspielen, Stand.
  *
  * `run(befehl, eingabe)` führt lizenz-geraet.sh am Gerät aus, siehe
- * lib/install.mjs. `token` ist der Lizenzcode oder null. `again` ist der Aufruf
+ * lib/install.mjs. `token` ist der Installationscode oder null. `again` ist der Aufruf
  * für einen zweiten Versuch, er steht in den Ratschlägen.
  *
- * Das Ergebnis trägt weder Token noch Lizenz. `outcome` ist die Stufe, die das
+ * Das Ergebnis trägt weder Code noch Lizenz. `outcome` ist die Stufe, die das
  * Gerät danach meldet, oder `failed`; `reason` sagt, warum es community blieb:
  * `no_code` (kein Code da) oder `not_paid` (das Portal sagt nicht_bezahlt).
  */
@@ -345,7 +502,7 @@ export async function unlock({ run, token, again, base = portalBase() }) {
     for (const s of secrets) out = out.split(s).join("…");
     return out;
   };
-  const result = { ok: false, outcome: "failed", reason: null, step: null, tier: null, customer: null, usage: null, portal: null, message: "" };
+  const result = { ok: false, outcome: "failed", reason: null, step: null, tier: null, customer: null, until: null, usage: null, portal: null, message: "" };
   const readUsage = () => {
     const status = deviceAnswer(run("status"));
     if (status && status.stufe) {
@@ -378,11 +535,12 @@ export async function unlock({ run, token, again, base = portalBase() }) {
       return { ...result, ok: true, outcome: result.tier || "community", reason: "not_paid", message: hide(issued.meldung) };
     }
     result.step = "portal";
-    result.message = `${hide(issued.message)} ${portalAdvice(issued.error, again)}`;
+    result.message = `${hide(issued.message)} ${portalAdvice(issued.error, again)}`.trim();
     return result;
   }
   secrets.push(issued.licence);
   result.customer = issued.customer;
+  result.until = issued.until;
 
   const installed = deviceAnswer(run("einspielen", issued.licence));
   if (!installed || installed.ok !== true) {
@@ -427,6 +585,14 @@ export function unlockLines(result, { place, again }) {
         `- Licence: ${place} is unlocked, level ${result.outcome}${result.customer ? `, for ${result.customer}` : ""}. ${usage}`,
         `- Lizenz: ${place} ist freigeschaltet, Stufe ${result.outcome}${result.customer ? `, für ${result.customer}` : ""}. ${usage}`
       ),
+      ...(result.until
+        ? [
+            t(
+              `  Paid until ${result.until}. With every extension the licence gets a new end; after that date the same call fetches it: ${again}`,
+              `  Bezahlt bis ${result.until}. Mit jeder Verlängerung bekommt die Lizenz ein neues Ende; nach diesem Tag holt es derselbe Aufruf: ${again}`
+            ),
+          ]
+        : []),
     ];
   }
   const accounts = result.usage?.accounts?.grenze;
@@ -443,16 +609,20 @@ export function unlockLines(result, { place, again }) {
         );
   const why =
     result.reason === "not_paid"
-      ? t("The code is a free one, so the device stays on community.", "Der Code ist ein kostenloser, also bleibt das Gerät auf community.")
-      : t("No licence code was handed in, so the device stays on community.", "Es wurde kein Lizenzcode übergeben, also bleibt das Gerät auf community.");
+      ? t(
+          "The portal has no payment for this installation code: it is a free one, or the direct debit is still under way.",
+          "Zu diesem Installationscode liegt dem Portal keine Zahlung vor: er ist ein kostenloser, oder die Lastschrift ist noch unterwegs."
+        )
+      : t("No installation code was handed in, so the device stays on community.", "Es wurde kein Installationscode übergeben, also bleibt das Gerät auf community.");
   return [
     t(`- Licence: ${place} runs on community. ${why} ${usage}`, `- Lizenz: ${place} läuft auf community. ${why} ${usage}`),
     `  ${what}`,
+    ...(result.reason === "not_paid"
+      ? [t(`  Just paid: once the money has arrived, the same code again: ${again}`, `  Gerade bezahlt: sobald das Geld da ist, derselbe Code noch einmal: ${again}`)]
+      : []),
     t(
-      `  A bought code lifts both limits. It comes from ${BUY_URL}; ask through the interview tool whether there is one, ` +
-        `and hand it in over the pipe: printf '%s' "$CODE" | ${again} --pipe`,
-      `  Ein gekaufter Code hebt beide Grenzen auf. Es gibt ihn unter ${BUY_URL}; frag über das Interview-Werkzeug, ob es einen gibt, ` +
-        `und gib ihn über die Leitung hinein: printf '%s' "$CODE" | ${again} --pipe`
+      `  A subscription lifts the limits. The question for the interview tool: node .ara/tools/device.mjs --licence --buy. ${handInLine(`${again} --pipe`)}`,
+      `  Ein Abo hebt die Grenzen auf. Die Frage für das Interview-Werkzeug: node .ara/tools/device.mjs --licence --buy. ${handInLine(`${again} --pipe`)}`
     ),
   ];
 }

@@ -126,6 +126,7 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { ROOT, adminSession, ensureDir, fail, helpOnly, now, parseArgs, readDevice, readState, sshArgs, today, writeFrontmatter, writeState } from "./lib/kit.mjs";
+import { stopInCloud } from "./lib/cloud.mjs";
 import { localized, t } from "./lib/i18n.mjs";
 import { call, reason } from "./lib/arasul.mjs";
 import { einmalWiederholen, liveKonflikt, netzSatz } from "./lib/fassung.mjs";
@@ -215,6 +216,7 @@ import { bedingungenSchreiben, bedingungImCode, bedingungPlanen, schwelleLesen }
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
+if (arg.device) stopInCloud({ json: Boolean(arg.json) });
 // Die Namen der Schalter stehen als Konstanten da: ein Bezeichner mit ASCII-Umschrift in einer Zeichenkette
 // mit Leerraum sähe für die Umlautprüfung wie ein Wort aus.
 const FLAG_AUSLOESER = "--ausloeser";

@@ -2,7 +2,7 @@
 /**
  * Calculation sheet: which number is there, which is missing and what is therefore not possible.
  *
- * A complete offer along `.ara/knowledge/pricing.md` needs ten numbers. If they
+ * A complete offer along `.ara/knowledge/pricing.md` needs nine numbers. If they
  * stand in `business/company.md`, Ara calculates without asking, and two offers by
  * the same partner for the same device type land on the same numbers. If one is
  * missing, it otherwise gets estimated anew at every offer.
@@ -22,7 +22,7 @@
  *
  * Kalkulationsblatt: welche Zahl liegt vor, welche fehlt und was deshalb nicht geht.
  *
- * Ein vollständiges Angebot nach `.ara/knowledge/pricing.md` braucht zehn Zahlen.
+ * Ein vollständiges Angebot nach `.ara/knowledge/pricing.md` braucht neun Zahlen.
  * Liegen sie in `business/company.md`, rechnet Ara ohne Rückfrage, und zwei Angebote
  * desselben Partners für denselben Gerätetyp kommen auf dieselben Zahlen. Fehlt eine,
  * wird sie sonst bei jedem Angebot neu geschätzt.
@@ -47,8 +47,8 @@ import { BUSINESS, ROOT, daysUntil, helpOnly, parseArgs, readFrontmatter } from 
 helpOnly(import.meta.url);
 const arg = parseArgs();
 
-// Die eigenen Sätze ändern sich höchstens einmal im Jahr, die Einkaufspreise sind
-// Arasuls Zahlen und ändern sich häufiger. Darum zwei Fristen.
+// Die eigenen Sätze ändern sich höchstens einmal im Jahr, die Einkaufspreise setzen
+// andere fest, und sie ändern sich häufiger. Darum zwei Fristen.
 const RATES_STALE_DAYS = 365;
 const PURCHASE_STALE_DAYS = 180;
 
@@ -127,33 +127,27 @@ const RATES = [
 ];
 
 /**
- * Die drei Einkaufspreise. Sie stehen im Partnerportal, nicht im Kopf des Partners.
+ * Die zwei Einkaufspreise. Sie setzt nicht der Partner, er sieht sie nach: das Abo auf der
+ * * Seite mit den Preisen und in seiner Vereinbarung mit Arasul, die Hardware beim Händler.
  *
  * Erkannt werden sie an der Zeile im Blatt, und das Blatt gibt es in beiden
- * Sprachen: ein Partner, der auf Englisch angefangen hat, schreibt "Licence" in
- * dieselbe Tabelle, in die ein anderer "Lizenz" schreibt.
+ * Sprachen: ein Partner, der auf Englisch angefangen hat, schreibt "Arasul subscription" in
+ * dieselbe Tabelle, in die ein anderer "Arasul-Abo" schreibt.
  */
 const PURCHASES = [
   {
-    id: "license",
-    match: /^(lizenz|licen[cs]e)/i,
-    label: t("Licence, one-off", "Lizenz, einmalig"),
+    id: "subscription",
+    match: /^(arasul[- ]?)?(abo|subscription)\b/i,
+    strip: /^(arasul[- ]?)?(abo|subscription),?\s*(monatlich|monthly)?,?\s*/i,
+    label: t("Arasul subscription, monthly", "Arasul-Abo, monatlich"),
     blocking: true,
-    without: t("no licence line item", "keine Lizenzposition"),
-  },
-  {
-    id: "maintenance",
-    match: /^(wartung|maintenance)/i,
-    label: t("Maintenance, yearly", "Wartung, jährlich"),
-    blocking: true,
-    without: t(
-      "no maintenance, neither year 1 nor from year 2",
-      "keine Wartung, weder Jahr 1 noch ab Jahr 2"
-    ),
+    many: true,
+    without: t("no subscription item, and Arasul is a recurring one", "keine Aboposition, und Arasul ist ein laufender Posten"),
   },
   {
     id: "hardware",
     match: /^hardware/i,
+    strip: /^hardware,?\s*/i,
     label: t("Hardware per type", "Hardware je Typ"),
     blocking: true,
     many: true,
@@ -237,6 +231,8 @@ function purchaseRows(text) {
 }
 
 const rows = purchaseRows(body);
+// Zeilen aus der Zeit vor dem Abo. Sie zählen nicht mit, und das Blatt sagt es.
+const retired = rows.filter((row) => /^(lizenz|licen[cs]e|wartung|maintenance)/i.test(row.position) && isSet(row.value)).map((row) => row.position);
 
 const purchases = PURCHASES.map((entry) => {
   const matching = rows.filter((row) => entry.match.test(row.position));
@@ -253,7 +249,7 @@ const purchases = PURCHASES.map((entry) => {
     value: filled.length
       ? entry.many
         ? filled
-            .map((row) => `${row.position.replace(/^hardware,?\s*/i, "")} ${row.value}`)
+            .map((row) => `${row.position.replace(entry.strip, "")} ${row.value}`.trim())
             .join(", ")
         : filled[0].value
       : "",
@@ -291,6 +287,7 @@ if (arg.json) {
         missing: missing.map((item) => item.key),
         stale: stale.map((item) => item.key),
         undated: undated.map((item) => item.key),
+        retired,
       },
       null,
       2
@@ -338,15 +335,15 @@ function section(title, items) {
 
 section(t("Your own rates, you know them yourself", "Eigene Sätze, die kennst du selbst"), rates);
 section(
-  t("Purchase prices, they stand in the partner portal", "Einkaufspreise, die stehen im Partnerportal"),
+  t("Purchase prices, you look them up", "Einkaufspreise, die siehst du nach"),
   purchases
 );
 
 if (missing.length === 0) {
   out.push(
     t(
-      "All ten numbers are there. Nothing has to be asked for an offer.",
-      "Alle zehn Zahlen liegen vor. Für ein Angebot muss nichts erfragt werden."
+      "All nine numbers are there. Nothing has to be asked for an offer.",
+      "Alle neun Zahlen liegen vor. Für ein Angebot muss nichts erfragt werden."
     )
   );
 } else {
@@ -388,6 +385,16 @@ if (undated.length) {
         "A number without a date cannot be checked for currency.",
       `Ohne Stand-Datum: ${undated.map((item) => item.label).join(", ")}. ` +
         "Eine Zahl ohne Datum lässt sich nicht auf Aktualität prüfen."
+    )
+  );
+}
+
+if (retired.length) {
+  out.push(
+    "",
+    t(
+      `No longer used: ${retired.join(", ")}. Arasul is a subscription per company now, updates included. Replace the lines with "Arasul subscription, monthly, <stage>".`,
+      `Gilt nicht mehr: ${retired.join(", ")}. Arasul ist jetzt ein Abo je Firma, Updates enthalten. Ersetz die Zeilen durch "Arasul-Abo, monatlich, <Stufe>".`
     )
   );
 }

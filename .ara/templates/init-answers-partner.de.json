@@ -61,6 +61,7 @@
   "backup_repo": "",
   "first_device": "",
   "first_device_state": "none",
+  "users": "",
   "first_app": "",
   "about": "Du richtest seit zehn Jahren Server und Netze bei kleinen Betrieben ein und verkaufst das selbst. Software schreibst du nicht, du willst wissen, was ein Schritt tut, nicht wie er innen aussieht.",
   "working": "Du willst Ergebnis und einen Satz Begründung, nicht mehr. Änderungen an Kundengeräten bestätigst du einzeln, auch die kleinen.",

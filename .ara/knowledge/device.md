@@ -51,7 +51,7 @@ The rule is in `AGENTS.md`, "Every command asks to full depth". Read what the de
 - How it is reached: address, SSH user, port, the name of the key, and from where.
 - What it is for: which workload, how many people, which apps. That decides the verdict.
 - The verdict: supported, soon, not suitable, and what follows from it.
-- Arasul: whether a bought token or licence code exists. Asked once, a no stays noted.
+- Arasul: whether an installation code already exists, and otherwise which stage fits. Asked once, a no stays noted.
 - How far the setup is: the phase in the runsheet.
 - For the first employee: who, and with which role.
 - Where the backup goes.
@@ -132,7 +132,7 @@ devices were asked about, and the human can pass that to the product team.
 none of them is a sales pitch: what Arasul would bring in one sentence (login, staging and going
 live for apps, permissions, flows, backup and maintenance), which devices carry it today
 according to the sheets, and a calm sentence on the licence. The kit is under the Apache licence
-2.0 and stays usable without Arasul; what Arasul costs stands under "The token" below, and the
+2.0 and stays usable without Arasul; what Arasul costs stands under "The installation code" below, and the
 tool says it in one sentence.
 
 **Questions about Arasul need no device.** Somebody who tries the kit on their laptop and then
@@ -248,62 +248,68 @@ the kit can read, and a kit key in the file.
 | The device already runs (`arasul: running`) | Only the key is missing: `--deploy-key`, over HTTPS with an administrator account, SSH not needed |
 | The device is supported but empty | `--install arasul`, the key comes afterwards by itself |
 
-### The token
+### The installation code
 
-**The token question comes up here and nowhere else.** At onboarding there is nothing to install,
-so `/init` needs no token, and it does not ask for one either. **There is no command for buying.**
-Not one called kaufen, not one called licence. The way hangs on `/device`, at the place where the verdict
-"supported" falls, and the tool takes it by itself.
+**The kit is free, Arasul on a device is a subscription per company.** So the question for the code
+comes up here and nowhere else: `/init` needs none and does not ask for one. **There is no command for
+buying.** The way hangs on `/device`, at the place where the verdict "supported" falls, and leads in
+one go from the question over the checkout to the installation.
 
-What holds, as of 2026-09-25, and what you may say:
+**Prices and user limits stand in one place in the kit only**, `.ara/tools/lib/plans.mjs`, and their
+source is <https://www.arasul.de/preis>. You name them the way the tool prints them, and write them
+into no file and no procedure. What belongs to the stages:
 
-- **Account and token come from <https://www.arasul.de/kaufen>.** That is the one address.
-- **An account is free of charge and brings exactly one free device token** for personal use.
-  Every further installation and commercial use are bought there. **You name no price**, it
-  stands on the page and nowhere in the kit.
-- The token has the form `ara_` followed by 32 hexadecimal characters. It is a gate in front of
-  the download, and **a bought token is at the same time the licence code**: after the
-  installation the kit exchanges it at the portal for a licence for exactly this device, see
-  "The licence" further down. The token itself never goes onto the device, only the licence.
+- A user is every active account on the device, the administrator's included.
+- The installation code has the form `ara_` followed by 32 hexadecimal characters. It opens the
+  download and unlocks the device. It binds itself to the first device that redeems it, see "The
+  licence". The code itself never goes onto the device, only the licence.
 
 **How it runs, in the interview tool, never in running text:**
 
-1. `/device` delivers the verdict **supported**, nothing of Arasul runs, no token is stored. The
-   tool then says so under "Next steps", with the link. You ask through the interview tool
-   whether Arasul should be installed on this device, with the link in the question and one
-   sentence on what the account brings and that further devices are bought there. Options: yes,
-   no, and the open one.
-2. **Yes:** the human opens the page, creates the account, copies the token and pastes it here.
-   That is all they have to do. You do not fetch the token, you do not open the page for them.
-3. **The pasted token goes in over the pipe, never as an argument**, and you never repeat it in
-   text:
+1. `/device` delivers the verdict **supported**, nothing of Arasul runs, no code is stored. Under
+   "Buying Arasul" the tool lays out the finished question: Start, Team, Firma with price and user
+   limit, and "I already have a code". You ask exactly this question, the recommended stage first. The
+   recommendation follows `users` in the profile, for a customer device the one in the customer's file.
+   If no number stands there, ask for it first and enter it.
+2. **A stage:** `node .ara/tools/device.mjs --licence --stage <start|team|firma>` names the link to the
+   checkout, with `--yearly` for yearly payment. Show the link and offer to open it in the browser; on
+   yes the same call with `--open`. The human pays there, never you.
+3. **Ask for the code.** After the payment it stands on the page, the same one comes by mail. The human
+   pastes it here into the chat.
+4. **The code goes in over the note, never over a command**, and you never repeat it in text. Write it
+   with your file tool into `business/.installation-code`, nothing else in it, and call:
 
    ```
-   printf '%s' "$TOKEN" | node .ara/tools/device.mjs --licence --store
+   node .ara/tools/device.mjs --licence --store
    ```
 
-   The tool checks the form, asks the portal (`GET https://www.arasul.de/api/download?token=<token>&pruefen=1`,
-   without fetching the artifact), stores it under `ARASUL_TOKEN` in the chosen secret store,
-   and says which files an installation fits: supported, and Arasul does not run there. **One
-   file:** it names the call. **Several:** you ask through the interview tool which device it
-   should be. **None:** `/device <name>` first. A refused token comes back with the portal's
-   reason, and nothing is stored.
-4. Then `--install arasul` on the chosen file, as a level 2 intervention, further down.
-5. **No:** it stays noted in the file, nothing else happens, and you do not ask a second time in
-   the same session.
+   The tool reads the note and deletes it at once, also when the code is no good. It checks the form,
+   asks the portal, stores the code under `ARASUL_TOKEN` in the chosen store and says which files an
+   installation fits. **One file:** it names the call. **Several:** you ask which device it should be.
+   **None:** `/device <name>` first. The guard blocks every command that carries a code.
+5. Then `--install arasul` on the chosen file, as a level 2 intervention, further down.
+6. **No:** it stays noted in the file, nothing else happens, and you do not ask a second time in the
+   same session.
 
-**Somebody asks by themselves about buying, a licence or a token**, in any words and without a
-device in the sentence: the same way, and they need no command for it.
+**What can go wrong**, and the tool says one sentence and the next step for each case:
 
-```
-node .ara/tools/device.mjs --licence
-```
+| Case | What it means | What helps |
+|---|---|---|
+| The form is wrong | copied incompletely | paste it completely once more |
+| `token_ungueltig` | mistyped, withdrawn or not paid yet; the portal does not tell these apart | copy it again; with a direct debit wait a few days, then the same code works |
+| `wartung_beendet` | the subscription has ended | renew it at <https://www.arasul.de/portal> or buy a new one |
+| `artefakt_fehlt`, `quelle_weg` | the code holds and gets stored, only the download does not work right now | the same installation in a few minutes |
+| `dienst_aus`, no answer | says nothing about the code | later again, check the connection |
+| bound to another device | only shows when unlocking, after the installation | see "The licence" |
 
-That says whether a token is stored, shows the link and the sentences from above, and lists
-which files an installation would fit. From there it is step 1: ask through the interview tool,
-wait for the token, `--licence --store`, then the question which device, when there are several.
+**Somebody asks by themselves about buying, a licence or a code**, in any words and without a device in
+the sentence: the same way, `node .ara/tools/device.mjs --licence`. If a code is already stored and a
+further device is to come, `--licence --buy`.
 
-You never read the token out yourself and never display its value. `node .ara/tools/secrets.mjs
+**In a cloud session** buying works, installing does not. The human pastes the code only on their
+computer, here it would be gone with the session.
+
+You never read the code out yourself and never display its value. `node .ara/tools/secrets.mjs
 --show` says whether one is stored, without the value.
 
 ### The sequence
@@ -315,14 +321,14 @@ node .ara/tools/device.mjs --name <device> --install arasul --net-name werk2
 
 That is a **level 2 intervention**, and it takes a while. Name intent, target and way back
 beforehand and have it confirmed. The tool stops at five points beforehand, and each is a no and
-not a maybe: no connection, no supported device, a running platform, no Docker, no token. Then it
-starts:
+not a maybe: no connection, no supported device, a running platform, no Docker, no installation code.
+Then it starts:
 
-1. **The installer is fetched**, over `www.arasul.de/api/download` with the token, and lands as a
+1. **The installer is fetched**, over `www.arasul.de/api/download` with the installation code, and lands as a
    mirror in `.ara/mirror/`, with version and source in `STATE.json`. **The mirror comes into being
    exactly here and nowhere else.**
 2. **It is pushed to the device**, over the already checked SSH connection, to
-   `$HOME/arasul-<version>`, and unpacked there. The token stays on the partner's computer.
+   `$HOME/arasul-<version>`, and unpacked there. The code stays on the computer that installs.
 3. **The installer runs on the device.** What it is called the artifact says itself in
    `arasul-release.json`; the kit reads it there and does not guess, and it reads the version there
    too. It is called with a start password and a network name, because **only then do network name,
@@ -491,49 +497,54 @@ whoever wants that does it on the device, as the administrator it belongs to.
 
 ### The licence
 
-**A device without a licence runs on community**, without an end date, with limits on
-accounts and apps. **The bought licence has no limits** (level professional), paid once and
-unlimited in time; only the updates hang on maintenance. Those are the levels you may name,
-no number with them. Which limits a particular device has right now the device says itself,
-and the tool shows it.
+**A device without a licence runs on community**, with limits on accounts and apps. **The subscription
+lifts them**, up to the user limit of the stage, and holds as long as it runs: updates are included, a
+separate maintenance of the product is not for sale. Which limits a particular device has right now the
+device says itself, and the tool shows it.
 
-**After `--install arasul` the tool unlocks the device by itself**, with the stored token:
+**What happens at the end of a subscription** you say like this when asked: Arasul runs in full for 30
+more days, after that the data can still be read and exported but no longer edited. Nothing is lost.
+Binding is what the terms on arasul.de say.
+
+**After `--install arasul` the tool unlocks the device by itself**, with the stored installation code:
 
 1. **Fingerprint from the device**, over SSH: `lizenz-geraet.sh fingerabdruck`. The script
    belongs to the platform, the kit looks for it in the highest version folder and guesses
    no path.
-2. **Licence from the portal**: `POST https://www.arasul.de/api/license/issue` with token and
-   fingerprint. The first time, the portal binds the token to this fingerprint.
+2. **Licence from the portal**: `POST https://www.arasul.de/api/license/issue` with code and
+   fingerprint. The first time, the portal binds the code to this fingerprint.
 3. **Played in on the device**: `lizenz-geraet.sh einspielen`, the licence over standard
    input, never as an argument.
 4. **Read back**: `lizenz-geraet.sh status`, level and limits as the device reports them.
    The level lands in the file under `license`, the step in the file's log.
 
-**A free token is no error.** The portal answers `nicht_bezahlt`, the device stays on
-community, and the tool says in one sentence what community means, with the limits from the
-device. Then you ask through the interview tool whether there is a bought code. The
-confirmation of the installation includes the unlocking: say beforehand that a bought token
-gets bound to this device in the process.
+The licence carries the end of the paid period, and the tool names it. After an extension the same call
+fetches the new file. The confirmation of the installation includes the unlocking: say beforehand that
+the code gets bound to this device in the process.
+
+**A code without a payment is no error.** The portal answers `nicht_bezahlt`, the device stays on
+community, and the tool says in one sentence what that means. Then you offer the purchase dialog,
+`--licence --buy`.
 
 **On a device where Arasul already runs** it is a call of its own, a level 2 intervention,
-because a bought code gets bound to this device:
+because the code gets bound to this device:
 
 ```
 node .ara/tools/device.mjs --name <device> --license
-printf '%s' "$CODE" | node .ara/tools/device.mjs --name <device> --license --pipe
+node .ara/tools/device.mjs --name <device> --license --pipe
 ```
 
-Without `--pipe` it takes the stored token, with `--pipe` the pasted code, which holds for
+Without `--pipe` it takes the stored code, with `--pipe` the pasted one from the note, which holds for
 this call only and is not stored. Without either it only reads the level and changes nothing.
 Without `--name`, `--licence` stays the buying way from above.
 
 **What the portal refuses, the tool says with the way out**, following the website's
 contract: `token_unbekannt` (the code does not exist), `anderes_geraet` (the code is bound to
-another device: in the portal under licences "Gerätewechsel freigeben", or the code that
-belongs to this device), `zu_viele_anfragen` (wait a minute), `dienst_aus` (again later).
-**A partner with several customer devices needs one code per device**: a code binds itself to
-the first device that redeems it. The installation itself still counts as done, the device
-runs on community until the right code is played in.
+another device: at <https://www.arasul.de/portal> "Gerät lösen", or a subscription of its own for this
+one), `abo_offen` (the last payment is open), `abo_beendet` (renew), `zu_viele_anfragen` (wait a
+minute), `dienst_aus` (again later). **A partner with several customers needs one subscription per
+customer and one code per device.** The installation itself still counts as done, the device runs on
+community until the right code is played in.
 
 **The kit never displays code or licence**: not on the screen, not in the file, not in the
 JSON, not as an argument on the device. Removing a licence again is the business of the

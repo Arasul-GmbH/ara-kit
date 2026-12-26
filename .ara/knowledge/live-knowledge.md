@@ -48,7 +48,7 @@ root directory, help section). Read them up there instead of using them from mem
 ## Source 3: the mirror, that is the artifact
 
 Under `.ara/mirror/` lies the installation artifact: what `arasul.de/api/download` delivered
-with the token, together with version and source in `STATE.json`.
+with the installation code, together with version and source in `STATE.json`.
 
 ```
 node .ara/tools/mirror.mjs --show      # what is there, from when, from which source
@@ -57,11 +57,11 @@ node .ara/tools/mirror.mjs --refresh   # fetch again
 ```
 
 **It comes into being at the installation** (`/device` with `--install arasul`) and not
-otherwise. Without a token no artifact, then you say so and carry on without product statements.
+otherwise. Without an installation code no artifact, then you say so and carry on without product statements.
 
 **The manuals are on the device too.** A device with Arasul carries the folder it was installed
 from, `docs/` included, in the version that runs there. The kit reads them over SSH, without a
-token and without a mirror, also on a device somebody else installed:
+code and without a mirror, also on a device somebody else installed:
 
 ```
 node .ara/tools/mirror.mjs --docs --device <device>                  # which manuals lie there

@@ -15,16 +15,16 @@ node .ara/tools/calculation.mjs
 Das ist der Anfang jedes Laufs. Was schon dasteht, wird nicht erfragt, sondern zur
 Bestätigung vorgelesen. Gefragt wird nur nach dem, was fehlt oder alt geworden ist.
 
-Zehn Zahlen gehören ins Blatt. Sieben kennt der Partner selbst, drei stehen im
-Partnerportal. Darum zwei getrennte Runden, jede gebündelt im Interview-Werkzeug: für die
+Neun Zahlen gehören ins Blatt. Sieben kennt der Partner selbst, zwei muss er nachsehen: das
+Arasul-Abo je Stufe und die Hardware. Darum zwei getrennte Runden, jede gebündelt im Interview-Werkzeug: für die
 eigenen Sätze muss er nirgends nachsehen, für die Einkaufspreise schon.
 
-**Ohne Portal geht die halbe Runde trotzdem.** Hat er die Einkaufspreise gerade nicht zur
+**Ohne Einkaufspreise geht die halbe Runde trotzdem.** Hat er die Einkaufspreise gerade nicht zur
 Hand, trägst du die eigenen Sätze ein und sagst am Ende, was deshalb noch nicht geht. Ein
 halb gefülltes Blatt ist besser als eine abgebrochene Runde.
 
 **Jede Zahl bekommt ein Stand-Datum.** Die eigenen Sätze zusammen unter `rates_asof`, jeder
-Einkaufspreis in seiner Zeile, und zwar mit dem Datum, an dem er im Portal stand.
+Einkaufspreis in seiner Zeile, und zwar mit dem Datum, an dem er dort stand.
 
 ## Zwei Grenzen
 
@@ -39,8 +39,8 @@ die Marge zurückrechnen lässt.
 ## Zum Schluss
 
 Noch einmal `node .ara/tools/calculation.mjs`, dann in zwei bis drei Zeilen: was jetzt
-liegt, was fehlt und was deshalb nicht geht. Konkret. „Ohne Einkaufspreis der Wartung
-keine Wartungsposition" ist brauchbar, „einiges fehlt" nicht.
+liegt, was fehlt und was deshalb nicht geht. Konkret. „Ohne Einkaufspreis des Abos
+keine Aboposition" ist brauchbar, „einiges fehlt" nicht.
 
 Soll direkt danach gerechnet werden, ist der nächste Schritt `/offer <kunde>`.
 

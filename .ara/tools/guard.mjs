@@ -87,6 +87,11 @@ const REGELN = [
     muster: /token=[A-Za-z0-9_\-.]{8,}/i,
     grund: "Ein Zugangstoken steht im Klartext im Befehl und landet damit in der Prozessliste und im Protokoll. Nutz stattdessen node .ara/tools/mirror.mjs.",
   },
+  {
+    muster: /\bara_[0-9a-f]{32}\b/i,
+    grund:
+      "Ein Installationscode steht im Klartext im Befehl. Schreib ihn mit deinem Dateiwerkzeug nach business/.installation-code und ruf node .ara/tools/device.mjs --licence --store auf, das liest den Zettel und löscht ihn.",
+  },
 ];
 
 function pruefe(befehl) {

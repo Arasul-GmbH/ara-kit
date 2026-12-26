@@ -17,10 +17,10 @@
  * `--docs` is the way to everything the kit does not know itself: admin handbook,
  * API reference, delivery. The kit copies nothing out of them, it says where they
  * stand. With `--device` it reads them where Arasul runs, over SSH, from the folder
- * the running platform was started from: that works without a token and without a
+ * the running platform was started from: that works without a code and without a
  * mirror, also on a device somebody else installed, and it is the version that runs.
  *
- * The token comes from the chosen secret store and is never printed or passed as an
+ * The installation code comes from the chosen secret store and is never printed or passed as an
  * argument to another process.
  *
  * === deutsch ===
@@ -42,11 +42,11 @@
  * `--docs` ist der Weg zu allem, was das Kit selbst nicht weiß: Admin-Handbuch,
  * API-Referenz, Auslieferung. Das Kit schreibt daraus nichts ab, es sagt, wo es
  * steht. Mit `--device` liest es sie dort, wo Arasul läuft, über SSH, aus dem
- * Ordner, aus dem die laufende Plattform gestartet wurde: das geht ohne Token und
+ * Ordner, aus dem die laufende Plattform gestartet wurde: das geht ohne Code und
  * ohne Spiegel, auch an einem Gerät, das jemand anders installiert hat, und es ist
  * die Fassung, die dort läuft.
  *
- * Das Token kommt aus der gewählten Geheimnis-Ablage und wird niemals ausgegeben
+ * Der Installationscode kommt aus der gewählten Geheimnis-Ablage und wird niemals ausgegeben
  * oder als Argument an einen anderen Prozess übergeben.
  */
 
@@ -58,7 +58,7 @@ import { t } from "./lib/i18n.mjs";
 import { ROOT, fail, helpOnly, parseArgs, readDevice, sshArgs } from "./lib/kit.mjs";
 import { APPLEDOUBLE, packEnv, releaseVersion } from "./lib/install.mjs";
 import { getSecret } from "./lib/secrets.mjs";
-import { STORE_CALL, buyLines, portalBase } from "./lib/licence.mjs";
+import { CODE_REFUSED, buyLines, codeAdvice, peopleOnFile, portalBase } from "./lib/licence.mjs";
 import { FIND_DOCS } from "./lib/upgrade.mjs";
 
 // ARA_MIRROR weicht vom Standardort ab. Wird vom Selbsttest genutzt, damit er
@@ -87,26 +87,18 @@ async function fetchMirror(base, token) {
 
   const response = await fetch(url, { redirect: "follow" });
   if (!response.ok) {
-    // Das Portal begründet Ablehnungen im Klartext, etwa ein beendetes
-    // Wartungs-Abo. Diese Begründung ist wertvoller als eine Statusnummer.
-    let reason = "";
+    // Das Portal antwortet mit JSON und einem Fehlernamen, und je Name gibt es einen Satz mit
+    // dem nächsten Schritt. Alles andere ist Text, etwa von einem Proxy, und geht so weiter.
+    const text = (await response.text().catch(() => "")).trim();
+    let error = null;
     try {
-      reason = (await response.text()).trim();
+      error = JSON.parse(text)?.fehler ?? null;
     } catch {
-      /* ohne Text bleibt die Statusnummer */
+      if (text && text.length < 400 && !text.startsWith("<")) throw new Error(text);
     }
-    if (reason) throw new Error(reason);
-    if (response.status === 401 || response.status === 403) {
-      throw new Error(
-        t(
-          "The portal refused the token. Under devices at https://www.arasul.de/kaufen stands which tokens hold.",
-          "Das Portal hat den Token abgelehnt. Unter Geräte auf https://www.arasul.de/kaufen steht, welche Token gelten."
-        )
-      );
-    }
-    throw new Error(
-      t(`The portal answers with status ${response.status}.`, `Das Portal antwortet mit Status ${response.status}.`)
-    );
+    const refusal = new Error(codeAdvice(error, response.status));
+    refusal.refused = CODE_REFUSED.includes(error);
+    throw refusal;
   }
   if (!response.body) throw new Error(t("The portal's answer was empty.", "Die Antwort des Portals war leer."));
 
@@ -204,7 +196,7 @@ if (arg.show) {
     );
   }
   lines.push(
-    t(`- Download token stored: ${token ? "yes" : "no"}`, `- Download-Token hinterlegt: ${token ? "ja" : "nein"}`)
+    t(`- Installation code stored: ${token ? "yes" : "no"}`, `- Installationscode hinterlegt: ${token ? "ja" : "nein"}`)
   );
   if (state) {
     lines.push(
@@ -249,7 +241,7 @@ function docs(dir, depth = 0) {
  * denen das Kit auch sonst sucht. Am 25.09.2026 lagen am Orin 0.3.0, 0.4.0 und
  * 0.8.0 nebeneinander, und nur einer davon lief.
  *
- * Ein Fremdtest am 25.09.2026 kam ohne Token an ein Gerät, das jemand anders
+ * Ein Fremdtest am 25.09.2026 kam ohne Code an ein Gerät, das jemand anders
  * installiert hatte, und `--docs` sagte „Es gibt keinen Spiegel". Die Doku lag
  * die ganze Zeit am Gerät; er fand sie auf eigene Faust.
  */
@@ -359,14 +351,14 @@ if (arg.docs) {
     console.log(
       t(
         "There is no mirror here. The manuals lie on every device with Arasul as well, in the version that runs\n" +
-          "there, and the kit reads them over SSH, without a token:\n" +
+          "there, and the kit reads them over SSH, without a code:\n" +
           "  node .ara/tools/mirror.mjs --docs --device <device>\n" +
-          "The mirror itself comes into being at the installation (device.mjs --install arasul) or with a token:\n" +
+          "The mirror itself comes into being at the installation (device.mjs --install arasul) or with a stored installation code:\n" +
           "  node .ara/tools/mirror.mjs --refresh",
         "Hier gibt es keinen Spiegel. Die Anleitungen liegen auch an jedem Gerät mit Arasul, in der Fassung, die\n" +
-          "dort läuft, und das Kit liest sie über SSH, ohne Token:\n" +
+          "dort läuft, und das Kit liest sie über SSH, ohne Code:\n" +
           "  node .ara/tools/mirror.mjs --docs --device <gerät>\n" +
-          "Der Spiegel selbst entsteht bei der Installation (device.mjs --install arasul) oder mit einem Token:\n" +
+          "Der Spiegel selbst entsteht bei der Installation (device.mjs --install arasul) oder mit einem hinterlegten Installationscode:\n" +
           "  node .ara/tools/mirror.mjs --refresh"
       )
     );
@@ -401,15 +393,13 @@ if (arg.docs) {
 if (!token) {
   console.log(
     t(
-      "No token stored. Without one the portal does not deliver the installer.\n" +
-        buyLines().join("\n") +
+      "No installation code stored. Without one the portal does not deliver the installer.\n" +
+        buyLines(peopleOnFile()).join("\n") +
         "\n" +
-        `Hand it in with: ${STORE_CALL}\n` +
         "Without the artifact everything works except the installation and statements about the product.",
-      "Kein Token hinterlegt. Ohne einen liefert das Portal den Installer nicht aus.\n" +
-        buyLines().join("\n") +
+      "Kein Installationscode hinterlegt. Ohne einen liefert das Portal den Installer nicht aus.\n" +
+        buyLines(peopleOnFile()).join("\n") +
         "\n" +
-        `Hineingeben mit: ${STORE_CALL}\n` +
         "Ohne Artefakt funktioniert alles außer der Installation und Aussagen über das Produkt."
     )
   );
@@ -442,5 +432,7 @@ try {
   );
 } catch (error) {
   console.log(t(`The mirror could not be fetched.\n${error.message}`, `Spiegel konnte nicht geholt werden.\n${error.message}`));
+  // Hilft nur ein anderer Code, gehört die Frage nach der Stufe gleich dazu.
+  if (error.refused) console.log(`\n${buyLines(peopleOnFile()).join("\n")}`);
   process.exit(1);
 }

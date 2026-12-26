@@ -201,6 +201,8 @@ import {
 import { isVariant, variantOf } from "./lib/i18n.mjs";
 import { compareVersions, contractOf, entriesSince, parseChangelog, standBlock } from "./lib/version.mjs";
 import { ISSUE_PATH, TOKEN_SHAPE, cleanToken, tokenShape, unlock, unlockLines } from "./lib/licence.mjs";
+import { pack, parse as parseCarry, unpack } from "./lib/carry.mjs";
+import { PLANS, recommendPlan } from "./lib/plans.mjs";
 import { keychainAvailable } from "./lib/secrets.mjs";
 
 helpOnly(import.meta.url);
@@ -548,6 +550,9 @@ check("Riegel blockiert zerstörerische Befehle", () => {
     "cat .env",
     "cat ~/.ssh/id_ed25519",
     "curl https://arasul.de/api/download?token=geheim12345",
+    // Ein Installationscode steht nie in einem Befehl, auch nicht in einer Leitung.
+    `printf '%s' "ara_${"0123456789abcdef".repeat(2)}" | node .ara/tools/device.mjs --licence --store`,
+    `echo ara_${"A".repeat(32)} > business/.installation-code`,
     // Der Befehl steht als Text in einem Werkzeugaufruf: die Anführungszeichen dürfen
     // nicht an der Regel vorbeiführen.
     'node .ara/tools/remote.mjs --device orin --command "rm -rf /"',
@@ -613,6 +618,8 @@ check("Riegel lässt normale Arbeit durch", () => {
     "git add .env.example",
     'grep -n "\\.env" .gitignore',
     'node -e "console.log(1 + 1)"',
+    "node .ara/tools/device.mjs --licence --store",
+    "node .ara/tools/device.mjs --licence --stage team --open",
   ];
   for (const command of good) {
     const run = tool("guard.mjs", [], JSON.stringify({ tool_input: { command } }));
@@ -1483,7 +1490,7 @@ check("Ein Rechner ohne passendes Gerät endet hilfreich", () => {
     }
     assert(/Fragen zu Arasul/.test(run.stdout), "Fragen zu Arasul werden nicht angeboten");
     assert(/Apache-Lizenz 2\.0/.test(run.stdout), "die Lizenz des Kits wird nicht genannt");
-    assert(/ein Gerät damit läuft auf community/.test(run.stdout), "der Satz zum Token fehlt");
+    assert(/als Abo je Firma/.test(run.stdout), "der Satz zum Abo fehlt");
     // Ruhig heißt: kein zweiter Anlauf. Was Arasul brächte, steht genau einmal da.
     const werbung = run.stdout.split("Mit Arasul bekäme").length - 1;
     assert(werbung === 1, `der Satz über Arasul steht ${werbung} mal da`);
@@ -1560,15 +1567,17 @@ await checkAsync("Der Kaufweg: eingefügter Token wird geprüft, hinterlegt, und
     });
   try {
     // Ohne Token: der Link, die Sätze, und die Aufforderung, im Interview zu fragen.
+    // Die Preise stehen in lib/plans.mjs, und der Dialog nennt genau sie.
     let run = await toolAsync("device.mjs", ["--licence"], env);
     assert(run.status === 0, `--licence fehlgeschlagen: ${run.stderr}`);
     assert(/keiner hinterlegt/.test(run.stdout), `es wird nicht gesagt, dass kein Token liegt:\n${run.stdout}`);
     assert(run.stdout.includes("https://www.arasul.de/preis"), "der Link zu Konto und Token fehlt");
-    assert(/genau einen kostenlosen Geräte-Token/.test(run.stdout), "was das Konto bringt, fehlt");
-    // K21: keine Preise im Kit, die stehen auf der Seite.
-    assert(!/Euro netto/.test(run.stdout), `das Kit nennt einen Preis:\n${run.stdout}`);
-    assert(/Was das kostet, steht auf der Seite/.test(run.stdout), "wo der Preis steht, fehlt");
-    assert(/zugleich der Lizenzcode/.test(run.stdout), "dass ein gekaufter Token der Lizenzcode ist, fehlt");
+    for (const plan of PLANS) {
+      const zeile = `${plan.month} Euro netto im Monat, ${plan.users ? `bis ${plan.users} Nutzer` : "ohne Nutzergrenze"}`;
+      assert(run.stdout.includes(plan.name) && run.stdout.includes(zeile), `Stufe ${plan.name} fehlt mit Preis und Grenze:\n${run.stdout}`);
+    }
+    assert(/Ich habe schon einen Code/.test(run.stdout), "die Antwort für einen vorhandenen Code fehlt");
+    assert(/gilt die Seite/.test(run.stdout), "dass die Seite die Quelle ist, fehlt");
     assert(/Interview-Werkzeug/.test(run.stdout), "die Frage läuft nicht über das Interview-Werkzeug");
     assert(/--licence --store/.test(run.stdout), "der Weg für den eingefügten Token fehlt");
     assert(gesehen.length === 0, "ohne Token wurde das Portal gefragt");
@@ -1576,14 +1585,15 @@ await checkAsync("Der Kaufweg: eingefügter Token wird geprüft, hinterlegt, und
     // Falsche Form: kein Portal, keine Ablage.
     run = await store("ara_kaputt");
     assert(run.status !== 0, "ein Token falscher Form wurde angenommen");
-    assert(/kein Geräte-Token/.test(run.stderr), `die Form wird nicht benannt: ${run.stderr}`);
+    assert(/kein Installationscode/.test(run.stderr), `die Form wird nicht benannt: ${run.stderr}`);
     assert(gesehen.length === 0, "bei falscher Form wurde das Portal gefragt");
     assert(!/ARASUL_TOKEN/.test(readFileSync(envFile, "utf8")), "ein Token falscher Form wurde hinterlegt");
 
     // Abgelehnt: die Begründung des Portals, und nichts hinterlegt.
     run = await store(widerrufen);
     assert(run.status !== 0, "ein abgelehnter Token wurde angenommen");
-    assert(/token_ungueltig/.test(run.stderr), `die Begründung des Portals fehlt: ${run.stderr}`);
+    assert(/nimmt diesen Installationscode nicht an/.test(run.stderr) && /Als Nächstes/.test(run.stderr), `Grund oder nächster Schritt fehlt: ${run.stderr}`);
+    assert(!run.stderr.includes(widerrufen), "der abgelehnte Code steht in der Ausgabe");
     assert(gesehen.length === 1 && gesehen[0].pruefen === "1", "die Prüfung lief nicht mit pruefen=1");
     assert(!/ARASUL_TOKEN/.test(readFileSync(envFile, "utf8")), "ein abgelehnter Token wurde hinterlegt");
 
@@ -1593,7 +1603,7 @@ await checkAsync("Der Kaufweg: eingefügter Token wird geprüft, hinterlegt, und
     assert(new RegExp(`^ARASUL_TOKEN=${gueltig}$`, "m").test(readFileSync(envFile, "utf8")), "der Token liegt nicht in der Ablage");
     assert(!run.stdout.includes(gueltig) && !run.stderr.includes(gueltig), "der Token steht in der Ausgabe");
     assert(/geprüft und hinterlegt/.test(run.stdout), `es wird nicht gesagt, dass er liegt:\n${run.stdout}`);
-    assert(/Typ device.*Artefakt bereit/.test(run.stdout), "die Antwort des Portals wird nicht wiedergegeben");
+    assert(/bestätigt den Installationscode.*kostenloser ohne Abo/.test(run.stdout), "die Antwort des Portals wird nicht wiedergegeben");
     assert(/noch keine Akte/.test(run.stdout), "ohne Akte fehlt der Hinweis auf /device");
 
     // Eine passende Akte: das Werkzeug nennt sie und den Aufruf.
@@ -1632,6 +1642,17 @@ await checkAsync("Die Freischaltung: Fingerabdruck, Portal, einspielen, Stufe, u
   const bezahlt = "ara_" + "a".repeat(32);
   const kostenlos = "ara_" + "b".repeat(32);
   const gebunden = "ara_" + "c".repeat(32);
+  // Jede weitere Ablehnung aus docs/api-license.md: Status, Name, und was der Satz sagen muss.
+  const ablehnungen = [
+    [400, "anfrage_ungueltig", /nicht lesen/],
+    [402, "abo_offen", /noch offen/],
+    [403, "abo_beendet", /beendet.*erneuern/],
+    [429, "zu_viele_anfragen", /eine Minute warten/],
+    [503, "dienst_aus", /später noch einmal/],
+  ];
+  const abgelehnt = Object.fromEntries(
+    ablehnungen.map(([status, fehler], n) => ["ara_" + String(n + 1).repeat(32), [status, { ok: false, fehler, meldung: "Meldung." }]])
+  );
   const lizenz = "eyJ0aWVyIjoicHJvZmVzc2lvbmFsIn0.c2lnbmF0dXJfZ2VoZWlt";
   const fingerabdruck = "0123456789abcdef0123456789abcdef";
   const anfragen = [];
@@ -1645,7 +1666,8 @@ await checkAsync("Die Freischaltung: Fingerabdruck, Portal, einspielen, Stufe, u
         response.writeHead(status, { "Content-Type": "application/json" });
         response.end(JSON.stringify(objekt));
       };
-      if (daten.token === bezahlt) return antworte(200, { license: lizenz, tier: "professional", customer: "Muster GmbH" });
+      if (daten.token === bezahlt) return antworte(200, { license: lizenz, tier: "professional", customer: "Muster GmbH", art: "abo", expires_at: "2027-01-26T00:00:00.000Z" });
+      if (abgelehnt[daten.token]) return antworte(...abgelehnt[daten.token]);
       if (daten.token === kostenlos) return antworte(403, { ok: false, fehler: "nicht_bezahlt", meldung: "Kostenloser Token." });
       if (daten.token === gebunden) return antworte(409, { ok: false, fehler: "anderes_geraet", meldung: "Anderes Gerät." });
       return antworte(401, { ok: false, fehler: "token_unbekannt", meldung: "Unbekannt." });
@@ -1689,6 +1711,18 @@ await checkAsync("Die Freischaltung: Fingerabdruck, Portal, einspielen, Stufe, u
     assert(/freigeschaltet, Stufe professional, für Muster GmbH/.test(zeilen), `Stufe fehlt:\n${zeilen}`);
     assert(/Konten 2 belegt, ohne Grenze, Apps 1 belegt, ohne Grenze/.test(zeilen), `Grenzen fehlen:\n${zeilen}`);
     assert(sauber(JSON.stringify(r) + zeilen, bezahlt, lizenz), "Code oder Lizenz stehen im Ergebnis");
+    assert(/Bezahlt bis 2027-01-26/.test(zeilen), `das Ende des bezahlten Zeitraums fehlt:\n${zeilen}`);
+
+    // Jede andere Ablehnung: ein Satz, der nächste Schritt, nichts eingespielt, kein Code.
+    for (const [n, [, fehler, satz]] of ablehnungen.entries()) {
+      const code = "ara_" + String(n + 1).repeat(32);
+      const g2 = geraet();
+      const r2 = await unlock({ run: g2.run, token: code, again, base });
+      assert(!r2.ok && r2.portal.error === fehler, `${fehler} nicht erkannt: ${JSON.stringify(r2)}`);
+      assert(satz.test(r2.message) && /Als Nächstes/.test(r2.message), `${fehler}: Satz oder Schritt fehlt: ${r2.message}`);
+      assert(!g2.aufrufe.some((a) => a.befehl === "einspielen"), `${fehler}: trotzdem eingespielt`);
+      assert(sauber(JSON.stringify(r2), code), `${fehler}: der Code steht im Ergebnis`);
+    }
 
     // Kostenlos: kein Fehler, community, ein Satz dazu, nichts eingespielt.
     g = geraet();
@@ -1696,7 +1730,7 @@ await checkAsync("Die Freischaltung: Fingerabdruck, Portal, einspielen, Stufe, u
     assert(r.ok && r.outcome === "community" && r.reason === "not_paid", `kostenlos endet nicht auf community: ${JSON.stringify(r)}`);
     assert(!g.aufrufe.some((a) => a.befehl === "einspielen"), "ein kostenloser Token hat etwas eingespielt");
     zeilen = unlockLines(r, { place: "orin", again }).join("\n");
-    assert(/läuft auf community\. Der Code ist ein kostenloser/.test(zeilen), `kostenlos wird nicht benannt:\n${zeilen}`);
+    assert(/läuft auf community\. Zu diesem Installationscode liegt dem Portal keine Zahlung vor/.test(zeilen), `kostenlos wird nicht benannt:\n${zeilen}`);
     assert(/Community heißt: dieses Gerät trägt bis zu 3 Konten und 3 Apps/.test(zeilen), `was community heißt, fehlt:\n${zeilen}`);
     assert(/Interview-Werkzeug/.test(zeilen) && /--license --pipe/.test(zeilen), "der Weg zum gekauften Code fehlt");
     assert(sauber(zeilen, kostenlos), "der Code steht in der Ausgabe");
@@ -1711,7 +1745,7 @@ await checkAsync("Die Freischaltung: Fingerabdruck, Portal, einspielen, Stufe, u
     g = geraet();
     r = await unlock({ run: g.run, token: gebunden, again, base });
     assert(!r.ok && r.step === "portal" && r.portal.error === "anderes_geraet", `409 nicht erkannt: ${JSON.stringify(r)}`);
-    assert(/Gerätewechsel freigeben/.test(r.message), "der Weg über das Portal fehlt");
+    assert(/Gerät lösen/.test(r.message) && /arasul\.de\/portal/.test(r.message), "der Weg über das Portal fehlt");
     assert(!g.aufrufe.some((a) => a.befehl === "einspielen"), "bei 409 wurde eingespielt");
 
     // Unbekannt: 401 mit Meldung.
@@ -1732,7 +1766,7 @@ await checkAsync("Die Freischaltung: Fingerabdruck, Portal, einspielen, Stufe, u
     // Portal aus: kein abgelehnter Code, sondern keine Antwort.
     r = await unlock({ run: geraet().run, token: bezahlt, again, base: "http://127.0.0.1:9" });
     assert(!r.ok && r.portal.reachable === false, "ein schweigendes Portal gilt als Ablehnung");
-    return "bezahlt, kostenlos, ohne Code, 409, 401, Ablehnung, kein Fingerabdruck, Portal aus";
+    return "bezahlt, kostenlos, ohne Code, 409, 401, 400, 402, 403, 429, 503, Ablehnung, kein Fingerabdruck, Portal aus";
   } finally {
     server.close();
   }
@@ -1769,13 +1803,15 @@ check("Ein unterstütztes Gerät ohne Token zeigt den Kaufweg, mit Token nicht m
     let run = tool("device.mjs", ["--name", "orin", "--probe", datei], "", { ARA_ENV_FILE: ohne });
     assert(run.status === 0, `Trockenlauf fehlgeschlagen: ${run.stderr}`);
     assert(run.stdout.includes("https://www.arasul.de/preis"), `der Kaufweg fehlt:\n${run.stdout}`);
-    assert(/kein Token hinterlegt/.test(run.stdout), "es wird nicht gesagt, dass kein Token liegt");
+    assert(/kein Installationscode hinterlegt/.test(run.stdout), "es wird nicht gesagt, dass kein Token liegt");
     assert(/Interview-Werkzeug/.test(run.stdout), "die Frage läuft nicht über das Interview-Werkzeug");
     assert(/--licence --store/.test(run.stdout), "der Weg für den eingefügten Token fehlt");
     assert(/Nein heißt/.test(run.stdout), "was ein Nein bedeutet, fehlt");
     assert(!/--install arasul/.test(run.stdout), "ohne Token wird die Installation angeboten");
     run = tool("device.mjs", ["--name", "orin", "--probe", datei, "--json"], "", { ARA_ENV_FILE: ohne });
-    assert(JSON.parse(run.stdout).licence?.token_stored === false, "das JSON sagt nicht, dass kein Token liegt");
+    const licence = JSON.parse(run.stdout).licence;
+    assert(licence?.token_stored === false, "das JSON sagt nicht, dass kein Token liegt");
+    assert(licence.dialog?.options.map((o) => o.id).join() === "start,team,firma,code", "das JSON trägt die fertige Frage nicht");
 
     const mit = join(work, "mit.env");
     writeFileSync(mit, `ARASUL_TOKEN=ara_${"1".repeat(32)}\n`);
@@ -1791,7 +1827,7 @@ check("Ein unterstütztes Gerät ohne Token zeigt den Kaufweg, mit Token nicht m
     run = tool("device.mjs", ["--name", "mac", "--probe", join(work, "mac.txt")], "", { ARA_ENV_FILE: ohne });
     assert(!/Interview-Werkzeug/.test(run.stdout), "ein nicht unterstütztes Gerät bekommt die Kauffrage");
     assert(!/Euro netto/.test(run.stdout), "der Satz zur Lizenz nennt einen Preis");
-    assert(/steht auf der\s+Seite, nicht im Kit/.test(run.stdout), "der Satz zur Lizenz sagt nicht, wo der Preis steht");
+    assert(/arasul\.de\/preis/.test(run.stdout), "der Satz zur Lizenz sagt nicht, wo der Preis steht");
     return "ohne Token Kaufweg, mit Token keiner";
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -2057,8 +2093,8 @@ check("Kalkulationsblatt meldet jede fehlende Zahl mit ihrer Folge", () => {
     assert(/Nachtragen mit \/calculation/.test(run.stdout), "der Weg zum Nachtragen fehlt");
 
     const empty = JSON.parse(tool("calculation.mjs", ["--file", file, "--json"]).stdout);
-    assert(empty.numbers.length === 10, `${empty.numbers.length} Zahlen statt zehn`);
-    assert(empty.missing.length === 10, `${empty.missing.length} von zehn als fehlend erkannt`);
+    assert(empty.numbers.length === 9, `${empty.numbers.length} Zahlen statt neun`);
+    assert(empty.missing.length === 9, `${empty.missing.length} von neun als fehlend erkannt`);
     assert(empty.can_quote === false, "ohne jede Zahl hält sich das Blatt für angebotsreif");
     for (const number of empty.numbers) {
       assert(number.without, `${number.key} nennt keine Folge, "einiges fehlt" reicht nicht`);
@@ -2083,8 +2119,8 @@ check("Kalkulationsblatt meldet jede fehlende Zahl mit ihrer Folge", () => {
         "",
         "| Position | Einkauf netto | Stand |",
         "|---|---|---|",
-        `| Lizenz, einmalig | 1400 | ${day(0)} |`,
-        `| Wartung, jährlich | 480 | ${day(-400)} |`,
+        `| Arasul-Abo, monatlich, Stufe A | 100 | ${day(-400)} |`,
+        `| Wartung, jährlich | 480 | ${day(0)} |`,
         `| Hardware, Jetson Thor | 3900 | ${day(0)} |`,
         "",
       ].join("\n")
@@ -2096,12 +2132,15 @@ check("Kalkulationsblatt meldet jede fehlende Zahl mit ihrer Folge", () => {
     const full = JSON.parse(tool("calculation.mjs", ["--file", file, "--json"]).stdout);
     assert(full.complete, `es fehlt noch: ${full.missing.join(", ")}`);
     assert(
-      full.stale.includes("maintenance"),
+      full.stale.includes("subscription"),
       "ein über ein Jahr alter Einkaufspreis wird nicht als veraltet gemeldet"
     );
-    assert(!full.stale.includes("license"), "ein frischer Einkaufspreis gilt als veraltet");
+    assert(!full.stale.includes("hardware"), "ein frischer Einkaufspreis gilt als veraltet");
     assert(full.undated.length === 0, `ohne Not als undatiert gemeldet: ${full.undated.join(", ")}`);
-    return "leeres und gefülltes Blatt";
+    // Eine Zeile aus der Zeit vor dem Abo zählt nicht mit und wird benannt.
+    assert(full.retired.join() === "Wartung, jährlich", `die alte Zeile wird nicht gemeldet: ${full.retired}`);
+    assert(/Gilt nicht mehr: Wartung, jährlich/.test(run.stdout), `der Satz zur alten Zeile fehlt:\n${run.stdout}`);
+    return "leeres und gefülltes Blatt, alte Zeile gemeldet";
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -2708,6 +2747,13 @@ await checkAsync("Spiegel holt und packt aus", async () => {
       response.end("Dein Wartungs-Abo ist beendet.\n");
       return;
     }
+    const absage = { ungueltig: [403, "token_ungueltig"], beendet: [403, "wartung_beendet"], fehlt: [503, "artefakt_fehlt"], weg: [502, "quelle_weg"], aus: [503, "dienst_aus"] };
+    const treffer = absage[new URL(request.url, "http://x").searchParams.get("token")];
+    if (treffer) {
+      response.writeHead(treffer[0], { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ ok: false, fehler: treffer[1], meldung: "Meldung." }));
+      return;
+    }
     response.writeHead(200, { "Content-Type": "application/gzip" });
     response.end(packet);
   });
@@ -2748,6 +2794,22 @@ await checkAsync("Spiegel holt und packt aus", async () => {
     run = await toolAsync("mirror.mjs", ["--refresh"], mitToken("abgelaufen"));
     assert(run.status !== 0, "abgelehnter Token führt nicht zum Fehler");
     assert(/Wartungs-Abo/.test(run.stdout), "Begründung des Portals fehlt in der Meldung");
+
+    // Je Fehlername ein Satz mit dem nächsten Schritt, nie rohes JSON. Der Kaufdialog kommt nur,
+    // wenn ein anderer Code hilft.
+    for (const [wert, satz, dialog] of [
+      ["ungueltig", /nimmt diesen Installationscode nicht an/, true],
+      ["beendet", /Abo zu diesem Installationscode ist beendet/, true],
+      ["fehlt", /Der Code gilt/, false],
+      ["weg", /Der Code gilt/, false],
+      ["aus", /kann gerade keine Codes prüfen/, false],
+    ]) {
+      run = await toolAsync("mirror.mjs", ["--refresh"], mitToken(wert));
+      const aus = run.stdout + run.stderr;
+      assert(run.status !== 0 && satz.test(aus) && /Als Nächstes/.test(aus), `${wert}: Satz oder Schritt fehlt:\n${aus}`);
+      assert(!/"fehler"/.test(aus), `${wert}: rohes JSON in der Ausgabe`);
+      assert(/Welche Stufe passt\?/.test(aus) === dialog, `${wert}: Kaufdialog ${dialog ? "fehlt" : "steht zu Unrecht da"}`);
+    }
   } finally {
     server.close();
     rmSync(work, { recursive: true, force: true });
@@ -8929,30 +8991,177 @@ await checkAsync("Nach einer Installation gilt genau ein Kit-Schlüssel", async 
   }
 });
 
-check("Kein Preis für Arasul steht im Kit", () => {
-  // K21, B2: bis PR 46 nannten lib/licence.mjs, device.mjs und das Blatt einen
-  // Preis, und der war am 25.09.2026 schon falsch. Der Preis steht auf der
-  // Seite, das Kit zeigt dorthin.
-  const dateien = [
-    ".ara/tools/lib/licence.mjs",
-    ".ara/tools/device.mjs",
-    ".ara/tools/mirror.mjs",
-    ".ara/tools/secrets.mjs",
-    ".ara/knowledge/device.md",
-    ".ara/knowledge/device.de.md",
-    ".ara/knowledge/sales.md",
-    ".ara/knowledge/sales.de.md",
-  ];
-  const betrag = /\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?\s*(?:Euro|EUR|€)|(?:Euro|EUR|€)\s*\d/;
-  // Was ein Unternehmen nicht hat (sales.md), kann auch keinen Preis nennen.
-  for (const datei of dateien.filter((d) => PARTNER_MATERIAL || !partnerOnly(d))) {
-    const text = readFileSync(join(ROOT, datei), "utf8");
-    const treffer = text.match(betrag);
-    assert(!treffer, `${datei} nennt einen Betrag: ${treffer?.[0]}`);
+check("Die Preise des Abos stehen an genau einer Stelle, und die Seite ist die Quelle", () => {
+  // K21, B2 hielt jeden Preis aus dem Kit, weil drei Stellen drei Beträge nannten. Seit dem Abo nennt
+  // der Kaufdialog sie, aus lib/plans.mjs und nur von dort: keine andere Datei trägt einen Betrag.
+  assert(PLANS.map((p) => `${p.id} ${p.month} ${p.users}`).join("|") === "start 39 5|team 129 25|firma 390 null", "Stufen, Preise oder Grenzen weichen vom Vertrag ab");
+  const plan = readFileSync(join(ROOT, ".ara/tools/lib/plans.mjs"), "utf8");
+  assert(plan.includes("https://www.arasul.de/preis"), "lib/plans.mjs nennt ihre Quelle nicht");
+  const betrag = new RegExp(`(?<![\\d.,])(?:${PLANS.map((p) => p.month).join("|")})(?:[.,]00)?\\s*(?:Euro|euros?|EUR|€)|€\\s*(?:${PLANS.map((p) => p.month).join("|")})(?!\\d)`, "i");
+  let dateien = 0;
+  const treffer = [];
+  const suche = (dir) => {
+    for (const eintrag of readdirSync(dir, { withFileTypes: true })) {
+      if (["node_modules", "mirror", ".git"].includes(eintrag.name)) continue;
+      const pfad = join(dir, eintrag.name);
+      if (eintrag.isDirectory()) suche(pfad);
+      else if (/\.(md|mjs|json)$/.test(eintrag.name) && !/[\\/](plans|selftest)\.mjs$/.test(pfad)) {
+        dateien += 1;
+        if (betrag.test(readFileSync(pfad, "utf8"))) treffer.push(relative(ROOT, pfad));
+      }
+    }
+  };
+  for (const ort of [".ara/tools", ".ara/knowledge", ".ara/commands", ".ara/vorlagen", ".ara/persona", ".agents", ".claude"]) suche(join(ROOT, ort));
+  for (const datei of ["README.md", "AGENTS.md", ".ara/README.de.md", ".ara/CHANGELOG.md", ".ara/CHANGELOG.de.md", ".ara/templates/company.md", ".ara/templates/company.de.md"]) {
+    if (existsSync(join(ROOT, datei)) && betrag.test(readFileSync(join(ROOT, datei), "utf8"))) treffer.push(datei);
   }
-  const blatt = readFileSync(join(ROOT, ".ara", "knowledge", "device.md"), "utf8");
-  assert(/arasul\.de\/kaufen/.test(blatt), "das Blatt zeigt nicht auf die Seite mit dem Preis");
-  return `${dateien.length} Dateien`;
+  assert(!treffer.length, `ein Betrag steht außerhalb von lib/plans.mjs: ${treffer.join(", ")}`);
+  for (const blatt of ["device.md", "device.de.md"]) {
+    const text = readFileSync(join(ROOT, ".ara", "knowledge", blatt), "utf8");
+    assert(/arasul\.de\/preis/.test(text) && /plans\.mjs/.test(text), `${blatt} zeigt nicht auf Seite und Stelle`);
+  }
+  return `${dateien} Dateien ohne Betrag`;
+});
+
+check("Kein Text verspricht Arasul einmalig oder unbefristet", () => {
+  const orte = [".ara/vorlagen/angebot.md", ".ara/vorlagen/endkundenbedingungen.md", ".ara/templates/company.md", ".ara/templates/company.de.md"];
+  for (const n of ["pricing", "sales", "device", "paperwork"]) orte.push(`.ara/knowledge/${n}.md`, `.ara/knowledge/${n}.de.md`);
+  const alt = /(lizenz|licen[cs]e)[^.\n|]{0,40}(einmalig|unbefristet|one-off|unlimited in time)|zeitlich unbefristete Recht|einmal bezahlt|paid once|Einmallizenz/i;
+  let geprueft = 0;
+  for (const ort of orte.filter((o) => existsSync(join(ROOT, o)))) {
+    const treffer = readFileSync(join(ROOT, ort), "utf8").match(alt);
+    assert(!treffer, `${ort}: „${treffer?.[0]}“`);
+    geprueft += 1;
+  }
+  return `${geprueft} Texte`;
+});
+
+await checkAsync("Der Kaufdialog von der Stufe bis zum hinterlegten Code, mit jeder Antwort des Portals", async () => {
+  const code = (z) => "ara_" + z.repeat(32);
+  const antworten = {
+    [code("a")]: [200, { ok: true, typ: "commercial", artefakt: "bereit", fassung: "1.0.0" }],
+    [code("b")]: [200, { ok: true, typ: "commercial", artefakt: "fehlt" }],
+    [code("c")]: [403, { ok: false, fehler: "token_ungueltig", meldung: "x" }],
+    [code("d")]: [403, { ok: false, fehler: "wartung_beendet", meldung: "x" }],
+    [code("e")]: [503, { ok: false, fehler: "artefakt_fehlt", meldung: "x" }],
+    [code("f")]: [502, { ok: false, fehler: "quelle_weg", meldung: "x" }],
+    [code("1")]: [503, { ok: false, fehler: "dienst_aus", meldung: "x" }],
+    [code("2")]: [400, { ok: false, fehler: "token_fehlt", meldung: "x" }],
+    [code("3")]: [500, "<html>kaputt</html>"],
+  };
+  const server = createServer((request, response) => {
+    const [status, inhalt] = antworten[new URL(request.url, "http://x").searchParams.get("token")] || [500, ""];
+    response.writeHead(status, { "Content-Type": typeof inhalt === "string" ? "text/html" : "application/json" });
+    response.end(typeof inhalt === "string" ? inhalt : JSON.stringify(inhalt));
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const work = mkdtempSync(join(tmpdir(), "ara-dialog-"));
+  const envFile = join(work, "env");
+  const zettel = join(work, "zettel");
+  for (const n of ["devices", "customers"]) mkdirSync(join(work, n));
+  const env = { ARA_ENV_FILE: envFile, ARA_CODE_FILE: zettel, ARA_DEVICES: join(work, "devices"), ARA_CUSTOMERS: join(work, "customers") };
+  const leer = (portal = base) => writeFileSync(envFile, `ARASUL_BASIS=${portal}\n`);
+  const liegt = (wert) => readFileSync(envFile, "utf8").includes(wert);
+  try {
+    leer();
+    // Die Kasse je Stufe, in beiden Sprachen, und eine unbekannte Stufe.
+    for (const plan of PLANS) {
+      let run = await toolAsync("device.mjs", ["--licence", "--stage", plan.id], env);
+      assert(run.status === 0 && run.stdout.includes(`${base}/kaufen?stufe=${plan.id}&von=kit`), `Link für ${plan.id} fehlt:\n${run.stdout}${run.stderr}`);
+      assert(/im Browser öffnen/.test(run.stdout) && /füg ihn hier in den Chat ein/.test(run.stdout), "Angebot zum Öffnen oder Bitte um den Code fehlt");
+      run = await toolAsync("device.mjs", ["--licence", "--stage", plan.id, "--yearly", "--json"], { ...env, ARA_LANGUAGE: "en" });
+      assert(JSON.parse(run.stdout).checkout === `${base}/en/buy?stufe=${plan.id}&zahlung=jahr&von=kit`, `englischer Link falsch: ${run.stdout}`);
+    }
+    let run = await toolAsync("device.mjs", ["--licence", "--stage", "gold"], env);
+    assert(run.status !== 0 && /start, team, firma/.test(run.stderr), "eine unbekannte Stufe wird angenommen");
+    // Öffnen: ein eigenes Programm statt des Browsers, einmal mit Erfolg, einmal ohne.
+    run = await toolAsync("device.mjs", ["--licence", "--stage", "team", "--open", "--json"], { ...env, ARA_OPEN: process.execPath, NODE_OPTIONS: "" });
+    assert(JSON.parse(run.stdout).opened === false, "ein gescheitertes Öffnen gilt als geöffnet");
+
+    // Empfehlung nach der Zahl der Menschen.
+    for (const [wert, stufe] of [["", "start"], ["5", "start"], ["6", "team"], ["10 bis 25", "team"], ["26", "firma"]]) {
+      assert(recommendPlan(wert).plan.id === stufe, `„${wert}“ empfiehlt ${recommendPlan(wert).plan.id} statt ${stufe}`);
+    }
+
+    // Jede Antwort des Portals, über den Eingangszettel: Satz, Schritt, Ablage, Zettel weg.
+    for (const [z, satz, hinterlegt] of [
+      ["a", /geprüft und hinterlegt/, true],
+      ["b", /Der Code gilt/, true],
+      ["c", /nimmt diesen Installationscode nicht an/, false],
+      ["d", /Abo zu diesem Installationscode ist beendet/, false],
+      ["e", /Der Code gilt/, true],
+      ["f", /Der Code gilt/, true],
+      ["1", /kann gerade keine Codes prüfen/, false],
+      ["2", /kam kein Installationscode an/, false],
+      ["3", /das das Kit nicht kennt/, false],
+    ]) {
+      leer();
+      writeFileSync(zettel, `${code(z)}\n`);
+      run = await toolAsync("device.mjs", ["--licence", "--store"], env);
+      const aus = run.stdout + run.stderr;
+      assert((run.status === 0) === hinterlegt && satz.test(aus), `Antwort ${z}: Satz oder Status falsch (${run.status}):\n${aus}`);
+      assert(liegt(code(z)) === hinterlegt, `Antwort ${z}: Ablage falsch`);
+      assert(!existsSync(zettel), `Antwort ${z}: der Zettel liegt noch da`);
+      assert(!aus.includes(code(z)), `Antwort ${z}: der Code steht in der Ausgabe`);
+    }
+    // Kein Portal, falsche Form.
+    leer("http://127.0.0.1:9");
+    writeFileSync(zettel, code("a"));
+    run = await toolAsync("device.mjs", ["--licence", "--store"], env);
+    assert(run.status !== 0 && /antwortet nicht/.test(run.stderr) && !liegt(code("a")), `schweigendes Portal: ${run.stderr}`);
+    writeFileSync(zettel, "ara_halb");
+    run = await toolAsync("device.mjs", ["--licence", "--store"], env);
+    assert(run.status !== 0 && /kein Installationscode/.test(run.stderr) && !existsSync(zettel), `falsche Form: ${run.stderr}`);
+    return "drei Stufen, zwei Sprachen, neun Antworten, kein Portal, falsche Form";
+  } finally {
+    server.close();
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+check("In einer Cloud-Sitzung endet kein Gerätewerkzeug im Fehler, und das Profil lässt sich mitnehmen", () => {
+  const wolke = { CLAUDE_CODE_REMOTE: "true" };
+  let run = tool("check-environment.mjs", [], "", wolke);
+  assert(run.status === 0 && /## Cloud-Sitzung/.test(run.stdout) && /--pack/.test(run.stdout), `Technikcheck ohne Cloud-Abschnitt:\n${run.stdout}${run.stderr}`);
+  assert(!/SSH-Schlüssel anlegen/.test(run.stdout), "in der Cloud wird ein SSH-Schlüssel verlangt");
+  for (const [datei, args] of [["device.mjs", ["--name", "x", "--install", "arasul"]], ["remote.mjs", ["--device", "x", "--check"]], ["find-device.mjs", []]]) {
+    run = tool(datei, args, "", wolke);
+    assert(run.status === 0 && /auf deinem eigenen Rechner/.test(run.stdout), `${datei} in der Cloud:\n${run.stdout}${run.stderr}`);
+  }
+  run = tool("trust.mjs", ["--hook"], "", wolke);
+  assert(/Cloud-Sitzung/.test(JSON.parse(run.stdout).hookSpecificOutput.additionalContext), "der Startschritt sagt nichts zur Cloud");
+
+  // Einpacken und auspacken, zwischen zwei Wegwerf-Ordnern.
+  const work = mkdtempSync(join(tmpdir(), "ara-mitnehmen-"));
+  try {
+    const alt = join(work, "alt");
+    const neu = join(work, "neu");
+    for (const [rel, inhalt] of [
+      ["business/profile.md", "---\nrole: company\n---\n\nMeins, mit Umlaut.\n"],
+      ["business/.installation-code", "geheim\n"],
+      ["apps/urlaub/plan.md", "# Plan\n"],
+      ["apps/urlaub/.env", "GEHEIM=1\n"],
+      ["apps/urlaub/src/main.ts", "code\n"],
+    ]) {
+      mkdirSync(dirname(join(alt, rel)), { recursive: true });
+      writeFileSync(join(alt, rel), inhalt);
+    }
+    const { files, text } = pack(alt);
+    assert(files.join() === "business/profile.md,apps/urlaub/plan.md", `falsche Auswahl: ${files}`);
+    assert(!/geheim/i.test(text), "ein Geheimnis ist im Text");
+    let r = unpack(neu, parseCarry(`Hier der Text:\n${text}\ndanke`));
+    assert(r.written.length === 2 && readFileSync(join(neu, files[0]), "utf8") === readFileSync(join(alt, files[0]), "utf8"), "nicht gleich angekommen");
+    writeFileSync(join(neu, files[0]), "anders\n");
+    r = unpack(neu, parseCarry(text));
+    assert(r.kept.join() === files[0] && readFileSync(join(neu, files[0]), "utf8") === "anders\n", "Vorhandenes wurde überschrieben");
+    assert(parseCarry(text.slice(0, -5)) === null, "ein halber Text wird angenommen");
+    r = unpack(neu, [{ rel: "business/../../boese.md", content: "x" }, { rel: "apps/x/.env", content: "x" }]);
+    assert(r.refused.length === 2 && !existsSync(join(work, "boese.md")), "ein Weg hinaus wurde geschrieben");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  return "Technikcheck, drei Gerätewerkzeuge, Startschritt, einpacken und auspacken";
 });
 
 await checkAsync("Was der Installer nicht konnte, sagt das Kit noch einmal", async () => {
@@ -11452,7 +11661,7 @@ await checkAsync("Der Kaufweg ohne Netz: Probekunde von der Akte bis zur Zahlung
         "iban: DE89370400440532013000\nhourly_rate: 95\nhardware_markup: 15\npayment_terms: 14\n" +
         "setup_hours: 4\ncare_yearly: 300\ntravel: 60\nminimum_fee: 150\nrates_asof: 2026-10-14\nlogo:\n---\n\n" +
         "## Einkaufspreise\n\n| Position | Einkauf netto | Stand |\n|---|---|---|\n" +
-        "| Lizenz, einmalig | 1400 | 2026-10-14 |\n| Wartung, jährlich | 200 | 2026-10-14 |\n" +
+        "| Arasul-Abo, monatlich, Probestufe | 100 | 2026-10-14 |\n" +
         "| Hardware, Probegerät | 2500 | 2026-10-14 |\n"
     );
     // Der Name kommt, wie er gesagt wird: Großbuchstaben, ohne dass jemand den Ordner vorformt.
@@ -11469,18 +11678,18 @@ await checkAsync("Der Kaufweg ohne Netz: Probekunde von der Akte bis zur Zahlung
         .replace(/^contact_person:.*$/m, "contact_person: Probe Person")
     );
 
-    // 2. Kalkulation: alle zehn Zahlen liegen, sonst gibt es kein Angebot.
+    // 2. Kalkulation: alle neun Zahlen liegen, sonst gibt es kein Angebot.
     run = await forkTool("calculation.mjs", []);
-    assert(run.status === 0 && /Alle zehn Zahlen liegen vor/.test(run.stdout), `Kalkulation unvollständig:\n${run.stdout}`);
+    assert(run.status === 0 && /Alle neun Zahlen liegen vor/.test(run.stdout), `Kalkulation unvollständig:\n${run.stdout}`);
 
     // 3. Angebot mit einem Kit-Befehl, dann als PDF. Anlage 1 und 5 bleiben außen vor.
     run = await forkTool("offer.mjs", [
       "--customer", "probe-kw14", "--new", "--date", "2026-10-14",
       "--platform-tried", "NVIDIA Jetson AGX Orin 64GB",
       "--position", "Hardware, Probegerät|2875,00",
-      "--position", "Arasul-Lizenz, einmalig, an das Gerät gebunden|1610,00",
+      "--position", "Arasul-Abo, Probestufe, ein Jahr, für ein Gerät|1610,00",
       "--position", "Installation und Datenanbindung, 1 Tag vor Ort|440,00",
-      "--position", "Wartung und Sicherheits-Updates, erstes Jahr|530,00",
+      "--position", "Meine Betreuung, erstes Jahr|530,00",
       "--about", "Die Firma will ihre Belege selbst auf eigenem Gerät ablegen.",
       "--included", "Gerät mit Lizenz|Einrichtung vor Ort",
       "--excluded", "Bauliche Vorbereitungen",
@@ -11490,10 +11699,13 @@ await checkAsync("Der Kaufweg ohne Netz: Probekunde von der Akte bis zur Zahlung
     const angebot = "customers/probe-kw14/documents/2026-10-14-angebot-1.md";
     assert(run.status === 0 && existsSync(join(fork, angebot)), `Angebot fehlt: ${run.stdout}${run.stderr}`);
     assert(/5\.455,00 Euro/.test(read(angebot)), "die Summe des Angebots stimmt nicht");
+    assert(/Das Arasul-Abo ist ein laufender Posten/.test(read(angebot)) && /ab dem zweiten Jahr 300,00 Euro netto pro Jahr/.test(read(angebot)), "Abo oder Betreuung stehen nicht als laufende Posten da");
     assert(!/\{[^}\n]+\}/.test(read(angebot)), `im Angebot steht ein Platzhalter:\n${read(angebot).match(/\{[^}\n]+\}/g)}`);
     assert(!/nicht auf echter Hardware erprobt/.test(read(angebot)), "mit --platform-tried steht der Vorbehalt noch im Angebot");
     // Die Entscheidung zur Plattform wird erzwungen: ohne Angabe, mit unerprobter Plattform als erprobt, mit beiden.
     const basis = ["--customer", "probe-kw14", "--new", "--date", "2026-10-15", "--position", "Hardware, Probegerät|2875,00"];
+    run = await forkTool("offer.mjs", ["--customer", "probe-kw14", "--new", "--date", "2026-10-15", "--platform", "X", "--position", "Arasul-Lizenz, einmalig und unbefristet|1610,00"]);
+    assert(run.status !== 0 && /Abo je Firma/.test(run.stderr), `eine Einmallizenz wird angeboten:\n${run.stdout}${run.stderr}`);
     run = await forkTool("offer.mjs", basis);
     assert(run.status !== 0 && /--platform /.test(run.stderr) && /--platform-tried/.test(run.stderr), `ohne Angabe bricht das Angebot nicht ab:\n${run.stdout}${run.stderr}`);
     assert(!existsSync(join(fork, "customers/probe-kw14/documents/2026-10-15-angebot-2.md")), "ohne Angabe ist trotzdem ein Angebot entstanden");

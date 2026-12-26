@@ -50,7 +50,7 @@ The rule is in `AGENTS.md`, "Every command asks to full depth". Before the first
 - The scope: which device or devices, how many people, which apps, and what is expressly **not** included.
 - The Leistungsbeschreibung: every value from the mirror or the device, none from memory.
 - The price basis: the calculation sheet is complete for every line of the offer.
-- The terms: validity date, payment terms, delivery time, whether maintenance is included, whether there is a trial phase.
+- The terms: validity date, payment terms, delivery time, which stage of the Arasul subscription and who takes it out, whether your own care is included, whether there is a trial phase.
 - Annexes 4 and 5: whether the customer has a data protection officer or a lawyer to read them. The offer lies there until they answer.
 - The reservations that travel on, and the follow-up date.
 

@@ -12,4 +12,4 @@ Short:
   adds it once, after that it is not asked for again.
 - Purchase prices stand in the partner portal, your own rates in `business/company.md`.
   **Never guess.**
-- Four items: hardware, licence, setup, recurring. If one is missing, it gets renegotiated.
+- Four items: hardware, Arasul subscription, setup, own care. The subscription and the care recur, say so. If one is missing, it gets renegotiated.

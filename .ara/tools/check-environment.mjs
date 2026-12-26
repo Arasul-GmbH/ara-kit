@@ -30,6 +30,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir, platform, arch, release, totalmem } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cloudLines, inCloud } from "./lib/cloud.mjs";
 import { t } from "./lib/i18n.mjs";
 import { helpOnly } from "./lib/kit.mjs";
 import { hasSecret } from "./lib/secrets.mjs";
@@ -117,7 +118,10 @@ const speicher = freierSpeicher();
 const zugang = tokenHinterlegt();
 const vertrauen = { claude: claudeTrust(ROOT), codex: codexTrust(ROOT) };
 
+const cloud = inCloud();
+
 const befund = {
+  cloud_sitzung: cloud,
   betriebssystem: os.anzeige,
   plattform: os.kennung,
   architektur: arch(),
@@ -171,8 +175,8 @@ const zeilen = [
     `- SSH-Schlüssel: ${schluessel.length ? schluessel.join(", ") : "keiner gefunden"}`
   ),
   t(
-    `- Credentials file .env: ${ja(befund.env_datei)}, download token stored: ${ja(befund.token_hinterlegt)}`,
-    `- Zugangsdatei .env: ${ja(befund.env_datei)}, Download-Token hinterlegt: ${ja(befund.token_hinterlegt)}`
+    `- Credentials file .env: ${ja(befund.env_datei)}, installation code stored: ${ja(befund.token_hinterlegt)}`,
+    `- Zugangsdatei .env: ${ja(befund.env_datei)}, Installationscode hinterlegt: ${ja(befund.token_hinterlegt)}`
   ) +
     (befund.token_hinterlegt
       ? ""
@@ -196,23 +200,47 @@ const zeilen = [
         )),
 ];
 
+/** Der einfachste Weg je System, in einem Satz für jemanden, der das Werkzeug nicht kennt. */
+const WEG = {
+  node: {
+    macos: t("download the LTS installer from https://nodejs.org and click through it", "das LTS-Installationspaket von https://nodejs.org laden und durchklicken"),
+    windows: "winget install OpenJS.NodeJS.LTS",
+    linux: t("the LTS version along https://nodejs.org/en/download, the package of the distribution is often too old", "die LTS-Fassung nach https://nodejs.org/en/download, das Paket der Distribution ist oft zu alt"),
+  },
+  git: {
+    macos: t("xcode-select --install, a window opens, confirm it", "xcode-select --install, es öffnet sich ein Fenster, das du bestätigst"),
+    windows: "winget install Git.Git",
+    linux: "sudo apt install git",
+  },
+};
+const weg = (was) => WEG[was][befund.plattform] || WEG[was].linux;
+
 const offen = [];
-if (!befund.node_ausreichend) offen.push(t("bring Node to version 20 or newer", "Node auf Version 20 oder neuer bringen"));
-if (!befund.git) offen.push(t("install git", "git installieren"));
-if (!befund.ssh) offen.push(t("install ssh", "ssh installieren"));
+if (!befund.node_ausreichend)
+  offen.push(t(
+    `bring Node to version 20 or newer (the program the kit's tools run with): ${weg("node")}. Then quit the app or terminal and open it again.`,
+    `Node auf Version 20 oder neuer bringen (das Programm, mit dem die Werkzeuge des Kits laufen): ${weg("node")}. Danach die App oder das Terminal beenden und neu öffnen.`
+  ));
+if (!befund.git)
+  offen.push(t(
+    `install git (it fetches the kit and keeps every version of a file): ${weg("git")}`,
+    `git installieren (es holt das Kit und hebt jeden Stand einer Datei auf): ${weg("git")}`
+  ));
+if (!befund.ssh && !cloud) offen.push(t("install ssh (the way to a device), needed only once there is a device", "ssh installieren (der Weg zu einem Gerät), nötig erst, wenn es ein Gerät gibt"));
 if (!befund.tar) offen.push(t("install tar", "tar installieren"));
-if (befund.claude_ordner_vertraut === "untrusted")
+if (befund.claude_ordner_vertraut === "untrusted" && !cloud)
   offen.push(t(
     "confirm the folder in Claude Code once (start `claude` here, answer the trust question with yes), otherwise the allowed commands are ignored: node .ara/tools/trust.mjs",
     "den Ordner einmal in Claude Code bestätigen (hier `claude` starten, die Vertrauensfrage mit Ja beantworten), sonst werden die erlaubten Befehle überhört: node .ara/tools/trust.mjs"
   ));
-if (befund.codex_ordner_vertraut === "untrusted")
+if (befund.codex_ordner_vertraut === "untrusted" && !cloud)
   offen.push(t(
     "only if you use Codex: confirm the folder and the hooks there once: node .ara/tools/trust.mjs",
-    "nur wenn Sie Codex nutzen: Ordner und Hooks dort einmal bestätigen: node .ara/tools/trust.mjs"
+    "nur wenn du Codex nutzt: Ordner und Hooks dort einmal bestätigen: node .ara/tools/trust.mjs"
   ));
-if (!schluessel.length) offen.push(t("create an SSH key", "SSH-Schlüssel anlegen"));
+if (!schluessel.length && !cloud) offen.push(t("create an SSH key, needed only once there is a device", "SSH-Schlüssel anlegen, nötig erst, wenn es ein Gerät gibt"));
 
+if (cloud) zeilen.push("", t("## Cloud session", "## Cloud-Sitzung"), "", ...cloudLines().map((zeile) => `- ${zeile}`));
 if (offen.length) {
   zeilen.push("", t("## Open", "## Offen"), ...offen.map((punkt) => `- ${punkt}`));
 } else {

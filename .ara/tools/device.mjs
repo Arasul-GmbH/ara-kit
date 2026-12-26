@@ -7,7 +7,7 @@
  *   node .ara/tools/device.mjs --host 10.0.0.5 --name zentrale    without --user: the file over HTTPS, no SSH
  *   node .ara/tools/device.mjs --name mac                         file there: state and next steps
  *   node .ara/tools/device.mjs --name mac --install docker,ollama set up Docker and Ollama (Linux)
- *   node .ara/tools/device.mjs --name orin --install arasul       install Arasul (token needed)
+ *   node .ara/tools/device.mjs --name orin --install arasul       install Arasul (installation code needed)
  *   node .ara/tools/device.mjs --name orin --install arasul --net-name werk2
  *   node .ara/tools/device.mjs --name orin --install arasul --despite-traces
  *   node .ara/tools/device.mjs --name orin --install arasul --keep-ssh   leave SSH and firewall as they are
@@ -28,10 +28,12 @@
  *   tools only: it hands the credential to them and never onto a screen.
  *
  *   node .ara/tools/device.mjs --name thor --probe findings.txt   dry run, findings from a file
- *   node .ara/tools/device.mjs --name orin --license              unlock the device with the stored token
- *   printf '%s' "$CODE" | node .ara/tools/device.mjs --name orin --license --pipe   unlock with a pasted code
- *   node .ara/tools/device.mjs --licence                          the way to account and token, no device needed
- *   printf '%s' "$TOKEN" | node .ara/tools/device.mjs --licence --store   check the pasted token, store it
+ *   node .ara/tools/device.mjs --name orin --license              unlock the device with the stored installation code
+ *   node .ara/tools/device.mjs --name orin --license --pipe       unlock with a pasted installation code
+ *   node .ara/tools/device.mjs --licence                          where things stand, and without a code the question for the stage
+ *   node .ara/tools/device.mjs --licence --buy                    that question also when a code is stored
+ *   node .ara/tools/device.mjs --licence --stage team             the link to the checkout; --yearly, --open for the browser
+ *   node .ara/tools/device.mjs --licence --store                  check the pasted installation code, store it
  *   node .ara/tools/device.mjs                                    which files there are
  *   node .ara/tools/device.mjs --name mac --json                  the same as JSON
  *   node .ara/tools/device.mjs --help                             this help, nothing else
@@ -70,12 +72,14 @@
  * and the file gets api_key_ref, tls, arasul and contract. A stored key that still works is kept,
  * no second one is created.
  *
- * A bought token is at the same time the licence code. After --install arasul the tool
+ * The installation code opens the download and is the licence code too. After --install arasul the tool
  * unlocks the device by itself: fingerprint from the device (lizenz-geraet.sh), licence
  * from the portal (POST /api/license/issue), played in on the device, level and limits
  * read back. --license --name <device> does the same for a device that already runs, with
- * the stored token or with a code over the pipe (--pipe). A free token ends on community
- * without an error. Neither token nor licence ever appear in an output or a file.
+ * the stored code or with a pasted one (--pipe). A pasted code comes from the note
+ * business/.installation-code, which the tool reads and deletes, or over standard input. A code
+ * without a payment ends on community without an error. Neither code nor licence ever appear in
+ * an output or a file, and never in a command.
  *
  * For everything an administrator does, --admin-login gives a session: the start password from the installation goes
  * from the secret store straight into the login, back comes a credential, and neither the
@@ -104,11 +108,13 @@
  *   node .ara/tools/device.mjs --host 10.0.0.5 --name zentrale    ohne --user: die Akte über HTTPS, ohne SSH
  *   node .ara/tools/device.mjs --name mac                         Akte da: Zustand und nächste Schritte
  *   node .ara/tools/device.mjs --name mac --install docker,ollama Docker und Ollama aufsetzen (Linux)
- *   node .ara/tools/device.mjs --name orin --install arasul       Arasul installieren (Token nötig)
- *   node .ara/tools/device.mjs --name orin --license              Gerät mit dem hinterlegten Token freischalten
- *   printf '%s' "$CODE" | node .ara/tools/device.mjs --name orin --license --pipe   mit eingefügtem Code freischalten
- *   node .ara/tools/device.mjs --licence                          der Weg zu Konto und Token, ohne Gerät
- *   printf '%s' "$TOKEN" | node .ara/tools/device.mjs --licence --store   eingefügten Token prüfen und hinterlegen
+ *   node .ara/tools/device.mjs --name orin --install arasul       Arasul installieren (Installationscode nötig)
+ *   node .ara/tools/device.mjs --name orin --license              Gerät mit dem hinterlegten Installationscode freischalten
+ *   node .ara/tools/device.mjs --name orin --license --pipe       mit eingefügtem Installationscode freischalten
+ *   node .ara/tools/device.mjs --licence                          der Stand, und ohne Code die Frage nach der Stufe
+ *   node .ara/tools/device.mjs --licence --buy                    diese Frage auch, wenn ein Code liegt
+ *   node .ara/tools/device.mjs --licence --stage team             der Link zur Kasse; --yearly, --open für den Browser
+ *   node .ara/tools/device.mjs --licence --store                  eingefügten Installationscode prüfen und hinterlegen
  *   node .ara/tools/device.mjs --name orin --install arasul --net-name werk2
  *   node .ara/tools/device.mjs --name orin --install arasul --despite-traces
  *   node .ara/tools/device.mjs --name orin --install arasul --keep-ssh   SSH und Firewall lassen, wie sie sind
@@ -170,13 +176,14 @@
  * und contract. Ein hinterlegter Schlüssel, der noch gilt, bleibt; ein zweiter entsteht
  * dann nicht.
  *
- * Ein gekaufter Token ist zugleich der Lizenzcode. Nach --install arasul schaltet das
+ * Der Installationscode öffnet den Download und ist zugleich der Lizenzcode. Nach --install arasul schaltet das
  * Werkzeug das Gerät von selbst frei: Fingerabdruck vom Gerät (lizenz-geraet.sh), Lizenz
  * vom Portal (POST /api/license/issue), am Gerät eingespielt, Stufe und Grenzen
  * zurückgelesen. --license --name <gerät> tut dasselbe an einem Gerät, das schon läuft,
- * mit dem hinterlegten Token oder mit einem Code über die Leitung (--pipe). Ein
- * kostenloser Token endet ohne Fehler auf community. Weder Token noch Lizenz stehen je in
- * einer Ausgabe oder einer Akte.
+ * mit dem hinterlegten Code oder mit einem eingefügten (--pipe). Ein eingefügter Code kommt
+ * vom Zettel business/.installation-code, den das Werkzeug liest und löscht, oder über die
+ * Standardeingabe. Ein Code ohne Zahlung endet ohne Fehler auf community. Weder Code noch
+ * Lizenz stehen je in einer Ausgabe, einer Akte oder einem Befehl.
  *
  * Für alles, was ein Administrator tut, gibt --admin-login eine Sitzung: das Startpasswort aus der
  * Installation geht dabei aus der Geheimnis-Ablage direkt in die Anmeldung,
@@ -233,21 +240,31 @@ import {
   writeFrontmatter,
   writeState,
 } from "./lib/kit.mjs";
-import { localized, t } from "./lib/i18n.mjs";
+import { language, localized, t } from "./lib/i18n.mjs";
 import { forgetSecret, getSecret, hasSecret, otherStore, setSecret } from "./lib/secrets.mjs";
 import { baseUrl, call, certificateKind, reason } from "./lib/arasul.mjs";
 import { KIT_SCOPE, createKeyApi, listKeysApi, maskSecrets, revokeKeyApi } from "./lib/kitkey-api.mjs";
 import { CONTRACT_PATH, catchUpLines, checkVersion } from "./lib/contract.mjs";
 import { TOKEN_FIELDS, loginBody, loginSpec, pickToken } from "./lib/session.mjs";
+import { cloudLines, inCloud, stopInCloud } from "./lib/cloud.mjs";
+import { PLANS, checkoutUrl, planById } from "./lib/plans.mjs";
 import {
   BUY_URL,
+  CODE_HOLDS,
   STORE_CALL,
   buyLines,
   checkToken,
+  checkoutLines,
   cleanToken,
   deviceAnswer,
+  handInLine,
+  incomingCode,
   installTargets,
   knownDevices,
+  openInBrowser,
+  peopleOnFile,
+  portalBase,
+  purchaseDialog,
   tokenShape,
   unlock,
   unlockLines,
@@ -280,22 +297,17 @@ const INSTALLABLE = ["docker", "ollama", "arasul"];
 const SERVICES = ["docker", "ollama"];
 
 /**
- * Die Token-Frage stellt sich genau hier und sonst nirgends: beim Onboarding
- * gibt es nichts zu installieren, und ohne Installation braucht das Kit kein
- * Token. Er ist eine Schranke vor dem Download, und ein gekaufter ist zugleich
- * der Lizenzcode: nach der Installation tauscht das Kit ihn beim Portal gegen
- * eine Lizenz für genau dieses Gerät. Der Token selbst geht nie aufs Gerät, nur
- * die Lizenz. Woher er kommt, steht in lib/licence.mjs, an einer Stelle.
+ * Die Frage nach dem Installationscode stellt sich genau hier und sonst nirgends: beim
+ * Onboarding gibt es nichts zu installieren, und ohne Installation braucht das Kit keinen. Er
+ * öffnet den Download, und nach der Installation tauscht das Kit ihn beim Portal gegen eine
+ * Lizenz für genau dieses Gerät. Der Code selbst geht nie aufs Gerät, nur die Lizenz. Der
+ * Dialog steht in lib/licence.mjs, Preise in lib/plans.mjs, je an einer Stelle.
  */
-const TOKEN_QUESTION =
-  t(
-    "The installer needs a token, and none is stored.",
-    "Für den Installer braucht es einen Token, und es ist keiner hinterlegt."
-  ) +
-  "\n" +
-  buyLines().join("\n") +
-  "\n" +
-  t(`Hand it in with: ${STORE_CALL}`, `Hineingeben mit: ${STORE_CALL}`);
+const codeQuestion = () =>
+  [
+    t("Installing Arasul needs an installation code, and none is stored.", "Für die Installation von Arasul braucht es einen Installationscode, und es ist keiner hinterlegt."),
+    ...buyLines(peopleOnFile(customer)),
+  ].join("\n");
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -350,46 +362,57 @@ if (dryRun) {
 // --- Der Kaufweg -------------------------------------------------------------
 
 /**
- * Konto, Token, Gerät: ohne eigenen Befehl, ohne Gerät im Aufruf.
+ * Stufe, Kasse, Installationscode, Gerät: ohne eigenen Befehl, ohne Gerät im Aufruf.
  *
- * Wer nach dem Kauf fragt, landet hier, und /device landet hier von selbst,
- * sobald ein unterstütztes Gerät ohne Token vor ihm steht. Ohne --store sagt
- * der Lauf, wo es Konto und Token gibt und ob schon einer liegt. Mit --store
- * liest er den eingefügten Token von der Standardeingabe, prüft die Form, fragt
- * das Portal, legt ihn ab und sagt, auf welche Akten eine Installation passt.
- * Der Token steht dabei nie in einem Argument und nie in einer Ausgabe.
+ * Wer nach dem Kauf fragt, landet hier, und /device landet hier von selbst, sobald ein
+ * unterstütztes Gerät ohne Code vor ihm steht. Ohne Schalter sagt der Lauf, ob ein Code
+ * liegt, und legt sonst die Frage nach der Stufe hin. --stage nennt den Link zur Kasse,
+ * --open öffnet ihn. --store liest den eingefügten Code, prüft die Form, fragt das Portal,
+ * legt ihn ab und sagt, auf welche Akten eine Installation passt. Der Code steht dabei nie
+ * in einem Argument und nie in einer Ausgabe.
  */
 async function licencePath() {
   const stored = hasSecret("ARASUL_TOKEN");
   const devices = knownDevices();
   const targets = installTargets(devices);
-  const result = { stored, buy_url: BUY_URL, devices, targets, checked: null, stored_in: null };
+  // Für wie viele Menschen: beim einen passenden Kundengerät aus dessen Akte, sonst aus dem Profil.
+  const people = peopleOnFile(customer || (targets.length === 1 ? targets[0].customer : null));
+  const result = { stored, buy_url: BUY_URL, dialog: purchaseDialog(people), devices, targets, checked: null, stored_in: null };
+
+  if (arg.stage) {
+    const plan = planById(str(arg.stage));
+    if (!plan) {
+      const known = PLANS.map((entry) => entry.id).join(", ");
+      fail(t(`--stage knows ${known}, not "${arg.stage}".`, `--stage kennt ${known}, nicht „${arg.stage}".`));
+    }
+    const yearly = Boolean(arg.yearly);
+    const url = checkoutUrl(plan, { base: portalBase(), language: language(), yearly });
+    const opened = arg.open ? openInBrowser(url) : null;
+    if (arg.json) console.log(JSON.stringify({ stage: plan.id, yearly, checkout: url, opened }, null, 2));
+    else console.log([t("# Buying Arasul", "# Arasul kaufen"), "", ...checkoutLines(plan, { yearly, opened }), ...(inCloud() ? ["", ...cloudLines()] : [])].join("\n"));
+    return;
+  }
 
   if (arg.store) {
-    if (process.stdin.isTTY) {
-      fail(
-        t(
-          `--store reads the token from the pipe, not from an argument: ${STORE_CALL}`,
-          `--store liest den Token aus der Leitung, nicht aus einem Argument: ${STORE_CALL}`
-        )
-      );
-    }
-    let raw = "";
-    process.stdin.setEncoding("utf8");
-    for await (const chunk of process.stdin) raw += chunk;
-    const token = cleanToken(raw);
+    const token = cleanToken(await incomingCode());
     const shape = tokenShape(token);
     if (!shape.ok) {
       fail(
         t(
-          `That is not a device token: ${shape.reason}. It comes from ${BUY_URL}, under devices.`,
-          `Das ist kein Geräte-Token: ${shape.reason}. Er kommt von ${BUY_URL}, unter Geräte.`
-        )
+          `That is not an installation code: ${shape.reason}. Next: copy it completely from the page after the payment or from the mail and paste it once more. `,
+          `Das ist kein Installationscode: ${shape.reason}. Als Nächstes: kopier ihn vollständig von der Seite nach der Zahlung oder aus der Mail und füg ihn noch einmal ein. `
+        ) + handInLine()
       );
     }
     const check = await checkToken(token);
     result.checked = { ok: check.ok, reachable: check.reachable, status: check.status, error: check.error || null, message: check.message };
-    if (!check.ok) fail(check.message);
+    if (!check.ok && !CODE_HOLDS.includes(check.error)) {
+      if (arg.json) {
+        console.log(JSON.stringify(result, null, 2));
+        process.exit(1);
+      }
+      fail(`${check.message}\n${t("Nothing was stored.", "Hinterlegt wurde nichts.")}${stored ? ` ${t("The code stored before stays.", "Der bisher hinterlegte Code bleibt.")}` : ""}`);
+    }
     result.stored_in = setSecret("ARASUL_TOKEN", token);
     result.stored = true;
   }
@@ -429,43 +452,39 @@ async function licencePath() {
   const lines = [t("# Arasul on a device", "# Arasul auf einem Gerät"), ""];
   if (arg.store) {
     lines.push(
-      t(`- Token: checked with the portal and stored in ${result.stored_in}. ${result.checked.message}`,
-        `- Token: beim Portal geprüft und hinterlegt in ${result.stored_in}. ${result.checked.message}`),
+      t(`- Installation code: checked with the portal and stored in ${result.stored_in}. ${result.checked.message}`,
+        `- Installationscode: beim Portal geprüft und hinterlegt in ${result.stored_in}. ${result.checked.message}`),
       "",
       ...targetLines()
     );
-  } else if (stored) {
+  } else if (stored && !arg.buy) {
     lines.push(
-      t("- Token: stored. Nothing to buy for this installation.", "- Token: hinterlegt. Für diese Installation ist nichts zu kaufen."),
+      t("- Installation code: stored. Nothing to buy for this installation.", "- Installationscode: hinterlegt. Für diese Installation ist nichts zu kaufen."),
+      t("- A further device needs a subscription of its own: node .ara/tools/device.mjs --licence --buy", "- Ein weiteres Gerät braucht ein eigenes Abo: node .ara/tools/device.mjs --licence --buy"),
       "",
       ...targetLines()
     );
   } else {
     lines.push(
-      t("- Token: none stored.", "- Token: keiner hinterlegt."),
+      stored
+        ? t("- Installation code: one is stored, a new one takes its place.", "- Installationscode: einer ist hinterlegt, ein neuer tritt an seine Stelle.")
+        : t("- Installation code: none stored.", "- Installationscode: keiner hinterlegt."),
       "",
-      ...buyLines(),
-      "",
-      t(
-        "Ask through the interview tool whether Arasul should be installed, with the link in the question. " +
-          `Yes means: the human opens ${BUY_URL}, creates the account, copies the token and pastes it here. ` +
-          `Then: ${STORE_CALL}`,
-        "Frag über das Interview-Werkzeug, ob Arasul installiert werden soll, mit dem Link in der Frage. " +
-          `Ja heißt: der Mensch öffnet ${BUY_URL}, legt das Konto an, kopiert den Token und fügt ihn hier ein. ` +
-          `Dann: ${STORE_CALL}`
-      ),
+      ...buyLines(people),
       "",
       t("Which files an installation would fit afterwards:", "Auf welche Akten eine Installation danach passt:"),
       ...(targets.length ? targets.map((d) => `  ${d.place}`) : [t("  none yet, /device <name> first", "  noch keine, erst /device <name>")])
     );
   }
+  if (inCloud()) lines.push("", ...cloudLines());
   console.log(lines.join("\n"));
 }
 
-if (wantsLicence && (arg.store || !str(arg.name))) {
+if (wantsLicence && (arg.store || arg.stage || arg.buy || !str(arg.name))) {
   await licencePath();
   process.exit(0);
 }
+if (!dryRun) stopInCloud({ json: Boolean(arg.json) });
 
 // --- Welche Akte -------------------------------------------------------------
 
@@ -1656,32 +1675,20 @@ if (arg["revoke-key"]) revokeOwnKey();
 const unlockCall = `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""} --license`;
 
 /**
- * Welcher Lizenzcode es ist. Mit --pipe der eingefügte, über die Leitung und nie
- * als Argument; sonst der hinterlegte Token, denn ein gekaufter Token ist
- * zugleich der Lizenzcode. Liegt keiner, bleibt das Gerät auf community, und
- * das ist kein Fehler.
+ * Welcher Installationscode es ist. Mit --pipe der eingefügte, vom Eingangszettel oder über die
+ * Standardeingabe und nie als Argument; sonst der hinterlegte. Liegt keiner, bleibt das Gerät
+ * auf community, und das ist kein Fehler.
  */
 async function licenceCode() {
   if (arg.pipe) {
-    if (process.stdin.isTTY) {
-      fail(
-        t(
-          `--pipe reads the code from the pipe, not from an argument: printf '%s' "$CODE" | ${unlockCall} --pipe`,
-          `--pipe liest den Code aus der Leitung, nicht aus einem Argument: printf '%s' "$CODE" | ${unlockCall} --pipe`
-        )
-      );
-    }
-    let raw = "";
-    process.stdin.setEncoding("utf8");
-    for await (const chunk of process.stdin) raw += chunk;
-    const token = cleanToken(raw);
+    const token = cleanToken(await incomingCode());
     const shape = tokenShape(token);
     if (!shape.ok) {
       fail(
         t(
-          `That is not a licence code: ${shape.reason}. It comes from ${BUY_URL}, or from the portal under licences.`,
-          `Das ist kein Lizenzcode: ${shape.reason}. Er kommt von ${BUY_URL}, oder aus dem Portal unter Lizenzen.`
-        )
+          `That is not an installation code: ${shape.reason}. Next: copy it completely from the mail and paste it once more. `,
+          `Das ist kein Installationscode: ${shape.reason}. Als Nächstes: kopier ihn vollständig aus der Mail und füg ihn noch einmal ein. `
+        ) + handInLine(`${unlockCall} --pipe`)
       );
     }
     return { token, source: "pipe" };
@@ -1715,7 +1722,7 @@ function licenceNote(result) {
   const code = result.source === "pipe" ? "eingefügt" : result.source ? `aus der Ablage ${result.source}` : "keiner";
   return (
     `Lizenz: ${result.ok ? `Stufe ${result.outcome}` : `nicht freigeschaltet (${result.step})`}` +
-    `${result.reason === "not_paid" ? ", der Code ist ein kostenloser" : result.reason === "no_code" ? ", kein Code übergeben" : ""}. ` +
+    `${result.reason === "not_paid" ? ", zum Code liegt keine Zahlung vor" : result.reason === "no_code" ? ", kein Code übergeben" : ""}. ` +
     `Code ${code}, über ${result.script || "kein lizenz-geraet.sh"}. ` +
     (result.usage ? `Konten ${pair(result.usage.accounts)}, Apps ${pair(result.usage.apps)}. ` : "") +
     (result.ok ? "" : `${result.message} `) +
@@ -1900,7 +1907,7 @@ function startPassword(ref) {
  *
  * Sechs Halte, bevor irgendetwas passiert: eine Verbindung, ein unterstütztes
  * Gerät, keine laufende Plattform, Docker, eine Anmeldung per Schlüssel, ein
- * Token. Fehlt eines davon, hört das Werkzeug auf und sagt warum, statt eine
+ * Installationscode. Fehlt eines davon, hört das Werkzeug auf und sagt warum, statt eine
  * halbe Installation zu hinterlassen. Reste ohne laufende Plattform sind ein
  * siebter Halt, aber einer mit Weg: --despite-traces geht darüber hinweg.
  */
@@ -1966,12 +1973,12 @@ async function installArasul() {
       )
     );
   }
-  if (!hasSecret("ARASUL_TOKEN")) fail(TOKEN_QUESTION);
+  if (!hasSecret("ARASUL_TOKEN")) fail(codeQuestion());
 
   console.log(
     t(
-      "Fetching the installer, with the stored token. The mirror comes into being right now.",
-      "Installer holen, mit dem hinterlegten Token. Der Spiegel entsteht genau jetzt."
+      "Fetching the installer, with the stored installation code. The mirror comes into being right now.",
+      "Installer holen, mit dem hinterlegten Installationscode. Der Spiegel entsteht genau jetzt."
     )
   );
   const fetched = fetchMirror();
@@ -2256,7 +2263,7 @@ if (arg["deploy-key"] || (arasul && arasul.ok)) {
 
 // --- Die Lizenz nach der Installation ------------------------------------------
 //
-// Der hinterlegte Token hat die Installation geholt. Ist er gekauft, ist er auch
+// Der hinterlegte Code hat die Installation geholt. Ist er bezahlt, ist er auch
 // der Lizenzcode, und das Gerät wird gleich hier freigeschaltet. Ist er
 // kostenlos, bleibt es auf community, ohne Fehler.
 let licenceState = null;
@@ -2490,6 +2497,9 @@ if (!dryRun) {
 
 // --- Nächste Schritte --------------------------------------------------------
 
+/** Gehört der Kaufdialog in diesen Bericht? buyStep() sagt es. */
+let purchase = false;
+
 const ARASUL_SENTENCE = t(
   "With Arasul this device would get a login, a staging slot and going live for apps, " +
     "permissions and flows, plus backup and maintenance from one source.",
@@ -2502,22 +2512,15 @@ const startPwRef = arasul?.ok ? arasul.passwordRef : existing.start_password_ref
 const where = `${customer ? `--customer ${customer} ` : ""}--device ${name}`;
 
 /**
- * Der Kaufweg als nächster Schritt: unterstütztes Gerät, nichts von Arasul
- * läuft, kein Token liegt. Hier beginnt er, und nirgends sonst.
+ * Der Kaufweg als nächster Schritt: unterstütztes Gerät, nichts von Arasul läuft, kein Code
+ * liegt. Hier beginnt er, und nirgends sonst. Die Frage selbst steht als eigener Abschnitt
+ * unter den Schritten.
  */
 function buyStep() {
-  return (
-t(
-        "Arasul fits this device, and no token is stored. Ask through the interview tool whether it should " +
-          `be installed, with the link in the question: ${BUY_URL}. `,
-        "Auf dieses Gerät passt Arasul, und es ist kein Token hinterlegt. Frag über das Interview-Werkzeug, ob es " +
-          `installiert werden soll, mit dem Link in der Frage: ${BUY_URL}. `
-      ) +
-        buyLines().slice(1, 3).join(" ") +
-        t(
-          ` Yes means: the human pastes the token here, you hand it in with ${STORE_CALL}, and the tool says which file to install on. No means: it stays noted here, nothing else happens.`,
-          ` Ja heißt: der Mensch fügt den Token hier ein, du gibst ihn hinein mit ${STORE_CALL}, und das Werkzeug sagt, auf welche Akte installiert wird. Nein heißt: es bleibt hier vermerkt, sonst passiert nichts.`
-        )
+  purchase = true;
+  return t(
+    "Arasul fits this device, and no installation code is stored. Ask the question under „Buying Arasul“ below through the interview tool. No means: it stays noted here, nothing else happens.",
+    "Auf dieses Gerät passt Arasul, und es ist kein Installationscode hinterlegt. Stell die Frage unter „Arasul kaufen“ weiter unten über das Interview-Werkzeug. Nein heißt: es bleibt hier vermerkt, sonst passiert nichts."
   );
 }
 
@@ -2531,24 +2534,24 @@ function licenceStep() {
   if (level === "community") {
     steps.push(
       t(
-        `The device runs on community. A bought code lifts the limits, after a confirmation: printf '%s' "$CODE" | ${unlockCall} --pipe`,
-        `Das Gerät läuft auf community. Ein gekaufter Code hebt die Grenzen auf, nach Bestätigung: printf '%s' "$CODE" | ${unlockCall} --pipe`
+        `The device runs on community. A subscription lifts the limits: node .ara/tools/device.mjs --licence --buy, and with the code, after a confirmation: ${unlockCall} --pipe. ${handInLine(`${unlockCall} --pipe`)}`,
+        `Das Gerät läuft auf community. Ein Abo hebt die Grenzen auf: node .ara/tools/device.mjs --licence --buy, und mit dem Code, nach Bestätigung: ${unlockCall} --pipe. ${handInLine(`${unlockCall} --pipe`)}`
       )
     );
   } else if (!level) {
     steps.push(
       hasSecret("ARASUL_TOKEN")
         ? t(
-            `The licence level of this device is not in the file yet. Unlock it, after a confirmation, with the stored token: ${unlockCall}. ` +
-              "A free token leaves it on community, a bought one gets bound to this device.",
-            `Die Lizenzstufe dieses Geräts steht noch nicht in der Akte. Freischalten, nach Bestätigung, mit dem hinterlegten Token: ${unlockCall}. ` +
-              "Ein kostenloser Token lässt es auf community, ein gekaufter wird an dieses Gerät gebunden."
+            `The licence level of this device is not in the file yet. Unlock it, after a confirmation, with the stored installation code: ${unlockCall}. ` +
+              "The code gets bound to this device in the process.",
+            `Die Lizenzstufe dieses Geräts steht noch nicht in der Akte. Freischalten, nach Bestätigung, mit dem hinterlegten Installationscode: ${unlockCall}. ` +
+              "Der Code wird dabei an dieses Gerät gebunden."
           )
         : t(
             `The licence level of this device is not in the file yet. Read it: ${unlockCall}. ` +
-              `With a bought code, after a confirmation, it gets unlocked and bound to this device: printf '%s' "$CODE" | ${unlockCall} --pipe`,
+              `With an installation code, after a confirmation, it gets unlocked and bound to this device: ${unlockCall} --pipe. ${handInLine(`${unlockCall} --pipe`)}`,
             `Die Lizenzstufe dieses Geräts steht noch nicht in der Akte. Lesen: ${unlockCall}. ` +
-              `Mit einem gekauften Code wird es, nach Bestätigung, freigeschaltet und an dieses Gerät gebunden: printf '%s' "$CODE" | ${unlockCall} --pipe`
+              `Mit einem Installationscode wird es, nach Bestätigung, freigeschaltet und an dieses Gerät gebunden: ${unlockCall} --pipe. ${handInLine(`${unlockCall} --pipe`)}`
           )
     );
   }
@@ -2773,9 +2776,9 @@ function nextSteps() {
         `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""} --install arasul` +
         `${traces ? " --despite-traces" : ""}. ` +
         t(
-          "That fetches the installer with the stored token, pushes it onto the device, " +
+          "That fetches the installer with the stored installation code, pushes it onto the device, " +
             "calls it with a start password and a network name and creates the kit key afterwards. Create a runsheet beforehand: ",
-          "Das holt den Installer mit dem hinterlegten Token, schiebt ihn auf das Gerät, " +
+          "Das holt den Installer mit dem hinterlegten Installationscode, schiebt ihn auf das Gerät, " +
             "ruft ihn mit Startpasswort und Netzname und legt danach den Kit-Schlüssel an. Vorher Laufzettel anlegen: "
         ) +
         `node .ara/tools/runsheet.mjs --create${customer ? ` --customer ${customer}` : ""} --device ${name}. ` +
@@ -2842,15 +2845,12 @@ function closingLines() {
     t(
       "On the licence, calmly: this kit is under the Apache licence 2.0 and stays usable without " +
         "Arasul. Device files, runsheets, calculation and paperwork work on this computer as they " +
-        "are. An account at " + BUY_URL + " is free and brings one free device token for personal use, " +
-        "a device with it runs on community. Every further installation and commercial use are bought " +
-        "there, and what that costs stands on the page, not in the kit.",
+        "are. Only installing Arasul on a device costs something, a subscription per company. The " +
+        "stages stand at " + BUY_URL + ", and node .ara/tools/device.mjs --licence shows them here.",
       "Zur Lizenz, ruhig: dieses Kit steht unter der Apache-Lizenz 2.0 und bleibt ohne Arasul " +
         "brauchbar. Geräteakten, Laufzettel, Kalkulation und Papier laufen auf diesem Rechner so, " +
-        "wie sie sind. Ein Konto unter " + BUY_URL + " ist kostenlos und bringt einen kostenlosen " +
-        "Geräte-Token für den persönlichen Gebrauch, ein Gerät damit läuft auf community. Jede weitere " +
-        "Installation und der kommerzielle Einsatz werden dort gekauft, und was das kostet, steht auf der " +
-        "Seite, nicht im Kit."
+        "wie sie sind. Etwas kostet erst die Installation von Arasul auf einem Gerät, als Abo je Firma. " +
+        "Die Stufen stehen unter " + BUY_URL + ", und node .ara/tools/device.mjs --licence zeigt sie hier."
     ),
   ];
 }
@@ -2968,7 +2968,7 @@ if (arg.json) {
           ? { device: contractState.version.device, kit: contractState.version.kit, ok: contractState.version.ok }
           : null,
         next: steps,
-        licence: { token_stored: hasSecret("ARASUL_TOKEN"), buy_url: BUY_URL, store_call: STORE_CALL },
+        licence: { token_stored: hasSecret("ARASUL_TOKEN"), buy_url: BUY_URL, store_call: STORE_CALL, dialog: purchase ? purchaseDialog(peopleOnFile(customer)) : null },
         closing: closingLines().filter((line) => line && !line.startsWith("#")),
       },
       null,
@@ -3042,6 +3042,7 @@ if (licenceState) {
   lines.push("", t("## Licence", "## Lizenz"), "", ...unlockLines(licenceState, { place, again: unlockCall }));
 }
 lines.push("", t("## Next steps", "## Nächste Schritte"), "", ...steps.map((s) => `- ${s}`));
+if (purchase) lines.push("", t("## Buying Arasul", "## Arasul kaufen"), "", ...buyLines(peopleOnFile(customer)));
 lines.push(...closingLines());
 console.log(lines.join("\n"));
 process.exit(code);

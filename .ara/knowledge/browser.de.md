@@ -60,9 +60,9 @@ späteren Rückfrage mehr als ein Protokolleintrag. Leg sie neben das Abnahmedok
 öffentlich dasteht.
 
 **Das Partnerportal bedienen.** Bestellungen und Einkaufspreise nachsehen. Dort liegen
-echte Geschäftsdaten, also nur, wenn es zur Aufgabe gehört. **Nicht den Geräte-Token:**
-Konto und Token holt der Mensch selbst unter `https://www.arasul.de/kaufen` und fügt den
-Token hier ein, der Weg steht in `.ara/knowledge/device.de.md`, „Das Token".
+echte Geschäftsdaten, also nur, wenn es zur Aufgabe gehört. **Nicht den Kauf:**
+Bezahlt wird an der Kasse vom Menschen, und den Installationscode fügt er hier ein, der Weg
+steht in `.ara/knowledge/device.de.md`, „Der Installationscode".
 
 ## Welches Werkzeug wofür
 

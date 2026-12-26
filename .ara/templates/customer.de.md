@@ -12,6 +12,7 @@ postcode:
 city:
 country: DE               # Länderkennzeichen nach ISO 3166, zwei Buchstaben
 vat_id:                   # USt-IdNr des Kunden, falls vorhanden
+users:                    # wie viele Menschen damit arbeiten, der Administrator zählt mit; entscheidet die Stufe
 created:
 last_contact:
 follow_up:                # JJJJ-MM-TT, wann du dich wieder melden willst

@@ -55,7 +55,7 @@ einer Zwischensumme, aus der sich die Marge zurückrechnen lässt.
    in einer Runde, nicht Schritt für Schritt.
 
    **Wofür das Angebot ist, sagt die Akte mit.** Einrichtung eines Geräts, eine App,
-   mehrere Apps, Wartung, oder mehreres zusammen. Steht in der Akte schon ein Gerät, ist
+   mehrere Apps, Betreuung, oder mehreres zusammen. Steht in der Akte schon ein Gerät, ist
    die Einrichtung dafür der Normalfall und du fragst nicht, ob es eines geben soll.
 
 3. **Spiegel holen.** `node .ara/tools/mirror.mjs --refresh`. Ohne frischen Spiegel
@@ -72,9 +72,8 @@ einer Zwischensumme, aus der sich die Marge zurückrechnen lässt.
 
 5. **Rechnen.** Nach `.ara/knowledge/pricing.de.md`, mit den Zahlen aus Schritt 1 und im Ton
    aus `.ara/knowledge/sales.de.md`. **Es wird mit dem gerechnet, was im Blatt steht, und
-   nichts geschätzt.** Die verbindliche Quelle für einen Einkaufspreis ist das
-   Partnerportal. Wartung Jahr 1 und ab Jahr 2 sind zwei verschiedene Zahlen, rechne
-   beide.
+   nichts geschätzt.** Das Arasul-Abo und die eigene Betreuung sind laufende Posten:
+   beide stehen mit dem Preis für ein Jahr im Angebot, und dass sie wiederkehren.
 
 6. **Angebot schreiben.** Gerüst `.ara/vorlagen/angebot.md`. Briefkopf, USt-IdNr., IBAN und
    Zahlungsziel kommen aus `business/company.md`, der Name unter der Unterschrift aus
@@ -149,7 +148,7 @@ hast, sagst du als ungeprüft an.
 - [ ] Steht eine Plattform drin, die in der Leistungsbeschreibung nicht als erprobt
       geführt wird? Dann ist der Vorbehaltsabsatz zwingend, im Angebot **und** im
       Kaufvertrag, § 444 BGB
-- [ ] Wartung Jahr 1 und ab Jahr 2 einzeln gerechnet
+- [ ] Arasul-Abo als laufender Posten mit Stufe, Nutzergrenze und Preis für ein Jahr, nirgends „einmalig"; eigene Betreuung getrennt davon
 - [ ] Gültigkeitsdatum gesetzt und als `follow_up` in `customer.md` eingetragen
 - [ ] **`node .ara/tools/pdf.mjs` lief ohne `--force` durch.** Ein Angebot, das nur mit
       `--force` druckt, enthält noch einen Platzhalter und wird nicht verschickt

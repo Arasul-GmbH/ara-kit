@@ -29,13 +29,13 @@ logo:                     # Pfad zur Datei, falls vorhanden
 **Vertraulich. Diese Zahlen gehören nie in ein Kundenangebot**, auch nicht in eine
 Zwischensumme, aus der sich die Marge zurückrechnen lässt.
 
-Die verbindliche Quelle ist immer das Partnerportal. Was hier steht, ist eine Abschrift
-mit Datum, keine Preisliste. Eine Zeile je Hardwaretyp, den du anbietest.
+Für das Abo ist die Quelle <https://www.arasul.de/preis> und deine Vereinbarung mit Arasul, für
+Hardware dein Händler oder das Partnerportal. Was hier steht, ist eine Abschrift mit Datum, keine
+Preisliste. Eine Zeile je Stufe und je Hardwaretyp, den du anbietest.
 
 | Position | Einkauf netto | Stand |
 |---|---|---|
-| Lizenz, einmalig | | |
-| Wartung, jährlich | | |
+| Arasul-Abo, monatlich, {Stufe} | | |
 | Hardware, {Typ} | | |
 
 ## Notizen zur Kalkulation

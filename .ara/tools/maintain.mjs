@@ -61,6 +61,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { listApps } from "./lib/appfile.mjs";
+import { stopInCloud } from "./lib/cloud.mjs";
 import { t } from "./lib/i18n.mjs";
 import { ROOT, ensureDir, fail, helpOnly, now, parseArgs, readDevice, sshArgs, today } from "./lib/kit.mjs";
 import { connect, withContract } from "./lib/link.mjs";
@@ -77,6 +78,7 @@ import {
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
+stopInCloud({ json: Boolean(arg.json) });
 const str = (v) => (typeof v === "string" ? v : null);
 
 if (!str(arg.device) && !str(arg.customer)) {

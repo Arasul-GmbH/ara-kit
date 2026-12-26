@@ -49,7 +49,7 @@ Die Regel steht in `AGENTS.md`, „Every command asks to full depth". Vor der er
 - Der Umfang: welches Gerät oder welche Geräte, wie viele Leute, welche Apps, und was ausdrücklich **nicht** dazugehört.
 - Die Leistungsbeschreibung: jeder Wert aus dem Spiegel oder vom Gerät, keiner aus dem Gedächtnis.
 - Die Preisgrundlage: das Kalkulationsblatt ist für jede Zeile des Angebots vollständig.
-- Die Bedingungen: Gültigkeitsdatum, Zahlungsziel, Lieferzeit, ob Wartung dabei ist, ob es eine Testphase gibt.
+- Die Bedingungen: Gültigkeitsdatum, Zahlungsziel, Lieferzeit, welche Stufe des Arasul-Abos und wer es abschließt, ob eigene Betreuung dabei ist, ob es eine Testphase gibt.
 - Anlagen 4 und 5: ob der Kunde einen Datenschutzbeauftragten oder einen Anwalt hat, der sie liest. Bis zu dessen Antwort liegt das Angebot.
 - Die Vorbehalte, die weiterwandern, und das Datum der Wiedervorlage.
 

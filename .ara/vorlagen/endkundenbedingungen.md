@@ -1,4 +1,4 @@
-> **Endkundenbedingungen.** Fassung 2 vom 24.08.2026.
+> **Endkundenbedingungen.** Fassung 3 vom 26.12.2026.
 >
 > **Wozu dieses Dokument existiert.** Der Endkunde eines Partners hat mit Arasul
 > keinen Vertrag. Ihm gegenüber gelten deshalb weder AGB noch
@@ -12,6 +12,10 @@
 > Vertragsschluss erforderlich. Eine nachträgliche Einbeziehung, etwa erst beim
 > ersten Start des Geräts, trägt nicht. Der Partner ist dazu nach Ziffer 5a
 > seines Partnervertrages mit Arasul verpflichtet, mit Vertragsstrafe.
+>
+> **Neu in Fassung 3:** Ziffer 1, das Nutzungsrecht besteht für die Laufzeit des
+> Abos statt unbefristet, mit Nutzergrenze und einer Regel für das Ende. Fassung 3
+> ist noch nicht anwaltlich geprüft.
 >
 > **Neu in Fassung 2:** Ziffer 4 Entwicklungsstand, Ziffer 7 Erweiterungen,
 > salvatorische Klausel. Die Ziffern 4 bis 8 stehen wortgleich in den Verträgen
@@ -41,9 +45,19 @@ erhalten zu haben.
 
 ## 1 Gegenstand
 
-Der Kunde erhält das nicht ausschließliche, zeitlich unbefristete Recht, die
-Software auf dem gelieferten Gerät für eigene betriebliche Zwecke zu nutzen. Die
-Lizenz ist an das Gerät gebunden.
+Die Software wird als Abo je Firma überlassen. Der Kunde erhält das nicht
+ausschließliche, auf die Laufzeit des Abos befristete Recht, die Software auf
+einem Gerät für eigene betriebliche Zwecke zu nutzen. Die Lizenz ist an dieses
+Gerät gebunden. Laufzeit, Verlängerung, Kündigung und Preis stehen im Angebot des
+Anbieters. Updates der Software sind für die Laufzeit enthalten.
+
+Die Stufe des Abos legt fest, wie viele Nutzer die Software haben darf. Nutzer ist
+jedes aktive Konto, auch das eines Administrators. Ist die Grenze erreicht, lassen
+sich keine weiteren Konten anlegen; bestehende laufen weiter.
+
+Endet das Abo, läuft die Software noch 30 Tage in vollem Umfang. Danach kann der
+Kunde seine Daten zeitlich unbegrenzt lesen und ausgeben, aber nicht mehr
+bearbeiten.
 
 Der Kunde ist nicht berechtigt, die Software zu vervielfältigen, außer zur
 Sicherung, sie zu vermieten, an Dritte zu überlassen, zu dekompilieren (§ 69e UrhG

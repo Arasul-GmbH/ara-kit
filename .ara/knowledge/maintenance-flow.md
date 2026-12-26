@@ -192,7 +192,7 @@ node .ara/tools/upgrade.mjs --customer <customer> --device <device> ...
    the earlier artifact after the run: `node .ara/tools/mirror.mjs --refresh`.
 
 **The fallback is SSH, and it is explicit:** add `--ssh` to the call. Then the kit fetches the
-artifact itself (the customer's way from the portal with the token, or with `--github` the public
+artifact itself (the customer's way from the portal with the installation code, or with `--github` the public
 release file with its checksum, never silently), asks for a backup and checks it in the list
 (`--prepare --yes` does only that), ships the artifact, runs its `install.sh`, restarts the
 computer and waits (`--no-reboot` leaves that out, the report says so). Use it only when the

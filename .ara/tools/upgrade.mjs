@@ -23,7 +23,7 @@
  *   --back                  ask the device to go back to the previous version (interface only)
  *   --login-user <name> --password-ref <NAME>   the account for the administrator session
  *   --github                (SSH only) the artifact from the public release file with its checksum, as
- *                           an explicit choice. Without a customer token nothing else is
+ *                           an explicit choice. Without an installation code nothing else is
  *                           offered, and it is never taken silently
  *   --repo <owner/name>     (SSH only) where the release lies, when the mirror does not name it
  *   --version <x.y.z>       a particular release instead of the newest
@@ -43,8 +43,8 @@
  * --admin-login`: the kit key carries `app:deploy` and nothing else, and no key opens
  * the backup. The password is never shown.
  *
- * **The artifact comes the customer's way:** from `arasul.de/api/download` with the token from
- * the secret store, the checksum from the release file beside it. Without a token the tool
+ * **The artifact comes the customer's way:** from `arasul.de/api/download` with the installation code from
+ * the secret store, the checksum from the release file beside it. Without a code the tool
  * says so in one sentence and stops, unless `--github` was given.
  *
  * Afterwards the tool compares accounts, licence, apps with their data, flows, models and
@@ -76,7 +76,7 @@
  *   --back                  das Gerät bitten, auf die vorige Fassung zurückzugehen (nur Schnittstelle)
  *   --login-user <name> --password-ref <NAME>   das Konto für die Sitzung als Administrator
  *   --github                (nur SSH) das Artefakt aus der öffentlichen Release-Datei samt Prüfsumme, als
- *                           ausdrückliche Wahl. Ohne Kunden-Token wird nichts anderes angeboten,
+ *                           ausdrückliche Wahl. Ohne Installationscode wird nichts anderes angeboten,
  *                           und der Weg wird nie still genommen
  *   --repo <inhaber/name>   (nur SSH) wo das Release liegt, wenn der Spiegel es nicht nennt
  *   --version <x.y.z>       ein bestimmtes Release statt des neuesten
@@ -97,7 +97,7 @@
  * nichts, und keiner öffnet die Sicherung. Das Passwort wird nie angezeigt.
  *
  * **Das Artefakt kommt auf dem Kundenweg:** von `arasul.de/api/download` mit dem Token aus
- * der Geheimnis-Ablage, die Prüfsumme aus der Release-Datei daneben. Ohne Token sagt das
+ * der Geheimnis-Ablage, die Prüfsumme aus der Release-Datei daneben. Ohne Code sagt das
  * Werkzeug das in einem Satz und hält an, außer es wurde `--github` angegeben.
  *
  * Danach vergleicht das Werkzeug Konten, Lizenz, Apps mit Daten, Flows, Modelle und
@@ -113,6 +113,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { stopInCloud } from "./lib/cloud.mjs";
 import { t } from "./lib/i18n.mjs";
 import { ROOT, adminSession, customerPath, ensureDir, fail, helpOnly, now, parseArgs, readDevice, sshArgs, today } from "./lib/kit.mjs";
 import { baseUrl, call, reason } from "./lib/arasul.mjs";
@@ -125,6 +126,7 @@ import { TOPICS, INSTALLATION_PROBE, compareSnapshots, readTopic, durationSenten
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
+stopInCloud({ json: Boolean(arg.json) });
 // Die Schnittstelle von GitHub, umlenkbar für den Selbsttest wie ARA_MIRROR und ARASUL_BASIS.
 const GITHUB_API = process.env.ARA_GITHUB_API || "https://api.github.com";
 // Wohin der Spiegel gehört, bevor dieser Lauf ARA_MIRROR auf das ausgepackte Artefakt biegt.
@@ -396,7 +398,7 @@ function planLines() {
   if (token && !useGithub) {
     out.push(
       t(
-        "- The customer's way: the portal, with the token from the secret store. The checksum comes from the release file beside it.",
+        "- The customer's way: the portal, with the installation code from the secret store. The checksum comes from the release file beside it.",
         "- Der Kundenweg: das Portal, mit dem Token aus der Geheimnis-Ablage. Die Prüfsumme kommt aus der Release-Datei daneben."
       )
     );
@@ -410,8 +412,8 @@ function planLines() {
   } else {
     out.push(
       t(
-        "- No customer token is stored (ARASUL_TOKEN), so the portal way is not open. The other way is the public release file with its checksum; it is taken only with --github, never silently.",
-        "- Es ist kein Kunden-Token hinterlegt (ARASUL_TOKEN), der Weg über das Portal ist darum zu. Der andere Weg ist die öffentliche Release-Datei samt Prüfsumme; sie wird nur mit --github genommen, nie still."
+        "- No installation code is stored (ARASUL_TOKEN), so the portal way is not open. The other way is the public release file with its checksum; it is taken only with --github, never silently.",
+        "- Es ist kein Installationscode hinterlegt (ARASUL_TOKEN), der Weg über das Portal ist darum zu. Der andere Weg ist die öffentliche Release-Datei samt Prüfsumme; sie wird nur mit --github genommen, nie still."
       )
     );
   }
@@ -693,8 +695,8 @@ try {
         t("Artifact", "Artefakt"),
         false,
         t(
-          "No customer token is stored (ARASUL_TOKEN). The public release file with its checksum would be the other way; say --github if you choose it.",
-          "Es ist kein Kunden-Token hinterlegt (ARASUL_TOKEN). Der andere Weg wäre die öffentliche Release-Datei samt Prüfsumme; mit --github wählst du ihn."
+          "No installation code is stored (ARASUL_TOKEN). The public release file with its checksum would be the other way; say --github if you choose it.",
+          "Es ist kein Installationscode hinterlegt (ARASUL_TOKEN). Der andere Weg wäre die öffentliche Release-Datei samt Prüfsumme; mit --github wählst du ihn."
         )
       );
       throw new Error("stop");

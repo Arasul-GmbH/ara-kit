@@ -58,7 +58,7 @@ from which the margin can be worked back.
    bundled in one round, not step by step.
 
    **What the offer is for, the file says along.** Setting up a device, an app, several
-   apps, maintenance, or several of those together. If the file already holds a device, the
+   apps, care, or several of those together. If the file already holds a device, the
    setup for it is the normal case and you do not ask whether there should be one.
 
 3. **Fetch the mirror.** `node .ara/tools/mirror.mjs --refresh`. Without a fresh mirror no
@@ -74,8 +74,8 @@ from which the margin can be worked back.
 
 5. **Calculate.** Along `.ara/knowledge/pricing.md`, with the numbers from step 1 and in the
    tone from `.ara/knowledge/sales.md`. **What is in the sheet is what gets calculated, and
-   nothing is estimated.** The binding source for a purchase price is the partner portal.
-   Maintenance year 1 and from year 2 are two different numbers, calculate both.
+   nothing is estimated.** The Arasul subscription and the own care are recurring items:
+   both stand in the offer with the price for one year, and that they recur.
 
 6. **Write the offer.** Scaffold `.ara/vorlagen/angebot.md`. Letterhead, VAT ID, IBAN and
    payment terms come from `business/company.md`, the name under the signature from
@@ -149,7 +149,7 @@ announce as unchecked.
 - [ ] Is a platform named in it that the service description does not carry as tried? Then
       the reservation paragraph is mandatory, in the offer **and** in the sales contract,
       section 444 BGB
-- [ ] Maintenance year 1 and from year 2 calculated separately
+- [ ] Arasul subscription as a recurring item with stage, user limit and price for a year, nowhere "one-off"; own care apart from it
 - [ ] Validity date set and entered as `follow_up` in `customer.md`
 - [ ] **`node .ara/tools/pdf.mjs` ran through without `--force`.** An offer that only prints
       with `--force` still contains a placeholder and does not get sent
