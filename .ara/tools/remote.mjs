@@ -34,11 +34,13 @@
 
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { stopInCloud } from "./lib/cloud.mjs";
 import { t } from "./lib/i18n.mjs";
 import { ROOT, fail, helpOnly, parseArgs, readDevice, sshArgs as sshArgsFrom } from "./lib/kit.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
+stopInCloud({ json: Boolean(arg.json) });
 
 if (typeof arg.customer !== "string" && typeof arg.device !== "string") {
   console.log(

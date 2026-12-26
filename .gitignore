@@ -13,6 +13,10 @@
 # Der Auftrag, aus dem ein Zweig entsteht, lebt nur im Worktree.
 AUFTRAG.md
 
+# Der Eingangszettel fuer einen eingefuegten Installationscode. device.mjs liest und loescht ihn;
+# die Zeile gilt auch dort, wo ein Betrieb business/ mit Absicht verfolgt.
+.installation-code
+
 .env
 .env.*
 !.env.example

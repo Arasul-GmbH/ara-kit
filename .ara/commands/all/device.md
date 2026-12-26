@@ -61,19 +61,22 @@ a level 2 intervention: name intent, target and way back, have it confirmed, the
 Linux only.
 
 **Installing Arasul** works with `--install arasul`, on a supported device that has none
-yet. For that it needs a device token the first time, and **there is no command for
-buying it**: the way hangs here. If the verdict is supported, nothing of Arasul runs and no
-token is stored, the tool says so under "Next steps", with the link
-`https://www.arasul.de/kaufen`. You ask through the interview tool whether Arasul should
-be installed, with the link in the question: an account is free and brings one free device
-token for personal use, every further installation and commercial use are bought there.
-You name no price, it stands on the page. Yes means: the human pastes the token here, you hand it in
-over the pipe, `printf '%s' "$TOKEN" | node .ara/tools/device.mjs --licence --store`,
-never as an argument and never repeated in text. The tool checks it with the portal,
-stores it and says which file to install on; with several fitting files you ask which
-device. Somebody who asks about buying without a device gets the same way,
+yet. For that it needs an installation code, and **there is no command for buying it**: the way
+hangs here. If the verdict is supported, nothing of Arasul runs and no code is stored, the tool
+lays out the finished question under "Buying Arasul": the three stages of the subscription with
+price and user limit, one recommended, and "I already have a code". Ask it that way through the
+interview tool. You name prices only the way the tool prints them. **A stage:**
+`node .ara/tools/device.mjs --licence --stage <stage>` names the link to the checkout; show it
+and offer to open it (`--open`). Then ask for the installation code. **The code:** the human
+pastes it into the chat, you write it with your file tool into `business/.installation-code` and
+call `node .ara/tools/device.mjs --licence --store`, never in a command and never repeated in
+text. The tool deletes the note, checks the code with the portal, stores it and says which file to
+install on; with several fitting files you ask which device. Then it goes straight on with the
+installation. If the code is refused, the tool says why and what helps next, read out exactly
+that. Somebody who asks about buying without a device gets the same way,
 `node .ara/tools/device.mjs --licence`. Procedure in `.ara/knowledge/device.md`, "The
-token". The installation itself is level 2 as well, it takes a while, and the installer's
+installation code". In a cloud session no device can be reached, then you point to their own
+computer for the installation. The installation itself is level 2 as well, it takes a while, and the installer's
 output is read along. The installer gets a start password and a network name, because only
 then do they come into being on the device; the kit rolls the password and puts it into the
 secret store, the network name is set by `--net-name <name>`, otherwise the name of the
@@ -82,15 +85,13 @@ the port before it starts. In the same confirmation you ask whether other servic
 device need SSH as it is, port 22, a password login or open ports. If so, the call gets
 `--keep-ssh`, and the installer leaves SSH and firewall alone.
 
-**Unlocking belongs to the installation.** A bought token is at the same time the licence
-code: after the installer the tool fetches the fingerprint from the device, the licence from
-the portal, plays it in and shows level and limits under "Licence". Say in the confirmation
-that a bought token gets bound to this device in the process. A free one ends on community
-without an error; then you ask through the interview tool whether there is a bought code, and
-hand it in over the pipe,
-`printf '%s' "$CODE" | node .ara/tools/device.mjs --name <device> --license --pipe`. On a
-device where Arasul already runs, `--license` is the same step on its own, level 2. Code and
-licence you never display. Procedure in `.ara/knowledge/device.md`, "The licence".
+**Unlocking belongs to the installation.** After the installer the tool fetches the fingerprint
+from the device, the licence from the portal, plays it in and shows level, limits and the end of
+the paid period under "Licence". Say in the confirmation that the installation code gets bound to
+this device in the process. A code without a payment ends on community without an error; then you
+offer the purchase dialog, `--licence --buy`. On a device where Arasul already runs, `--license` is
+the same step on its own, level 2, with `--pipe` for a pasted code. Code and licence you never
+display. Procedure in `.ara/knowledge/device.md`, "The licence".
 
 **After that you read out three things**, and all stand at the end of the output: what the
 installer could not do, that the file now carries `tls: selfsigned`, and the level of the

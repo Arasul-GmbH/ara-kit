@@ -13,6 +13,16 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.111.0 (2026-12-26)
+
+Contract: up to 17
+
+- **From the kit to Arasul in one go.** The kit is free, Arasul on a device is a subscription per company. If a valid installation code is missing when installing, `/device` lays out the finished question: stage with price and user limit, one recommended by the number of people (`users`, new in the profile and the customer's file), and "I already have a code". `--licence --stage <stage>` names the link to the checkout, `--yearly` for yearly payment, `--open` opens it, `--buy` asks the question also when a code is already stored.
+- **The code stands in no command.** It comes in over the note `business/.installation-code`, which the tool reads and deletes at once. The guard blocks every command that carries one. A refused code gets one sentence and the next step per reason; if it holds and only the download hangs, it is stored all the same.
+- **Subscription instead of a one-off licence in all texts.** Offer, Endkundenbedingungen (version 3, not yet reviewed by a lawyer), calculation sheet, sales and device procedure. The sheet needs nine numbers instead of ten; `calculation.mjs` reports the lines "Licence" and "Maintenance" as outdated, and `offer.mjs` no longer accepts an item that promises Arasul one-off or unlimited in time. Prices stand only in `lib/plans.mjs`, the source is <https://www.arasul.de/preis>.
+- **Start from the Claude app, on the phone too.** `/init` has a short way with three rounds, helps with missing git or Node and recognises a cloud session: there planning and building happen, device tools point to the own computer. `init.mjs --pack` prints profile and plans to take along, `--unpack` puts them back without overwriting anything.
+- **Buying for a client.** If the device belongs to a client, "I am buying for a client" is ticked at the checkout already: the licence names the client's company, the invoice goes to the buyer.
+
 ## 0.110.0 (2026-12-07)
 
 Contract: up to 17

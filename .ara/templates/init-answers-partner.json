@@ -61,6 +61,7 @@
   "backup_repo": "",
   "first_device": "",
   "first_device_state": "none",
+  "users": "",
   "first_app": "",
   "about": "You have been setting up servers and networks at small businesses for ten years and you sell that yourself. You do not write software, you want to know what a step does, not what it looks like inside.",
   "working": "You want the result and one sentence of reasoning, nothing more. You confirm changes to customer devices one by one, the small ones too.",

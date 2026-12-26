@@ -82,12 +82,16 @@ themselves.
 
 ## Buying
 
-**Somebody who wants to buy needs no command.** Account and token come from
-<https://www.arasul.de/kaufen>: an account is free and brings exactly one free device token for
-personal use, a device with it runs on community, with limits on accounts and apps. Every further
-installation and commercial use are bought there, and a bought token is at the same time the licence
-code: the kit unlocks the device with it, without limits. **You name no price**, it stands on the
-page. That is as of 2026-09-25 and stands in `.ara/knowledge/device.md`, "The token" and "The
-licence", together with the way: ask through the interview tool, the human pastes the token, the kit
-checks and stores it and asks which device, if there are several. Say those facts and nothing beyond
-them; what the page says today beats what stands here.
+**Somebody who wants to buy needs no command.** The Ara-Kit is free, Arasul on a device is a subscription
+per company, in three stages that differ only in the number of users and the help in operation, never in
+the number of apps. Updates are included. `node .ara/tools/device.mjs --licence` says prices and limits,
+the source is <https://www.arasul.de/preis>, and what the page says today beats the kit. The way from the
+stage over the checkout to the installation code stands in `.ara/knowledge/device.md`, "The installation
+code".
+
+**Never say "one-off" and never "unlimited in time".** Arasul is used as long as the subscription runs. If
+somebody asks what comes after: 30 days in full, then the data stays readable and can be exported.
+
+**As a partner you take out one subscription per customer** and name your customer your price, not your
+purchase price. Talk to Arasul (<info@arasul.de>) about your conditions before the first customer: passing it
+on to third parties needs their consent.

@@ -29,13 +29,13 @@ logo:                     # path to the file, if there is one
 **Confidential. These numbers never belong in a customer offer**, not even in a subtotal
 from which the margin can be worked back.
 
-The binding source is always the partner portal. What stands here is a copy with a date,
-not a price list. One line per hardware type you offer.
+For the subscription the source is <https://www.arasul.de/preis> and your agreement with Arasul, for
+hardware your dealer or the partner portal. What stands here is a copy with a date, not a price list.
+One line per stage and per hardware type you offer.
 
 | Item | Purchase net | As of |
 |---|---|---|
-| Licence, one-off | | |
-| Maintenance, yearly | | |
+| Arasul subscription, monthly, {stage} | | |
 | Hardware, {type} | | |
 
 ## Notes on calculation

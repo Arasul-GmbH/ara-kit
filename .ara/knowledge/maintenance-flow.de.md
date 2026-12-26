@@ -195,7 +195,7 @@ node .ara/tools/upgrade.mjs --customer <kunde> --device <gerät> ...
    Artefakt: `node .ara/tools/mirror.mjs --refresh`.
 
 **Der Rückfall ist SSH, und er ist ausdrücklich:** `--ssh` zum Aufruf. Dann holt das Kit das
-Artefakt selbst (den Kundenweg über das Portal mit dem Token, oder mit `--github` die öffentliche
+Artefakt selbst (den Kundenweg über das Portal mit dem Installationscode, oder mit `--github` die öffentliche
 Release-Datei samt Prüfsumme, nie still), bittet um eine Sicherung und prüft sie in der Liste
 (`--prepare --yes` macht nur das), schiebt das Artefakt hin, startet dessen `install.sh`, startet
 den Rechner neu und wartet (`--no-reboot` lässt das aus, der Bericht sagt es). Nimm ihn nur, wenn

@@ -6,6 +6,8 @@
  *   node .ara/tools/init.mjs --answers <file> --force overwrite an existing profile
  *   node .ara/tools/init.mjs --show                   version of the kit, what is in the profile and what is missing
  *   node .ara/tools/init.mjs --json                   the same as JSON
+ *   node .ara/tools/init.mjs --pack                   profile and plans as one readable text, to take along
+ *   node .ara/tools/init.mjs --unpack <file>          put that text back on another computer, nothing gets overwritten
  *
  * Ara runs the interview along .ara/knowledge/init.md. This tool is the second way
  * to the same result: an answer file whose fields are named like the frontmatter of
@@ -31,6 +33,8 @@
  *   node .ara/tools/init.mjs --answers <datei> --force vorhandenes Profil ueberschreiben
  *   node .ara/tools/init.mjs --show                    Stand des Kits, was im Profil steht und was fehlt
  *   node .ara/tools/init.mjs --json                    dasselbe als JSON
+ *   node .ara/tools/init.mjs --pack                    Profil und Pläne als ein lesbarer Text, zum Mitnehmen
+ *   node .ara/tools/init.mjs --unpack <datei>          diesen Text auf einem anderen Rechner einspielen, überschreibt nichts
  *
  * Das Interview fuehrt Ara nach .ara/knowledge/init.md. Dieses Werkzeug ist der
  * zweite Weg zum selben Ergebnis: eine Antwortdatei, deren Felder heissen wie das
@@ -52,6 +56,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pack, parse, unpack } from "./lib/carry.mjs";
 import { language, localized, setLanguage, t } from "./lib/i18n.mjs";
 import {
   BUSINESS,
@@ -163,7 +168,7 @@ function environment(lang) {
   if (!e.node_ausreichend) missing.push(t("Node is too old", "Node ist zu alt", lang));
   if (!e.git) missing.push(t("git is missing", "git fehlt", lang));
   if (!e.ssh) missing.push(t("ssh is missing", "ssh fehlt", lang));
-  if (e.claude_ordner_vertraut === "untrusted")
+  if (e.claude_ordner_vertraut === "untrusted" && !e.cloud_sitzung)
     missing.push(
       t(
         "the folder is not confirmed in Claude Code (one handgrip: start `claude` here once and answer the trust question with yes, see .ara/knowledge/trust.md)",
@@ -468,6 +473,58 @@ function printHandover() {
   );
 }
 
+if (arg.pack) {
+  const { files, text } = pack(ROOT);
+  if (!files.length) fail(t("There is nothing to take along yet: no profile and no plan.", "Es gibt noch nichts mitzunehmen: kein Profil und keinen Plan."));
+  if (arg.json) console.log(JSON.stringify({ files, text }, null, 2));
+  else
+    console.log(
+      [
+        t(
+          `${files.length} file(s). Show the human the text between the two marks unchanged, as one code block to copy, and say: On your computer, start the kit the same way, paste this text there and say „take this over“.`,
+          `${files.length} Datei(en). Zeig dem Menschen den Text zwischen den zwei Marken unverändert, als einen Codeblock zum Kopieren, und sag: Starte das Kit auf deinem Rechner auf demselben Weg, füg diesen Text dort ein und sag „übernimm das“.`
+        ),
+        t(
+          "Not in it: the built source code of an app (it comes into being again from the plan), pictures and other files, and secrets.",
+          "Nicht dabei: der gebaute Quelltext einer App (er entsteht aus dem Plan neu), Bilder und andere Dateien, und Geheimnisse."
+        ),
+        "",
+        text,
+      ].join("\n")
+    );
+  process.exit(0);
+}
+
+if (arg.unpack) {
+  const source = typeof arg.unpack === "string" ? resolve(arg.unpack) : null;
+  if (!source || !existsSync(source)) fail(t("--unpack needs the file with the pasted text.", "--unpack braucht die Datei mit dem eingefügten Text."));
+  const files = parse(readFileSync(source, "utf8"));
+  if (!files) {
+    fail(
+      t(
+        "The text is not complete: the first or the last mark is missing. Copy the whole block once more. Nothing was written.",
+        "Der Text ist nicht vollständig: die erste oder die letzte Marke fehlt. Kopier den ganzen Block noch einmal. Geschrieben wurde nichts."
+      )
+    );
+  }
+  const result = unpack(ROOT, files);
+  const { fields } = readFrontmatter(PROFILE);
+  if (fields.language) setLanguage(fields.language);
+  if (result.written.includes("business/profile.md") && ROLES.includes(fields.role)) {
+    const commands = run("commands.mjs", ["--apply", "--role", fields.role, "--language", language()]);
+    if (commands.status !== 0) fail(commands.stderr || commands.stdout);
+  }
+  console.log(
+    [
+      t(`Taken over: ${result.written.length} file(s).`, `Übernommen: ${result.written.length} Datei(en).`),
+      ...result.written.map((rel) => `- ${rel}`),
+      ...(result.kept.length ? [t(`Already here and different, left as they are: ${result.kept.join(", ")}`, `Schon da und anders, unverändert gelassen: ${result.kept.join(", ")}`)] : []),
+      ...(result.refused.length ? [t(`Not taken over, the path is not allowed: ${result.refused.join(", ")}`, `Nicht übernommen, der Pfad ist nicht erlaubt: ${result.refused.join(", ")}`)] : []),
+    ].join("\n")
+  );
+  process.exit(0);
+}
+
 if (arg.answers) {
   const answers = readAnswers(arg.answers);
   const result = apply(answers);
@@ -487,10 +544,10 @@ if (arg.answers) {
   console.log(
     t(
       "\nNot in the answer file, stays manual work: check the secret store (secrets.mjs --show), " +
-        "create an SSH key if there is none, set up a backup. A token is only needed for " +
+        "create an SSH key if there is none, set up a backup. An installation code is only needed for " +
         "installing Arasul, not for the profile.",
       "\nNicht in der Antwortdatei, bleibt Handarbeit: Geheimnisablage prüfen (secrets.mjs --show), " +
-        "SSH-Schlüssel anlegen, falls keiner da ist, Sicherung einrichten. Ein Token braucht " +
+        "SSH-Schlüssel anlegen, falls keiner da ist, Sicherung einrichten. Einen Installationscode braucht " +
         "erst die Installation von Arasul, nicht das Profil."
     )
   );

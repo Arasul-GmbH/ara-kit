@@ -12,6 +12,7 @@ postcode:
 city:
 country: DE               # country code after ISO 3166, two letters
 vat_id:                   # the customer's VAT ID, if there is one
+users:                    # how many people will work with it, the administrator included; decides the stage
 created:
 last_contact:
 follow_up:                # YYYY-MM-DD, when you want to get back in touch

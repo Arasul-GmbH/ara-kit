@@ -20,6 +20,7 @@ backup_repo:              # where this kit is backed up, if set up
 versioned:                # which of your own folders this clone tracks, comma separated: business, customers, devices, apps
 first_device:             # model of the first device, empty if none is coming
 first_device_state:       # present | ordered | none
+users:                    # how many people will work with Arasul, you included; decides the stage of the subscription
 first_app:                # one sentence: what the first app should do
 created:
 ---

@@ -10,7 +10,8 @@ question.
 
 | What | Where it stands |
 |---|---|
-| Purchase prices (licence, maintenance, hardware) | Partner portal, the partner sees their own |
+| Arasul subscription, per stage | `node .ara/tools/device.mjs --licence`, source <https://www.arasul.de/preis>, less what the partner has agreed with Arasul |
+| Purchase price of the hardware | Partner portal or dealer, the partner sees their own |
 | The partner's own rates | `business/company.md`, calculation sheet |
 | What this customer needs | `customers/<c>/customer.md` |
 
@@ -22,7 +23,7 @@ number from an old offer as a current price.
 
 ## The calculation sheet
 
-A complete offer needs ten numbers. They stand in `business/company.md`, the own rates in the
+A complete offer needs nine numbers. They stand in `business/company.md`, the own rates in the
 frontmatter, the purchase prices in the table under "Einkaufspreise".
 
 | Number | From | Without it, this does not work |
@@ -34,9 +35,8 @@ frontmatter, the purchase prices in the table under "Einkaufspreise".
 | Payment terms | the partner | the offer, it stands in the letterhead |
 | Travel | the partner | it falls off the table when calculating |
 | Minimum fee | the partner | small jobs go out below value |
-| Purchase licence, one-off | Partner portal | the licence line item |
-| Purchase maintenance, yearly | Partner portal | maintenance year 1 and from year 2 |
-| Purchase hardware, per type | Partner portal | hardware price and margin |
+| Purchase Arasul subscription, monthly, per stage | arasul.de/preis and the agreement with Arasul | the subscription item, the recurring part of Arasul |
+| Purchase hardware, per type | Partner portal or dealer | hardware price and margin |
 
 What is there and what is missing:
 
@@ -70,13 +70,13 @@ each with an open option.
 2. **The own rates**, in one round. The partner knows them by heart, they need to look nowhere.
    Say what each one is for, otherwise it feels like a form. Afterwards `rates_asof` to today.
 
-3. **The purchase prices**, in a second round. They stand in the partner portal, so they have to
-   look. If they do not have the portal at hand right now, that is fine: the own rates stay
+3. **The purchase prices**, in a second round. They have to look those up: the
+   subscription on the price page and in their agreement with Arasul, the hardware at the dealer. If they do not have that at hand right now, that is fine: the own rates stay
    entered anyway, and you say at the end what is therefore not yet possible. One line per
    hardware type they offer. **Guess no purchase price and take none from an old offer.**
 
 4. **Enter, with a date.** Every number into `business/company.md`, every purchase price with the
-   date on which it stood in the portal, not with today's if it is from yesterday.
+   date on which it stood there, not with today's if it is from yesterday.
 
 5. **Report once more.** `node .ara/tools/calculation.mjs`, and then in two or three lines: what
    is there now, what is still missing and what is therefore not possible. Concretely, not "some
@@ -90,12 +90,13 @@ The partner's margin is their own business.
 
 The rule is in `AGENTS.md`, "Every command asks to full depth". What the calculation sheet already holds is read out, not asked. Per number:
 
-- The value, the unit (per hour, per day, flat, per month) and what it covers. Is travel inside the hourly rate or extra? Are hours of maintenance inside the monthly price?
+- The value, the unit (per hour, per day, flat, per month) and what it covers. Is travel inside the hourly rate or extra? Are hours of care inside the monthly price?
 - `rates_asof`: since when it holds.
 - The tax status of the house (liable, or exempt as a small business), because it decides net or gross in every offer.
-- Per hardware type the partner offers: the purchase price from the portal, with the date it stood there.
+- Per hardware type the partner offers: the purchase price, with the date it stood there.
 - The markup rule on hardware (percent or fixed) and how to round.
-- Maintenance: term, price, what it includes.
+- Arasul subscription: which stage by the number of users, paid monthly or yearly, and at which price the partner passes it on.
+- Own care: term, price, what it includes.
 
 A price is never assumed. If the human says "enough", the number stays missing, `calculation.mjs` names it, and you say which offer is therefore not yet possible.
 
@@ -106,14 +107,16 @@ the partner's cost.
 
 1. **Hardware.** Purchase plus markup. Name the delivery time, with this kind of device it is
    often the determining factor.
-2. **Licence.** One-off, purchase plus margin.
+2. **Arasul subscription.** Recurring, per company and by the number of users, purchase plus margin. One
+   subscription of its own per customer, updates are included. The offer shows the price for a year and
+   that it recurs, never a one-off price.
 3. **Setup.** Hours times rate, and the number of hours comes from `setup_hours` in the
    calculation sheet, not from a fresh estimate. Otherwise two offers for the same device type
    land on different numbers, and none of them can be justified. Be honest: a first setup on a
    device type you are setting up for the first time takes longer than the second. Whoever does
    not price that in works the first customer for free. If the partner has their own rule for
    that case, it stands under "Notizen zur Kalkulation".
-4. **Recurring.** Maintenance of the product plus your own care (`care_yearly`). That is the part
+4. **Own care.** `care_yearly`, recurring, next to the subscription and apart from it. That is the part
    that carries the business, it belongs in the first offer, not in a later conversation.
 
 Plus, where applicable: travel (`travel`), training, extensions, data migration. And whatever

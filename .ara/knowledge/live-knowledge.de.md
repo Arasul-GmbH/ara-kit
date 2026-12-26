@@ -50,7 +50,7 @@ sie auswendig zu verwenden.
 ## Quelle 3: Der Spiegel, also das Artefakt
 
 Unter `.ara/mirror/` liegt das Installationsartefakt: das, was `arasul.de/api/download`
-mit dem Token ausgeliefert hat, samt Stand und Quelle in `STATE.json`.
+mit dem Installationscode ausgeliefert hat, samt Stand und Quelle in `STATE.json`.
 
 ```
 node .ara/tools/mirror.mjs --show      # was liegt da, von wann, aus welcher Quelle
@@ -59,11 +59,11 @@ node .ara/tools/mirror.mjs --refresh   # neu holen
 ```
 
 **Er entsteht bei der Installation** (`/device` mit `--install arasul`) und sonst nicht.
-Ohne Token kein Artefakt, dann sagst du das und arbeitest ohne Produktaussagen weiter.
+Ohne Installationscode kein Artefakt, dann sagst du das und arbeitest ohne Produktaussagen weiter.
 
 **Die Anleitungen liegen auch am Gerät.** Ein Gerät mit Arasul trägt den Ordner, aus dem es
 installiert wurde, samt `docs/`, in der Fassung, die dort läuft. Das Kit liest sie über SSH,
-ohne Token und ohne Spiegel, auch an einem Gerät, das jemand anders installiert hat:
+ohne Code und ohne Spiegel, auch an einem Gerät, das jemand anders installiert hat:
 
 ```
 node .ara/tools/mirror.mjs --docs --device <gerät>                 # welche Anleitungen dort liegen

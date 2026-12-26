@@ -15,6 +15,16 @@ and `.ara/knowledge/browser.md` for the browser, and `.ara/knowledge/transfer.md
 
 **Depth.** The list "What must be clear" in `.ara/knowledge/init.md` decides when the questions end, not the end of a round, and the interview takes at least three rounds with questions. The rule is in `AGENTS.md`, "Every command asks to full depth": probe vague answers with finished drafts, "enough" in the free text ends it, the rest stays open in the profile and is asked at the next `/init`.
 
+**Before the first tool:** the kit's tools need Node 20 or newer. Look with `node --version` and
+`git --version`. If one is missing, say in one plain sentence what it is and help installing it, along
+"Before the first tool runs" in the procedure. Whoever starts here may never have used a terminal.
+
+**In a cloud session** (browser or phone, `CLAUDE_CODE_REMOTE` is `true`) no device in the company
+network can be reached, and the profile only lives as long as the session. Work along "In a cloud
+session" in the procedure: build and design here, install from the computer, and hand the profile over
+with `node .ara/tools/init.mjs --pack`. If the human pastes such a text on their computer, take it over
+with `--unpack`.
+
 There are four ways, and which one applies a file and the argument decide:
 
 **An argument is there (`$1`, the first word after the command): an answer file, no interview.**
@@ -27,8 +37,9 @@ The tool writes the profile, creates the commands of the branch and says what is
 You report the result and name the next step, nothing more. Examples for the file:
 `.ara/templates/init-answers-partner.json`, `init-answers-company.json`.
 
-**`business/profile.md` is missing: the first time.** Interview along the procedure, ten
-rounds, each one bundled in the interview tool. The first round with questions asks two
+**`business/profile.md` is missing: the first time.** Interview along the procedure, each
+round bundled in the interview tool. Whoever starts new gets the short way, three rounds; whoever wants
+it whole, or starts as a partner, gets all of them. The first round with questions asks two
 things at once: the language, and the fork between partner and company. As soon as both
 are answered, you create the commands:
 
@@ -39,7 +50,7 @@ node .ara/tools/commands.mjs --apply --role <partner|company> --language <de|en>
 `--language` stands there because the profile does not exist yet; from then on the tools
 read it from the profile.
 
-No token, no account: the onboarding needs neither.
+No code, no account, no price: the kit is free, and the onboarding needs none of them.
 
 **`business/profile.md` exists and `node .ara/tools/init.mjs --show` says the kit was handed over to
 you: the takeover.** This comes before everything else. The profile came with the repository, but

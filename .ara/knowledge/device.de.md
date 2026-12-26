@@ -52,7 +52,7 @@ Die Regel steht in `AGENTS.md`, „Every command asks to full depth". Was das Ge
 - Wie man hinkommt: Adresse, SSH-Benutzer, Port, Name des Schlüssels, und von wo.
 - Wozu es dient: welche Last, wie viele Leute, welche Apps. Das entscheidet das Urteil.
 - Das Urteil: unterstützt, bald, nicht geeignet, und was daraus folgt.
-- Arasul: ob ein gekaufter Token oder Lizenzcode da ist. Einmal gefragt, ein Nein bleibt vermerkt.
+- Arasul: ob schon ein Installationscode da ist, und sonst, welche Stufe passt. Einmal gefragt, ein Nein bleibt vermerkt.
 - Wie weit die Einrichtung ist: die Phase im Laufzettel.
 - Für den ersten Mitarbeiter: wer, und mit welcher Rolle.
 - Wohin die Sicherung geht.
@@ -139,7 +139,7 @@ Dingen, und keines davon ist ein Verkaufsgespräch: was Arasul brächte, in eine
 (Anmeldung, Teststand und Live-Schaltung für Apps, Freigaben, Flows, Sicherung und
 Wartung), welche Geräte es heute tragen, nach den Blättern, und ein ruhiger Satz zur
 Lizenz. Das Kit steht unter der Apache-Lizenz 2.0 und bleibt ohne Arasul brauchbar; was
-Arasul kostet, steht unten unter „Das Token", und das Werkzeug sagt es in einem Satz.
+Arasul kostet, steht unten unter „Der Installationscode", und das Werkzeug sagt es in einem Satz.
 
 **Fragen zu Arasul brauchen kein Gerät.** Wer das Kit auf seinem Rechner ausprobiert und
 dann fragt, was das eigentlich ist, bekommt eine Antwort, aus
@@ -260,66 +260,73 @@ Gerät, dessen Kontrakt das Kit lesen kann, und einem Kit-Schlüssel in der Akte
 | Das Gerät läuft schon (`arasul: running`) | Nur der Schlüssel fehlt: `--deploy-key`, über HTTPS mit einem Konto als Administrator, ohne SSH |
 | Das Gerät ist unterstützt, aber leer | `--install arasul`, der Schlüssel kommt danach von selbst |
 
-### Das Token
+### Der Installationscode
 
-**Die Token-Frage stellt sich hier und sonst nirgends.** Beim Onboarding gibt es nichts
-zu installieren, also braucht `/init` kein Token, und es fragt auch nicht danach. **Einen
-Befehl zum Kaufen gibt es nicht.** Keinen, der kaufen heißt, keinen, der lizenz heißt. Der Weg hängt an
-`/device`, an der Stelle, an der das Urteil „unterstützt" fällt, und das Werkzeug geht ihn
-von selbst.
+**Das Kit ist kostenlos, Arasul auf einem Gerät ist ein Abo je Firma.** Darum stellt sich die
+Frage nach dem Code hier und sonst nirgends: `/init` braucht keinen und fragt nicht danach.
+**Einen Befehl zum Kaufen gibt es nicht.** Der Weg hängt an `/device`, an der Stelle, an der das
+Urteil „unterstützt" fällt, und führt in einem Zug von der Frage über die Kasse zur Installation.
 
-Was gilt, Stand 2026-09-25, und was du sagen darfst:
+**Preise und Nutzergrenzen stehen nur an einer Stelle im Kit**, `.ara/tools/lib/plans.mjs`, und
+ihre Quelle ist <https://www.arasul.de/preis>. Du nennst sie so, wie das Werkzeug sie ausgibt, und
+schreibst sie in keine Akte und kein Verfahren. Zu den Stufen gehört:
 
-- **Konto und Token kommen von <https://www.arasul.de/kaufen>.** Das ist die eine Adresse.
-- **Ein Konto ist kostenlos und bringt genau einen kostenlosen Geräte-Token** für den
-  persönlichen Gebrauch. Jede weitere Installation und der kommerzielle Einsatz werden dort
-  gekauft. **Einen Preis nennst du nicht**, er steht auf der Seite und nirgends im Kit.
-- Der Token hat die Form `ara_` und 32 Hexzeichen dahinter. Er ist eine Schranke vor dem
-  Download, und **ein gekaufter Token ist zugleich der Lizenzcode**: nach der Installation
-  tauscht das Kit ihn beim Portal gegen eine Lizenz für genau dieses Gerät, siehe „Die
-  Lizenz" weiter unten. Der Token selbst geht nie aufs Gerät, nur die Lizenz.
+- Nutzer ist jedes aktive Konto am Gerät, auch das des Administrators.
+- Der Installationscode hat die Form `ara_` und 32 Hexzeichen. Er öffnet den Download und schaltet
+  das Gerät frei. Er bindet sich an das erste Gerät, das ihn einlöst, siehe „Die Lizenz". Der Code
+  selbst geht nie aufs Gerät, nur die Lizenz.
 
 **Wie es läuft, im Interview-Werkzeug, nie im Fließtext:**
 
-1. `/device` liefert das Urteil **unterstützt**, nichts von Arasul läuft, kein Token ist
-   hinterlegt. Das Werkzeug sagt das dann unter „Nächste Schritte", mit dem Link. Du fragst
-   über das Interview-Werkzeug, ob Arasul auf diesem Gerät installiert werden soll, mit dem
-   Link in der Frage und einem Satz dazu, was das Konto bringt und dass weitere Geräte dort
-   gekauft werden. Optionen: ja, nein, und die offene.
-2. **Ja:** der Mensch öffnet die Seite, legt das Konto an, kopiert den Token und fügt ihn
-   hier ein. Mehr muss er nicht tun. Du holst den Token nicht, du öffnest die Seite nicht
-   für ihn.
-3. **Der eingefügte Token geht über die Leitung hinein, nie als Argument**, und du
-   wiederholst ihn nie im Text:
+1. `/device` liefert das Urteil **unterstützt**, nichts von Arasul läuft, kein Code ist hinterlegt.
+   Unter „Arasul kaufen" legt das Werkzeug die fertige Frage hin: Start, Team, Firma mit Preis und
+   Nutzergrenze, und „Ich habe schon einen Code". Du stellst genau diese Frage, die empfohlene
+   Stufe zuerst. Empfohlen wird nach `users` im Profil, bei einem Kundengerät aus dessen Akte.
+   Steht dort keine Zahl, frag zuerst danach und trag sie ein.
+2. **Eine Stufe:** `node .ara/tools/device.mjs --licence --stage <start|team|firma>` nennt den Link
+   zur Kasse, mit `--yearly` für die jährliche Zahlung. Zeig den Link und biete an, ihn im Browser
+   zu öffnen; bei Ja derselbe Aufruf mit `--open`. Bezahlt wird dort vom Menschen, nie von dir.
+   Gehört das Gerät einem Kunden, häng `--customer <kunde>` an: die Kasse fragt dann nach dessen
+   Firma, und die Lizenz lautet auf sie.
+3. **Bitte um den Code.** Nach der Zahlung steht er auf der Seite, derselbe kommt per Mail. Der
+   Mensch fügt ihn hier in den Chat ein.
+4. **Der Code geht über den Eingangszettel hinein, nie über einen Befehl**, und du wiederholst ihn
+   nie im Text. Schreib ihn mit deinem Dateiwerkzeug nach `business/.installation-code`, sonst
+   nichts hinein, und ruf auf:
 
    ```
-   printf '%s' "$TOKEN" | node .ara/tools/device.mjs --licence --store
+   node .ara/tools/device.mjs --licence --store
    ```
 
-   Das Werkzeug prüft die Form, fragt das Portal (`GET https://www.arasul.de/api/download?token=<token>&pruefen=1`,
-   ohne das Artefakt zu holen), legt ihn unter `ARASUL_TOKEN` in der gewählten Ablage ab und
-   sagt, auf welche Akten eine Installation passt: unterstützt, und Arasul läuft dort nicht.
-   **Eine Akte:** es nennt den Aufruf. **Mehrere:** du fragst über das Interview-Werkzeug,
-   welches Gerät es sein soll. **Keine:** erst `/device <name>`. Ein abgelehnter Token kommt
-   mit der Begründung des Portals zurück, und hinterlegt wird nichts.
-4. Danach `--install arasul` auf der gewählten Akte, als Eingriff der Stufe 2, weiter unten.
-5. **Nein:** es bleibt in der Akte vermerkt, sonst passiert nichts, und du fragst in derselben
+   Das Werkzeug liest den Zettel und löscht ihn sofort, auch wenn der Code nicht taugt. Es prüft die
+   Form, fragt das Portal, legt den Code unter `ARASUL_TOKEN` in der gewählten Ablage ab und sagt,
+   auf welche Akten eine Installation passt. **Eine Akte:** es nennt den Aufruf. **Mehrere:** du
+   fragst, welches Gerät es sein soll. **Keine:** erst `/device <name>`. Der Riegel blockiert jeden
+   Befehl, in dem ein Code steht.
+5. Danach `--install arasul` auf der gewählten Akte, als Eingriff der Stufe 2, weiter unten.
+6. **Nein:** es bleibt in der Akte vermerkt, sonst passiert nichts, und du fragst in derselben
    Sitzung kein zweites Mal.
 
-**Fragt jemand von sich aus nach dem Kauf, einer Lizenz oder einem Token**, in beliebigen
-Worten und ohne Gerät im Satz: derselbe Weg, und er braucht dafür keinen Befehl.
+**Was schiefgehen kann**, und das Werkzeug sagt zu jedem Fall einen Satz und den nächsten Schritt:
 
-```
-node .ara/tools/device.mjs --licence
-```
+| Fall | Was es heißt | Was weiterhilft |
+|---|---|---|
+| Form stimmt nicht | unvollständig kopiert | noch einmal vollständig einfügen |
+| `token_ungueltig` | vertippt, widerrufen oder noch nicht bezahlt; das Portal unterscheidet das nicht | neu kopieren; bei Lastschrift ein paar Tage warten, danach gilt derselbe Code |
+| `wartung_beendet` | das Abo ist beendet | unter <https://www.arasul.de/portal> erneuern oder neu abschließen |
+| `artefakt_fehlt`, `quelle_weg` | der Code gilt und wird hinterlegt, nur der Download geht gerade nicht | dieselbe Installation in ein paar Minuten |
+| `dienst_aus`, keine Antwort | über den Code sagt das nichts | später noch einmal, Verbindung prüfen |
+| an ein anderes Gerät gebunden | zeigt sich erst beim Freischalten, nach der Installation | siehe „Die Lizenz" |
 
-Das sagt, ob ein Token hinterlegt ist, zeigt den Link und die Sätze von oben und zählt auf,
-auf welche Akten eine Installation passen würde. Von dort ist es Schritt 1: über das
-Interview-Werkzeug fragen, auf den Token warten, `--licence --store`, dann die Frage nach
-dem Gerät, wenn es mehrere gibt.
+**Fragt jemand von sich aus nach dem Kauf, einer Lizenz oder einem Code**, in beliebigen Worten und
+ohne Gerät im Satz: derselbe Weg, `node .ara/tools/device.mjs --licence`. Liegt schon ein Code und
+soll ein weiteres Gerät dazukommen, `--licence --buy`.
 
-Du liest das Token nie selbst aus und zeigst seinen Wert nie an. `node .ara/tools/secrets.mjs
---show` sagt, ob eines hinterlegt ist, ohne den Wert.
+**In einer Cloud-Sitzung** lässt sich kaufen, aber nicht installieren. Den Code fügt der Mensch erst
+auf seinem Rechner ein, hier wäre er mit der Sitzung weg.
+
+Du liest den Code nie selbst aus und zeigst seinen Wert nie an. `node .ara/tools/secrets.mjs
+--show` sagt, ob einer hinterlegt ist, ohne den Wert.
 
 ### Der Ablauf
 
@@ -331,14 +338,14 @@ node .ara/tools/device.mjs --name <gerät> --install arasul --net-name werk2
 Das ist ein **Eingriff der Stufe 2**, und er dauert. Vorher Absicht, Ziel und Rückweg
 nennen und bestätigen lassen. Das Werkzeug hält vorher an fünf Stellen an, und jede ist
 ein Nein und kein Vielleicht: keine Verbindung, kein unterstütztes Gerät, eine laufende
-Plattform, kein Docker, kein Token. Dann geht es los:
+Plattform, kein Docker, kein Installationscode. Dann geht es los:
 
-1. **Der Installer wird geholt**, über `www.arasul.de/api/download` mit dem Token, und landet
+1. **Der Installer wird geholt**, über `www.arasul.de/api/download` mit dem Installationscode, und landet
    als Spiegel in `.ara/mirror/`, mit Stand und Quelle in `STATE.json`. **Der Spiegel
    entsteht genau hier und sonst nirgends.**
 2. **Er wird an das Gerät geschoben**, über die schon geprüfte SSH-Verbindung, nach
-   `$HOME/arasul-<fassung>`, und dort ausgepackt. Das Token bleibt auf dem Rechner des
-   Partners.
+   `$HOME/arasul-<fassung>`, und dort ausgepackt. Der Code bleibt auf dem Rechner, von dem
+   aus installiert wird.
 3. **Der Installer läuft auf dem Gerät.** Wie er heißt, sagt das Artefakt selbst in
    `arasul-release.json`; das Kit liest es dort und rät nicht, und es liest dort auch die
    Fassung. Gerufen wird er mit Startpasswort und Netzname, denn **nur dabei entstehen
@@ -523,49 +530,54 @@ Administrator, dem er gehört.
 
 ### Die Lizenz
 
-**Ein Gerät ohne Lizenz läuft auf community**, ohne Ablauf, mit Grenzen bei Konten und
-Apps. **Die gekaufte Lizenz ist ohne Grenzen** (Stufe professional), einmal bezahlt und
-unbefristet; an der Wartung hängen nur die Updates. Das sind die Stufen, die du nennen
-darfst, ohne Zahl dazu. Welche Grenzen ein bestimmtes Gerät gerade hat, sagt das Gerät
-selbst, und das Werkzeug zeigt es an.
+**Ein Gerät ohne Lizenz läuft auf community**, mit Grenzen bei Konten und Apps. **Das Abo hebt sie
+auf**, bis zur Nutzergrenze der Stufe, und gilt, solange es läuft: Updates sind darin enthalten, eine
+eigene Wartung des Produkts gibt es nicht zu kaufen. Welche Grenzen ein bestimmtes Gerät gerade hat,
+sagt das Gerät selbst, und das Werkzeug zeigt es an.
 
-**Nach `--install arasul` schaltet das Werkzeug das Gerät von selbst frei**, mit dem
-hinterlegten Token:
+**Was am Ende eines Abos geschieht**, sagst du auf Nachfrage so: Arasul läuft 30 Tage voll weiter,
+danach lassen sich die Daten weiter lesen und ausgeben, aber nicht mehr bearbeiten. Es geht nichts
+verloren. Verbindlich ist, was die Bedingungen auf arasul.de sagen.
+
+**Nach `--install arasul` schaltet das Werkzeug das Gerät von selbst frei**, mit dem hinterlegten
+Installationscode:
 
 1. **Fingerabdruck vom Gerät**, über SSH: `lizenz-geraet.sh fingerabdruck`. Das Skript
    gehört zur Plattform, das Kit sucht es im höchsten Fassungsordner und rät keinen Pfad.
-2. **Lizenz vom Portal**: `POST https://www.arasul.de/api/license/issue` mit Token und
-   Fingerabdruck. Beim ersten Mal bindet das Portal den Token an diesen Fingerabdruck.
+2. **Lizenz vom Portal**: `POST https://www.arasul.de/api/license/issue` mit Code und
+   Fingerabdruck. Beim ersten Mal bindet das Portal den Code an diesen Fingerabdruck.
 3. **Eingespielt am Gerät**: `lizenz-geraet.sh einspielen`, die Lizenz über die
    Standardeingabe, nie als Argument.
 4. **Zurückgelesen**: `lizenz-geraet.sh status`, Stufe und Grenzen, wie das Gerät sie meldet.
    Die Stufe landet in der Akte unter `license`, der Vorgang im Protokoll der Akte.
 
-**Ein kostenloser Token ist kein Fehler.** Das Portal antwortet `nicht_bezahlt`, das Gerät
-bleibt auf community, und das Werkzeug sagt in einem Satz, was community heißt, mit den
-Grenzen vom Gerät. Dann fragst du über das Interview-Werkzeug, ob es einen gekauften Code
-gibt. Die Bestätigung der Installation schließt die Freischaltung ein: sag vorher, dass ein
-gekaufter Token dabei an dieses Gerät gebunden wird.
+Die Lizenz trägt das Ende des bezahlten Zeitraums, und das Werkzeug nennt es. Nach einer
+Verlängerung holt derselbe Aufruf die neue Datei. Die Bestätigung der Installation schließt die
+Freischaltung ein: sag vorher, dass der Code dabei an dieses Gerät gebunden wird.
+
+**Ein Code ohne Zahlung ist kein Fehler.** Das Portal antwortet `nicht_bezahlt`, das Gerät bleibt
+auf community, und das Werkzeug sagt in einem Satz, was das heißt. Dann bietest du den Kaufdialog an,
+`--licence --buy`.
 
 **An einem Gerät, auf dem Arasul schon läuft**, ist es ein eigener Aufruf, ein Eingriff der
-Stufe 2, weil ein gekaufter Code dabei an dieses Gerät gebunden wird:
+Stufe 2, weil der Code dabei an dieses Gerät gebunden wird:
 
 ```
 node .ara/tools/device.mjs --name <gerät> --license
-printf '%s' "$CODE" | node .ara/tools/device.mjs --name <gerät> --license --pipe
+node .ara/tools/device.mjs --name <gerät> --license --pipe
 ```
 
-Ohne `--pipe` nimmt er den hinterlegten Token, mit `--pipe` den eingefügten Code, der nur für
-diesen Aufruf gilt und nicht abgelegt wird. Ohne beides liest er nur die Stufe und ändert
+Ohne `--pipe` nimmt er den hinterlegten Code, mit `--pipe` den eingefügten vom Eingangszettel, der
+nur für diesen Aufruf gilt und nicht abgelegt wird. Ohne beides liest er nur die Stufe und ändert
 nichts. Ohne `--name` ist `--licence` weiter der Kaufweg von oben.
 
 **Was das Portal ablehnt, sagt das Werkzeug mit dem Weg heraus**, nach dem Kontrakt der
 Website: `token_unbekannt` (den Code gibt es nicht), `anderes_geraet` (der Code ist an ein
-anderes Gerät gebunden: im Portal unter Lizenzen „Gerätewechsel freigeben", oder der Code,
-der zu diesem Gerät gehört), `zu_viele_anfragen` (eine Minute warten), `dienst_aus` (später
-noch einmal). **Ein Partner mit mehreren Kundengeräten braucht je Gerät einen Code**: ein
-Code bindet sich an das erste Gerät, das ihn einlöst. Die Installation selbst gilt auch dann
-als gelungen, das Gerät läuft auf community, bis der richtige Code eingespielt ist.
+anderes Gerät gebunden: unter <https://www.arasul.de/portal> „Gerät lösen", oder ein eigenes Abo für
+dieses), `abo_offen` (die letzte Zahlung ist offen), `abo_beendet` (erneuern),
+`zu_viele_anfragen` (eine Minute warten), `dienst_aus` (später noch einmal). **Ein Partner mit
+mehreren Kunden braucht je Kunde ein Abo und je Gerät einen Code.** Die Installation selbst gilt auch
+dann als gelungen, das Gerät läuft auf community, bis der richtige Code eingespielt ist.
 
 **Nie gibt das Kit Code oder Lizenz aus**: nicht auf dem Bildschirm, nicht in der Akte,
 nicht im JSON, nicht als Argument am Gerät. Eine Lizenz wieder zu entfernen ist Sache des

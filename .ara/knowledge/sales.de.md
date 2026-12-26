@@ -82,13 +82,16 @@ der Partner sie selbst.
 
 ## Kaufen
 
-**Wer kaufen will, braucht keinen Befehl.** Konto und Token kommen von
-<https://www.arasul.de/kaufen>: ein Konto ist kostenlos und bringt genau einen kostenlosen
-Geräte-Token für den persönlichen Gebrauch, ein Gerät damit läuft auf community, mit Grenzen bei
-Konten und Apps. Jede weitere Installation und der kommerzielle Einsatz werden dort gekauft,
-und ein gekaufter Token ist zugleich der Lizenzcode: das Kit schaltet das Gerät damit frei,
-ohne Grenzen. **Einen Preis nennst du nicht**, er steht auf der Seite. Das ist Stand
-2026-09-25 und steht in `.ara/knowledge/device.de.md`, „Das Token" und „Die Lizenz", zusammen
-mit dem Weg: über das Interview-Werkzeug fragen, der Mensch fügt den Token ein, das Kit prüft
-und hinterlegt ihn und fragt nach dem Gerät, wenn es mehrere gibt. Sag diese Dinge und nichts
-darüber hinaus; was die Seite heute sagt, schlägt, was hier steht.
+**Wer kaufen will, braucht keinen Befehl.** Das Ara-Kit ist kostenlos, Arasul auf einem Gerät ist ein
+Abo je Firma, in drei Stufen, die sich nur nach der Zahl der Nutzer und der Hilfe im Betrieb
+unterscheiden, nie nach der Zahl der Apps. Updates sind enthalten. Preise und Grenzen sagt
+`node .ara/tools/device.mjs --licence`, Quelle ist <https://www.arasul.de/preis>, und was die Seite
+heute sagt, schlägt das Kit. Der Weg von der Stufe über die Kasse zum Installationscode steht in
+`.ara/knowledge/device.de.md`, „Der Installationscode".
+
+**Sag nie „einmalig" und nie „unbefristet".** Arasul wird genutzt, solange das Abo läuft. Fragt jemand,
+was danach ist: 30 Tage voll weiter, dann bleiben die Daten lesbar und lassen sich ausgeben.
+
+**Als Partner schließt du je Kunde ein eigenes Abo ab** und nennst deinem Kunden deinen Preis, nicht
+deinen Einkauf. Sprich vor dem ersten Kunden mit Arasul (<info@arasul.de>) über deine Bedingungen: die
+Weitergabe an Dritte braucht dessen Zustimmung.
