@@ -274,6 +274,8 @@ into no file and no procedure. What belongs to the stages:
 2. **A stage:** `node .ara/tools/device.mjs --licence --stage <start|team|firma>` names the link to the
    checkout, with `--yearly` for yearly payment. Show the link and offer to open it in the browser; on
    yes the same call with `--open`. The human pays there, never you.
+   If the device belongs to a client, add `--customer <client>`: the checkout then asks for the
+   client's company, and the licence names it.
 3. **Ask for the code.** After the payment it stands on the page, the same one comes by mail. The human
    pastes it here into the chat.
 4. **The code goes in over the note, never over a command**, and you never repeat it in text. Write it

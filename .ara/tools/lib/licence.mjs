@@ -328,9 +328,9 @@ export function buyLines(people) {
 }
 
 /** Nach der Wahl: der Link zur Kasse, das Angebot, ihn zu öffnen, und die Bitte um den Code. */
-export function checkoutLines(plan, { yearly = false, opened = null, base = portalBase() } = {}) {
-  const url = checkoutUrl(plan, { base, language: language(), yearly });
-  const again = `node .ara/tools/device.mjs --licence --stage ${plan.id}${yearly ? " --yearly" : ""} --open`;
+export function checkoutLines(plan, { yearly = false, opened = null, base = portalBase(), client = null } = {}) {
+  const url = checkoutUrl(plan, { base, language: language(), yearly, client: Boolean(client) });
+  const again = `node .ara/tools/device.mjs --licence --stage ${plan.id}${yearly ? " --yearly" : ""}${client ? ` --customer ${client}` : ""} --open`;
   return [
     t(`Checkout for the stage ${plan.name} (${priceText(plan)}, ${usersText(plan)}):`, `Kasse für die Stufe ${plan.name} (${priceText(plan)}, ${usersText(plan)}):`),
     `  ${url}`,
@@ -339,6 +339,14 @@ export function checkoutLines(plan, { yearly = false, opened = null, base = port
       : opened === false
         ? t("The browser could not be opened from here. Show the human the link, they open it themselves.", "Der Browser ließ sich von hier nicht öffnen. Zeig dem Menschen den Link, er öffnet ihn selbst.")
         : t(`Show the link and ask through the interview tool whether you should open it in the browser. Yes: ${again}`, `Zeig den Link und frag über das Interview-Werkzeug, ob du ihn im Browser öffnen sollst. Ja: ${again}`),
+    ...(client
+      ? [
+          t(
+            "This device belongs to a client. Say so: at the checkout \"I am buying for a client\" is ticked already, and the field below it takes the client's company. The licence then names the client, the invoice goes to the buyer. Freelancers approved by Arasul sign in first and get the discount shown there.",
+            "Dieses Gerät gehört einem Kunden. Sag es dazu: an der Kasse ist „Ich kaufe für einen Kunden“ schon angekreuzt, in das Feld darunter gehört die Firma des Kunden. Die Lizenz lautet dann auf den Kunden, die Rechnung geht an den Käufer. Von Arasul freigeschaltete Freelancer melden sich vorher an und sehen dort ihren Rabatt."
+          ),
+        ]
+      : []),
     t(
       "Then ask for the code, in these words: After the payment the page shows your installation code, it starts with ara_. Copy it and paste it here into the chat. The same code comes by mail.",
       "Dann bitte um den Code, mit diesen Worten: Nach der Zahlung zeigt dir die Seite deinen Installationscode, er beginnt mit ara_. Kopier ihn und füg ihn hier in den Chat ein. Derselbe Code kommt auch per Mail."

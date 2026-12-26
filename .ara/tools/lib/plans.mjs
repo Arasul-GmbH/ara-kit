@@ -73,11 +73,15 @@ export function recommendPlan(value) {
   };
 }
 
-/** Die Adresse der Kasse für eine Stufe. `base` ist das Portal, im Alltag https://www.arasul.de. */
-export function checkoutUrl(plan, { base, language, yearly = false }) {
+/**
+ * Die Adresse der Kasse für eine Stufe. `base` ist das Portal, im Alltag https://www.arasul.de.
+ * `client` wählt dort „Ich kaufe für einen Kunden" vor: die Lizenz lautet dann auf dessen Firma.
+ */
+export function checkoutUrl(plan, { base, language, yearly = false, client = false }) {
   const url = new URL(language === "de" ? "/kaufen" : "/en/buy", base);
   url.searchParams.set("stufe", plan.id);
   if (yearly) url.searchParams.set("zahlung", "jahr");
+  if (client) url.searchParams.set("kunde", "1");
   url.searchParams.set("von", "kit");
   return url.toString();
 }

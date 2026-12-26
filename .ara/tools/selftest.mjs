@@ -9073,7 +9073,12 @@ await checkAsync("Der Kaufdialog von der Stufe bis zum hinterlegten Code, mit je
       run = await toolAsync("device.mjs", ["--licence", "--stage", plan.id, "--yearly", "--json"], { ...env, ARA_LANGUAGE: "en" });
       assert(JSON.parse(run.stdout).checkout === `${base}/en/buy?stufe=${plan.id}&zahlung=jahr&von=kit`, `englischer Link falsch: ${run.stdout}`);
     }
-    let run = await toolAsync("device.mjs", ["--licence", "--stage", "gold"], env);
+    // Für einen Kunden: die Kasse wählt ihn vor, damit die Lizenz auf dessen Firma lautet.
+    mkdirSync(join(work, "customers", "muster"));
+    let run = await toolAsync("device.mjs", ["--licence", "--stage", "team", "--customer", "muster"], env);
+    assert(run.status === 0 && run.stdout.includes(`${base}/kaufen?stufe=team&kunde=1&von=kit`), `Link für einen Kunden fehlt:\n${run.stdout}${run.stderr}`);
+    assert(/Ich kaufe für einen Kunden/.test(run.stdout) && /--customer muster --open/.test(run.stdout), "Hinweis auf den Kauf für einen Kunden fehlt");
+    run = await toolAsync("device.mjs", ["--licence", "--stage", "gold"], env);
     assert(run.status !== 0 && /start, team, firma/.test(run.stderr), "eine unbekannte Stufe wird angenommen");
     // Öffnen: ein eigenes Programm statt des Browsers, einmal mit Erfolg, einmal ohne.
     run = await toolAsync("device.mjs", ["--licence", "--stage", "team", "--open", "--json"], { ...env, ARA_OPEN: process.execPath, NODE_OPTIONS: "" });

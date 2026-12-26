@@ -21,6 +21,7 @@ Contract: up to 17
 - **The code stands in no command.** It comes in over the note `business/.installation-code`, which the tool reads and deletes at once. The guard blocks every command that carries one. A refused code gets one sentence and the next step per reason; if it holds and only the download hangs, it is stored all the same.
 - **Subscription instead of a one-off licence in all texts.** Offer, Endkundenbedingungen (version 3, not yet reviewed by a lawyer), calculation sheet, sales and device procedure. The sheet needs nine numbers instead of ten; `calculation.mjs` reports the lines "Licence" and "Maintenance" as outdated, and `offer.mjs` no longer accepts an item that promises Arasul one-off or unlimited in time. Prices stand only in `lib/plans.mjs`, the source is <https://www.arasul.de/preis>.
 - **Start from the Claude app, on the phone too.** `/init` has a short way with three rounds, helps with missing git or Node and recognises a cloud session: there planning and building happen, device tools point to the own computer. `init.mjs --pack` prints profile and plans to take along, `--unpack` puts them back without overwriting anything.
+- **Buying for a client.** If the device belongs to a client, "I am buying for a client" is ticked at the checkout already: the licence names the client's company, the invoice goes to the buyer.
 
 ## 0.110.0 (2026-12-07)
 

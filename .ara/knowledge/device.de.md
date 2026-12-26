@@ -286,6 +286,8 @@ schreibst sie in keine Akte und kein Verfahren. Zu den Stufen gehört:
 2. **Eine Stufe:** `node .ara/tools/device.mjs --licence --stage <start|team|firma>` nennt den Link
    zur Kasse, mit `--yearly` für die jährliche Zahlung. Zeig den Link und biete an, ihn im Browser
    zu öffnen; bei Ja derselbe Aufruf mit `--open`. Bezahlt wird dort vom Menschen, nie von dir.
+   Gehört das Gerät einem Kunden, häng `--customer <kunde>` an: die Kasse fragt dann nach dessen
+   Firma, und die Lizenz lautet auf sie.
 3. **Bitte um den Code.** Nach der Zahlung steht er auf der Seite, derselbe kommt per Mail. Der
    Mensch fügt ihn hier in den Chat ein.
 4. **Der Code geht über den Eingangszettel hinein, nie über einen Befehl**, und du wiederholst ihn

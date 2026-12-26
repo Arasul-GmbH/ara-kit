@@ -376,7 +376,8 @@ async function licencePath() {
   const devices = knownDevices();
   const targets = installTargets(devices);
   // Für wie viele Menschen: beim einen passenden Kundengerät aus dessen Akte, sonst aus dem Profil.
-  const people = peopleOnFile(customer || (targets.length === 1 ? targets[0].customer : null));
+  const client = customer || (targets.length === 1 ? targets[0].customer : null) || null;
+  const people = peopleOnFile(client);
   const result = { stored, buy_url: BUY_URL, dialog: purchaseDialog(people), devices, targets, checked: null, stored_in: null };
 
   if (arg.stage) {
@@ -386,10 +387,10 @@ async function licencePath() {
       fail(t(`--stage knows ${known}, not "${arg.stage}".`, `--stage kennt ${known}, nicht „${arg.stage}".`));
     }
     const yearly = Boolean(arg.yearly);
-    const url = checkoutUrl(plan, { base: portalBase(), language: language(), yearly });
+    const url = checkoutUrl(plan, { base: portalBase(), language: language(), yearly, client: Boolean(client) });
     const opened = arg.open ? openInBrowser(url) : null;
-    if (arg.json) console.log(JSON.stringify({ stage: plan.id, yearly, checkout: url, opened }, null, 2));
-    else console.log([t("# Buying Arasul", "# Arasul kaufen"), "", ...checkoutLines(plan, { yearly, opened }), ...(inCloud() ? ["", ...cloudLines()] : [])].join("\n"));
+    if (arg.json) console.log(JSON.stringify({ stage: plan.id, yearly, customer: client, checkout: url, opened }, null, 2));
+    else console.log([t("# Buying Arasul", "# Arasul kaufen"), "", ...checkoutLines(plan, { yearly, opened, client }), ...(inCloud() ? ["", ...cloudLines()] : [])].join("\n"));
     return;
   }
 
