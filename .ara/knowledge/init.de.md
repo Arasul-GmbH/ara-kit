@@ -73,7 +73,8 @@ erkennt das und schreibt einen Abschnitt „Cloud-Sitzung". Dann gilt:
 **Auf dem Rechner angekommen** fügt der Mensch diesen Text in den Chat ein. Schreib ihn mit deinem
 Dateiwerkzeug unverändert in eine Datei unter `business/`, ruf
 `node .ara/tools/init.mjs --unpack <datei>` auf und lösch die Datei danach. Vorhandenes wird nicht
-überschrieben, und die Befehle legt das Werkzeug gleich an.
+überschrieben, und die Befehle legt das Werkzeug gleich an. Der Technikstand im Profil gehört noch
+zum Rechner der Cloud-Sitzung: ruf `node .ara/tools/check-environment.mjs` auf und ersetz ihn.
 
 ### Drei Regeln, die dieses Verfahren tragen
 

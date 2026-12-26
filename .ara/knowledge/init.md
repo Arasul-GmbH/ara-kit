@@ -71,7 +71,9 @@ recognises that and writes a section "Cloud session". Then this holds:
 
 **Arrived on the computer** the human pastes this text into the chat. Write it unchanged with your
 file tool into a file under `business/`, call `node .ara/tools/init.mjs --unpack <file>` and delete the
-file afterwards. Nothing existing gets overwritten, and the tool creates the commands right away.
+file afterwards. Nothing existing gets overwritten, and the tool creates the commands right away. The technical state
+in the profile still belongs to the computer of the cloud session: call
+`node .ara/tools/check-environment.mjs` and replace it.
 
 ### Three rules that carry this procedure
 

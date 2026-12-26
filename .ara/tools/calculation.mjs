@@ -128,7 +128,7 @@ const RATES = [
 
 /**
  * Die zwei Einkaufspreise. Sie setzt nicht der Partner, er sieht sie nach: das Abo auf der
- * * Seite mit den Preisen und in seiner Vereinbarung mit Arasul, die Hardware beim Händler.
+ * Seite mit den Preisen und in seiner Vereinbarung mit Arasul, die Hardware beim Händler.
  *
  * Erkannt werden sie an der Zeile im Blatt, und das Blatt gibt es in beiden
  * Sprachen: ein Partner, der auf Englisch angefangen hat, schreibt "Arasul subscription" in
