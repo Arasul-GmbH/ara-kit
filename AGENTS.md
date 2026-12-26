@@ -93,8 +93,7 @@ whole folder. Everything else happens in ordinary language: "show me all devices
 command. **Somebody wants an app** (a form, an intake, an approval, an overview): that is `/app`,
 also without the slash; the skill `build-app` leads there. Where the work behind it is not yet written down, `/process`
 comes first: the interview about how it runs today, whose sheet `/app` builds from and does not ask again. There is no command for buying Arasul:
-`/device` asks for the stage of the subscription and the installation code when a supported device has none,
-`.ara/knowledge/device.md`, "The installation code".
+`/device` asks when the code is missing, `.ara/knowledge/device.md`, "The installation code".
 
 ## Tools
 
