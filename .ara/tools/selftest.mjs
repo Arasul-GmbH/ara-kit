@@ -8047,7 +8047,7 @@ check("Kleinkram nach Durchlauf 3: Abbruch über vorhandene Daten, JSON aus frag
   assert(daten.ways.length === 2 && daten.ways[0].command.includes("--uebernehmen"), `Wege: ${JSON.stringify(daten.ways)}`);
   assert(existingData("ARASUL 1.0 ist installiert") === null, "ein gelungener Lauf gilt als Abbruch");
   const geraet = readFileSync(join(ROOT, ".ara", "tools", "device.mjs"), "utf8");
-  assert(!/Dieses Gerät trägt Arasul, und es ist kein Token/.test(geraet), "der Kaufschritt behauptet wieder, das Gerät trage Arasul");
+  assert(!/Dieses Gerät trägt Arasul, und es ist kein (Token|Installationscode)/.test(geraet), "der Kaufschritt behauptet wieder, das Gerät trage Arasul");
   assert(/arasul\.ok && arasulRunning\(svc\.arasul\.state\) \? "installed" : "installing"/.test(geraet), "die Akte bekommt nach der Installation nicht den erreichten Stand");
 
   // JSON aus der Antwort von fragen: gelesen oder mit Grund, nie repariert.
@@ -9477,7 +9477,7 @@ await checkAsync("Die Härtung wird angesagt, lässt sich abwählen, und das Mod
     const env = { ...pfadVorn(fake), ARA_MIRROR: spiegel };
     let run = tool("device.mjs", ["--host", "10.0.0.9", "--user", "probe", "--name", name, "--install", "arasul", "--keep-ssh"], "", { ...env, ARA_ENV_FILE: ohne });
     assert(run.status !== 0, `ohne Token wurde installiert: ${run.stdout}`);
-    assert(!/nur mit Schlüssel/.test(run.stderr) && /Token/.test(run.stderr), `mit --keep-ssh hält es an der falschen Stelle: ${run.stderr}`);
+    assert(!/nur mit Schlüssel/.test(run.stderr) && /kein(?:er|en)? Installationscode|Installationscode, und es ist keiner hinterlegt/.test(run.stderr), `mit --keep-ssh hält es an der falschen Stelle: ${run.stderr}`);
     assert(!/PreferredAuthentications/.test(readFileSync(protokoll, "utf8")), "mit --keep-ssh wurde die Schlüsselprobe trotzdem gerufen");
     run = tool("device.mjs", ["--host", "10.0.0.9", "--user", "probe", "--name", name], "", { ...env, ARA_ENV_FILE: mit });
     assert(run.status === 0, `der Blick aufs Gerät scheitert: ${run.stderr}`);
@@ -10688,7 +10688,7 @@ await checkAsync("upgrade.mjs --ssh: Plan ändert nichts, Gleiches und Älteres 
     // 3. Ohne Token und ohne --github: ein Satz, der den GitHub-Weg als Wahl nennt, und nichts am Gerät.
     ablage(false);
     run = await lauf(["--apply", "--yes", "--no-reboot"]);
-    assert(run.status === 1 && /kein Kunden-Token hinterlegt/.test(run.stdout), `kein Satz zum fehlenden Token: ${run.stdout}`);
+    assert(run.status === 1 && /kein Installationscode hinterlegt/.test(run.stdout), `kein Satz zum fehlenden Token: ${run.stdout}`);
     assert(/--github/.test(run.stdout), "der GitHub-Weg wird nicht als Wahl genannt");
     assert(zustand.posts.length === 0 && !zustand.eingespielt, "ohne Token wurde etwas geändert");
 
