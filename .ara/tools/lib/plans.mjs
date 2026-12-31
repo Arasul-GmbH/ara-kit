@@ -15,7 +15,7 @@ import { t } from "./i18n.mjs";
 
 export const PRICE_URL = "https://www.arasul.de/preis";
 /** Wann die Zahlen zuletzt gegen die Seite gehalten wurden. */
-export const PLANS_ASOF = "2026-12-26";
+export const PLANS_ASOF = "2026-12-31";
 
 export const PLANS = Object.freeze([
   Object.freeze({ id: "start", name: "Start", month: 39, users: 5 }),
@@ -27,12 +27,23 @@ export const PLANS = Object.freeze([
 export const YEAR_IN_MONTHS = 10;
 
 /**
- * Die Zusage zur Erstattung, in beiden Sprachen, wie die Seite sie gibt. `null`, solange sie dort
- * nicht steht: das Kit verspricht kein Geld, das die Bedingungen nicht zusagen.
+ * Die Zusage zur Erstattung, in beiden Sprachen, nach Ziffer 5 der Bedingungen,
+ * https://www.arasul.de/agb. `null`, falls sie dort einmal nicht mehr steht: das Kit verspricht
+ * kein Geld, das die Bedingungen nicht zusagen.
  */
 export const REFUND = Object.freeze({
-  en: "For Linux servers. The kit checks your device and sets it up. If that does not work, you get your money back: the full amount, within 30 days of the purchase, if the installation does not succeed despite the kit.",
-  de: "Für Linux-Server. Das Kit prüft dein Gerät und richtet es ein. Klappt es nicht, bekommst du dein Geld zurück: den vollen Betrag, binnen 30 Tagen ab Kauf, wenn die Installation trotz Kit nicht gelingt.",
+  en: "For Linux servers. The kit checks your device and sets it up. If the installation does not succeed despite the kit, you get the full amount you paid for the subscription back. Report it within 30 days of the purchase in writing, a mail to info@arasul.de is enough. The subscription ends with the refund.",
+  de: "Für Linux-Server. Das Kit prüft dein Gerät und richtet es ein. Gelingt die Installation trotz Kit nicht, bekommst du den vollen Betrag zurück, den du für das Abo gezahlt hast. Melde es innerhalb von 30 Tagen ab Kauf in Textform, eine Mail an info@arasul.de genügt. Mit der Erstattung endet das Abo.",
+});
+
+/**
+ * Drei Monate gratis, nach Ziffer 4 der Bedingungen. `null`, sobald die Seite das Angebot nicht
+ * mehr führt. Ob noch ein Platz frei ist, weiß nur die Kasse: sind alle vergeben, zeigt derselbe
+ * Link die bezahlte Zahlung, und das muss der Mensch vor dem Abschicken wissen.
+ */
+export const FREE_OFFER = Object.freeze({
+  en: "Three months free, in limited number, once per company: without payment details, ends by itself, no subscription comes of it. The checkout asks for consent that the kit may send technical data to Arasul, never customer data. Whether a place is still free only the checkout shows: if \"Free\" is not offered there, all are taken, and the page shows the paid subscription.",
+  de: "Drei Monate gratis, in begrenzter Anzahl, einmal je Firma: ohne Zahlungsdaten, endet von selbst, ein Abo wird daraus nicht. Die Kasse fragt nach der Einwilligung, dass das Kit technische Daten an Arasul senden darf, nie Kundendaten. Ob noch ein Platz frei ist, zeigt nur die Kasse: steht „Gratis“ dort nicht zur Wahl, sind alle vergeben, und die Seite zeigt das bezahlte Abo.",
 });
 
 export function planById(id) {
@@ -86,10 +97,11 @@ export function recommendPlan(value) {
  * Die Adresse der Kasse für eine Stufe. `base` ist das Portal, im Alltag https://www.arasul.de.
  * `client` wählt dort „Ich kaufe für einen Kunden" vor: die Lizenz lautet dann auf dessen Firma.
  */
-export function checkoutUrl(plan, { base, language, yearly = false, client = false }) {
+export function checkoutUrl(plan, { base, language, yearly = false, free = false, client = false }) {
   const url = new URL(language === "de" ? "/kaufen" : "/en/buy", base);
   url.searchParams.set("stufe", plan.id);
-  if (yearly) url.searchParams.set("zahlung", "jahr");
+  if (free) url.searchParams.set("zahlung", "gratis");
+  else if (yearly) url.searchParams.set("zahlung", "jahr");
   if (client) url.searchParams.set("kunde", "1");
   url.searchParams.set("von", "kit");
   return url.toString();

@@ -286,7 +286,8 @@ schreibst sie in keine Akte und kein Verfahren. Zu den Stufen gehört:
 1. `/device` liefert ein Urteil, das eine Installation zulässt, nichts von Arasul läuft, kein Code ist
    hinterlegt. **Vor der Frage liest du vor, was die Prüfung ergab**, und die Zusage zur Erstattung, wenn
    das Werkzeug eine ausgibt. Kaufen geht auch ohne passendes Gerät, `--licence`; sag dann, dass ein
-   Server noch fehlt.
+   Server noch fehlt. Nennt das Werkzeug Gratismonate, liest du auch das vor, mit der begrenzten Anzahl.
+   **Versprich nie, dass noch ein Platz frei ist**, das zeigt nur die Kasse.
    Unter „Arasul kaufen" legt das Werkzeug die fertige Frage hin: Start, Team, Firma mit Preis und
    Nutzergrenze, und „Ich habe schon einen Code". Du stellst genau diese Frage, die empfohlene
    Stufe zuerst. Empfohlen wird nach `users` im Profil, bei einem Kundengerät aus dessen Akte.
@@ -294,6 +295,8 @@ schreibst sie in keine Akte und kein Verfahren. Zu den Stufen gehört:
 2. **Eine Stufe:** `node .ara/tools/device.mjs --licence --stage <start|team|firma>` nennt den Link
    zur Kasse, mit `--yearly` für die jährliche Zahlung. Zeig den Link und biete an, ihn im Browser
    zu öffnen; bei Ja derselbe Aufruf mit `--open`. Bezahlt wird dort vom Menschen, nie von dir.
+   Für die Gratismonate `--free` statt `--yearly`. Steht „Gratis" an der Kasse nicht zur Wahl, sind alle
+   Plätze vergeben: die Seite zeigt dann das bezahlte Abo, und das sagst du, bevor jemand abschickt.
    Gehört das Gerät einem Kunden, häng `--customer <kunde>` an: die Kasse fragt dann nach dessen
    Firma, und die Lizenz lautet auf sie.
 3. **Bitte um den Code.** Nach der Zahlung steht er auf der Seite, derselbe kommt per Mail. Der

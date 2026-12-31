@@ -46,7 +46,7 @@ import { language, t } from "./i18n.mjs";
 import { getSecret } from "./secrets.mjs";
 import { INSTALLABLE_VERDICTS, UNTRIED_VERDICTS, VERDICTS } from "./device.mjs";
 import { WHERE_CALL, refundLines } from "./server.mjs";
-import { PLANS, PLANS_ASOF, PRICE_URL, YEAR_IN_MONTHS, checkoutUrl, priceText, recommendPlan, usersText } from "./plans.mjs";
+import { FREE_OFFER, PLANS, PLANS_ASOF, PRICE_URL, YEAR_IN_MONTHS, checkoutUrl, priceText, recommendPlan, usersText } from "./plans.mjs";
 
 /** Wo der Preis steht. Von dort geht es zur Kasse. */
 export const BUY_URL = PRICE_URL;
@@ -324,6 +324,7 @@ export function beforeBuyingLines(found = null, devices = knownDevices()) {
             : t(`  - No server has been checked yet. Buying works all the same, checking first is better: ${WHERE_CALL}`, `  - Es ist noch kein Server geprüft. Kaufen geht trotzdem, erst prüfen ist besser: ${WHERE_CALL}`),
         ]),
     ...refundLines().map((line) => `  - ${line}`),
+    ...(FREE_OFFER ? [`  - ${t(FREE_OFFER.en, FREE_OFFER.de)}`] : []),
   ];
 }
 
@@ -344,6 +345,7 @@ export function buyLines(people, found = null) {
       "Codex trägt drei Antworten je Frage: dort zuerst fragen, ob schon ein Code da ist, und die Stufe als zweite Frage derselben Runde."
     ),
     t(`A stage was chosen: ${STAGE_CALL}. It names the link to the checkout.`, `Eine Stufe ist gewählt: ${STAGE_CALL}. Das nennt den Link zur Kasse.`),
+    ...(FREE_OFFER ? [t("They want the three free months: the same call with --free. Never promise that a place is left.", "Es sollen die drei Gratismonate sein: derselbe Aufruf mit --free. Versprich nie, dass noch ein Platz frei ist.")] : []),
     t(`A code is there: ask the human to paste it into the chat. ${handInLine()}`, `Ein Code ist da: bitte den Menschen, ihn in den Chat einzufügen. ${handInLine()}`),
     t(
       "Not now: nothing gets installed, everything else in the kit works without Arasul, and you do not ask a second time in this session.",
@@ -353,12 +355,14 @@ export function buyLines(people, found = null) {
 }
 
 /** Nach der Wahl: der Link zur Kasse, das Angebot, ihn zu öffnen, und die Bitte um den Code. */
-export function checkoutLines(plan, { yearly = false, opened = null, base = portalBase(), client = null } = {}) {
-  const url = checkoutUrl(plan, { base, language: language(), yearly, client: Boolean(client) });
-  const again = `node .ara/tools/device.mjs --licence --stage ${plan.id}${yearly ? " --yearly" : ""}${client ? ` --customer ${client}` : ""} --open`;
+export function checkoutLines(plan, { yearly = false, free = false, opened = null, base = portalBase(), client = null } = {}) {
+  const url = checkoutUrl(plan, { base, language: language(), yearly, free, client: Boolean(client) });
+  const again = `node .ara/tools/device.mjs --licence --stage ${plan.id}${free ? " --free" : yearly ? " --yearly" : ""}${client ? ` --customer ${client}` : ""} --open`;
+  const price = free ? t(`three months free if a place is left, otherwise ${priceText(plan)}`, `drei Monate gratis, falls ein Platz frei ist, sonst ${priceText(plan)}`) : priceText(plan);
   return [
-    t(`Checkout for the stage ${plan.name} (${priceText(plan)}, ${usersText(plan)}):`, `Kasse für die Stufe ${plan.name} (${priceText(plan)}, ${usersText(plan)}):`),
+    t(`Checkout for the stage ${plan.name} (${price}, ${usersText(plan)}):`, `Kasse für die Stufe ${plan.name} (${price}, ${usersText(plan)}):`),
     `  ${url}`,
+    ...(free ? [t(`Read this out with the link: ${FREE_OFFER.en}`, `Lies das zum Link vor: ${FREE_OFFER.de}`)] : []),
     opened === true
       ? t("It is open in the browser now.", "Sie ist jetzt im Browser offen.")
       : opened === false
@@ -372,10 +376,15 @@ export function checkoutLines(plan, { yearly = false, opened = null, base = port
           ),
         ]
       : []),
-    t(
-      "Then ask for the code, in these words: After the payment the page shows your installation code, it starts with ara_. Copy it and paste it here into the chat. The same code comes by mail.",
-      "Dann bitte um den Code, mit diesen Worten: Nach der Zahlung zeigt dir die Seite deinen Installationscode, er beginnt mit ara_. Kopier ihn und füg ihn hier in den Chat ein. Derselbe Code kommt auch per Mail."
-    ),
+    free
+      ? t(
+          "Then ask for the code, in these words: After \"Start free\" the page shows your installation code, it starts with ara_. Copy it and paste it here into the chat.",
+          "Dann bitte um den Code, mit diesen Worten: Nach „Gratis starten“ zeigt dir die Seite deinen Installationscode, er beginnt mit ara_. Kopier ihn und füg ihn hier in den Chat ein."
+        )
+      : t(
+          "Then ask for the code, in these words: After the payment the page shows your installation code, it starts with ara_. Copy it and paste it here into the chat. The same code comes by mail.",
+          "Dann bitte um den Code, mit diesen Worten: Nach der Zahlung zeigt dir die Seite deinen Installationscode, er beginnt mit ara_. Kopier ihn und füg ihn hier in den Chat ein. Derselbe Code kommt auch per Mail."
+        ),
     handInLine(),
   ];
 }

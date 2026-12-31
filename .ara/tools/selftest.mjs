@@ -202,7 +202,7 @@ import { isVariant, variantOf } from "./lib/i18n.mjs";
 import { compareVersions, contractOf, entriesSince, parseChangelog, standBlock } from "./lib/version.mjs";
 import { ISSUE_PATH, TOKEN_SHAPE, cleanToken, tokenShape, unlock, unlockLines } from "./lib/licence.mjs";
 import { pack, parse as parseCarry, unpack } from "./lib/carry.mjs";
-import { PLANS, REFUND, recommendPlan } from "./lib/plans.mjs";
+import { FREE_OFFER, PLANS, REFUND, YEAR_IN_MONTHS, recommendPlan } from "./lib/plans.mjs";
 import { buildInquiry, chooseLocalAi, failureReport } from "./lib/server.mjs";
 import { keychainAvailable } from "./lib/secrets.mjs";
 
@@ -9029,6 +9029,7 @@ check("Die Preise des Abos stehen an genau einer Stelle, und die Seite ist die Q
   // K21, B2 hielt jeden Preis aus dem Kit, weil drei Stellen drei Beträge nannten. Seit dem Abo nennt
   // der Kaufdialog sie, aus lib/plans.mjs und nur von dort: keine andere Datei trägt einen Betrag.
   assert(PLANS.map((p) => `${p.id} ${p.month} ${p.users}`).join("|") === "start 39 5|team 199 25|firma 690 null", "Stufen, Preise oder Grenzen weichen vom Vertrag ab");
+  assert(PLANS.map((p) => p.month * YEAR_IN_MONTHS).join() === "390,1990,6900", "die Jahrespreise weichen von der Preisseite ab");
   const plan = readFileSync(join(ROOT, ".ara/tools/lib/plans.mjs"), "utf8");
   assert(plan.includes("https://www.arasul.de/preis"), "lib/plans.mjs nennt ihre Quelle nicht");
   const betrag = new RegExp(`(?<![\\d.,])(?:${PLANS.map((p) => p.month).join("|")})(?:[.,]00)?\\s*(?:Euro|euros?|EUR|€)|€\\s*(?:${PLANS.map((p) => p.month).join("|")})(?!\\d)`, "i");
@@ -9109,7 +9110,18 @@ await checkAsync("Der Kaufdialog von der Stufe bis zum hinterlegten Code, mit je
     }
     // Für einen Kunden: die Kasse wählt ihn vor, damit die Lizenz auf dessen Firma lautet.
     mkdirSync(join(work, "customers", "muster"));
-    let run = await toolAsync("device.mjs", ["--licence", "--stage", "team", "--customer", "muster"], env);
+    let run;
+    // Drei Monate gratis: eigener Link, der Vorbehalt steht dabei, und niemand verspricht einen Platz.
+    if (FREE_OFFER) {
+      run = await toolAsync("device.mjs", ["--licence", "--stage", "team", "--free", "--customer", "muster"], env);
+      assert(run.status === 0 && run.stdout.includes(`${base}/kaufen?stufe=team&zahlung=gratis&kunde=1&von=kit`), `Link für die Gratismonate fehlt:\n${run.stdout}${run.stderr}`);
+      assert(run.stdout.includes(FREE_OFFER.de) && /--stage team --free --customer muster --open/.test(run.stdout) && !/Nach der Zahlung/.test(run.stdout), "Vorbehalt oder Aufruf zum Öffnen fehlt, oder es ist von einer Zahlung die Rede");
+      run = await toolAsync("device.mjs", ["--licence", "--stage", "start", "--free"], { ...env, ARA_LANGUAGE: "en" });
+      assert(run.stdout.includes(`${base}/en/buy?stufe=start&zahlung=gratis&von=kit`) && run.stdout.includes(FREE_OFFER.en), `englischer Gratis-Link falsch: ${run.stdout}`);
+      run = await toolAsync("device.mjs", ["--licence", "--stage", "team", "--free", "--yearly"], env);
+      assert(run.status !== 0 && /schließen sich aus/.test(run.stderr), "--free und --yearly gehen zusammen durch");
+    }
+    run = await toolAsync("device.mjs", ["--licence", "--stage", "team", "--customer", "muster"], env);
     assert(run.status === 0 && run.stdout.includes(`${base}/kaufen?stufe=team&kunde=1&von=kit`), `Link für einen Kunden fehlt:\n${run.stdout}${run.stderr}`);
     assert(/Ich kaufe für einen Kunden/.test(run.stdout) && /--customer muster --open/.test(run.stdout), "Hinweis auf den Kauf für einen Kunden fehlt");
     run = await toolAsync("device.mjs", ["--licence", "--stage", "gold"], env);
@@ -9735,6 +9747,8 @@ check("Worauf Arasul laufen soll: vier Wege, ehrliche Prüfung, Anfrage erst nac
     const vorher = run.stdout.indexOf("noch kein Server geprüft");
     assert(run.status === 0 && vorher > 0 && vorher < run.stdout.indexOf("Welche Stufe passt"), `vor dem Kauf fehlt das Ergebnis der Prüfung:\n${run.stdout}`);
     if (REFUND) assert(run.stdout.includes(REFUND.de) && run.stdout.indexOf(REFUND.de) < run.stdout.indexOf("Welche Stufe passt"), "die Zusage zur Erstattung steht nicht vor der Frage");
+    if (REFUND) assert(/vollen Betrag/.test(REFUND.de) && /30 Tagen ab Kauf in Textform/.test(REFUND.de) && /full amount/.test(REFUND.en) && /within 30 days of the purchase in writing/.test(REFUND.en), "die Zusage weicht von Ziffer 5 der Bedingungen ab");
+    if (FREE_OFFER) assert(run.stdout.includes(FREE_OFFER.de) && run.stdout.indexOf(FREE_OFFER.de) < run.stdout.indexOf("Welche Stufe passt") && /begrenzter Anzahl/.test(FREE_OFFER.de) && /nur die Kasse/.test(FREE_OFFER.de), "das Gratisangebot steht nicht mit seinem Vorbehalt vor der Frage");
     mkdirSync(join(work, "devices", "pi"));
     writeFileSync(join(work, "devices", "pi", "device.md"), "---\nname: pi\nverdict: adapt\narasul: none\n---\n");
     run = tool("device.mjs", ["--licence"], "", env);
