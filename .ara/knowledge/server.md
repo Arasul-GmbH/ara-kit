@@ -36,17 +36,67 @@ itself.
 
 ## Renting
 
+A freshly rented server usually has only `root` and a public address. That is enough for the kit: the
+installer sets up the user, the kit the private network. You create neither by hand.
+
+**Before renting:**
+
 1. **Look up offers now**, with date and source. Never name a hoster, a price or a server type from
-   memory. Take x86 first. The company signs the contract itself, the one on data processing included.
-2. **Order it with your public SSH key**, `.ara/knowledge/remote-access.md`, and a current Ubuntu
-   Server or Debian.
-3. **An ordinary user instead of `root`.** Create the first ordinary user of the system, give it `sudo`
-   and the same SSH key, and install as this user. If the installer wants a particular one, it says so.
-4. **A private network before the installation.** The server stands on the internet, a device in the
-   office does not. Staff and server come into a VPN first, `.ara/knowledge/remote-access.md`, and the
-   interface is only reachable there. Check from outside, with a phone on mobile data, that no page
-   answers. Do not use `--keep-ssh` on a rented server: it leaves the firewall out.
-5. **A backup outside the server.** The disk of a rented server is no backup of itself.
+   memory. Take x86 first. The company signs the contract itself, including the one on data processing.
+2. **Order with your public SSH key**, `.ara/knowledge/remote-access.md`, and with a current Ubuntu Server
+   or Debian. Without a key nobody gets in after the installation, because it switches off the login with a
+   password.
+
+**Then four calls**, every change only after a confirmation. The first says what is due:
+
+```
+node .ara/tools/device.mjs --host <address> --user root --name <device>
+node .ara/tools/device.mjs --name <device> --install docker
+node .ara/tools/device.mjs --name <device> --install private-network
+node .ara/tools/device.mjs --name <device> --install arasul
+```
+
+### The private network
+
+The server stands on the internet, a device in the office does not. Arasul therefore only answers in a
+private network, a closed connection between the server and the computers of the company. **Without this
+network the kit stops before the installation.**
+
+- `--install private-network` sets up Tailscale on the server and names a link. **The human logs in**, and
+  if the company has no account there yet, it creates one itself. You create none, you enter nothing for
+  them and you name no price. The tool names the steps one by one: go through them with the human, one after
+  the other.
+- **The same command again** sees whether the login went through, and names the private address.
+- **This computer belongs in it too**, otherwise the kit cannot check Arasul after the installation.
+- For a house with professional secrecy, say beforehand that an outside service brokers the connection,
+  `.ara/knowledge/remote-access.md`.
+- **The company already has a network of its own**, WireGuard for example: connect the server to it. If the
+  kit does not see it by itself, name the server's address in it, `--install arasul --private-address
+  <address>`. A network the hoster offers between its servers does not count by itself: it may be shared
+  with strangers.
+
+### The installation
+
+The kit tells the installer that Arasul only answers in the private network and that it sets up an ordinary
+user. If the fetched version does not know these switches, it stops before anything goes onto the device.
+Afterwards it reads from the output what applies and writes it into the file: `access`, `api_base` with the
+private address, `ssh_user` and `ssh_port`. `address` stays the public one and only serves SSH. **From then
+on the kit addresses Arasul only under the private address.** Do not use `--keep-ssh` on a rented server: it
+leaves the firewall out.
+
+### The first login
+
+The human opens the private address in the browser, on a computer in the private network, and logs in with
+the start password. Arasul asks for a new one right away. Then check from outside, with a phone on mobile
+data and without the private network, that no page answers under the public address.
+
+**You never suggest making it public.** As long as a start password still applies anywhere, that would be an
+open door. If the human asks for it unprompted, say this first, and read on the device what Arasul requires
+for it: it checks the start passwords itself and refuses while one applies.
+
+### The backup
+
+**Outside of the server.** The disk of a rented server does not back itself up.
 
 ## Buying
 

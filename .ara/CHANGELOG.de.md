@@ -15,6 +15,15 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.114.0 (2026-12-31)
+
+Kontrakt: bis 17
+
+- **Ein frisch gemieteter Server kommt mit dem Kit bis zur ersten Anmeldung**, auch wenn er nur `root` und eine öffentliche Adresse hat. Das Kit erkennt ihn, nennt den nächsten Schritt und hält vor der Installation an, solange er kein privates Netz hat. Arasul braucht dafür die Fassung 0.11.0; eine ältere weist das Kit dort ab.
+- **Das private Netz richtet das Kit mit ein**, `--install private-network`: Tailscale am Server, dann ein Link und die Schritte einzeln. Das Konto legt die Firma selbst an. Wer schon ein eigenes Netz hat, nennt die Adresse mit `--private-address`.
+- **Zugang, Adresse, Benutzer und SSH-Port liest das Kit aus der Ausgabe der Installation** und schreibt sie in die Akte, neues Feld `access`. Danach spricht es Arasul nur unter der privaten Adresse an, nie unter der öffentlichen, und öffentlich erreichbar schlägt es nie vor.
+- **Für Geräte im Firmennetz ändert sich nichts**: derselbe Aufruf, dieselben Felder.
+
 ## 0.113.0 (2026-12-31)
 
 Kontrakt: bis 17

@@ -12,6 +12,9 @@ und hängt von keinem fremden Dienst ab. Ein Vermittlungsnetz löst genau ein Pr
 das Gerät von außen nicht erreichbar ist. Wenn dieses Problem nicht besteht, schafft es nur
 zusätzliche Abhängigkeit.
 
+**Ein gemieteter Server ist der andere Fall.** Er ist von außen erreichbar, und genau darum braucht er vor
+der Installation ein privates Netz: `.ara/knowledge/server.de.md`, „Mieten“.
+
 ### Schritt 1: Prüfen, ob der direkte Weg geht
 
 Von außerhalb des Kundennetzes: ist das Gerät erreichbar?

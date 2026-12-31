@@ -53,7 +53,7 @@ Die Regel steht in `AGENTS.md`, „Every command asks to full depth". Was das Ge
 - Wozu es dient: welche Last, wie viele Leute, welche Apps. Das entscheidet das Urteil.
 - Worauf Arasul laufen soll: ein Server ist da, mieten, kaufen, oder über Arasul (`--where`). Gefragt auch dann, wenn dieser Rechner reichen würde.
 - Das Urteil und was daraus folgt, und getrennt davon, ob Sprachmodelle am Gerät laufen oder über einen Anbieter.
-- Bei einem gemieteten Server: das private Netz und die Sicherung außerhalb.
+- Bei einem gemieteten Server: ob die Firma schon ein privates Netz hat und wer sonst das Konto dafür anlegt, und die Sicherung außerhalb.
 - Arasul: ob schon ein Installationscode da ist, und sonst, welche Stufe passt. Einmal gefragt, ein Nein bleibt vermerkt.
 - Wie weit die Einrichtung ist: die Phase im Laufzettel.
 - Für den ersten Mitarbeiter: wer, und mit welcher Rolle.
@@ -182,6 +182,11 @@ und Rückweg nennen und bestätigen lassen. Es läuft nur auf Linux, braucht Roo
 und nutzt die Installationswege der Hersteller. Auf einem Mac bleibt es Handarbeit, das
 sagt das Werkzeug selbst. Nach der Installation prüft es erneut, damit die Akte den
 Zustand trägt, nicht die Absicht.
+
+**Ein gemieteter Server braucht als Drittes ein privates Netz**, `--install private-network`, und zwar
+vor Arasul. Das Kit erkennt so einen Server an seiner öffentlichen Adresse oder am Anbieter und nennt
+den Schritt von selbst: `.ara/knowledge/server.de.md`, „Mieten“. Ein Gerät im Firmennetz fragt es nie
+danach.
 
 **Ollama kann als Programm auf dem Gerät liegen oder in einem Container fahren.** Das
 Werkzeug erkennt beides und sagt, was es gefunden hat: `present` für das Programm,
@@ -350,9 +355,10 @@ node .ara/tools/device.mjs --name <gerät> --install arasul --net-name werk2
 ```
 
 Das ist ein **Eingriff der Stufe 2**, und er dauert. Vorher Absicht, Ziel und Rückweg
-nennen und bestätigen lassen. Das Werkzeug hält vorher an fünf Stellen an, und jede ist
+nennen und bestätigen lassen. Das Werkzeug hält vorher an sechs Stellen an, und jede ist
 ein Nein und kein Vielleicht: keine Verbindung, ein Gerät, das Arasul nicht trägt, eine laufende
-Plattform, kein Docker, kein Installationscode. Dann geht es los:
+Plattform, kein Docker, ein gemieteter Server ohne privates Netz, kein Installationscode. Dann geht
+es los:
 
 1. **Der Installer wird geholt**, über `www.arasul.de/api/download` mit dem Installationscode, und landet
    als Spiegel in `.ara/mirror/`, mit Stand und Quelle in `STATE.json`. **Der Spiegel
@@ -442,6 +448,11 @@ Zeile, verbindet sich für alles Weitere im selben Lauf über den neuen Port und
 als `ssh_port` in die Akte. Jeder spätere Befehl, `remote.mjs`, `maintain.mjs` und
 `device.mjs` selbst, nimmt ihn von dort. Der Eintrag der Installation im Verlauf nennt alten
 und neuen Port. Ohne die Zeile bleibt der Port, wie er war: das Kit rät keinen Port.
+
+**Kamst du als `root`, wechselt auch der Benutzer.** Arasul läuft nicht als `root`: der Installer richtet
+einen gewöhnlichen Benutzer ein, gibt ihm die SSH-Schlüssel von `root` und macht als dieser weiter. Das
+Kit liest den Namen aus der Ausgabe, meldet sich ab da so an und schreibt ihn als `ssh_user` in die Akte,
+auch wenn die Installation danach scheitert.
 
 ### Reste, aber nichts läuft
 
@@ -689,6 +700,10 @@ hinter einem Tunnel, unter einem anderen Namen, auf einem anderen Port. Dann tr�
 Akte `api_base`, die Adresse mit Vorsatz, unter der die Schnittstelle wirklich antwortet.
 Sie sticht `address`, bleibt in der Akte stehen und muss nicht bei jedem Aufruf mitgetippt
 werden. `--base <url>` gibt es weiter, für den einen Versuch, der nicht in die Akte gehört.
+
+**Bei einem gemieteten Server trägt das Kit `api_base` selbst ein**, mit der privaten Adresse, und dazu
+`access: private`. Antwortet er nicht, ist meist dieser Rechner nicht im privaten Netz. Ersetz die Adresse
+nie durch die öffentliche: dort antwortet Arasul mit Absicht nicht.
 
 ## Der erste Mitarbeiter und die erste Freigabe
 

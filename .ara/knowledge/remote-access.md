@@ -11,6 +11,9 @@ A direct, secured access is simpler, faster, has fewer moving parts and depends 
 service. A relay network solves exactly one problem: that the device is not reachable from
 outside. If that problem does not exist, it only creates additional dependency.
 
+**A rented server is the other case.** It is reachable from outside, and that is exactly why it needs a
+private network before the installation: `.ara/knowledge/server.md`, "Renting".
+
 ### Step 1: check whether the direct way works
 
 From outside the customer network: is the device reachable?
