@@ -129,6 +129,7 @@ import { ROOT, adminSession, ensureDir, fail, helpOnly, now, parseArgs, readDevi
 import { stopInCloud } from "./lib/cloud.mjs";
 import { localized, t } from "./lib/i18n.mjs";
 import { call, reason } from "./lib/arasul.mjs";
+import { kiAnwenden, kiFindings, kiHints, kiSection } from "./lib/ki.mjs";
 import { einmalWiederholen, liveKonflikt, netzSatz } from "./lib/fassung.mjs";
 import { connect, withContract } from "./lib/link.mjs";
 import { suggestSymbol, suggestSymbols, symbolFindings, symbolFits } from "./lib/symbole.mjs";
@@ -1916,7 +1917,7 @@ function shiftPlan(app, file, to) {
     });
   }
   const zweck = to === "aktiv" && readmeZweck(app, file);
-  const formularZeilen = to === "aktiv" ? [...formularAusDemPlan(app, file, formular), ...planteileAnwenden(app, file, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kontenAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...entscheiderAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8"))] : [];
+  const formularZeilen = to === "aktiv" ? [...formularAusDemPlan(app, file, formular), ...planteileAnwenden(app, file, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kontenAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...entscheiderAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kiAnwenden(app.dir, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8"))] : [];
   // Die README zuletzt, wenn auch Entscheider und WARTET_AUF stehen (Fremdtests 13 und 14 nach K36).
   if (to === "aktiv" && existsSync(join(app.dir, "README.md"))) readmeSichtSchreiben(app);
   console.log(
@@ -2939,6 +2940,7 @@ async function deliveryFindings(dir, manifest, result) {
     ...checkBuild(dir, manifest),
     ...agentFindings(dir, manifest, result.problems),
     ...connectionFindings(contract, manifest),
+    ...kiFindings(contract, dir),
     ...flowFindings(dir, manifest, contract),
     ...zeigtFreigabenFindings(manifest, contract?.kontrakt),
     ...libraryFindings(contract, manifest, { frontendDir: frontendDirOf(dir, manifest), served }),
@@ -3036,7 +3038,7 @@ function contractRuleSections() {
       ...last.regeln.map((r) => `- ${r}`)
     );
   }
-  return sections.concat(librarySection(contract), readingSections());
+  return kiSection(contract).concat(sections, librarySection(contract), readingSections());
 }
 
 /** Der Typ eines Feldes aus einem JSON-Schema, lesbar: `object | null`. */
@@ -3592,6 +3594,7 @@ async function packageHints(dir, manifest) {
     ...libraryHints(contract, manifest, { served: await servedLibrary() }),
     ...zeigtFreigabenHints(manifest, frontendDirOf(dir, manifest), contract?.kontrakt),
     ...abteilungHints(manifest, contract?.kontrakt),
+    ...kiHints(contract, dir),
     ...(await kreisHints(dir, manifest)),
   ];
 }

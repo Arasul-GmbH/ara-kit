@@ -113,3 +113,7 @@ container.
 
 **The chat is stateless**: every call is a job with exactly the history sent along. An app that
 builds on a memory on the device builds on nothing.
+
+**What the device computes with** the contract says under `ki.stand`: itself, over a provider, or not at all.
+The app asks while running (`geraet.betriebsart()`), because the administrator can change it. Without AI
+every flow ends in an error, even one that only calls tools; the case goes back into work.

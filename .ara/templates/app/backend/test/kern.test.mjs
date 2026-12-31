@@ -1168,3 +1168,110 @@ test("K37: bevor jemand an einem wartenden Vorgang etwas ändert, holt `aktuell`
   const wartend = (await w.ablage.alle()).find((v) => v.status === "wartet");
   if (wartend) assert.equal((await stumm.aktuell(wartend.id)).unsicher, true, "ohne Auskunft des Geräts weiß die App nicht, ob entschieden ist");
 });
+
+// Lokal, über einen Anbieter, ohne KI: dieselbe App, dieselben Dateien, nur die Auskunft des Geräts ist eine andere.
+import { createServer as geraetServer } from "node:http";
+import { geraet as geraetAnschluss } from "../arasul.mjs";
+
+/** Ein Gerät zum Spielen, das seine Betriebsart unter `models` nennt; `ki: undefined` ist eines von früher. */
+async function mitGeraet(ki, tun, { kiStand = ki !== undefined, anbieter = null, modelsStatus = 200 } = {}) {
+  const rufe = [];
+  const server = geraetServer((anfrage, antwort) => {
+    anfrage.resume();
+    anfrage.on("end", () => {
+      const pfad = new URL(anfrage.url, "http://geraet").pathname;
+      rufe.push(pfad);
+      const json = (status, daten) => (antwort.writeHead(status, { "content-type": "application/json" }), antwort.end(JSON.stringify(daten)));
+      if (pfad === "/models") return json(modelsStatus, { success: true, models: [], ...(ki === undefined ? {} : { ki }) });
+      if (pfad === "/auslesen") return json(200, { data: { aussteller: "Muster GmbH" }, model: "probe" });
+      if (pfad === "/fragen") return json(200, { response: "gut", model: "probe" });
+      if (pfad === "/lauf") return json(200, { run_id: 7 });
+      if (pfad === "/laeufe/7") return json(200, { id: 7, status: ki?.betriebsart === "ohne" ? "fehler" : "laeuft" });
+      if (pfad === "/entscheide") return json(200, { freigaben: ki?.betriebsart === "ohne" ? [] : [{ run_id: 7, status: "offen" }] });
+      return json(404, {});
+    });
+  });
+  await new Promise((offen) => server.listen(0, "127.0.0.1", offen));
+  const weg = (verb, pfad) => ({ verb, pfad });
+  const vereinbarung = {
+    umgebung: { basis: "BASIS", schluessel: "SCHLUESSEL" },
+    kopf: "x-probe",
+    ki_stand: kiStand,
+    wege: {
+      flow_starten: weg("POST", "/lauf"), lauf_lesen: weg("GET", "/laeufe/{lauf}"), freigaben_lesen: weg("GET", "/entscheide"),
+      dokument_auslesen: weg("POST", "/auslesen"), modell_fragen: weg("POST", "/fragen"), modelle_lesen: weg("GET", "/models"),
+    },
+  };
+  try {
+    return await tun(geraetAnschluss(vereinbarung, { BASIS: `http://127.0.0.1:${server.address().port}`, SCHLUESSEL: "s" }, { name: "Probe", flow: "freigabe", nochmalNachMs: [], anbieter }), rufe);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((zu) => server.close(zu));
+  }
+}
+
+const LOKAL = { betriebsart: "lokal", text: true, bild: true, anbieter: null };
+const EXTERN = { betriebsart: "extern", text: true, bild: false, anbieter: "Beispiel KI" };
+const OHNE = { betriebsart: "ohne", text: false, bild: false, anbieter: null };
+const DATEI = { datei: Buffer.from("x"), name: "a.pdf", art: "application/pdf", schema: {}, anweisung: "" };
+
+test("Betriebsart: lokal und an einem Gerät von früher liest das Modell, ohne dass jemand etwas erlauben muss", async () => {
+  for (const ki of [LOKAL, undefined]) {
+    for (const anbieter of [null, "nein", "kein KI-Schritt"]) {
+      const { felder, fehler } = await mitGeraet(ki, (g) => g.auslesen(DATEI), { anbieter });
+      assert.equal(fehler, null);
+      assert.equal(felder.aussteller, "Muster GmbH");
+    }
+  }
+});
+
+test("Betriebsart extern: Inhalte gehen nur mit einem Ja nach draußen, sonst verlässt nichts die App", async () => {
+  assert.equal((await mitGeraet(EXTERN, (g) => g.auslesen(DATEI), { anbieter: "ja" })).felder.aussteller, "Muster GmbH");
+  for (const anbieter of [null, "nein", "kein KI-Schritt"]) {
+    await mitGeraet(EXTERN, async (g, rufe) => {
+      assert.match((await g.auslesen(DATEI)).fehler, /Beispiel KI.*Es wurde nichts gesendet.*von Hand/);
+      assert.match((await g.fragen({ prompt: "x" })).fehler, /nichts gesendet/);
+      const start = await g.flowStarten({});
+      assert.equal(start.lauf, anbieter === "nein" ? null : 7, "ein Nein hält auch den Flow auf");
+      assert.deepEqual(rufe.filter((p) => p !== "/models"), anbieter === "nein" ? [] : ["/lauf"]);
+    }, { anbieter });
+  }
+  assert.match((await mitGeraet(EXTERN, (g) => g.fragen({ prompt: "x", bilder: ["b"] }), { anbieter: "ja" })).fehler, /kein Modell für Bilder/);
+});
+
+test("Betriebsart unbekannt an einem Gerät, das sie nennen müsste: ohne Ja geht nichts hinaus", async () => {
+  await mitGeraet(EXTERN, async (g, rufe) => {
+    assert.match((await g.auslesen(DATEI)).fehler, /sagt gerade nicht/);
+    assert.ok(!rufe.includes("/auslesen"));
+  }, { modelsStatus: 500 });
+});
+
+test("ohne KI: das Auslesen sagt es gleich, und ein eingereichter Vorgang ist sofort zurück in Arbeit, mit allen Angaben", async () => {
+  await mitGeraet(OHNE, async (g, rufe) => {
+    assert.match((await g.auslesen(DATEI)).fehler, /keine KI eingerichtet.*von Hand/);
+    assert.ok(!rufe.includes("/auslesen"));
+    const { ablage } = zweiStufen();
+    ablage.zurueckInArbeit = async (id, { hinweis, flow = null }) => (ablage.zeilen.set(id, { ...ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow, hinweis }), ablage.zeilen.get(id));
+    const kern = vorgaenge({ ablage, geraet: g, name: "Probe" });
+    await kern.anlegen({ titel: "Dach", text: "undicht", von: "anna" });
+    const { status, vorgang } = await kern.einreichen(1);
+    assert.equal(status, 409);
+    assert.equal(vorgang.status, "in arbeit");
+    assert.equal(vorgang.text, "undicht");
+    assert.equal(vorgang.flow, null);
+    assert.match(vorgang.hinweis, /keine KI eingerichtet/);
+  });
+});
+
+test("mit KI wartet derselbe Vorgang wie bisher, lokal und über einen Anbieter", async () => {
+  for (const [ki, anbieter] of [[LOKAL, "nein"], [EXTERN, "ja"], [undefined, null]]) {
+    await mitGeraet(ki, async (g) => {
+      const { ablage } = zweiStufen();
+      ablage.zurueckInArbeit = async () => assert.fail("nicht zurück in Arbeit");
+      const kern = vorgaenge({ ablage, geraet: g, name: "Probe" });
+      await kern.anlegen({ titel: "Dach", von: "anna" });
+      assert.equal((await kern.einreichen(1)).vorgang.status, "wartet");
+      assert.equal((await kern.auflisten())[0].status, "wartet");
+    }, { anbieter });
+  }
+});

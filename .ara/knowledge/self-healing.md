@@ -74,6 +74,11 @@ state before is there again. Nothing gets talked up: what the tool could not do 
 "Where the kit gives up and asks", with the last lines of the container, and the return code
 of the run is 1.
 
+## What it leaves alone
+
+The service for language models on a device that runs without local AI. That it stands still is
+intended there: the tool does not start it and names it under what rests.
+
 ## Where it gives up
 
 - A container in the tree does not stay up after the start.
@@ -83,7 +88,8 @@ of the run is 1.
 Then it is your turn, along `.ara/knowledge/diagnostics.md`: establish first, change
 second. What would come next is a restart or a change to a file, and both need a
 confirmation of their own, with intent, target and way back. The record of the self-healing
-is the first thing you read then: it says what was already tried.
+is the first thing you read then: it says what was already tried. The tool also files a fault
+report without customer data, `.ara/knowledge/maintenance-flow.md`, "Something is stuck".
 
 ## Taking back
 

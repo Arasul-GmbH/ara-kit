@@ -152,9 +152,15 @@ Speak plainly (`AGENTS.md`, "Plain language"): a technical word gets one sentenc
    comes from `--contract`, the catalogue from the mirror. The suggestion stands in the header of
    the flow file; the plan lists flow, task, suggestion and reason under `Models per flow`. How long
    a request waits when many ask at once, `--contract` says under `last`: say it in seconds.
+   **If a model works anywhere, ask whether the contents may go to a provider**, even when the device
+   computes itself today: the app may move. "If your device computes over a provider one day, the whole
+   receipt goes there, with names and amounts. Is that allowed?" Options: *No, a human fills in the
+   fields there (default)*; *Yes, for this app*. The answer goes into the plan under `AI over a
+   provider`; `--plan-aktiv` writes it into the app, and without a yes the deployment onto a device with a
+   provider stops.
 
 **"Enough" does not drop the three questions above.** What stays open becomes the safe default and is said aloud:
-administrator and employees, nothing goes out, the suggestion of the flow's header.
+administrator and employees, nothing goes out, not to an AI provider either, the suggestion of the flow's header.
 
 ### More questions
 
@@ -232,7 +238,8 @@ addition:
   proposed, not asked.
 - **Stop** when every line of the four levels is answered or the human writes "enough". What is
   still open goes into the plan under `Assumptions`, one line each, and no later step builds on an
-  unmarked guess. The aim is the app that brings the house most: data and models stay on the device.
+  unmarked guess. The aim is the app that brings the house most: the data stays on the device, and only
+  what somebody said yes to goes to an AI provider.
 
 ```
 node .ara/tools/app.mjs --app <name> --new --titel "<display name>"

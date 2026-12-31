@@ -89,6 +89,9 @@ If you notice something that does not fit together, a model the engine cannot lo
 budget above what is actually fitted, stop and say so. Such contradictions are the most
 frequent reason why an installation ends up not answering.
 
+If the device computes over a provider or without AI, default model and engine fall away, and that is no
+contradiction.
+
 ## When no device is known
 
 When creating a customer file it is often still open which device it will be. That is fine.

@@ -57,6 +57,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { KI_ANBIETER } from "./kern/ki.mjs";
 
 /**
  * Die Vereinbarung mit dem Gerät, so wie das Kit sie beim Einspielen aus dem
@@ -173,6 +174,34 @@ function protokollieren(technisch) {
   process.stderr.write(`arasul: ${technisch}\n`);
 }
 
+/** Die Betriebsarten, die ein Gerät unter `ki` nennt. */
+const BETRIEBSARTEN = ["lokal", "extern", "ohne"];
+
+/** Was der Mensch tun kann, wenn kein Modell antwortet: die App bleibt von Hand benutzbar. */
+const VON_HAND = "Die Angaben lassen sich von Hand eintragen.";
+
+/**
+ * Warum gerade kein Modell gefragt wird, in einem Satz, oder `null`, wenn nichts dagegen spricht.
+ *
+ * `ki` ist die Auskunft des Geräts (`betriebsart`), `anbieter` die Antwort aus `kern/ki.mjs`.
+ * Ein Gerät, das seine Betriebsart noch nicht nennt, hält nichts auf. Eines, das sie nennen
+ * müsste und gerade nicht antwortet, hält auf, solange niemand den Weg nach draußen erlaubt
+ * hat: die App wüsste nicht, wohin die Inhalte gehen.
+ */
+export function kiSperre(ki, { bild = false, anbieter = null } = {}) {
+  if (ki.art === null) {
+    return ki.erwartet && anbieter !== "ja"
+      ? `Das Gerät sagt gerade nicht, ob es selbst rechnet oder über einen Anbieter. Darum wurde nichts gesendet. Bitte erneut versuchen. ${VON_HAND}`
+      : null;
+  }
+  if (ki.art === "ohne") return `An diesem Gerät ist keine KI eingerichtet. ${VON_HAND} Eine KI richtet der Administrator am Gerät ein.`;
+  if (ki.art === "extern" && anbieter !== "ja") {
+    return `Dieses Gerät rechnet über einen Anbieter${ki.anbieter ? ` (${ki.anbieter})` : ""}, und für diese App ist nicht freigegeben, dass Inhalte dorthin gehen. Es wurde nichts gesendet. ${VON_HAND}`;
+  }
+  if (bild ? !ki.bild : !ki.text) return `Dieses Gerät hat kein Modell für ${bild ? "Bilder" : "Texte"}. ${VON_HAND} Ein Modell richtet der Administrator am Gerät ein.`;
+  return null;
+}
+
 /** Die Nummer eines Laufs aus einer Antwort, unter welchem der üblichen Namen sie auch steht. */
 export function laufnummer(daten) {
   const feld = inhalt(daten);
@@ -255,7 +284,7 @@ export function zugleich(grenze) {
  * sich der Fall "das Gerät hat den Wert nicht gesetzt" prüfen, ohne einen
  * Prozess zu starten.
  */
-export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABHOLEN_ALLE_MS, nochmalNachMs = NOCHMAL_NACH_MS }) {
+export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABHOLEN_ALLE_MS, nochmalNachMs = NOCHMAL_NACH_MS, anbieter = KI_ANBIETER }) {
   const kopf = vereinbarung.kopf || null;
   const wege = vereinbarung.wege || {};
   const basisName = vereinbarung.umgebung?.basis || null;
@@ -333,8 +362,8 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
   }
 
   /** Ein Aufruf, der bei voller Warteschlange (503) wartet und es noch einmal versucht. */
-  async function mitGeduld(abschicken) {
-    for (const pause of nochmalNachMs) {
+  async function mitGeduld(abschicken, pausen = nochmalNachMs) {
+    for (const pause of pausen) {
       const antwort = await abschicken();
       if (antwort.status !== 503) return antwort;
       await antwort.arrayBuffer().catch(() => null);
@@ -350,7 +379,7 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
    * schiefging. Ein Aufruf, der still nichts zurückgibt, wäre hier der
    * teuerste Fehler: die App sähe aus wie eine, auf der niemand entscheidet.
    */
-  async function rufen(schalter, werte, rumpf, { nutzer = null, frist = 30_000, tun = "es", modell = false, grundNennen = false } = {}) {
+  async function rufen(schalter, werte, rumpf, { nutzer = null, frist = 30_000, tun = "es", modell = false, grundNennen = false, pausen = nochmalNachMs } = {}) {
     const ziel = weg(schalter, werte);
     if (!ziel) return { code: null, daten: null, fehler: `Der Kontrakt dieses Geräts nennt den Weg ${schalter} nicht.` };
     try {
@@ -364,7 +393,8 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
           },
           body: rumpf ? JSON.stringify(rumpf) : undefined,
           signal: AbortSignal.timeout(frist),
-        })
+        }),
+        pausen
       );
       const text = await antwort.text();
       let daten = null;
@@ -400,6 +430,32 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
     protokollieren(technisch);
     return { code: 0, daten: null, fehler: menschensatz(0, { tun, modell, abgelaufen }), technisch };
   }
+
+  /**
+   * Womit das Gerät gerade rechnet: `{ art, text, bild, anbieter, erwartet }`.
+   *
+   * `art` ist `lokal`, `extern` oder `ohne`, und `null`, wenn das Gerät es nicht sagt.
+   * `erwartet` heißt: sein Kontrakt nennt die Betriebsart, die Auskunft fehlt also nur gerade.
+   * Gefragt wird jedes Mal und nichts gemerkt: der Administrator kann einen Anbieter eintragen,
+   * während die App läuft, und danach gingen Inhalte an einen anderen Ort.
+   */
+  async function betriebsart() {
+    const unbekannt = { art: null, text: null, bild: null, anbieter: null, erwartet: vereinbarung.ki_stand === true };
+    if (!basis || !schluessel || !kopf || !wege.modelle_lesen) return unbekannt;
+    const { code, daten } = await rufen("modelle_lesen", {}, null, { frist: 10_000, pausen: [] });
+    const ki = gelungen(code) ? daten?.ki ?? inhalt(daten).ki : null;
+    if (!ki || !BETRIEBSARTEN.includes(ki.betriebsart)) return unbekannt;
+    return {
+      art: ki.betriebsart,
+      text: ki.text === true,
+      bild: ki.bild === true,
+      anbieter: typeof ki.anbieter === "string" && ki.anbieter.trim() ? ki.anbieter.trim() : null,
+      erwartet: true,
+    };
+  }
+
+  /** Der Satz, warum jetzt kein Modell gefragt wird, oder `null`, siehe `kiSperre`. */
+  const gesperrt = async (bild = false) => kiSperre(await betriebsart(), { bild, anbieter });
 
   /**
    * Ein Dokument an das Gerät, als Formular mit der Datei und den Feldern.
@@ -530,6 +586,18 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
 
   return {
     warumKeinRahmen,
+    betriebsart,
+
+    /** Warum ein Modell hier gerade nichts bekommt, oder `null`. Mit `bild`, wenn es eines sehen soll. */
+    kiSperre: gesperrt,
+
+    /**
+     * Fehlt die KI am Gerät ganz? Dann bricht es jeden Lauf ab, bevor ein Mensch gefragt wird,
+     * und der Kern holt den Vorgang gleich zurück, statt ihn warten zu lassen.
+     */
+    async ohneKi() {
+      return (await betriebsart()).art === "ohne";
+    },
 
     /** Ein Satz für das Protokoll beim Start. Der Schlüssel steht nicht darin, nur sein Name. */
     herkunft() {
@@ -580,6 +648,8 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
       if (!wege.dokument_auslesen) {
         return { felder: null, fehler: "Dieses Gerät nennt in seinem Kontrakt keinen Weg, ein Dokument auszulesen." };
       }
+      const zu = await gesperrt();
+      if (zu) return { felder: null, fehler: zu };
       return reihe(() => auslesenJetzt({ datei, dateiname, art, schema, anweisung, nutzer, wartezeit }));
     },
 
@@ -603,6 +673,8 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
       if (!wege.modell_fragen) {
         return { antwort: null, fehler: "Dieses Gerät nennt in seinem Kontrakt keinen Weg, ein Modell zu fragen." };
       }
+      const zu = await gesperrt(Boolean(bilder?.length));
+      if (zu) return { antwort: null, fehler: zu };
       const beginn = Date.now();
       const rumpf = { prompt, wait_for_result: true };
       if (modell) rumpf.model = modell;
@@ -661,6 +733,12 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
             "Dieser Vorgang verlangt eine Regel für die Freigabe, und dieses Gerät nimmt keine an. " +
             "Ohne sie entschiede jeder, dem die App freigegeben ist; darum startet kein Lauf.",
         };
+      }
+      // Im Flow kann ein Modell arbeiten. Sagt der Plan „nein“, geht auch über diesen Weg nichts nach draußen;
+      // `regel`: es ging nichts ans Gerät, der Vorgang bleibt in Arbeit und lässt sich neu einreichen.
+      if (anbieter === "nein") {
+        const ki = await betriebsart();
+        if (ki.art === "extern" || (ki.art === null && ki.erwartet)) return { lauf: null, fehler: kiSperre(ki, { anbieter }), regel: true };
       }
       const { code, daten, fehler, technisch } = await rufen("flow_starten", { flow }, rumpf, { tun: "einreichen", grundNennen: true });
       const nummer = gelungen(code) ? laufnummer(daten) : null;

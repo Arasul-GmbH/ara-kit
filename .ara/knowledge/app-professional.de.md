@@ -72,6 +72,8 @@ Protokoll, nie geändert. **Das Gerät protokolliert diese Aufrufe, mit dem Mens
 ihn nennt**: `nutzer`, der Name aus `angemeldet`; `auftrag` ordnet eine Auslesung dieser Zeile zu.
 Eine halbe Minute ist normal, Minuten, wenn das Modell erst geladen wird.
 
+**Es geht auch ohne Modell**: Muster 6 hat auch die Eingabe von Hand, mit denselben Prüfungen und derselben Freigabe.
+
 ## Fachstandards
 
 Der DATEV-Buchungsstapel (EXTF), ein Kontenrahmen wie SKR03, die GoBD, XRechnung: **keine

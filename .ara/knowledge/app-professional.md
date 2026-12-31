@@ -68,6 +68,8 @@ changed. **The device logs these calls, with the human only if the app names the
 name from `angemeldet`; `auftrag` ties a reading to that line. Half a minute is normal, minutes when
 the model loads first.
 
+**It works without a model too**: pattern 6 also has entry by hand, with the same checks and the same approval.
+
 ## Professional standards
 
 The DATEV booking batch (EXTF), a chart of accounts like SKR03, the GoBD, XRechnung: **not product

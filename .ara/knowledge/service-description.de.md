@@ -76,7 +76,8 @@ leere Antwort auf gefragte Kennungen wird dabei nicht zu einem zugesagten „kei
 sagt es und lässt den Platzhalter stehen.
 
 Die Verbindungen nach außen (Abschnitt 7) misst es nicht. Die bleiben Handarbeit am
-Gerät, und ohne sie geht die Anlage nicht raus.
+Gerät, und ohne sie geht die Anlage nicht raus. **Rechnet das Gerät über einen KI-Anbieter, ist er eine solche
+Verbindung**: `--contract` nennt ihn unter „Womit das Gerät rechnet“.
 
 **Nichts davon schreibst du aus dem Gedächtnis oder aus einer Kit-Datei.** Das ist die
 wichtigste Regel des Kits und sie gilt hier doppelt, weil das Dokument unterschrieben

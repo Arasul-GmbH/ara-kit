@@ -74,8 +74,10 @@ the device is gone too after water damage.
 **Into a service description or a handover record goes only what you have seen**, with a date and
 with the way you saw it.
 
-**A device with `ai: provider` in its file runs without language models of its own.** That they are missing
-is no finding and nothing to heal.
+**A device without local AI is not faulty.** It computes over a provider or not at all; its contract says
+so, on older versions `ai: provider` in the file. The status line names it, and that the service for language
+models stands still there is no finding and nothing to heal. If AI should be added, the administrator sets it
+up in the administration, page "KI-Zugang".
 
 ## What must be clear
 
@@ -100,6 +102,13 @@ first: `node .ara/tools/heal.mjs --device <device>`, procedure
 `.ara/knowledge/self-healing.md`. It starts what does not run, only inside the Arasul
 directory tree, records every step in the device file with its way back, and asks only when
 it gives up. Where it gives up, the diagnosis begins.
+
+**If a fault stays open, the kit writes a fault report** into `reports/` beside the device: versions, class
+of device, which service of the platform does not run, what was tried. Only what comes from a fixed list or is
+a number stands in it, so no address, no name, no app and no line of a log. **Help begins here**: establish
+the cause, fix it, add one line per attempt, without names. If you get no further, `telemetry.mjs --text
+<report>` shows it word for word, and only after the human's yes does it go to Arasul
+(`.ara/knowledge/telemetry.md`, "Own words").
 
 For everything else the procedure is `.ara/knowledge/diagnostics.md`. Establish first,
 change second.

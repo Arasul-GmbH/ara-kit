@@ -117,3 +117,7 @@ und Bilder auslesen". Der Rest ist für das Kit und für Werkzeuge außerhalb ei
 
 **Der Chat ist zustandslos**: jeder Aufruf ist ein Auftrag mit genau dem Verlauf, der mitgeschickt
 wird. Eine App, die auf ein Gedächtnis am Gerät baut, baut auf nichts.
+
+**Womit das Gerät rechnet**, sagt der Kontrakt unter `ki.stand`: selbst, über einen Anbieter oder gar nicht.
+Die App fragt es im Betrieb (`geraet.betriebsart()`), weil der Administrator es ändern kann. Ohne KI endet
+jeder Flow mit einem Fehler, auch einer, der nur Werkzeuge ruft; der Vorgang geht zurück in Arbeit.

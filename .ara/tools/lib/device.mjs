@@ -332,6 +332,14 @@ export function judge(facts, profiles = []) {
 export const PLATFORM_CONTAINERS = [/arasul/i, /^dashboard-backend$/i];
 
 /**
+ * Woran das Kit einen Container der lokalen KI erkennt, ebenfalls eine Regel des Kits. Rechnet ein
+ * Gerät über einen Anbieter oder gar nicht, stehen sie still, und das ist so gewollt: `/maintain`
+ * meldet sie dann nicht, und die Selbstheilung startet sie nicht. Eine App trägt `arasul-app` im
+ * Namen und zählt nie dazu.
+ */
+export const isLocalAi = (name) => /(?:^|-)(?:llm|ollama|embedding)(?:-|$)/i.test(String(name || "")) && !/(?:^|-)app(?:-|$)/i.test(String(name || ""));
+
+/**
  * Docker, das Sprachmodell und Hinweise auf Arasul aus den Befunden.
  * Erkannt heißt nicht eingerichtet.
  */

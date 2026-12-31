@@ -158,9 +158,14 @@ bekommt beim ersten Mal einen Satz.
    Kopf**: was das Gerät hat, kommt aus `--contract`, der Katalog aus dem Spiegel. Der Vorschlag steht
    im Kopf der Flow-Datei; der Plan listet Flow, Aufgabe, Vorschlag und Grund unter `Modelle je Flow`. Wie lange eine
    Anfrage wartet, wenn viele zugleich fragen, sagt `--contract` unter `last`: sag es in Sekunden.
+   **Arbeitet irgendwo ein Modell, frag, ob die Inhalte an einen Anbieter gehen dürfen**, auch wenn das Gerät
+   heute selbst rechnet: die App kann umziehen. „Rechnet Ihr Gerät einmal über einen Anbieter, geht der ganze
+   Beleg dorthin, mit Namen und Beträgen. Darf das sein?“ Optionen: *Nein, dann füllt dort ein Mensch die
+   Felder aus (Vorgabe)*; *Ja, bei dieser App*. Die Antwort kommt in den Plan unter `KI über einen Anbieter`;
+   `--plan-aktiv` schreibt sie in die App, und ohne ein Ja hält das Einspielen an einem Gerät mit Anbieter an.
 
 **„Genug" lässt die drei Fragen oben nicht fallen.** Was offen bleibt, wird zur sicheren Vorgabe und laut
-gesagt: Admin und Mitarbeiter, nichts geht hinaus, der Vorschlag aus dem Kopf des Flows.
+gesagt: Admin und Mitarbeiter, nichts geht hinaus, auch nicht an einen KI-Anbieter, der Vorschlag aus dem Kopf des Flows.
 
 ### Weitere Fragen
 
@@ -241,7 +246,7 @@ depth". Für `/app` dazu:
 - **Schluss** ist, wenn jede Zeile der vier Ebenen beantwortet ist oder der Mensch „genug" schreibt.
   Was dann offen ist, kommt in den Plan unter `Annahmen`, eine Zeile je Punkt, und kein späterer
   Schritt baut auf einer ungekennzeichneten Vermutung. Ziel ist die App, die dem Haus am meisten
-  bringt: Daten und Modelle bleiben am Gerät.
+  bringt: die Daten bleiben am Gerät, und an einen KI-Anbieter geht nur, wozu jemand Ja gesagt hat.
 
 ```
 node .ara/tools/app.mjs --app <name> --new --titel "<Anzeigename>"

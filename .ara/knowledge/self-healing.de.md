@@ -74,6 +74,11 @@ dann ist der Stand davor wieder da. Nichts wird schöngeredet: was das Werkzeug 
 steht unter „Wo das Kit aufgibt und fragt", mit den letzten Zeilen des Containers, und der
 Rückgabecode des Laufs ist 1.
 
+## Was es liegen lässt
+
+Den Dienst für Sprachmodelle an einem Gerät, das ohne lokale KI läuft. Dass er steht, ist dort so gewollt: das
+Werkzeug startet ihn nicht und nennt ihn unter dem, was ruht.
+
 ## Wo es aufgibt
 
 - Ein Container im Baum bleibt nach dem Start nicht oben.
@@ -83,7 +88,8 @@ Rückgabecode des Laufs ist 1.
 Dann bist du dran, nach `.ara/knowledge/diagnostics.de.md`: erst feststellen, dann ändern.
 Was als Nächstes käme, ist ein Neustart oder eine Änderung an einer Datei, und beides braucht
 eine eigene Bestätigung, mit Absicht, Ziel und Weg zurück. Das Protokoll der Selbstheilung ist
-dann das Erste, was du liest: es sagt, was schon versucht wurde.
+dann das Erste, was du liest: es sagt, was schon versucht wurde. Dazu legt das Werkzeug einen Störungsbericht ohne
+Kundendaten ab, `.ara/knowledge/maintenance-flow.de.md`, „Es klemmt“.
 
 ## Zurücknehmen
 

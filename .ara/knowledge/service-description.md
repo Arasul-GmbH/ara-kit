@@ -77,7 +77,8 @@ requested ids does not become a promised "none" in doing so: it says that and le
 standing.
 
 The connections to the outside (section 7) it does not measure. Those stay manual work on the device,
-and without them the annex does not go out.
+and without them the annex does not go out. **If the device computes over an AI provider, that is such a
+connection**: `--contract` names it under "What the device computes with".
 
 **None of that do you write from memory or from a kit file.** That is the kit's most important rule
 and it counts double here, because the document gets signed.

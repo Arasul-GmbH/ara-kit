@@ -53,6 +53,7 @@ import { t } from "./lib/i18n.mjs";
 import { ROOT, fail, helpOnly, now, parseArgs, readDevice, sshArgs as sshArgsFrom } from "./lib/kit.mjs";
 import {
   HEAL_PROBE,
+  containersOf,
   findFaults,
   ledgerEntry,
   nextId,
@@ -62,6 +63,10 @@ import {
   readVerify,
   recordLines,
 } from "./lib/heal.mjs";
+import { faultReport, fileFaultReport, helpLines } from "./lib/fault-report.mjs";
+import { kiStand } from "./lib/ki.mjs";
+import { connect as connectApi, withContract } from "./lib/link.mjs";
+import { deviceClass } from "./lib/telemetry.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -271,7 +276,19 @@ if (!facts.docker) {
     )
   );
 }
-const { faults, outside } = findFaults(facts);
+// Rechnet das Gerät nicht selbst, stehen seine KI-Container zu Recht still. Das sagt sein Kontrakt; ist er
+// nicht zu haben, die Akte (`ai`, seit der Installation).
+let contract = null;
+if (device.fields.api_base || device.fields.api_key_ref) {
+  try {
+    contract = (await withContract(connectApi(device, {}), device)).contract;
+  } catch {
+    contract = null;
+  }
+}
+const ki = kiStand(contract);
+const localAi = ki ? ki.art === "lokal" : device.fields.ai !== "provider";
+const { faults, outside, resting } = findFaults(facts, { localAi });
 const plans = faults.map((fault) => ({ fault, plan: planFor(fault, facts.docker) }));
 
 const out = [];
@@ -291,6 +308,15 @@ for (const o of outside) {
     t(
       `- Outside the tree, stays as it is: ${o.name} (${o.state}${o.health ? `, ${o.health}` : ""})`,
       `- Außerhalb des Baums, bleibt liegen: ${o.name} (${o.state}${o.health ? `, ${o.health}` : ""})`
+    )
+  );
+}
+
+if (resting.length) {
+  out.push(
+    t(
+      `- Resting on purpose, this device does not compute itself: ${resting.map((r) => r.name).join(", ")}`,
+      `- Steht mit Absicht still, dieses Gerät rechnet nicht selbst: ${resting.map((r) => r.name).join(", ")}`
     )
   );
 }
@@ -348,6 +374,22 @@ for (const { fault, plan } of plans) {
   }
 }
 
+// Bleibt eine Frage offen, liegt danach der Bericht ohne Kundendaten im Ordner des Geräts.
+let faultFile = null;
+if (questions.length && !arg.plan) {
+  const tried = new Map([...done, ...questions].filter((x) => x.entry).map((x) => [x.fault, x.entry.result]));
+  const text = faultReport({
+    arasul: contract?.arasul,
+    contract: contract?.kontrakt,
+    device: deviceClass({ arch: device.fields.arch, os: device.fields.os, verdict: device.fields.verdict }),
+    mode: ki?.art ?? null,
+    all: containersOf(facts),
+    containers: faults.map((f) => ({ ...f, tried: tried.get(f) })),
+    logs: questions.flatMap((q) => (q.logs || "").split("\n").filter(Boolean)),
+  });
+  faultFile = relative(ROOT, fileFaultReport(device.path, text));
+}
+
 // --- Bericht -----------------------------------------------------------------
 
 if (arg.json) {
@@ -362,6 +404,8 @@ if (arg.json) {
         done: done.map((d) => ({ target: d.fault.name, label: d.plan.label, result: d.result, id: d.entry?.id || null })),
         questions: questions.map((q) => ({ target: q.fault.name, reason: q.reason, id: q.entry?.id || null, logs: q.logs })),
         plan: Boolean(arg.plan),
+        resting: resting.map((r) => r.name),
+        fault_report: faultFile,
       },
       null,
       2
@@ -412,5 +456,6 @@ if (questions.length) {
 if (!arg.plan && (done.length || questions.some((q) => q.entry))) {
   out.push("", t(`Recorded in ${relative(ROOT, device.file)} and ${relative(ROOT, ledgerFile)}.`, `Protokolliert in ${relative(ROOT, device.file)} und ${relative(ROOT, ledgerFile)}.`));
 }
+if (faultFile) out.push("", ...helpLines(faultFile));
 console.log(out.join("\n"));
 process.exit(questions.length ? 1 : 0);

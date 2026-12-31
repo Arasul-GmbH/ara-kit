@@ -606,6 +606,8 @@ device's administrator, over its interface. The kit does not do it.
 
 ### The default model
 
+Only for a device that computes itself. Without local AI, "Without language models on the device" above holds.
+
 **The installer fetches the default model itself, in the background.** It says so in one line,
 which model and where the progress goes, and the kit reads that line and repeats it in the next
 steps. **No second download is needed**: do not start one in the interface while the first one

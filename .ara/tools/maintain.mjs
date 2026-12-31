@@ -75,7 +75,9 @@ import {
   statusLine,
   topicEndpoints,
 } from "./lib/maintain.mjs";
-import { remindFree } from "./lib/telemetry.mjs";
+import { faultReport, fileFaultReport, helpLines } from "./lib/fault-report.mjs";
+import { kiSatz, kiStand } from "./lib/ki.mjs";
+import { deviceClass, remindFree } from "./lib/telemetry.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -132,6 +134,7 @@ const unmeasured = [];
 // --- Der Rechner: über SSH ---------------------------------------------------
 
 let health = null;
+let facts = null;
 let sshInfo = { used: false, label: "", error: "" };
 
 if (!arg["no-ssh"]) {
@@ -148,7 +151,8 @@ if (!arg["no-ssh"]) {
       encoding: "utf8",
     });
     if (run.status === 0) {
-      health = readHealth(parseHealth(run.stdout));
+      facts = parseHealth(run.stdout);
+      health = readHealth(facts);
       if (!health.complete) {
         missing.push(
           t(
@@ -195,6 +199,8 @@ const UNMEASURED = t("unmeasured", "ungemessen");
 let backup = { state: "ungemessen", text: UNMEASURED };
 let models = { state: "ungemessen", text: UNMEASURED };
 let apiLogs = null;
+/** Womit das Gerät rechnet, aus seinem Kontrakt; `null` an einem, das es nicht sagt. */
+let ki = null;
 
 if (!arg["no-api"]) {
   try {
@@ -228,6 +234,7 @@ if (link) {
     ),
   };
   if (!link.version.ok) missing.push(link.version.text);
+  ki = kiStand(link.contract);
 
   // --- Apps mit ihren Ständen ---
   //
@@ -335,7 +342,13 @@ if (link) {
   // Dieselbe Suche im Kontrakt. Der Wert steht im Bericht und geht in die
   // Leistungsbeschreibung ein: welches Modell bei der Uebergabe lief, ist eine
   // Angabe, die unterschrieben wird, und sie kommt vom Geraet oder gar nicht.
-  models = await fromTopic(link, ["modell", "model"], t("Models", "Modelle"));
+  //
+  // Rechnet das Gerät nicht selbst, liegt dort zu Recht kein Modell: dann steht der Satz dazu im
+  // Bericht, und unter „Was fehlt“ steht nichts.
+  models =
+    ki && ki.art !== "lokal"
+      ? { state: "gelesen", text: kiSatz(ki), endpoint: "" }
+      : await fromTopic(link, ["modell", "model"], t("Models", "Modelle"));
 
   // --- Protokolle ueber die Schnittstelle, falls das Geraet einen Weg nennt ---
   //
@@ -451,7 +464,12 @@ function describe(data) {
 
 // --- Ergebnis ----------------------------------------------------------------
 
-const line = statusLine({ place, platform, apps, backup, health, unmeasured });
+// Ohne Kontrakt gilt, was die Akte seit der Installation sagt (`ai`): „provider“ heißt, dort rechnet
+// nichts selbst. Ob ein Anbieter eingetragen ist, weiß dann niemand.
+const localAi = ki ? ki.art === "lokal" : device.fields.ai !== "provider";
+if (facts && !localAi) health = readHealth(facts, { localAi });
+
+const line = statusLine({ place, platform, apps, backup, health, ki: ki?.art ?? null, unmeasured });
 
 if (!health && !link) {
   console.error(
@@ -470,6 +488,7 @@ const state = {
   apps,
   backup,
   models,
+  ki,
   logs: apiLogs,
   health,
   missing,
@@ -579,8 +598,8 @@ function render() {
     if (health.containers.length) {
       out.push(
         t(
-          `- Containers: ${health.containers.length - health.stopped.length} of ${health.containers.length} are running`,
-          `- Container: ${health.containers.length - health.stopped.length} von ${health.containers.length} laufen`
+          `- Containers: ${health.containers.length - health.stopped.length - health.resting.length} of ${health.containers.length - health.resting.length} are running`,
+          `- Container: ${health.containers.length - health.stopped.length - health.resting.length} von ${health.containers.length - health.resting.length} laufen`
         ) +
           (health.stopped.length
             ? t(`, off: ${health.stopped.map((c) => c.name).join(", ")}`, `, aus: ${health.stopped.map((c) => c.name).join(", ")}`)
@@ -591,6 +610,14 @@ function render() {
         t(
           "- Containers: none found, or the login name may not ask Docker",
           "- Container: keiner gefunden, oder der Anmeldename darf Docker nicht fragen"
+        )
+      );
+    }
+    if (health.resting.length) {
+      out.push(
+        t(
+          `- Resting on purpose, this device does not compute itself: ${health.resting.map((c) => c.name).join(", ")}`,
+          `- Steht mit Absicht still, dieses Gerät rechnet nicht selbst: ${health.resting.map((c) => c.name).join(", ")}`
         )
       );
     }
@@ -704,4 +731,23 @@ if (arg.report) {
       )
     );
   }
+}
+
+// --- Der offene Fehler ---------------------------------------------------------
+//
+// Steht etwas auf „Achtung“, liegt danach ein Bericht ohne Kundendaten im Ordner des Geräts. Der
+// Wartungsbericht oben taugt dafür nicht: er nennt Adresse, Apps und Protokollzeilen.
+if (health?.findings.some((f) => f.level === "achtung")) {
+  const text = faultReport({
+    arasul: link?.contract?.arasul,
+    contract: link?.contract?.kontrakt,
+    device: deviceClass({ arch: device.fields.arch, os: device.fields.os, verdict: device.fields.verdict, memoryGb: health.memory.totalGb }),
+    mode: ki?.art ?? null,
+    all: health.containers,
+    containers: health.stopped,
+    diskPct: health.disk.usedPct,
+    failedUnits: health.failedUnits.length,
+    logs: health.logs,
+  });
+  console.log(["", ...helpLines(relative(ROOT, fileFaultReport(device.path, text)))].join("\n"));
 }
