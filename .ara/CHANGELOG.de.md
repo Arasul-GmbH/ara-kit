@@ -23,6 +23,8 @@ Kontrakt: bis 17
 - **Das private Netz richtet das Kit mit ein**, `--install private-network`: Tailscale am Server, dann ein Link und die Schritte einzeln. Das Konto legt die Firma selbst an. Wer schon ein eigenes Netz hat, nennt die Adresse mit `--private-address`.
 - **Zugang, Adresse, Benutzer und SSH-Port liest das Kit aus der Ausgabe der Installation** und schreibt sie in die Akte, neues Feld `access`. Danach spricht es Arasul nur unter der privaten Adresse an, nie unter der öffentlichen, und öffentlich erreichbar schlägt es nie vor.
 - **Docker Compose 5 hält die Installation nicht mehr mittendrin auf.** Der Installer von Arasul 0.11.0 bricht damit ab, und Docker liefert es seit einiger Zeit von selbst. `--install docker` nimmt die jüngste 2er-Fassung, und vor der Installation sagt das Kit, wenn die neuere im Weg steht.
+- **Nach der Härtung bleibt der Server erreichbar.** Auf Ubuntu 24.04 stellte der Installer von Arasul 0.11.0 SSH nur halb um, und die Firewall schloss den Rest: das Kit lädt SSH darum selbst neu. Ließ der Installer die Härtung nach einem abgebrochenen Versuch aus, holt das Kit sie auf einem gemieteten Server nach. Auf gehärteten Geräten nutzt es eine Verbindung gemeinsam, weil die Firewall viele kurz hintereinander abweist.
+- **Der Wiederherstellungscode der Sicherungen wird maskiert.** Bisher lief er mit der Ausgabe des Installers über den Bildschirm. Das Kit sagt jetzt, wo der Mensch ihn am Gerät findet.
 - **Für Geräte im Firmennetz ändert sich am Aufruf des Installers nichts**: dieselben Schalter, dieselben Felder.
 
 ## 0.113.0 (2026-12-31)

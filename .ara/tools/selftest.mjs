@@ -108,6 +108,7 @@ import {
   COMPOSE_2,
   composeTooNew,
   composeTrap,
+  recoveryFileFrom,
   installTarget,
   installerEntry,
   keyLogin,
@@ -9742,7 +9743,17 @@ const MIT_DOCKER = "@docker_bin=/usr/bin/docker\n@docker_server=27.3.1\n";
 check("Mietserver: Zugang, Adresse und Benutzer aus der echten Ausgabe von 0.11.0", () => {
   const zu = installerSagt("closed.txt");
   const offen = installerSagt("private.txt");
-  assert(/\x1B\[/.test(zu) && /\x1B\[/.test(offen), "die Muster tragen keine Farbcodes mehr, sie sind nicht echt");
+  // Das zweite Muster kommt aus einem Lauf über das Kit, und das nimmt die Farben heraus.
+  assert(/\x1B\[/.test(zu), "das Muster trägt keine Farbcodes mehr, es ist nicht echt");
+  assert(sshPortFrom(offen) === "2222" && recoveryFileFrom(offen) === "config/secrets/erstausgabe.txt" && recoveryFileFrom("x") === null, "Port oder Datei der Erstausgabe fehlen");
+  // Der Wiederherstellungscode der Sicherungen kommt nie auf den Bildschirm, auch nicht in Stücken.
+  for (const stueck of [1, 7, 4096]) {
+    const masker = createMasker([]);
+    let gezeigt = "";
+    for (let i = 0; i < zu.length; i += stueck) gezeigt += masker.push(zu.slice(i, i + stueck));
+    gezeigt += masker.flush();
+    assert(!/AAAA|BBBB|HHHH/.test(gezeigt) && /AUFSCHREIBEN/.test(gezeigt), `der Wiederherstellungscode wird gezeigt, in Stücken zu ${stueck}`);
+  }
   assert(accessFrom(zu)?.access === "private" && accessFrom(zu).address === null, `127.0.0.1 gilt als Adresse: ${JSON.stringify(accessFrom(zu))}`);
   const da = accessFrom(offen);
   assert(da?.access === "private" && usablePrivate(da.address) && offen.includes(`ARASUL_ADRESSE=${da.address}`), `die private Adresse fehlt: ${JSON.stringify(da)}`);
@@ -9938,7 +9949,7 @@ await checkAsync("Mietserver: von root und einer öffentlichen Adresse bis zur e
     assert(run.stdout.includes(`https://${netz}/`) && /erste Anmeldung/.test(run.stdout), `die erste Anmeldung fehlt: ${run.stdout}`);
     assert(!/https?:\/\/203\.0\.113\.10/.test(run.stdout), "die öffentliche Adresse steht als Adresse von Arasul da");
     const gewuerfelt = readFileSync(join(heim, "aufruf"), "utf8").match(/--passwort (\S+)/)[1];
-    assert(gewuerfelt.length > 8 && !gesagt.join("").includes(gewuerfelt) && !/aras_beispiel/.test(gesagt.join("")), "ein Geheimnis steht in der Ausgabe");
+    assert(gewuerfelt.length > 8 && !gesagt.join("").includes(gewuerfelt) && !/aras_beispiel|AAAA-BBBB/.test(gesagt.join("")) && /außerhalb des Geräts auf/.test(gesagt.join("")), "ein Geheimnis steht in der Ausgabe");
     const nachher = readFileSync(join(work, "ssh.log"), "utf8").trim().split("\n");
     assert(/arasul@203\.0\.113\.10/.test(nachher.at(-1)), `das Kit kommt weiter als root: ${nachher.at(-1)}`);
 

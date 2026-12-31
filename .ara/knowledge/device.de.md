@@ -454,6 +454,17 @@ als `ssh_port` in die Akte. Jeder spätere Befehl, `remote.mjs`, `maintain.mjs` 
 `device.mjs` selbst, nimmt ihn von dort. Der Eintrag der Installation im Verlauf nennt alten
 und neuen Port. Ohne die Zeile bleibt der Port, wie er war: das Kit rät keinen Port.
 
+**Auf neueren Ubuntu-Systemen lädt das Kit SSH danach selbst neu**, in derselben Sitzung. Manche Fassung
+des Installers schafft den Wechsel dort nicht, und die Firewall ließe niemanden mehr herein. Antwortet
+SSH auf dem neuen Port trotzdem nicht, sagt das Kit es: dann hilft ein Neustart über die Konsole des
+Hosters oder am Gerät.
+
+**Nach der Härtung lässt die Firewall nur wenige neue Verbindungen in kurzer Zeit zu.** Das Kit nutzt darum
+eine gemeinsam. „Connection refused“ kurz nach vielen eigenen `ssh`-Aufrufen heißt warten, nicht kaputt.
+
+**Der Wiederherstellungscode der Sicherungen erscheint nicht auf dem Bildschirm.** Der Installer schreibt ihn
+in die Erstausgabe am Gerät. Der Mensch schreibt ihn dort ab und bewahrt ihn außerhalb auf, du liest ihn nie.
+
 **Kamst du als `root`, wechselt auch der Benutzer.** Arasul läuft nicht als `root`: der Installer richtet
 einen gewöhnlichen Benutzer ein, gibt ihm die SSH-Schlüssel von `root` und macht als dieser weiter. Das
 Kit liest den Namen aus der Ausgabe, meldet sich ab da so an und schreibt ihn als `ssh_user` in die Akte,

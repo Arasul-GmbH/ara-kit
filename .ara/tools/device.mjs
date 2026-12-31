@@ -242,6 +242,7 @@ import { platformOf, readProfiles, supportedDevices, verificationLine, verificat
 import {
   ROOT,
   apiAddress,
+  shareConnection,
   customerPath,
   devicePath,
   ensureDir,
@@ -305,6 +306,7 @@ import {
   COMPOSE_2,
   composeTooNew,
   composeTrap,
+  recoveryFileFrom,
   movePort,
   releaseData,
   revokeKey,
@@ -1497,7 +1499,7 @@ if (user === null) {
 let port = str(arg.port) || existing.ssh_port || "22";
 const key = str(arg.key) || existing.ssh_key || "";
 
-const sshArgs = ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-p", port];
+const sshArgs = ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-p", port, ...shareConnection(port)];
 if (key) {
   const keyPath = isAbsolute(key) ? key : join(homedir(), ".ssh", key);
   if (!existsSync(keyPath)) fail(t(`The key ${key} is not at ${keyPath}.`, `Der Schlüssel ${key} liegt nicht unter ${keyPath}.`));
@@ -2396,6 +2398,7 @@ async function installArasul() {
     // Zugang und Adresse, wie der Installer sie am Ende nennt, und der Benutzer, als der er weitermachte.
     access: step.status === 0 ? accessFrom(step.output) : null,
     newUser: newUserFrom(step.output),
+    recoveryFile: step.status === 0 ? recoveryFileFrom(step.output) : null,
     keepSsh,
     model: step.model,
     localAi: choice.localAi,
@@ -2513,7 +2516,10 @@ if (wantsArasul) {
     port = arasul.sshPort;
     label = `${user}@${host}:${port}`;
     arasul.portMoved = { from: before, to: port };
+    if (!sshArgs.includes("ControlMaster=auto")) sshArgs.unshift(...shareConnection(port));
     portSilent = !keyLogin(sshArgs).ok;
+    // Der Neustart, der dem Installer misslang, ist nachgeholt (withSshPort), also ist es keine Absage mehr.
+    if (!portSilent && facts.ssh_socket === "active") arasul.troubles = arasul.troubles.filter((line) => !/Unit sshd\.service not found/.test(line));
     console.log(
       t(
         `\nThe installer moved SSH from port ${before} to ${port}. The kit connects over ${port} from now on and writes it into the file.`,
@@ -3095,6 +3101,14 @@ function nextSteps() {
     // Ein Server im Internet: erst die Adresse, unter der man hineinkommt. Bei jedem anderen nichts.
     if (access?.access === "private" && (arasul?.ok || !access.address || reached === false)) {
       steps.push(...firstLoginLines({ access, reached, startRef: startPwRef, call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}` }));
+    }
+    if (arasul?.recoveryFile) {
+      steps.push(
+        t(
+          `The recovery code of the backups: the human reads it on the device in ${arasul.recoveryFile}, in the folder of Arasul, writes it down and keeps it outside of the device. Without it no backup opens once the device is lost. The kit does not show it.`,
+          `Der Wiederherstellungscode der Sicherungen: der Mensch liest ihn am Gerät in ${arasul.recoveryFile}, im Ordner von Arasul, schreibt ihn ab und bewahrt ihn außerhalb des Geräts auf. Ohne ihn öffnet sich keine Sicherung mehr, wenn das Gerät verloren geht. Das Kit zeigt ihn nicht an.`
+        )
+      );
     }
     // Das Gerät läuft schon. Was jetzt fehlt, ist der Schlüssel, mit dem das Kit
     // Apps darauf rollt, und danach der Kontrakt: er sagt, ob beide zueinander passen.

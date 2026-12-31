@@ -1,61 +1,47 @@
-[1m  Arasul wird installiert[0m
+  Arasul wird installiert
 
-[0;32m[INSTALL][0m Fassung 20261231-34e4bb3 (Stand 34e4bb35)
-[0;34m[INSTALL][0m Pruefe diesen Rechner, geaendert wird noch nichts ...
-[0;32m[INSTALL][0m Rechner in Ordnung: 2 Kerne, 3915 MB Arbeitsspeicher, Docker antwortet
+[INSTALL] Fassung 0.11.0 (Stand 34e4bb35)
+[INSTALL] Pruefe diesen Rechner, geaendert wird noch nichts ...
+[INSTALL] Rechner in Ordnung: 4 Kerne, 7919 MB Arbeitsspeicher, Docker antwortet
 Benutzer arasul angelegt (UID 1000)
 arasul darf Docker benutzen
 arasul darf sudo ohne Passwort (/etc/sudoers.d/90-arasul)
 SSH-Schluessel von root fuer arasul uebernommen
-Arasul liegt jetzt in /home/arasul/arasul; /root/arasul wird nicht mehr gebraucht
-[0;32m[INSTALL][0m Weiter als arasul in /home/arasul/arasul
+Arasul liegt jetzt in /home/arasul/arasul-0.11.0; /root/arasul-0.11.0 wird nicht mehr gebraucht
+[INSTALL] Weiter als arasul in /home/arasul/arasul-0.11.0
 
-[1m  Arasul wird installiert[0m
+  Arasul wird installiert
 
-[0;32m[INSTALL][0m Fassung 20261231-34e4bb3 (Stand 34e4bb35)
-[0;34m[INSTALL][0m Pruefe diesen Rechner, geaendert wird noch nichts ...
-[0;32m[INSTALL][0m Rechner in Ordnung: 2 Kerne, 3915 MB Arbeitsspeicher, Docker antwortet
-[0;34m[INSTALL][0m Schreibe .env
-
-[0;34m[INFO][0m === Smoke Test Summary ===
-[0;32m[SUCCESS][0m All smoke tests passed successfully!
-[INFO] Haertung uebersprungen: ENABLE_SSH_HARDENING und ENABLE_FIREWALL stehen auf false
-[INFO] SSH: SSH bleibt, wie es ist (Port 22, Anmeldung nur mit Schluessel): die Haertung ist abgewaehlt (--ssh-behalten bzw. --keep-ssh).
-ARASUL_SSH_PORT=22
-[0;34m[INFO][0m Installiere Systemd-Einheiten (Plattform, Watchdog, Deadman-Switch)...
-[0;32m[SUCCESS][0m Einheiten auf /home/arasul/arasul geschrieben: arasul-platform.service deadman-switch.service deadman-switch.timer docker-watchdog.service docker-watchdog.timer arasul-sicherung@.service
-[0;34m[INFO][0m Tailscale deaktiviert (TAILSCALE_ENABLED != true)
-[0;34m[INFO][0m mDNS entfaellt: dieses Geraet steht nicht im Firmennetz (Zugang privat)
+[INSTALL] Fassung 0.11.0 (Stand 34e4bb35)
+    Failed to restart sshd.service: Unit sshd.service not found.
+[WARNUNG] SSH-Haertung fehlgeschlagen: Failed to restart sshd.service: Unit sshd.service not found.
+[WARNUNG]   Nachholen: sudo bash /home/arasul/arasul-0.11.0/scripts/security/harden-ssh.sh --port 2222
+[WARNUNG] SSH-Port geaendert: 22 -> 2222. Das Ara-Kit erreicht dieses Geraet ab jetzt nur noch mit --port 2222.
+[WARNUNG]   Von Hand: ssh -p 2222 arasul@<geraet>. Die laufende Sitzung bleibt bestehen.
+ARASUL_SSH_PORT=2222
+[INFO] Firewall (ufw: SSH 2222, sonst nur das private Netz)...
+[INFO] mDNS entfaellt: dieses Geraet steht nicht im Firmennetz (Zugang privat)
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-[0;32m  ARASUL 20261231-34e4bb3 ist installiert[0m
+  ARASUL 0.11.0 ist installiert
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  [1;33mWarnung: Arasul ist noch von keinem anderen Rechner aus erreichbar.[0m
-                Dieser Server steht im Internet, deshalb hoert Arasul nur auf
-                ein privates Netz, und das fehlt noch. Einrichten (Tailscale):
-                  curl -fsSL https://tailscale.com/install.sh | sh
-                  sudo tailscale up
-                Danach oeffnet sich Arasul dort innerhalb einer Minute von
-                selbst. Die Adresse zeigt: ./arasul zugang
-  ARASUL_ZUGANG=privat ARASUL_ADRESSE=100.64.0.2
+  Oberflaeche   https://100.64.0.3/ (nur im privaten Netz)
+  ARASUL_ZUGANG=privat ARASUL_ADRESSE=100.64.0.3
 
   Administrator admin
-  [1mStartpasswort Beispiel-Startpasswort1[0m
+  Startpasswort Beispiel-Startpasswort1
                 Beim ersten Anmelden wird es gewechselt.
 
-  Schluessel fuer das Ara-Kit (Bereich app:deploy)
-  [1maras_beispielbeispielbeispiel0000[0m
-                Ins Kit eintragen. Ein neuer geht ueber
-                bash scripts/util/kit-schluessel.sh anlegen
-
   Wiederherstellungscode (fuer die Sicherungen)
-  [1mAAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH[0m
+  AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH
                 AUFSCHREIBEN und AUSSERHALB des Geraets aufbewahren.
                 Ohne ihn laesst sich keine Sicherung mehr oeffnen, wenn
                 das Geraet neu aufgesetzt wird oder verloren geht.
 
-  SSH           SSH bleibt, wie es ist (Port 22, Anmeldung nur mit Schluessel): die Haertung ist abgewaehlt (--ssh-behalten bzw. --keep-ssh).
+  SSH           SSH gehaertet: Port 22 -> 2222, Anmeldung nur mit Schluessel, fail2ban und Firewall (ufw) (abwaehlbar mit ./install.sh --ssh-behalten).
+  Warnung: SSH-Port geaendert, SSH laeuft auf Port 2222
+                Im Ara-Kit: --port 2222; von Hand: ssh -p 2222 ...
 
   Der Browser warnt beim ersten Aufruf vor dem Zertifikat. Das hoert
   auf, sobald das CA-Zertifikat dieses Geraets verteilt ist:
@@ -64,5 +50,6 @@ ARASUL_SSH_PORT=22
 
   Befehle: ./arasul status | logs | stop | restart
 
-  Beides steht auch in [1mconfig/secrets/erstausgabe.txt[0m (nur fuer den Besitzer lesbar).
+  Beides steht auch in config/secrets/erstausgabe.txt (nur fuer den Besitzer lesbar).
   Nach dem Notieren loeschen: shred -u config/secrets/erstausgabe.txt
+

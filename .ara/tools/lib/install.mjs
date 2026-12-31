@@ -127,6 +127,16 @@ export function stripAnsi(text) {
 /** Ein Kit-Schlüssel, so wie das Gerät ihn schreibt. Nach dem Entfernen der Steuerzeichen. */
 const KEY_PATTERN = /\baras_[A-Za-z0-9_-]{4,}/g;
 
+/** Der Wiederherstellungscode der Sicherungen, Gruppen zu vier. Er öffnet jede Sicherung und gehört in keinen Chat. */
+const RECOVERY_PATTERN = /\b[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5,}\b/g;
+
+/** Nennt der Installer einen Wiederherstellungscode, dann die Datei am Gerät, in der er steht, sonst `null`. */
+export function recoveryFileFrom(text) {
+  const plain = stripAnsi(text);
+  if (!/^\s*Wiederherstellungscode\b/m.test(plain)) return null;
+  return (plain.match(/steht auch in (\S+)/) || [])[1] || null;
+}
+
 /** Alle Kit-Schlüssel in einem Text, auch fett oder farbig gedruckte. Nur zum Weiterreichen, nie zum Zeigen. */
 export function findKeys(text) {
   return [...new Set(stripAnsi(text).match(KEY_PATTERN) || [])];
@@ -145,6 +155,7 @@ export function findKeys(text) {
 export function scrub(text, secrets = []) {
   let out = stripAnsi(text)
     .replace(KEY_PATTERN, "aras_…")
+    .replace(RECOVERY_PATTERN, "…")
     .replace(new RegExp(`(${OPTION_PASSWORD}\\s+)('[^']*'|"[^"]*"|\\S+)`, "g"), "$1…");
   for (const secret of secrets) {
     if (typeof secret !== "string" || secret.length < 4) continue;
@@ -182,6 +193,7 @@ export function createMasker(secrets = []) {
     if (/\x1B(\[[0-9;?]*[ -\/]*|\][^\x07\x1B]*)?$/.test(raw)) return true;
     const tail = stripAnsi(raw);
     if (/(^|[^A-Za-z0-9_-])a(r(a(s(_[A-Za-z0-9_-]*)?)?)?)?$/.test(tail)) return true;
+    if (/(^|[^A-Za-z0-9-])[A-Z0-9]{1,4}(-[A-Z0-9]{0,4})*$/.test(tail)) return true;
     return known.some((secret) => {
       for (let length = 1; length < secret.length; length++) {
         if (tail.endsWith(secret.slice(0, length))) return true;

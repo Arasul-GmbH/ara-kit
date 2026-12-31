@@ -432,6 +432,17 @@ the new port for everything that follows in the same run, and writes it into the
 there. The history entry of the installation names the old and the new port. Without the line the
 port stays as it was: the kit does not guess a port.
 
+**On newer Ubuntu systems the kit reloads SSH itself afterwards**, in the same session. Some versions of the
+installer do not manage the change there, and the firewall would let nobody in any more. If SSH still does
+not answer on the new port, the kit says so: a restart through the hoster's console or at the device helps
+then.
+
+**After the hardening the firewall allows only a few new connections in a short time.** The kit therefore
+shares one. "Connection refused" shortly after many `ssh` calls of your own means wait, not broken.
+
+**The recovery code of the backups does not appear on the screen.** The installer writes it into the first
+output on the device. The human writes it down there and keeps it elsewhere, you never read it.
+
 **If you came as `root`, the user changes too.** Arasul does not run as `root`: the installer sets up an
 ordinary user, gives it the SSH keys of `root` and carries on as this user. The kit reads the name from
 the output, logs in that way from then on and writes it into the file as `ssh_user`, even if the

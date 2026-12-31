@@ -228,6 +228,17 @@ export function apiAddress(fields) {
 }
 
 /**
+ * Mehrere Aufrufe über eine Verbindung. Hat Arasul ein Gerät gehärtet, liegt SSH nicht mehr auf 22, und
+ * die Firewall weist nach fünf neuen Verbindungen in 30 Sekunden ab (gemessen am 31.12.2026): der
+ * nächste Befehl stand vor „Connection refused“ und sah aus wie eine fehlende Datei. Auf 22 bleibt es,
+ * wie es war. Windows kann es nicht. Die Verbindung schließt sich nach einer Minute Ruhe von selbst.
+ */
+export function shareConnection(port) {
+  if (String(port) === "22" || process.platform === "win32") return [];
+  return ["-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/ara-%C", "-o", "ControlPersist=60", "-o", "ServerAliveInterval=15"];
+}
+
+/**
  * Die Aufrufzeile für `ssh` aus einer Geräteakte.
  *
  * Die Verbindungsdaten stehen in der Akte und nicht im Befehl: damit kann kein
@@ -250,6 +261,7 @@ export function sshArgs(fields, { batch = false } = {}) {
     "StrictHostKeyChecking=accept-new",
     "-p",
     String(port),
+    ...shareConnection(port),
   ];
   if (fields.ssh_key) {
     const path = isAbsolute(fields.ssh_key)
