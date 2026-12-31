@@ -21,6 +21,11 @@ Open Claude Code or Codex and paste:
 Fetch the Ara-Kit from https://github.com/Arasul-GmbH/ara-kit and set it up with me.
 ```
 
+**On the phone or in the browser** the kit runs in a cloud session at [claude.ai/code](https://claude.ai/code),
+with the same sentence: there you get to know it, plan and build. A server cannot be reached from there, so
+installing happens later on your own computer. Take profile and plans along before the session ends, Ara
+shows you how.
+
 Rather do it by hand? You need Node.js 20 or newer, `git` and `ssh`.
 
 ```bash
@@ -49,10 +54,10 @@ These are ideas, not finished apps. Ara builds yours around the way the company 
 |---|---|---|
 | **1. Ask** `/process` | Tell how the last real case went | Writes a one-page process sheet |
 | **2. Build** `/app` | Read the plan and say yes | Builds frontend, backend and the first workflow, with tests |
-| **3. Try** | Test it with a few people | Puts it into the test version, never straight into live |
+| **3. Try** | Test it with a few people | With Arasul: puts it into the test version, never straight into live. Without: puts it onto a plain server to show it |
 | **4. Improve** `/feedback` | Decide what gets done | Collects what staff reported and proposes an order |
 
-You switch an app live yourself. People see it only once it has been released for them.
+With Arasul you switch an app live yourself, and people see it only once it has been released for them.
 
 ## Who it is for
 
@@ -61,6 +66,10 @@ You switch an app live yourself. People see it only once it has been released fo
 - **In your own business:** you build the software you have been missing.
 
 ## Where does it run?
+
+On a Linux server that is there, bought or rented. `/device` asks which, checks it and sets it up. AI runs on
+the device if its graphics carry it, otherwise through a provider you choose. If nobody has tried such a
+device yet, Ara says so and guides you through adapting.
 
 | | A plain server | With Arasul |
 |---|---|---|
@@ -77,7 +86,8 @@ use you put Arasul on the server: a separate product with its own license, paid 
 
 ## Good to know
 
-- **Where the data lives:** with Arasul, the app and its data stay on the company's server. While you build, Claude
+- **Where the data lives:** with Arasul, the app and its data stay on the company's server, its own
+  or a rented one. If AI runs through a provider, what the AI step needs goes there. While you build, Claude
   or Codex reads what you show it, so use sample data.
 - **What the kit may do:** it asks before it changes a client's machine, and a guard blocks the commands
   that have no way back. On Arasul, `/device` creates a key for the kit: `--keys` lists the keys,

@@ -6,7 +6,8 @@ argument-hint: [<gerät> oder <kunde>/<gerät>]
 Gerät: **$1**
 
 Lies `.ara/knowledge/device.de.md` und arbeite danach. Wissen, das dieser Befehl lädt:
-`.ara/knowledge/device.de.md`, `.ara/knowledge/security.de.md`, dazu erst nach dem Urteil
+`.ara/knowledge/device.de.md`, `.ara/knowledge/security.de.md`, `.ara/knowledge/server.de.md`, wenn der
+Server offen oder nicht erprobt ist, dazu erst nach dem Urteil
 und nur bei Bedarf `.ara/knowledge/remote-access.de.md`, `.ara/knowledge/boot-and-flash.de.md`,
 `.ara/knowledge/identify-device.de.md`, das passende Blatt unter
 `.ara/knowledge/devices/`, `.ara/knowledge/flash-orin.de.md` bei einem Jetson AGX Orin
@@ -23,7 +24,12 @@ die eigenen Geräte. `mueller/zentrale` ist ein Kundengerät, es liegt unter
 `/customer`). Fehlt das Argument: erst der Merker `.ara/state.json`, dann die vorhandenen
 Akten. Gibt es genau eine, nimm sie. Sonst frag über das Interview-Werkzeug.
 
-**Zuerst, immer:**
+**Noch kein Gerät, oder ein neues:** `node .ara/tools/device.mjs --where` prüft diesen Rechner und legt die
+Frage hin, worauf Arasul laufen soll: ein Server ist da, mieten, kaufen, oder über Arasul. Stell sie so,
+auch wenn dieser Rechner reichen würde, dann `--where <antwort>`. Verfahren in
+`.ara/knowledge/server.de.md`.
+
+**Mit einem Gerät immer zuerst:**
 
 ```
 node .ara/tools/device.mjs --name <gerät>
@@ -37,8 +43,8 @@ entsteht dann über HTTPS, ohne erfundenen Namen. Was du davon nicht weißt, fra
 das Werkzeug aufrufst, nicht danach.
 
 Das Werkzeug legt die Akte an, prüft SSH, erkennt Hardware und System, findet Docker,
-Ollama und Hinweise auf Arasul und fällt das Urteil: **unterstützt**, **bald** oder
-**nicht unterstützt, wir merken es vor**. Es liest nur. Sag das Ergebnis in drei Zeilen
+Ollama und Hinweise auf Arasul und beantwortet zwei Fragen: Trägt das Gerät Arasul, und trägt es selbst
+Sprachmodelle. Es liest nur. Sag das Ergebnis in drei Zeilen
 und den nächsten Schritt, den es nennt.
 
 **Die Erkennung braucht kein Vorwissen, und du steuerst keines bei.** Das Werkzeug liest,
@@ -61,9 +67,11 @@ das, wenn jemand fragt, was das Kit über ein Gerät sagen würde, das er noch n
 ist ein Eingriff der Stufe 2: Absicht, Ziel und Rückweg nennen, bestätigen lassen, dann
 aufrufen. Nur auf Linux.
 
-**Arasul installieren** geht mit `--install arasul`, auf einem unterstützten Gerät, das
-noch keins hat. Dafür braucht es einen Installationscode, und **einen Befehl zum Kaufen gibt
-es nicht**: der Weg hängt hier. Ist das Urteil unterstützt, läuft nichts von Arasul und ist
+**Arasul installieren** geht mit `--install arasul`, auf einem Gerät, dessen
+Urteil es zulässt und das noch keins hat; auf einem nicht erprobten nur mit `--untried`, nach
+`.ara/knowledge/server.de.md`, „Anpassen“. Ohne passende Grafik installiert es ohne Sprachmodelle, das
+ist keine Störung. Dafür braucht es einen Installationscode, und **einen Befehl zum Kaufen gibt
+es nicht**: der Weg hängt hier. Lässt das Urteil es zu, läuft nichts von Arasul und ist
 kein Code hinterlegt, legt das Werkzeug unter „Arasul kaufen" die fertige Frage hin: die drei
 Stufen des Abos mit Preis und Nutzergrenze, eine empfohlen, und „Ich habe schon einen Code".
 Stell sie so über das Interview-Werkzeug. Preise nennst du nur, wie das Werkzeug sie ausgibt.
@@ -140,7 +148,7 @@ Oberfläche, wo Mitarbeiter und Freigaben ohnehin liegen. Lies den dritten Weg v
 nach einem Passwort zu fragen, das niemand hat. Das Ausrollen von Apps hängt nicht daran,
 dafür ist der Kit-Schlüssel da.
 
-**Ohne Arasul endet es hier, und zwar hilfreich.** Das Werkzeug schließt von selbst mit
+**Auf einem Rechner, der Arasul nicht trägt, schließt es hilfreich.** Das Werkzeug schließt von selbst mit
 dem, was Arasul brächte, mit den Geräten, die es tragen, und mit einem ruhigen Satz zur
 Lizenz. Gib das weiter und leg nichts drauf. Fragt der Mensch danach nach Arasul, antworte
 ihm: das braucht kein Gerät, und `.ara/knowledge/extensions.de.md` ist dafür da, beim Partner

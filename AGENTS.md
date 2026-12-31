@@ -82,7 +82,7 @@ in the kit, values are not. Details: `.ara/knowledge/live-knowledge.md`
 |---|---|---|
 | `/init [answer file]` | First time: onboarding, language, partner or company. After that: bring the kit up to date | `.ara/knowledge/init.md` |
 | `/app [<app>]` | Plan an app, build it, roll it into staging, switch it live. Also when somebody just says "build an app" | `.ara/knowledge/app.md` |
-| `/device [<device>]` | Create and check a device: file, SSH, hardware, verdict. Install Arasul, unlock it with the installation code, fetch the kit key | `.ara/knowledge/device.md` |
+| `/device [<device>]` | Ask where Arasul is going to run (there, rent, buy, through Arasul), check the device: file, SSH, hardware, verdict, guided adapting. Install Arasul, unlock it with the installation code, fetch the kit key | `.ara/knowledge/device.md`, `server.md` |
 | `/maintain [<device>]` | Look after a running device: status line, what is due, self-healing first when something of Arasul does not run | `.ara/knowledge/maintenance-flow.md` |
 | `/feedback [<app>]` | Fetch what staff reported on an app, order it, spot duplicates, propose an order, and once released implement it in the test version. Never switches live | `.ara/knowledge/feedback.md` |
 | `/process [<process>]` | Ask how the work runs today, who does what, when, with which paper, and write the process sheet that `/app` builds from | `.ara/knowledge/process.md` |

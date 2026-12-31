@@ -48,6 +48,7 @@ dem Gedächtnis zu verwenden.
 
 | Symptom | Wo du zuerst schaust |
 |---|---|
+| KI-Schritte sagen, es sei kein Modell da, alles andere läuft | `ai: provider` in der Geräteakte: ohne lokale KI installiert, keine Störung. Hat der Administrator den Zugang zum Anbieter eingetragen? |
 | Antwortet gar nicht | Läuft die Sprachverarbeitung? Ist ein Modell geladen? |
 | Antwortet leer oder unsinnig | Meist kein Modell geladen, sieht aus wie ein Denkfehler, ist ein fehlendes Modell |
 | Antwortet sehr langsam | Läuft die Berechnung auf der Grafikeinheit oder auf dem Hauptprozessor? |

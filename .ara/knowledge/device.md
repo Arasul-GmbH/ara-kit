@@ -50,7 +50,9 @@ The rule is in `AGENTS.md`, "Every command asks to full depth". Read what the de
 - Which device it is, and whether it belongs to a customer or to the house.
 - How it is reached: address, SSH user, port, the name of the key, and from where.
 - What it is for: which workload, how many people, which apps. That decides the verdict.
-- The verdict: supported, soon, not suitable, and what follows from it.
+- Where Arasul is going to run: a server is there, rent, buy, or through Arasul (`--where`). Asked also when this computer would do.
+- The verdict and what follows from it, and separately whether language models run on the device or through a provider.
+- On a rented server: the private network and the backup outside of it.
 - Arasul: whether an installation code already exists, and otherwise which stage fits. Asked once, a no stays noted.
 - How far the setup is: the phase in the runsheet.
 - For the first employee: who, and with which role.
@@ -112,18 +114,21 @@ would say about a device before they buy it.
 
 ## The verdict
 
-Three answers, and each has a consequence:
+Two questions, answered separately: does the device carry Arasul, and does it carry language models of
+its own (`local_ai` in the file)?
 
 | Verdict | Recognised by | What follows |
 | --- | --- | --- |
-| **supported** | a sheet under `.ara/knowledge/devices/` whose `support` says so | Arasul can run on it. Continue below at "After the verdict" |
-| **soon** | a sheet that says `soon`, or NVIDIA graphics without a sheet | Announced. Noted in the file, continue as soon as the mirror carries a profile for it |
-| **not supported, we note it down** | everything else, a Mac for instance or a computer without NVIDIA graphics | Noted in the file with a date. Without Arasul it ends here |
+| **supported** (`supported`) | a sheet under `.ara/knowledge/devices/` whose `support` says so | Continue below at "After the verdict" |
+| **fits, not yet tried on a device like this** (`fits`) | 64-bit Linux on x86, enough memory and disk, with or without graphics | The same way, without language models on the device. Say the sentence before you install |
+| **not tried yet, possible with guided adaptation** (`adapt`) | other 64-bit Linux, an announced device, or an open point such as too little disk | `.ara/knowledge/server.md`, "Adapting", and `--untried` |
+| **a workplace, not a server** (`workstation`) | a Mac, Windows, also the Linux inside Windows | Build here. Where Arasul runs: `--where` |
+| **does not carry Arasul, we note it down** (`unsupported`) | no 64-bit Linux | Noted in the file with a date. `--where` |
 
-Which hardware carries Arasul stands in the sheets and not in the code, and it is a statement of
-the kit, not a product value. A new device is a new sheet. What applies on a supported device
-(model, engine, memory) still stands only in the mirror:
-`.ara/knowledge/identify-device.md`.
+Which hardware the kit knows by name stands in the sheets, a new device is a new sheet; the rule for
+everything else stands in `.ara/tools/lib/device.mjs`. What applies on a device (model, engine, memory)
+still stands only in the mirror: `.ara/knowledge/identify-device.md`. A file with the verdict `soon` was
+written before 0.112.0, the next check renews it.
 
 **Noting down** means: `verdict` and `noted_on` stand in the file. That keeps it visible which
 devices were asked about, and the human can pass that to the product team.
@@ -246,13 +251,13 @@ the kit can read, and a kit key in the file.
 | Situation | What to do |
 | --- | --- |
 | The device already runs (`arasul: running`) | Only the key is missing: `--deploy-key`, over HTTPS with an administrator account, SSH not needed |
-| The device is supported but empty | `--install arasul`, the key comes afterwards by itself |
+| The device is empty and the verdict allows it | `--install arasul`, on an untried one with `--untried`, the key comes afterwards by itself |
 
 ### The installation code
 
 **The kit is free, Arasul on a device is a subscription per company.** So the question for the code
 comes up here and nowhere else: `/init` needs none and does not ask for one. **There is no command for
-buying.** The way hangs on `/device`, at the place where the verdict "supported" falls, and leads in
+buying.** The way hangs on `/device`, at the place where the verdict allows an installation, and leads in
 one go from the question over the checkout to the installation.
 
 **Prices and user limits stand in one place in the kit only**, `.ara/tools/lib/plans.mjs`, and their
@@ -266,7 +271,9 @@ into no file and no procedure. What belongs to the stages:
 
 **How it runs, in the interview tool, never in running text:**
 
-1. `/device` delivers the verdict **supported**, nothing of Arasul runs, no code is stored. Under
+1. `/device` delivers a verdict that allows an installation, nothing of Arasul runs, no code is stored.
+   **Before the question you read out what the check found**, and the refund promise if the tool prints
+   one. Buying works without a matching device too, `--licence`; then say that a server is missing. Under
    "Buying Arasul" the tool lays out the finished question: Start, Team, Firma with price and user
    limit, and "I already have a code". You ask exactly this question, the recommended stage first. The
    recommendation follows `users` in the profile, for a customer device the one in the customer's file.
@@ -323,7 +330,7 @@ node .ara/tools/device.mjs --name <device> --install arasul --net-name werk2
 
 That is a **level 2 intervention**, and it takes a while. Name intent, target and way back
 beforehand and have it confirmed. The tool stops at five points beforehand, and each is a no and
-not a maybe: no connection, no supported device, a running platform, no Docker, no installation code.
+not a maybe: no connection, a device that does not carry Arasul, a running platform, no Docker, no installation code.
 Then it starts:
 
 1. **The installer is fetched**, over `www.arasul.de/api/download` with the installation code, and lands as a
@@ -359,6 +366,17 @@ printf '%s' "<password>" | node .ara/tools/secrets.mjs --set <entry>
 
 **The network name** is, without an entry, the name of the file. `--net-name <name>` sets a
 different one. It lands in `net_name` in the device file.
+
+### Without language models on the device
+
+On a server without suitable graphics the kit calls the installer **without local AI**; `--no-local-ai`
+does the same on a device that could carry models, `--local-ai` tries them on untried graphics. If the
+fetched version does not know the switch, the kit stops before anything goes onto the device. Afterwards
+the file says `ai: provider`: the default model does not come, **that is no fault**, and AI steps need
+access to a provider, `.ara/knowledge/server.md`.
+
+**If an installation fails**, the kit writes `installation-report.md` beside the device file, without
+address and account, and names what comes next.
 
 ### What the installer could not do
 
@@ -760,9 +778,8 @@ curl -sS -X POST \
 which route you did it. That belongs into the runsheet, phase 6, and it is the point a customer asks
 about after half a year.
 
-## After the verdict: soon
+## After the verdict: not tried yet
 
-Noted. Access may already be hardened (`.ara/knowledge/remote-access.md`), Docker and Ollama may be
-set up. As soon as the mirror carries a profile for the hardware, it continues at phase 0. A profile
-in the catalogue does not yet mean tried, `.ara/knowledge/identify-device.md` says how you read that
-and tell the human honestly.
+The way is open, and it is guided: `.ara/knowledge/server.md`, "Adapting". Access may already be hardened
+(`.ara/knowledge/remote-access.md`), Docker may be set up. A profile in the catalogue does not yet mean
+tried, `.ara/knowledge/identify-device.md` says how you read that and tell the human honestly.

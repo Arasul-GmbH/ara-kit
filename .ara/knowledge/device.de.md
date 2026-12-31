@@ -51,7 +51,9 @@ Die Regel steht in `AGENTS.md`, „Every command asks to full depth". Was das Ge
 - Welches Gerät es ist, und ob es einem Kunden oder dem Haus gehört.
 - Wie man hinkommt: Adresse, SSH-Benutzer, Port, Name des Schlüssels, und von wo.
 - Wozu es dient: welche Last, wie viele Leute, welche Apps. Das entscheidet das Urteil.
-- Das Urteil: unterstützt, bald, nicht geeignet, und was daraus folgt.
+- Worauf Arasul laufen soll: ein Server ist da, mieten, kaufen, oder über Arasul (`--where`). Gefragt auch dann, wenn dieser Rechner reichen würde.
+- Das Urteil und was daraus folgt, und getrennt davon, ob Sprachmodelle am Gerät laufen oder über einen Anbieter.
+- Bei einem gemieteten Server: das private Netz und die Sicherung außerhalb.
 - Arasul: ob schon ein Installationscode da ist, und sonst, welche Stufe passt. Einmal gefragt, ein Nein bleibt vermerkt.
 - Wie weit die Einrichtung ist: die Phase im Laufzettel.
 - Für den ersten Mitarbeiter: wer, und mit welcher Rolle.
@@ -118,18 +120,21 @@ bevor er es kauft.
 
 ## Das Urteil
 
-Drei Antworten, und jede hat eine Folge:
+Zwei Fragen, getrennt beantwortet: Trägt das Gerät Arasul, und trägt es eigene Sprachmodelle
+(`local_ai` in der Akte)?
 
 | Urteil | Woran erkannt | Was folgt |
 | --- | --- | --- |
-| **unterstützt** | ein Blatt unter `.ara/knowledge/devices/`, dessen `support` das sagt | Arasul kann darauf laufen. Weiter unten bei „Nach dem Urteil" |
-| **bald** | ein Blatt, das `soon` sagt, oder NVIDIA-Grafik ohne Blatt | Angekündigt. Vorgemerkt in der Akte, weiter, sobald der Spiegel ein Profil dafür führt |
-| **nicht unterstützt, wir merken es vor** | alles andere, etwa ein Mac oder ein Rechner ohne NVIDIA-Grafik | Vorgemerkt in der Akte mit Datum. Ohne Arasul endet es hier |
+| **unterstützt** (`supported`) | ein Blatt unter `.ara/knowledge/devices/`, dessen `support` das sagt | Weiter unten bei „Nach dem Urteil" |
+| **passt, an so einem Gerät noch nicht erprobt** (`fits`) | 64-Bit-Linux auf x86, genug Speicher und Platte, mit oder ohne Grafik | Derselbe Weg, ohne Sprachmodelle am Gerät. Sag den Satz, bevor du installierst |
+| **noch nicht erprobt, mit geführter Anpassung möglich** (`adapt`) | anderes 64-Bit-Linux, ein angekündigtes Gerät, oder ein offener Punkt wie zu wenig Platte | `.ara/knowledge/server.de.md`, „Anpassen", und `--untried` |
+| **ein Arbeitsplatz, kein Server** (`workstation`) | ein Mac, Windows, auch das Linux in Windows | Hier bauen. Worauf Arasul läuft: `--where` |
+| **trägt Arasul nicht, wir merken es vor** (`unsupported`) | kein 64-Bit-Linux | Vorgemerkt in der Akte mit Datum. `--where` |
 
-Welche Hardware Arasul trägt, steht in den Blättern und nicht im Quelltext, und es ist
-eine Aussage des Kits, kein Produktwert. Ein neues Gerät ist ein neues Blatt. Was auf
-einem unterstützten Gerät gilt (Modell, Engine, Speicher), steht weiter nur im Spiegel:
-`.ara/knowledge/identify-device.de.md`.
+Welche Hardware das Kit mit Namen kennt, steht in den Blättern, ein neues Gerät ist ein neues Blatt; die
+Regel für alles andere steht in `.ara/tools/lib/device.mjs`. Was auf einem Gerät gilt (Modell, Engine,
+Speicher), steht weiter nur im Spiegel: `.ara/knowledge/identify-device.de.md`. Eine Akte mit dem Urteil
+`soon` ist älter als 0.112.0, die nächste Prüfung erneuert es.
 
 **Vormerken** heißt: `verdict` und `noted_on` stehen in der Akte. Damit bleibt sichtbar,
 welche Geräte nachgefragt wurden, und der Mensch kann das ans Produktteam geben.
@@ -258,14 +263,14 @@ Gerät, dessen Kontrakt das Kit lesen kann, und einem Kit-Schlüssel in der Akte
 | Lage | Was zu tun ist |
 | --- | --- |
 | Das Gerät läuft schon (`arasul: running`) | Nur der Schlüssel fehlt: `--deploy-key`, über HTTPS mit einem Konto als Administrator, ohne SSH |
-| Das Gerät ist unterstützt, aber leer | `--install arasul`, der Schlüssel kommt danach von selbst |
+| Das Gerät ist leer, und das Urteil lässt es zu | `--install arasul`, auf einem nicht erprobten mit `--untried`, der Schlüssel kommt danach von selbst |
 
 ### Der Installationscode
 
 **Das Kit ist kostenlos, Arasul auf einem Gerät ist ein Abo je Firma.** Darum stellt sich die
 Frage nach dem Code hier und sonst nirgends: `/init` braucht keinen und fragt nicht danach.
 **Einen Befehl zum Kaufen gibt es nicht.** Der Weg hängt an `/device`, an der Stelle, an der das
-Urteil „unterstützt" fällt, und führt in einem Zug von der Frage über die Kasse zur Installation.
+Urteil eine Installation zulässt, und führt in einem Zug von der Frage über die Kasse zur Installation.
 
 **Preise und Nutzergrenzen stehen nur an einer Stelle im Kit**, `.ara/tools/lib/plans.mjs`, und
 ihre Quelle ist <https://www.arasul.de/preis>. Du nennst sie so, wie das Werkzeug sie ausgibt, und
@@ -278,7 +283,10 @@ schreibst sie in keine Akte und kein Verfahren. Zu den Stufen gehört:
 
 **Wie es läuft, im Interview-Werkzeug, nie im Fließtext:**
 
-1. `/device` liefert das Urteil **unterstützt**, nichts von Arasul läuft, kein Code ist hinterlegt.
+1. `/device` liefert ein Urteil, das eine Installation zulässt, nichts von Arasul läuft, kein Code ist
+   hinterlegt. **Vor der Frage liest du vor, was die Prüfung ergab**, und die Zusage zur Erstattung, wenn
+   das Werkzeug eine ausgibt. Kaufen geht auch ohne passendes Gerät, `--licence`; sag dann, dass ein
+   Server noch fehlt.
    Unter „Arasul kaufen" legt das Werkzeug die fertige Frage hin: Start, Team, Firma mit Preis und
    Nutzergrenze, und „Ich habe schon einen Code". Du stellst genau diese Frage, die empfohlene
    Stufe zuerst. Empfohlen wird nach `users` im Profil, bei einem Kundengerät aus dessen Akte.
@@ -337,7 +345,7 @@ node .ara/tools/device.mjs --name <gerät> --install arasul --net-name werk2
 
 Das ist ein **Eingriff der Stufe 2**, und er dauert. Vorher Absicht, Ziel und Rückweg
 nennen und bestätigen lassen. Das Werkzeug hält vorher an fünf Stellen an, und jede ist
-ein Nein und kein Vielleicht: keine Verbindung, kein unterstütztes Gerät, eine laufende
+ein Nein und kein Vielleicht: keine Verbindung, ein Gerät, das Arasul nicht trägt, eine laufende
 Plattform, kein Docker, kein Installationscode. Dann geht es los:
 
 1. **Der Installer wird geholt**, über `www.arasul.de/api/download` mit dem Installationscode, und landet
@@ -377,6 +385,17 @@ printf '%s' "<passwort>" | node .ara/tools/secrets.mjs --set <eintrag>
 
 **Der Netzname** ist ohne Angabe der Name der Akte. `--net-name <name>` setzt einen
 anderen. Er landet in `net_name` in der Geräteakte.
+
+### Ohne Sprachmodelle am Gerät
+
+Auf einem Server ohne passende Grafik ruft das Kit den Installer **ohne lokale KI**; `--no-local-ai` tut
+dasselbe auf einem Gerät, das Modelle tragen könnte, `--local-ai` versucht sie auf nicht erprobter Grafik.
+Kennt die geholte Fassung den Schalter nicht, hält das Kit an, bevor etwas aufs Gerät geht. Danach steht
+`ai: provider` in der Akte: das Standardmodell kommt nicht, **das ist keine Störung**, und KI-Schritte
+brauchen den Zugang zu einem Anbieter, `.ara/knowledge/server.de.md`.
+
+**Scheitert eine Installation**, schreibt das Kit `installation-report.md` neben die Geräteakte, ohne
+Adresse und Konto, und nennt, was als Nächstes kommt.
 
 ### Was der Installer nicht konnte
 
@@ -802,10 +821,9 @@ curl -sS -X POST \
 freigegeben ist und auf welchem Weg du es gemacht hast. Das gehört in den Laufzettel,
 Phase 6, und es ist der Punkt, an dem ein Kunde nach einem halben Jahr nachfragt.
 
-## Nach dem Urteil: bald
+## Nach dem Urteil: noch nicht erprobt
 
-Vorgemerkt. Zugang darf schon gehärtet werden (`.ara/knowledge/remote-access.de.md`),
-Docker und Ollama dürfen aufgesetzt werden. Sobald der Spiegel ein Profil für die
-Hardware führt, geht es bei Phase 0 weiter. Ein Profil im Katalog heißt noch nicht
-erprobt, `.ara/knowledge/identify-device.de.md` sagt, wie du das liest und dem Menschen
-ehrlich sagst.
+Der Weg ist offen, und er ist geführt: `.ara/knowledge/server.de.md`, „Anpassen“. Zugang darf schon
+gehärtet werden (`.ara/knowledge/remote-access.de.md`), Docker darf aufgesetzt werden. Ein Profil im
+Katalog heißt noch nicht erprobt, `.ara/knowledge/identify-device.de.md` sagt, wie du das liest und dem
+Menschen ehrlich sagst.

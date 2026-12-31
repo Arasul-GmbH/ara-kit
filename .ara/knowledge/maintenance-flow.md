@@ -74,6 +74,9 @@ the device is gone too after water damage.
 **Into a service description or a handover record goes only what you have seen**, with a date and
 with the way you saw it.
 
+**A device with `ai: provider` in its file runs without language models of its own.** That they are missing
+is no finding and nothing to heal.
+
 ## What must be clear
 
 The rule is in `AGENTS.md`, "Every command asks to full depth". After the status line, which you read first.

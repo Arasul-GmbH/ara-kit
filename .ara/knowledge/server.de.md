@@ -1,0 +1,111 @@
+# Verfahren: Worauf Arasul läuft
+
+> **Wann brauchst du das?** Bei `/device`, wenn es noch keinen Server gibt, wenn das Urteil nicht
+> „unterstützt“ heißt, oder wenn eine Installation auf einem nicht erprobten Gerät anhält.
+
+## Die Frage kommt zuerst
+
+```
+node .ara/tools/device.mjs --where
+```
+
+Das Werkzeug prüft den Rechner, auf dem das Kit läuft, und legt eine Frage hin: ein Server ist da, einen
+mieten, einen kaufen, oder über Arasul. **Stell sie auch, wenn dieser Rechner reichen würde.** Ein Mac
+oder Windows ist ein Arbeitsplatz, kein Server, und ein Laptop mit Linux geht abends mit nach Hause.
+Nach der Antwort sagt `--where have`, `rent`, `buy` oder `arasul`, was daraus folgt.
+
+**Was ein Server braucht**, gibt das Werkzeug mit Datum aus. Die Zahlen stehen in
+`.ara/tools/lib/device.mjs` und sind vorläufig: das letzte Wort hat der Installer am Gerät.
+
+**Sprachmodelle am Gerät sind eine zweite Frage**, und sie stellt sich nur, wo die Grafik sie trägt.
+Ohne sie läuft alles außer den Modellen: KI-Schritte nutzen dann einen Anbieter, den die Firma selbst
+wählt, und die Inhalte so eines Schritts gehen dorthin. Das Gerät wechselt nie von selbst von lokal zu
+einem Anbieter.
+
+## Die fünf Urteile
+
+| Urteil | Was es heißt | Was du sagst |
+| --- | --- | --- |
+| `supported` | ein Blatt unter `.ara/knowledge/devices/` sagt es | weiter mit der Installation |
+| `fits` | ein 64-Bit-Linux auf x86, nichts im Weg | es passt, an genau so einem Gerät hat es niemand erprobt |
+| `adapt` | ein anderes 64-Bit-Linux (ARM, ein Raspberry Pi, ein angekündigtes Gerät), oder ein offener Punkt | es kann gehen, es kann scheitern; der Weg ist „Anpassen“ weiter unten |
+| `workstation` | ein Mac oder Windows | hier bauen, woanders laufen lassen: `--where` |
+| `unsupported` | kein 64-Bit-Linux | es braucht einen anderen Rechner |
+
+**Sag bei `fits` und `adapt` nie „unterstützt“.** Der Mensch entscheidet, und zwar auf den wahren Satz hin.
+
+## Mieten
+
+1. **Angebote jetzt nachsehen**, mit Datum und Quelle. Nenn nie einen Hoster, einen Preis oder einen
+   Servertyp aus dem Gedächtnis. Nimm zuerst x86. Den Vertrag schließt die Firma selbst, auch den zur
+   Auftragsverarbeitung.
+2. **Mit deinem öffentlichen SSH-Schlüssel bestellen**, `.ara/knowledge/remote-access.de.md`, und mit
+   einem aktuellen Ubuntu Server oder Debian.
+3. **Ein gewöhnlicher Benutzer statt `root`.** Leg den ersten gewöhnlichen Benutzer des Systems an, gib
+   ihm `sudo` und denselben SSH-Schlüssel, und installiere als dieser Benutzer. Will der Installer einen
+   bestimmten, sagt er es.
+4. **Ein privates Netz vor der Installation.** Der Server steht im Internet, ein Gerät im Büro nicht.
+   Mitarbeiter und Server kommen zuerst in ein VPN, `.ara/knowledge/remote-access.de.md`, und die
+   Oberfläche ist nur dort erreichbar. Prüf von außen, mit einem Handy im Mobilfunk, dass keine Seite
+   antwortet. Nimm auf einem gemieteten Server kein `--keep-ssh`: das lässt die Firewall aus.
+5. **Eine Sicherung außerhalb des Servers.** Die Platte eines gemieteten Servers sichert sich nicht selbst.
+
+## Kaufen
+
+Frag, ob Sprachmodelle am Gerät laufen sollen, das entscheidet über die Klasse des Rechners. Ohne sie
+reicht ein kleiner x86-Rechner mit SSD. Sieh Angebote jetzt nach. Bevor Geld fließt: trag ein, was das
+Datenblatt sagt, und lass das Kit urteilen, `--name <name> --probe <datei>`.
+
+## Über Arasul
+
+Eine Anfrage, kein Kauf: erst ein Beratungstermin, dann holt die Firma den Server oder Arasul tut es, und
+er wird eingerichtet. Frag nur, was die Anfrage braucht, schreib es nach `business/inquiry.json` und ruf
+auf:
+
+```
+node .ara/tools/device.mjs --inquiry business/inquiry.json
+```
+
+Das Werkzeug zeigt den Text genau so, wie er hinausgeht, und weist unbekannte Felder ab. **Es sendet
+nichts.** Zeig den Text, frag, und nach dem Ja legt `--open` ihn ins Mailprogramm des Menschen. Gesendet
+wird dort von ihm.
+
+## Anpassen
+
+Für ein Gerät, das noch niemand erprobt hat. Jeder Schritt ist ein Eingriff der Stufe 2,
+`.ara/knowledge/security.de.md`.
+
+**Drei Stellen sind erlaubt, und alle liegen neben Arasul:**
+
+1. **Einstellungen**, die Arasul selbst vorsieht, in seiner Einstellungsdatei.
+2. **Eine Ergänzung zu Compose** in einer eigenen Datei, die Werte überschreibt. Welchen Namen Arasul
+   dafür liest, siehst du am Gerät nach.
+3. **Systempakete** und Systemeinstellungen des Linux darunter.
+
+**Nie angefasst:** signierte Dateien, die Lizenzprüfung, der Quelltext von Arasul, seine Images. Wer dort
+etwas ändert, hat ein Gerät, das kein Update mehr annimmt. Geht es nur so, dann geht es nicht, und das
+sagst du.
+
+**Die Schleife, eine Änderung je Runde:**
+
+1. **Offene Punkte klären**, die die Prüfung nennt. Sie kommen vor dem ersten Versuch.
+2. **Versuchen**: `node .ara/tools/device.mjs --name <gerät> --install arasul --untried`. Scheitert es,
+   schreibt das Kit `installation-report.md` neben die Geräteakte.
+3. **Die Ursache lesen**, an der ersten Zeile, die scheiterte, nicht an der letzten. Ohne Ursache keine
+   Änderung.
+4. **Nachschlagen** in der Dokumentation des Systems oder des Herstellers, mit Quelle.
+5. **Absicht, Stelle und Rückweg nennen**, bestätigen lassen, genau eine Sache ändern.
+6. **Derselbe Befehl noch einmal.** Änderung, Ergebnis und Rückweg in den Bericht schreiben, unter „Was
+   versucht wurde“. Was nicht half, nimmst du zurück.
+
+**Wann Schluss ist:** dieselbe Ursache nach drei Runden, eine Änderung, die in Arasul selbst müsste, oder
+der Mensch hat genug. Dann:
+
+- Sag in einem Satz, woran es scheitert, und dass dieses Gerät Arasul heute nicht trägt.
+- Mach den Bericht fertig und lass ihn den Menschen lesen. Er nennt weder Adresse noch Konto; nach Namen
+  von Menschen und Firmen siehst du selbst. Gesendet wird er vom Menschen, nie von dir.
+- Lies vor, was das Werkzeug zur Erstattung sagt, wenn es etwas sagt. Versprich nichts darüber hinaus.
+- Biete den anderen Weg an: `--where`. Was gebaut ist, bleibt, eine App läuft auch auf dem nächsten Server.
+
+**Klappt es**, heißt es trotzdem nicht „unterstützt“. Sag, dass es auf diesem einen Gerät läuft, und
+schreib in den Laufzettel, was geändert wurde, denn das nächste Update trifft wieder darauf.
