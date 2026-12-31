@@ -192,7 +192,7 @@ export function accessOptions(entry, place, { named = null, dir = mirrorDir() } 
 const ROOT_FIRST =
   "if command -v cloud-init >/dev/null 2>&1; then cloud-init status --wait >/dev/null 2>&1 || true; fi; " +
   "if command -v apt-get >/dev/null 2>&1; then apt-get update -qq && " +
-  "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl sudo openssl iproute2 ca-certificates >/dev/null; fi";
+  "DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -qq curl sudo openssl iproute2 ca-certificates >/dev/null; fi";
 
 export const DOCKER_AS_ROOT = `${ROOT_FIRST} && curl -fsSL https://get.docker.com | sh && systemctl enable --now docker`;
 

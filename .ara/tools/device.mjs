@@ -3130,6 +3130,8 @@ function nextSteps() {
   } else if (arasul && !arasul.ok && arasul.report && !arasul.existing) {
     steps.push(giveUpLines(arasul.report, { untried: found.verdict !== "supported" }).join(" "));
   } else if (UNTRIED_VERDICTS.includes(found.verdict) && !arasul) {
+    // Auch auf einem nicht erprobten Mietserver kommt das private Netz vor dem Versuch.
+    steps.push(...rentedSteps(site, { docker: svc.docker.state !== "missing", call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}` }));
     steps.push(adaptationLines(found, { call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}` }).join(" "));
   } else if (site.rented && (svc.docker.state === "missing" || !site.network)) {
     steps.push(...rentedSteps(site, { docker: svc.docker.state !== "missing", call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}` }));
@@ -3162,7 +3164,8 @@ function nextSteps() {
     );
   }
   // Ollama nur dort, wo eine Grafik dafür da ist: ohne sie wäre es ein Vorschlag, der nichts bringt.
-  const missing = SERVICES.filter((w) => svc[w].state === "missing" && (w !== "ollama" || found.localAi !== "no"));
+  // Docker steht auf einem Mietserver schon oben, als Schritt und nicht als Wunsch.
+  const missing = SERVICES.filter((w) => svc[w].state === "missing" && (w !== "ollama" || found.localAi !== "no") && (w !== "docker" || !steps.some((step) => step.includes("--install docker"))));
   if (missing.length && /linux/i.test(facts.uname || "")) {
     steps.push(
       t("Optional, after a confirmation: ", "Optional, nach Bestätigung: ") +
