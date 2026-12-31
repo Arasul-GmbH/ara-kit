@@ -9,7 +9,7 @@
  *
  * Ein Gerät im Firmennetz merkt von alldem nichts: kein Schalter, kein Feld, kein Satz.
  *
- * Verfahren: `.ara/knowledge/server.md`, „Mieten".
+ * Verfahren: `.ara/knowledge/server.md`, „Renting".
  */
 
 import { readFileSync } from "node:fs";
