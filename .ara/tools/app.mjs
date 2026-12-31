@@ -213,6 +213,7 @@ import { appSicht, appStaende, SICHT_DATEI, SICHT_KOPF, sichtAbweichungen, sicht
 import { appFormular, AUSWAHL_DATEI, auswahlIstBeispiel, auswahlSchreiben, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI, parseAuswahl } from "./lib/formular.mjs";
 import { beiNeinArt, checkSheet, deriveApp, findSheet, firstClause, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
 import { bedingungenSchreiben, bedingungImCode, bedingungPlanen, schwelleLesen } from "./lib/bedingung.mjs";
+import { classFromFile, classify, fault, step } from "./lib/telemetry.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -2135,6 +2136,7 @@ function buildApp(app) {
           `${entry.name}: die Abhängigkeiten fehlen, npm install ...`
         )
       );
+      fault("bau_fehlgeschlagen");
       const installed = npm(["install"], { cwd: source, stdio: "inherit" });
       if (installed.status !== 0) {
         fail(
@@ -2148,6 +2150,7 @@ function buildApp(app) {
       }
     }
     console.log(`${entry.name}: npm run build ...`);
+    fault("bau_fehlgeschlagen");
     const built = npm(["run", "build"], { cwd: source, stdio: "inherit" });
     if (built.status !== 0) {
       fail(
@@ -2170,6 +2173,7 @@ function buildApp(app) {
     }
     cpSync(dist, target, { recursive: true, filter: noAppleDouble });
     gebaut.push(entry.name);
+    fault(null);
   }
 
   // Die App beschreibt sich selbst, aus ihrem Manifest: die Route `agent` liefert das Feld aus
@@ -2227,7 +2231,10 @@ function buildApp(app) {
   );
   // Rote Tests sind ein Fehlschlag des Baus. Keine Tests sind einer des Einspielens: eine Vorführung
   // ohne sie darf bauen, nur nicht hinaus.
-  if (proof.vorhanden && !proof.gruen) process.exitCode = 1;
+  if (proof.vorhanden && !proof.gruen) {
+    fault("test_fehlgeschlagen");
+    process.exitCode = 1;
+  }
 }
 
 /**
@@ -2600,6 +2607,7 @@ if (!wantsDevice) {
     process.exit(0);
   }
   if (arg.build) {
+    step("app_bauen", { device: classFromFile() });
     buildApp(app);
     process.exit(process.exitCode || 0);
   }
@@ -2872,6 +2880,8 @@ if (arg.compose) {
 // Adresse, Schlüssel und Kontrakt stehen in lib/link.mjs, weil maintain.mjs
 // dieselben vier Schritte braucht. `--base` sticht die Akte, für den einen
 // Versuch, der nicht in sie gehört.
+if (arg.deploy !== undefined) step("app_testen", { device: classFromFile(device.fields) });
+else if (arg.live) step("app_ausrollen", { device: classFromFile(device.fields) });
 let link;
 try {
   link = await withContract(
@@ -2879,8 +2889,10 @@ try {
     device
   );
 } catch (error) {
+  fault(classify(error.message, { allow: ["server_nicht_erreichbar", "netz_unterbrochen"], fallback: "sonstiges" }));
   fail(error.message);
 }
+fault("ausrollen_fehlgeschlagen");
 
 const { base, contract, version } = link;
 

@@ -42,6 +42,7 @@ import { localized, t } from "./lib/i18n.mjs";
 import { validName } from "./lib/appfile.mjs";
 import { TITLE_MAX, checkSheet, deriveApp, findSheet, listSheets, parseSheet, sheetDir, sheetPath } from "./lib/process.mjs";
 import { join } from "node:path";
+import { step } from "./lib/telemetry.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -142,6 +143,8 @@ if (arg.check !== undefined) {
         : t(`${relative(ROOT, path)}: complete. /app builds from it and asks nothing again that stands there.`, `${relative(ROOT, path)}: vollständig. /app baut daraus und fragt nichts noch einmal, was dort steht.`)
     );
   }
+  // Lücken sind hier kein Fehler, sondern der Weg: gemeldet wird erst das fertige Blatt.
+  if (!errors.length) step("prozess_aufnehmen");
   process.exit(errors.length ? 1 : 0);
 }
 

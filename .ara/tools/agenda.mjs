@@ -42,6 +42,7 @@ import {
   parseArgs,
   readFrontmatter,
 } from "./lib/kit.mjs";
+import { freeEnd, freeLines } from "./lib/telemetry.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -159,6 +160,10 @@ function collectDevices(customer, label) {
 }
 
 collectDevices(null, null);
+
+// Das Ende der eigenen Gratismonate, rechtzeitig vorher und mit dem, was danach gilt.
+const freeText = freeLines();
+if (freeText.length) add({ days: daysUntil(freeEnd().date), type: "free_months", customer: null, text: freeText.join(" ") });
 
 items.sort((a, b) => a.days - b.days);
 

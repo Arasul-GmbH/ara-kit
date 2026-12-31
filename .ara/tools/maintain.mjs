@@ -75,9 +75,11 @@ import {
   statusLine,
   topicEndpoints,
 } from "./lib/maintain.mjs";
+import { remindFree } from "./lib/telemetry.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
+remindFree();
 stopInCloud({ json: Boolean(arg.json) });
 const str = (v) => (typeof v === "string" ? v : null);
 
