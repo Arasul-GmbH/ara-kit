@@ -17,7 +17,7 @@ is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
 Contract: up to 17
 
-- **Prices as on the price page, and the refund promise stands before the purchase.** If the installation does not succeed despite the kit, the full amount comes back, reported within 30 days of the purchase in writing, as the terms say. `node .ara/tools/device.mjs --licence` names both.
+- **Prices as on <https://www.arasul.de/preis>, and the refund promise stands before the purchase.** If the installation does not succeed despite the kit, the full amount comes back, reported within 30 days of the purchase in writing, as the terms say. `node .ara/tools/device.mjs --licence` names both.
 - **Three free months stand in the purchase dialog**, in limited number and without payment details. `--licence --stage <stage> --free` names the link. Whether a place is left only the checkout shows, and the kit says so: if all are taken, the page shows the paid subscription.
 
 ## 0.112.0 (2026-12-31)

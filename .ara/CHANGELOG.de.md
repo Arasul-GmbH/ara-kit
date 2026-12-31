@@ -19,7 +19,7 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 
 Kontrakt: bis 17
 
-- **Preise wie auf der Preisseite, und die Zusage zur Erstattung steht vor dem Kauf.** Gelingt die Installation trotz Kit nicht, gibt es den vollen Betrag zurück, gemeldet innerhalb von 30 Tagen ab Kauf in Textform, so wie es in den Bedingungen steht. Beides nennt `node .ara/tools/device.mjs --licence`.
+- **Preise wie auf <https://www.arasul.de/preis>, und die Zusage zur Erstattung steht vor dem Kauf.** Gelingt die Installation trotz Kit nicht, gibt es den vollen Betrag zurück, gemeldet innerhalb von 30 Tagen ab Kauf in Textform, so wie es in den Bedingungen steht. Beides nennt `node .ara/tools/device.mjs --licence`.
 - **Drei Monate gratis stehen im Kaufdialog**, in begrenzter Anzahl und ohne Zahlungsdaten. `--licence --stage <stufe> --free` nennt den Link. Ob noch ein Platz frei ist, zeigt nur die Kasse, und das Kit sagt es dazu: sind alle vergeben, zeigt die Seite das bezahlte Abo.
 
 ## 0.112.0 (2026-12-31)
