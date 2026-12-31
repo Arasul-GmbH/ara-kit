@@ -11,7 +11,7 @@
  * Verfahren: `.ara/knowledge/server.md`. Das Urteil selbst fällt in lib/device.mjs.
  */
 
-import { t } from "./i18n.mjs";
+import { language, t } from "./i18n.mjs";
 import { REFUND } from "./plans.mjs";
 import { LOCAL_AI, SERVER_NEEDS, UNTRIED_VERDICTS, VERDICTS } from "./device.mjs";
 
@@ -128,8 +128,8 @@ export function answerLines(id) {
     case "arasul":
       return [
         t("Ask what the inquiry needs, no more: contact, company, and the answers about the server.", "Frag, was die Anfrage braucht, und nicht mehr: Kontakt, Firma und die Antworten zum Server."),
-        t(`Write them into business/inquiry.json, fields: ${INQUIRY_FIELDS.map((f) => f.id + (f.required ? "*" : "")).join(", ")} (* is needed).`, `Schreib sie nach business/inquiry.json, Felder: ${INQUIRY_FIELDS.map((f) => f.id + (f.required ? "*" : "")).join(", ")} (* muss sein).`),
-        t(`Then ${INQUIRY_CALL}: it shows the text exactly as it would go out. It sends nothing.`, `Dann ${INQUIRY_CALL}: das zeigt den Text genau so, wie er hinausginge. Es sendet nichts.`),
+        t(`Write them into business/inquiry.json, fields: ${INQUIRY_FIELDS.map((f) => f.id + (f.required ? "*" : "")).join(", ")} (* is needed, consultation is true or false).`, `Schreib sie nach business/inquiry.json, Felder: ${INQUIRY_FIELDS.map((f) => f.id + (f.required ? "*" : "")).join(", ")} (* muss sein, consultation ist true oder false).`),
+        t(`Then ${INQUIRY_CALL}: it shows the text exactly as it would go out. Only after a yes the same call with --send.`, `Dann ${INQUIRY_CALL}: das zeigt den Text genau so, wie er hinausginge. Erst nach einem Ja derselbe Aufruf mit --send.`),
       ];
     default:
       return null;
@@ -138,57 +138,83 @@ export function answerLines(id) {
 
 // --- Die Anfrage „Über Arasul" ------------------------------------------------
 
-/** Die feste Feldliste der Anfrage. Was nicht darin steht, geht nicht hinaus. */
+/**
+ * Die feste Feldliste der Anfrage, mit den Längen aus dem Vertrag (arasul-website,
+ * apps/web/docs/api-kit.md). Was nicht darin steht, geht nicht hinaus.
+ */
 export const INQUIRY_FIELDS = Object.freeze([
-  { id: "name", required: true, label: ["Name", "Name"] },
-  { id: "email", required: true, label: ["E-mail", "E-Mail"] },
-  { id: "company", required: true, label: ["Company", "Firma"] },
-  { id: "phone", required: false, label: ["Phone", "Telefon"] },
-  { id: "users", required: true, label: ["How many people work with it", "Wie viele Menschen damit arbeiten"] },
-  { id: "purpose", required: true, label: ["What it is for", "Wofür"] },
-  { id: "place", required: true, label: ["Where the server should stand", "Wo der Server stehen soll"] },
-  { id: "local_ai", required: false, label: ["Language models on the device or through a provider", "Sprachmodelle am Gerät oder über einen Anbieter"] },
-  { id: "when", required: false, label: ["By when", "Bis wann"] },
-  { id: "note", required: false, label: ["Note", "Anmerkung"] },
+  { id: "name", required: true, max: 100, label: ["Name", "Name"] },
+  { id: "email", required: true, max: 200, label: ["E-mail", "E-Mail"] },
+  { id: "company", required: true, max: 100, label: ["Company", "Firma"] },
+  { id: "phone", required: false, max: 40, label: ["Phone", "Telefon"] },
+  { id: "users", required: true, max: 100, label: ["How many people work with it", "Wie viele Menschen damit arbeiten"] },
+  { id: "purpose", required: true, max: 1000, label: ["What it is for", "Wofür"] },
+  { id: "place", required: true, max: 200, label: ["Where the server should stand", "Wo der Server stehen soll"] },
+  { id: "local_ai", required: false, max: 200, label: ["Language models on the device or through a provider", "Sprachmodelle am Gerät oder über einen Anbieter"] },
+  { id: "when", required: false, max: 100, label: ["By when", "Bis wann"] },
+  { id: "note", required: false, max: 2000, label: ["Note", "Anmerkung"] },
+  { id: "consultation", required: true, choice: true, label: ["Consultation wanted", "Beratungstermin gewünscht"] },
 ]);
 
-/** Prüft die Antworten und macht den Text daraus. Unbekannte Felder werden abgewiesen, nicht verschluckt. */
+/**
+ * Prüft die Antworten und macht daraus den Text und den Körper. Unbekannte Felder werden abgewiesen,
+ * nicht verschluckt. Jeder Wert im Körper (`body`) steht auch im Text: der Mensch sieht alles, was geht.
+ */
 export function buildInquiry(answers) {
   if (!answers || typeof answers !== "object" || Array.isArray(answers)) {
     return { ok: false, problems: [t("the file holds no list of fields", "die Datei trägt keine Feldliste")] };
   }
   const ids = INQUIRY_FIELDS.map((f) => f.id);
   const value = (id) => String(answers[id] ?? "").trim();
+  const shown = (f) => (f.choice ? (answers[f.id] ? t("yes", "ja") : t("no", "nein")) : value(f.id));
   const problems = [
     ...Object.keys(answers).filter((k) => !ids.includes(k)).map((k) => t(`the field "${k}" does not belong in an inquiry`, `das Feld „${k}“ gehört nicht in eine Anfrage`)),
     ...INQUIRY_FIELDS.filter((f) => f.required && !value(f.id)).map((f) => t(`"${f.id}" is missing (${f.label[0]})`, `„${f.id}“ fehlt (${f.label[1]})`)),
+    ...INQUIRY_FIELDS.filter((f) => f.choice && value(f.id) && typeof answers[f.id] !== "boolean").map((f) => t(`"${f.id}" is true or false`, `„${f.id}“ ist true oder false`)),
+    ...INQUIRY_FIELDS.filter((f) => answers[f.id] !== null && typeof answers[f.id] === "object").map((f) => t(`"${f.id}" is a text`, `„${f.id}“ ist ein Text`)),
+    ...INQUIRY_FIELDS.filter((f) => f.max && value(f.id).length > f.max).map((f) => t(`"${f.id}" is too long: ${value(f.id).length} characters, at most ${f.max}`, `„${f.id}“ ist zu lang: ${value(f.id).length} Zeichen, höchstens ${f.max}`)),
   ];
   if (value("email") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value("email"))) problems.push(t(`"email" is not an e-mail address`, `„email“ ist keine E-Mail-Adresse`));
   if (problems.length) return { ok: false, problems };
-  const subject = t("Server for Arasul, consultation wanted", "Server für Arasul, Beratungstermin gewünscht");
+  const filled = INQUIRY_FIELDS.filter((f) => value(f.id));
+  const subject = answers.consultation ? t("Server for Arasul, consultation wanted", "Server für Arasul, Beratungstermin gewünscht") : t("Server for Arasul", "Server für Arasul");
   const text = [
-    t("I would like a consultation about a server for Arasul.", "Ich möchte einen Beratungstermin zu einem Server für Arasul."),
+    t("An inquiry about a server for Arasul.", "Eine Anfrage zu einem Server für Arasul."),
     "",
-    ...INQUIRY_FIELDS.filter((f) => value(f.id)).map((f) => `${t(...f.label)}: ${value(f.id)}`),
+    ...filled.map((f) => `${t(...f.label)}: ${shown(f)}`),
+    t("Language of the answer: English", "Sprache der Antwort: Deutsch"),
   ].join("\n");
-  return { ok: true, subject, text, mailto: `mailto:${CONTACT_MAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}` };
+  const body = { ...Object.fromEntries(filled.map((f) => [f.id, f.choice ? answers[f.id] : value(f.id)])), lang: language() };
+  return { ok: true, subject, text, body, mailto: `mailto:${CONTACT_MAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}` };
 }
 
-export function inquiryLines(inquiry, { opened = null } = {}) {
-  return [
-    t("# Inquiry to Arasul", "# Anfrage an Arasul"),
-    "",
-    ...inquiry.text.split("\n").map((line) => (line ? `  ${line}` : "")),
-    "",
-    opened === true
-      ? t("The mail program is open with this text. The human sends it, the kit has sent nothing.", "Das Mailprogramm ist mit diesem Text offen. Gesendet wird vom Menschen, das Kit hat nichts gesendet.")
-      : opened === false
-        ? t(`No mail program could be opened from here. The human sends the text to ${CONTACT_MAIL} or through the contact form at ${CONTACT_URL}.`, `Von hier ließ sich kein Mailprogramm öffnen. Der Mensch schickt den Text an ${CONTACT_MAIL} oder über das Kontaktformular auf ${CONTACT_URL}.`)
-        : t(
-            `Nothing has been sent. Show this text word for word and ask through the interview tool whether it should go out. Yes: ${INQUIRY_CALL} --open puts it into the human's mail program, addressed to ${CONTACT_MAIL}. The human sends it there. No: change it or leave it.`,
-            `Gesendet ist nichts. Zeig diesen Text Wort für Wort und frag über das Interview-Werkzeug, ob er hinausgehen soll. Ja: ${INQUIRY_CALL} --open legt ihn ins Mailprogramm des Menschen, an ${CONTACT_MAIL}. Gesendet wird dort vom Menschen. Nein: ändern oder lassen.`
-          ),
-  ];
+/** Der Satz zum Mailprogramm, je nachdem, ob es aufging. */
+const mailLine = (opened) =>
+  opened
+    ? t("The mail program is open with this text. The human sends it there.", "Das Mailprogramm ist mit diesem Text offen. Gesendet wird dort vom Menschen.")
+    : t(`No mail program could be opened from here. The human sends the text to ${CONTACT_MAIL} or through the contact form at ${CONTACT_URL}.`, `Von hier ließ sich kein Mailprogramm öffnen. Der Mensch schickt den Text an ${CONTACT_MAIL} oder über das Kontaktformular auf ${CONTACT_URL}.`);
+
+/** `sent` ist die Antwort auf das Senden, `opened`, ob das Mailprogramm aufging, beides `null`, solange nur gezeigt wird. */
+export function inquiryLines(inquiry, { call = INQUIRY_CALL, opened = null, sent = null } = {}) {
+  const after = () => {
+    if (sent?.ok) return [t(`Sent to Arasul. The confirmation comes by mail to ${inquiry.body.email}, the answer from ${CONTACT_MAIL}.`, `An Arasul gesendet. Die Bestätigung kommt per Mail an ${inquiry.body.email}, die Antwort von ${CONTACT_MAIL}.`)];
+    if (sent) {
+      return [
+        sent.reachable
+          ? t("Arasul did not take the inquiry, so it goes by mail.", "Arasul hat die Anfrage nicht angenommen, darum geht sie per Mail.")
+          : t("No answer came from Arasul, so it goes by mail. In a rare case the inquiry then arrives twice, that does no harm.", "Von Arasul kam keine Antwort, darum geht sie per Mail. Im seltenen Fall kommt die Anfrage dann doppelt an, das schadet nicht."),
+        mailLine(opened),
+      ];
+    }
+    if (opened !== null) return [t("The kit has sent nothing.", "Das Kit hat nichts gesendet."), mailLine(opened)];
+    return [
+      t(
+        `Nothing has been sent. Show this text word for word and ask through the interview tool whether it should go to Arasul. Yes: ${call} --send sends exactly this text; if that does not work, it lands in the mail program. No: change it or leave it. Rather by mail: ${call} --open.`,
+        `Gesendet ist nichts. Zeig diesen Text Wort für Wort und frag über das Interview-Werkzeug, ob er an Arasul gehen soll. Ja: ${call} --send sendet genau diesen Text; klappt das nicht, landet er im Mailprogramm. Nein: ändern oder lassen. Lieber per Mail: ${call} --open.`
+      ),
+    ];
+  };
+  return [t("# Inquiry to Arasul", "# Anfrage an Arasul"), "", ...inquiry.text.split("\n").map((line) => (line ? `  ${line}` : "")), "", ...after()];
 }
 
 // --- Die Anpassung -------------------------------------------------------------

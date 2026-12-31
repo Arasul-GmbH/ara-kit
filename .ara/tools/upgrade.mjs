@@ -123,6 +123,7 @@ import { portalBase } from "./lib/licence.mjs";
 import { getSecret } from "./lib/secrets.mjs";
 import { HEALTH_PROBE, parseHealth, readHealth } from "./lib/maintain.mjs";
 import { TOPICS, INSTALLATION_PROBE, compareSnapshots, readTopic, durationSentence, githubRelease, installedVersion, lostAnything, minutes, parseFacts, parseSha256, repoFrom, routeListed, routeRows, verdict, verdictSentence, versionIn, wayBackLines } from "./lib/upgrade.mjs";
+import { classFromFile, step as reportStep } from "./lib/telemetry.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -197,6 +198,8 @@ if (mode !== "plan" && !arg.yes) {
     )
   );
 }
+
+if (mode === "apply") reportStep("aktualisieren", { device: classFromFile(device.fields) });
 
 // Der Weg ist die Schnittstelle des Geräts. SSH ist der ausdrückliche Rückfall (--ssh).
 if (!arg.ssh) {

@@ -76,7 +76,8 @@ interview tool. You name prices only the way the tool prints them. **A stage:**
 and offer to open it (`--open`). Then ask for the installation code. **The code:** the human
 pastes it into the chat, you write it with your file tool into `business/.installation-code` and
 call `node .ara/tools/device.mjs --licence --store`, never in a command and never repeated in
-text. The tool deletes the note, checks the code with the portal, stores it and says which file to
+text. For a code from the three free months add `--free`; the tool then lays out one question on technical
+feedback, `.ara/knowledge/telemetry.md`, and without a yes nothing is sent. The tool deletes the note, checks the code with the portal, stores it and says which file to
 install on; with several fitting files you ask which device. Then it goes straight on with the
 installation. If the code is refused, the tool says why and what helps next, read out exactly
 that. Somebody who asks about buying without a device gets the same way,

@@ -63,8 +63,11 @@ gets set up. Ask only for what the inquiry needs, write it into `business/inquir
 node .ara/tools/device.mjs --inquiry business/inquiry.json
 ```
 
-The tool shows the text exactly as it goes out and refuses unknown fields. **It sends nothing.** Show the
-text, ask, and after a yes `--open` puts it into the human's mail program. They send it.
+The tool shows the text exactly as it goes out and refuses unknown fields. **Without a yes it sends
+nothing.** Show the text word for word and ask. After the yes the same call with `--send` sends exactly this
+text to Arasul; if the file changed since, it shows it again instead. The confirmation comes by mail to the
+address in the inquiry. If sending does not work, the text lands in the human's mail program and they send
+it. Rather by mail from the start: `--open`.
 
 ## Adapting
 

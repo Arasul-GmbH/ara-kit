@@ -81,6 +81,7 @@ import { KIT_CONTRACT_VERSION } from "./lib/contract.mjs";
 import { APPLEDOUBLE, packEnv } from "./lib/install.mjs";
 import { linkOrCopy } from "./lib/links.mjs";
 import { contractOf, standBlock } from "./lib/version.mjs";
+import { classify, drop, fault, step } from "./lib/telemetry.mjs";
 
 const SOURCE =
   process.env.ARA_KIT_SOURCE ||
@@ -106,6 +107,7 @@ const SKIP = [".ara/mirror", ".ara/state.json"];
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
+if (!arg.check) step("aktualisieren");
 
 // Ein Unternehmen bekommt die Partnerware nicht wieder eingespielt, die
 // `commands.mjs --apply` bei /init weggeraeumt hat. Die Liste steht in
@@ -410,9 +412,11 @@ try {
         2
       )
     );
+    if (total === 0) drop();
     if (arg.check || total === 0) process.exit(0);
   } else if (total === 0) {
     console.log(t("Everything current. Nothing to do.", "Alles aktuell. Nichts zu tun."));
+    drop();
     process.exit(0);
   } else if (arg.check) {
     console.log(
@@ -435,6 +439,7 @@ try {
 
   // Lokale Arbeit am Kit geht nicht still verloren: anhalten und sagen, was liegt.
   if (local.length) {
+    drop();
     if (arg.json) process.exit(1);
     console.log(
       [
@@ -500,6 +505,7 @@ try {
     );
   }
 } catch (error) {
+  fault(classify(error.message, { allow: ["server_nicht_erreichbar", "netz_unterbrochen", "platte_zu_klein", "rechte_fehlen"] }));
   console.error(t(`Update failed.\n${error.message}`, `Update fehlgeschlagen.\n${error.message}`));
   process.exit(1);
 } finally {

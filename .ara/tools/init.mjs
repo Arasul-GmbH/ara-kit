@@ -74,6 +74,7 @@ import { KIT_CONTRACT_VERSION, catchUpLines } from "./lib/contract.mjs";
 import { compatibility, parseChangelog, standBlock } from "./lib/version.mjs";
 import { CLOSED_FIELDS, ROLES } from "./lib/profile.mjs";
 import { handoverState } from "./lib/transfer.mjs";
+import { remindFree, step } from "./lib/telemetry.mjs";
 
 const TEMPLATES = join(ROOT, ".ara", "templates");
 const VERSION_FILE = join(ROOT, ".ara", "VERSION");
@@ -526,6 +527,7 @@ if (arg.unpack) {
 }
 
 if (arg.answers) {
+  step("kit_start");
   const answers = readAnswers(arg.answers);
   const result = apply(answers);
   const lage = { ...status(), stand: stand() };
@@ -560,6 +562,7 @@ if (arg.json) {
   console.log(JSON.stringify({ ...lage, handover: { state: h.state, pending: (h.pending || []).map((d) => d.device) } }, null, 2));
   process.exit(0);
 }
+remindFree();
 for (const line of lage.stand.lines) console.log(line);
 printAhead(lage);
 printHandover();

@@ -92,6 +92,9 @@ use you put Arasul on the server: a separate product with its own license, paid 
 - **What the kit may do:** it asks before it changes a client's machine, and a guard blocks the commands
   that have no way back. On Arasul, `/device` creates a key for the kit: `--keys` lists the keys,
   `--revoke-key` takes yours back.
+- **What the kit reports:** nothing, unless you start the three free months of Arasul and say yes to the
+  list it shows you. Then it sends Arasul each step as technical data, never names, paths or contents.
+  `node .ara/tools/telemetry.mjs --sent` shows everything, `--off` stops it.
 - **Your files stay yours:** `business/`, `customers/`, `devices/` and `apps/` are not part of the
   repository, and an update never touches them.
 - **Paperwork:** the contract templates are in German and written for Germany, Austria and Switzerland.

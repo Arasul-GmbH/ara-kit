@@ -89,6 +89,7 @@ import { connect, withContract } from "./lib/link.mjs";
 import { forgetSecret, getSecret, setSecret } from "./lib/secrets.mjs";
 import { readApp, validName } from "./lib/appfile.mjs";
 import { readNachweis } from "./lib/nachweis.mjs";
+import { classFromFile, classify, fault, step } from "./lib/telemetry.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -308,10 +309,12 @@ if (!app || !validName(app)) {
   );
 }
 
+if (arg.image === undefined && arg.set === undefined) step("rueckmeldungen_holen", { device: classFromFile(device.fields) });
 let link;
 try {
   link = await contractWith(FEEDBACK_KEY_FIELD);
 } catch (error) {
+  fault(classify(error.message, { allow: ["server_nicht_erreichbar", "netz_unterbrochen"], fallback: "sonstiges" }));
   fail(error.message);
 }
 const section = feedbackSection(link.contract);

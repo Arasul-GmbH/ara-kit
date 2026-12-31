@@ -240,6 +240,8 @@ export async function incomingCode() {
 
 /** Der Aufruf, der den Eingangszettel liest, prüft und den Code hinterlegt. */
 export const STORE_CALL = "node .ara/tools/device.mjs --licence --store";
+/** Derselbe Aufruf für einen Code aus den Gratismonaten: das Portal sagt es nicht, der Mensch weiß es. */
+export const STORE_FREE_CALL = `${STORE_CALL} --free`;
 /** Der Aufruf nach der Antwort auf die Frage nach der Stufe. */
 export const STAGE_CALL = `node .ara/tools/device.mjs --licence --stage <${PLANS.map((plan) => plan.id).join("|")}>`;
 
@@ -347,6 +349,7 @@ export function buyLines(people, found = null) {
     t(`A stage was chosen: ${STAGE_CALL}. It names the link to the checkout.`, `Eine Stufe ist gewählt: ${STAGE_CALL}. Das nennt den Link zur Kasse.`),
     ...(FREE_OFFER ? [t("They want the three free months: the same call with --free. Never promise that a place is left.", "Es sollen die drei Gratismonate sein: derselbe Aufruf mit --free. Versprich nie, dass noch ein Platz frei ist.")] : []),
     t(`A code is there: ask the human to paste it into the chat. ${handInLine()}`, `Ein Code ist da: bitte den Menschen, ihn in den Chat einzufügen. ${handInLine()}`),
+    ...(FREE_OFFER ? [t(`The code is from the three free months: the same with ${STORE_FREE_CALL}. If that is not clear, ask.`, `Der Code ist aus den drei Gratismonaten: dasselbe mit ${STORE_FREE_CALL}. Ist das nicht klar, frag nach.`)] : []),
     t(
       "Not now: nothing gets installed, everything else in the kit works without Arasul, and you do not ask a second time in this session.",
       "Jetzt nicht: es wird nichts installiert, alles andere im Kit läuft ohne Arasul, und du fragst in dieser Sitzung kein zweites Mal."
@@ -385,7 +388,19 @@ export function checkoutLines(plan, { yearly = false, free = false, opened = nul
           "Then ask for the code, in these words: After the payment the page shows your installation code, it starts with ara_. Copy it and paste it here into the chat. The same code comes by mail.",
           "Dann bitte um den Code, mit diesen Worten: Nach der Zahlung zeigt dir die Seite deinen Installationscode, er beginnt mit ara_. Kopier ihn und füg ihn hier in den Chat ein. Derselbe Code kommt auch per Mail."
         ),
-    handInLine(),
+    handInLine(free ? STORE_FREE_CALL : STORE_CALL),
+    ...(free
+      ? [
+          t(
+            `--free only if the page really started the free months. If it was the subscription after all: ${STORE_CALL}`,
+            `--free nur, wenn die Seite wirklich die Gratismonate gestartet hat. Wurde es doch das Abo: ${STORE_CALL}`
+          ),
+          t(
+            "At the checkout there is a consent to technical feedback to tick. Say that the kit still sends nothing on its account alone: it shows the exact list first and asks.",
+            "An der Kasse gehört ein Haken zur technischen Rückmeldung dazu. Sag, dass das Kit deshalb noch nichts sendet: es zeigt erst die genaue Liste und fragt."
+          ),
+        ]
+      : []),
   ];
 }
 

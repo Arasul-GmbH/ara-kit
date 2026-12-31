@@ -15,7 +15,7 @@
  *   node .ara/tools/device.mjs --name pi --install arasul --untried   on a device nobody has tried yet
  *   node .ara/tools/device.mjs --where                            where Arasul is going to run: checks this computer, lays out the question
  *   node .ara/tools/device.mjs --where rent                       what follows from the answer: have, rent, buy, arasul
- *   node .ara/tools/device.mjs --inquiry business/inquiry.json    the inquiry "through Arasul", shown and not sent; --open for the mail program
+ *   node .ara/tools/device.mjs --inquiry business/inquiry.json    the inquiry "through Arasul", shown and not sent; after the yes --send, or --open for the mail program
  *
  *   As administrator, over HTTPS, without SSH. Every line takes the same login switches:
  *   --password-ref <NAME> (the entry with the password, otherwise the start password),
@@ -38,7 +38,7 @@
  *   node .ara/tools/device.mjs --licence                          where things stand, and without a code the question for the stage
  *   node .ara/tools/device.mjs --licence --buy                    that question also when a code is stored
  *   node .ara/tools/device.mjs --licence --stage team             the link to the checkout; --yearly, --free for the free months, --open for the browser
- *   node .ara/tools/device.mjs --licence --store                  check the pasted installation code, store it
+ *   node .ara/tools/device.mjs --licence --store                  check the pasted installation code, store it; --free when it is from the free months
  *   node .ara/tools/device.mjs                                    which files there are
  *   node .ara/tools/device.mjs --name mac --json                  the same as JSON
  *   node .ara/tools/device.mjs --help                             this help, nothing else
@@ -119,7 +119,7 @@
  *   node .ara/tools/device.mjs --licence                          der Stand, und ohne Code die Frage nach der Stufe
  *   node .ara/tools/device.mjs --licence --buy                    diese Frage auch, wenn ein Code liegt
  *   node .ara/tools/device.mjs --licence --stage team             der Link zur Kasse; --yearly, --free für die Gratismonate, --open für den Browser
- *   node .ara/tools/device.mjs --licence --store                  eingefügten Installationscode prüfen und hinterlegen
+ *   node .ara/tools/device.mjs --licence --store                  eingefügten Installationscode prüfen und hinterlegen; --free, wenn er aus den Gratismonaten ist
  *   node .ara/tools/device.mjs --name orin --install arasul --net-name werk2
  *   node .ara/tools/device.mjs --name orin --install arasul --despite-traces
  *   node .ara/tools/device.mjs --name orin --install arasul --keep-ssh   SSH und Firewall lassen, wie sie sind
@@ -127,7 +127,7 @@
  *   node .ara/tools/device.mjs --name pi --install arasul --untried   auf einem Gerät, das noch niemand erprobt hat
  *   node .ara/tools/device.mjs --where                            worauf Arasul laufen soll: prüft diesen Rechner, legt die Frage hin
  *   node .ara/tools/device.mjs --where rent                       was aus der Antwort folgt: have, rent, buy, arasul
- *   node .ara/tools/device.mjs --inquiry business/inquiry.json    die Anfrage „Über Arasul", gezeigt und nicht gesendet; --open für das Mailprogramm
+ *   node .ara/tools/device.mjs --inquiry business/inquiry.json    die Anfrage „Über Arasul", gezeigt und nicht gesendet; nach dem Ja --send, oder --open für das Mailprogramm
  *
  *   Als Administrator, über HTTPS, ohne SSH. Jede Zeile nimmt dieselben Anmelde-Schalter:
  *   --password-ref <NAME> (der Eintrag mit dem Passwort, sonst das Startpasswort),
@@ -270,6 +270,7 @@ import {
   checkToken,
   checkoutLines,
   cleanToken,
+  codeAdvice,
   deviceAnswer,
   handInLine,
   incomingCode,
@@ -304,6 +305,33 @@ import {
   settleDeployKey,
   ship,
 } from "./lib/install.mjs";
+import {
+  CALL as TELEMETRY_CALL,
+  INSTALLER_FAULTS,
+  NETWORK_FAULTS,
+  ROUTES,
+  abortable,
+  about,
+  askLines,
+  changeState,
+  classFromFile,
+  classify,
+  codeMark,
+  deviceClass,
+  done,
+  drop,
+  fault,
+  freeEnd,
+  freeLines,
+  mute,
+  noteCode,
+  noteFreeEnd,
+  post,
+  questionOpen,
+  step as reportStep,
+  storedCode,
+  telemetryState,
+} from "./lib/telemetry.mjs";
 
 const TEMPLATE = localized(join(ROOT, ".ara", "templates", "device.md"));
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
@@ -376,6 +404,22 @@ if (dryRun) {
 
 // --- Der Kaufweg -------------------------------------------------------------
 
+/** Aus der Absage des Portals eine Kennung für die technische Rückmeldung. Was es nicht kennt, ist „sonstiges“. */
+const portalFault = ({ error = null, reachable = true } = {}) =>
+  !reachable
+    ? "portal_nicht_erreichbar"
+    : {
+        token_fehlt: "code_abgelehnt",
+        token_ungueltig: "code_abgelehnt",
+        token_unbekannt: "code_abgelehnt",
+        wartung_beendet: "abo_beendet",
+        abo_beendet: "abo_beendet",
+        anderes_geraet: "anderes_geraet",
+        artefakt_fehlt: "kein_installer",
+        quelle_weg: "kein_installer",
+        dienst_aus: "portal_nicht_erreichbar",
+      }[error] || "sonstiges";
+
 /**
  * Stufe, Kasse, Installationscode, Gerät: ohne eigenen Befehl, ohne Gerät im Aufruf.
  *
@@ -412,10 +456,13 @@ async function licencePath() {
     return;
   }
 
+  let question = [];
   if (arg.store) {
+    reportStep("code_einloesen", { device: classFromFile() });
     const token = cleanToken(await incomingCode());
     const shape = tokenShape(token);
     if (!shape.ok) {
+      fault("code_abgelehnt");
       fail(
         t(
           `That is not an installation code: ${shape.reason}. Next: copy it completely from the page after the payment or from the mail and paste it once more. `,
@@ -423,9 +470,10 @@ async function licencePath() {
         ) + handInLine()
       );
     }
-    const check = await checkToken(token);
+    const check = await abortable(checkToken(token));
     result.checked = { ok: check.ok, reachable: check.reachable, status: check.status, error: check.error || null, message: check.message };
     if (!check.ok && !CODE_HOLDS.includes(check.error)) {
+      fault(portalFault(check));
       if (arg.json) {
         console.log(JSON.stringify(result, null, 2));
         process.exit(1);
@@ -434,7 +482,14 @@ async function licencePath() {
     }
     result.stored_in = setSecret("ARASUL_TOKEN", token);
     result.stored = true;
+    // Ob ein Code gratis ist, sagt die Prüfung nicht. Das weiß, wer ihn gerade geholt hat: --free.
+    noteCode(token, { free: Boolean(arg.free) });
+    if (questionOpen(telemetryState(), token)) question = askLines(token);
   }
+  const known = storedCode();
+  const mine = known && telemetryState().free?.code === codeMark(known);
+  result.free_months = mine ? freeEnd() : null;
+  result.telemetry_question = question.length ? question : null;
 
   const targetLines = () => {
     if (!targets.length) {
@@ -473,6 +528,8 @@ async function licencePath() {
     lines.push(
       t(`- Installation code: checked with the portal and stored in ${result.stored_in}. ${result.checked.message}`,
         `- Installationscode: beim Portal geprüft und hinterlegt in ${result.stored_in}. ${result.checked.message}`),
+      ...(question.length ? ["", ...question] : []),
+      ...(freeLines({ always: true }).length ? ["", ...freeLines({ always: true })] : []),
       "",
       ...targetLines()
     );
@@ -480,6 +537,10 @@ async function licencePath() {
     lines.push(
       t("- Installation code: stored. Nothing to buy for this installation.", "- Installationscode: hinterlegt. Für diese Installation ist nichts zu kaufen."),
       t("- A further device needs a subscription of its own: node .ara/tools/device.mjs --licence --buy", "- Ein weiteres Gerät braucht ein eigenes Abo: node .ara/tools/device.mjs --licence --buy"),
+      ...(mine ? freeLines({ always: true }).map((line) => `- ${line}`) : []),
+      ...(known && (questionOpen(telemetryState(), known) || !telemetryState().consent)
+        ? [t(`- Is the code from the three free months? Then one question is open: ${TELEMETRY_CALL} --ask`, `- Ist der Code aus den drei Gratismonaten? Dann ist eine Frage offen: ${TELEMETRY_CALL} --ask`)]
+        : []),
       "",
       ...targetLines()
     );
@@ -519,6 +580,7 @@ function wherePath() {
   if (answer) {
     const lines = answerLines(answer);
     if (!lines) fail(t(`--where knows ${whereDialog().options.map((o) => o.id).join(", ")}, not "${answer}".`, `--where kennt ${whereDialog().options.map((o) => o.id).join(", ")}, nicht „${answer}“.`));
+    reportStep("server_wahl");
     if (arg.json) console.log(JSON.stringify({ answer, lines }, null, 2));
     else console.log(lines.map((line) => `- ${line}`).join("\n"));
     return;
@@ -533,8 +595,12 @@ function wherePath() {
   console.log([...whereLines(found, { known }), ...(inCloud() ? ["", ...cloudLines()] : [])].join("\n"));
 }
 
-/** Die Anfrage „Über Arasul“: prüfen, zeigen, auf Wunsch ins Mailprogramm. Gesendet wird hier nichts. */
-function inquiryPath() {
+/**
+ * Die Anfrage „Über Arasul“: prüfen, zeigen, und erst nach dem Ja senden. `--send` sendet nur genau
+ * das, was ein Lauf davor gezeigt hat; ist die Datei seither geändert, zeigt es sie neu. Klappt das
+ * Senden nicht, geht derselbe Text ins Mailprogramm.
+ */
+async function inquiryPath() {
   const source = str(arg.inquiry);
   if (!source || !existsSync(source)) fail(t("The answers are missing: --inquiry business/inquiry.json", "Die Antworten fehlen: --inquiry business/inquiry.json"));
   let answers;
@@ -545,9 +611,20 @@ function inquiryPath() {
   }
   const inquiry = buildInquiry(answers);
   if (!inquiry.ok) fail([t("The inquiry is not complete:", "Die Anfrage ist nicht vollständig:"), ...inquiry.problems.map((p) => `- ${p}`)].join("\n"));
-  const opened = arg.open ? openInBrowser(inquiry.mailto) : null;
-  if (arg.json) console.log(JSON.stringify({ ...inquiry, opened, sent: false }, null, 2));
-  else console.log(inquiryLines(inquiry, { opened }).join("\n"));
+  const call = `node .ara/tools/device.mjs --inquiry ${source}`;
+  const mark = codeMark(JSON.stringify(inquiry.body));
+  const unseen = arg.send && telemetryState().shown_inquiry !== mark;
+  let sent = null;
+  if (arg.send && !unseen) sent = await post(ROUTES.inquiry, inquiry.body, { timeout: 15_000 });
+  const opened = arg.open || (sent && !sent.ok) ? openInBrowser(inquiry.mailto) : null;
+  // Einmal gesendet ist erledigt: ein zweites --send zeigt den Text wieder, statt ihn doppelt zu schicken.
+  changeState({ shown_inquiry: sent?.ok ? undefined : mark });
+  if (arg.json) console.log(JSON.stringify({ ...inquiry, opened, sent: Boolean(sent?.ok), shown_first: !unseen }, null, 2));
+  else {
+    if (unseen) console.log(t("This text had not been shown yet, so nothing was sent.\n", "Dieser Text war noch nicht gezeigt, darum wurde nichts gesendet.\n"));
+    console.log(inquiryLines(inquiry, { call, opened, sent }).join("\n"));
+  }
+  if (unseen || (sent && !sent.ok && !opened)) process.exit(1);
 }
 
 if (arg.where) {
@@ -555,7 +632,7 @@ if (arg.where) {
   process.exit(0);
 }
 if (arg.inquiry) {
-  inquiryPath();
+  await inquiryPath();
   process.exit(0);
 }
 if (!dryRun) stopInCloud({ json: Boolean(arg.json) });
@@ -1425,6 +1502,27 @@ const profiles = readProfiles();
 const found = judge(facts, profiles);
 const svc = services(facts);
 
+/** Was gegen dieses Gerät spricht, als Kennung für die technische Rückmeldung, oder `null`. */
+function deviceFault() {
+  const points = (found.points || []).map((point) => point.id);
+  if (points.includes("memory")) return "speicher_zu_klein";
+  if (points.includes("disk")) return "platte_zu_klein";
+  if (INSTALLABLE_VERDICTS.includes(found.verdict)) return null;
+  return found.verdict === "unsupported" && /linux/i.test(facts.uname || "") ? "prozessor_passt_nicht" : "system_passt_nicht";
+}
+if (!dryRun) {
+  // Das Kit läuft hier auf dem Server selbst: von dort sendet es nie.
+  if (run.transport === "local" && process.platform === "linux") mute();
+  if (!wantsLicence && !keyWork) {
+    reportStep("geraet_pruefen", { device: deviceClass(found) });
+    if (run.transport === "none") done("fehler", classify(run.message, { allow: NETWORK_FAULTS, fallback: "server_nicht_erreichbar" }));
+    else done(deviceFault() ? "fehler" : "ok", deviceFault());
+  }
+}
+/** Der Schritt „Lizenz holen“ ist zu Ende: gut, oder mit der Kennung dessen, woran es lag. */
+const licenceDone = (result) =>
+  done(result.ok ? "ok" : "fehler", result.ok ? null : result.step === "portal" ? portalFault(result.portal) : result.step === "install" ? "lizenz_abgelehnt" : "sonstiges");
+
 // --- Das Profil und sein Verifikationsstand ----------------------------------
 //
 // Zwei getrennte Auskünfte, und sie kommen aus zwei getrennten Quellen. Welche
@@ -1787,6 +1885,7 @@ async function unlockDevice(code, { settle = 0 } = {}) {
     await new Promise((weiter) => setTimeout(weiter, 10_000));
   }
   const result = await unlock({ run: runner, token: code.token, again: unlockCall });
+  noteFreeEnd(code.token, result.until);
   return { ...result, source: code.source, script: located.script };
 }
 
@@ -1824,8 +1923,10 @@ async function unlockOnly() {
       )
     );
   }
+  reportStep("lizenz_holen", { device: deviceClass(found) });
   const code = await licenceCode();
   const result = await unlockDevice(code);
+  licenceDone(result);
   writeFrontmatter(file, { ...(result.ok ? { license: result.outcome } : {}), checked: now() });
   appendFileSync(file, `\n### ${now()} · SSH ${label}\n${licenceNote(result)}\n`);
   if (arg.json) {
@@ -1986,11 +2087,14 @@ function startPassword(ref) {
  * siebter Halt, aber einer mit Weg: --despite-traces geht darüber hinweg.
  */
 async function installArasul() {
+  reportStep("installieren", { device: deviceClass(found) });
+  if (run.transport === "none") fault("server_nicht_erreichbar");
   if (run.transport === "none") fail(t("Without a connection nothing gets installed.", "Ohne Verbindung wird nichts installiert."));
   // Der Netzname wird vor dem Download geprüft. Ein Tippfehler soll nicht erst
   // auffallen, wenn das Artefakt schon am Gerät liegt.
   const net = netName();
   if (!INSTALLABLE_VERDICTS.includes(found.verdict)) {
+    fault(deviceFault());
     fail(
       t(
         `Arasul does not run on this device: ${found.reason}. Verdict: ${found.verdictText}.\n` +
@@ -2002,6 +2106,7 @@ async function installArasul() {
   }
   const where = `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}`;
   if (svc.arasul.state === "running") {
+    drop();
     fail(
       t(
         `Arasul already runs on ${place}: ${svc.arasul.text}.\n` +
@@ -2028,10 +2133,13 @@ async function installArasul() {
     );
   }
   const untried = UNTRIED_VERDICTS.includes(found.verdict);
+  // Hier und beim fehlenden Code hält eine Frage an, kein Fehler.
+  if (untried && !arg.untried) drop();
   if (untried && !arg.untried) fail(adaptationLines(found, { call: where }).join("\n"));
   const choice = chooseLocalAi(found, { on: Boolean(arg["local-ai"]), off: Boolean(arg["no-local-ai"]) });
   if (choice.error) fail(choice.error);
   if (svc.docker.state === "missing") {
+    fault("programm_fehlt");
     fail(
       t(
         `No Arasul without Docker, the platform runs in containers.\nFirst: ${where} --install docker`,
@@ -2044,6 +2152,7 @@ async function installArasul() {
   // das Kit am Gerät selbst, dort sperrt die Härtung niemanden aus, und mit
   // --keep-ssh bleibt die Anmeldung, wie sie ist.
   if (run.transport === "ssh" && !keepSsh && !keyLogin(sshArgs).ok) {
+    fault("anmeldung_abgelehnt");
     fail(
       t(
         `The installation hardens SSH to key-only login, and ${label} does not let the kit in with a key, so it stops here: set up a key first (.ara/knowledge/remote-access.md) and call the same command again, or leave the hardening out with --keep-ssh.`,
@@ -2051,6 +2160,7 @@ async function installArasul() {
       )
     );
   }
+  if (!hasSecret("ARASUL_TOKEN")) drop();
   if (!hasSecret("ARASUL_TOKEN")) fail(codeQuestion());
 
   if (found.verdict !== "supported") {
@@ -2067,14 +2177,19 @@ async function installArasul() {
       "Installer holen, mit dem hinterlegten Installationscode. Der Spiegel entsteht genau jetzt."
     )
   );
+  reportStep("herunterladen", { device: deviceClass(found) });
   const fetched = fetchMirror();
   if (!fetched.ok) {
+    // mirror.mjs antwortet in Sätzen: welcher es ist, sagt der Vergleich, nicht der Wortlaut.
+    const refused = ["token_fehlt", "token_ungueltig", "wartung_beendet", "artefakt_fehlt", "quelle_weg", "dienst_aus"].find((id) => fetched.message.includes(codeAdvice(id)));
+    fault(refused ? portalFault({ error: refused }) : classify(fetched.message, { allow: ["pruefsumme_falsch", "platte_zu_klein", "programm_fehlt", "netz_unterbrochen"], fallback: "portal_nicht_erreichbar" }));
     fail(t(`The installer could not be fetched.\n${fetched.message}`, `Der Installer ließ sich nicht holen.\n${fetched.message}`));
   }
   console.log(fetched.message);
 
   const entry = installerEntry();
   if (!entry.ok) {
+    fault("kein_installer");
     fail(
       t(
         `The fetched artifact names no way to install itself: ${entry.reason}\n` +
@@ -2086,13 +2201,16 @@ async function installArasul() {
   }
 
   const ai = localAiOption(entry, choice.localAi);
+  if (!ai.ok) fault("schalter_unbekannt");
   if (!ai.ok) fail(ai.reason);
 
   const state = fetched.state || {};
+  about({ arasul: state.version });
   const target = installTarget(state.version);
   console.log(t(`Pushing the artifact to ${label}, to ${target} ...`, `Artefakt an ${label} schieben, nach ${target} ...`));
-  const shipped = await ship(sshArgs, run.transport, target);
+  const shipped = await abortable(ship(sshArgs, run.transport, target));
   if (!shipped.ok) {
+    fault(classify(shipped.message, { allow: NETWORK_FAULTS, fallback: "netz_unterbrochen" }));
     fail(
       t(
         `The artifact did not arrive on the device.\n${shipped.message}`,
@@ -2100,6 +2218,9 @@ async function installArasul() {
       )
     );
   }
+
+  done("ok");
+  reportStep("installieren", { device: deviceClass(found), arasul: state.version });
 
   const secret = startPassword(startRef);
   const command = installCommand(entry, { password: secret.password, netName: net, keepSsh, option: ai.option });
@@ -2125,9 +2246,13 @@ async function installArasul() {
   );
   // Mitgelesen statt durchgereicht. Nur so kann das Kit hinterher sagen, was der
   // Installer nicht konnte, und nur so bleibt der Klartext vom Bildschirm weg.
-  const step = await runInstaller(sshArgs, run.transport, `cd ${target} && ${command.command}`, {
-    secrets: [secret.password],
-  });
+  const step = await abortable(
+    runInstaller(sshArgs, run.transport, `cd ${target} && ${command.command}`, {
+      secrets: [secret.password],
+    })
+  );
+  // Aus der Ausgabe wird höchstens ein Wort der Liste, siehe lib/telemetry.mjs.
+  done(step.status === 0 ? "ok" : "fehler", step.status === 0 ? null : classify(step.output, { allow: INSTALLER_FAULTS, fallback: "installer_abgebrochen" }));
   return {
     ok: step.status === 0,
     status: step.status,
@@ -2382,7 +2507,9 @@ if (arasul && arasul.ok) {
       "\nGerät freischalten: Fingerabdruck vom Gerät, Lizenz vom Portal, am Gerät eingespielt. Weder Code noch Lizenz werden angezeigt."
     )
   );
+  reportStep("lizenz_holen", { device: deviceClass(found), arasul: arasul.version });
   licenceState = await unlockDevice(await licenceCode(), { settle: 180 });
+  licenceDone(licenceState);
 }
 
 // --- Akte -------------------------------------------------------------------

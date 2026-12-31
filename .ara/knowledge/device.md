@@ -300,6 +300,9 @@ into no file and no procedure. What belongs to the stages:
    asks the portal, stores the code under `ARASUL_TOKEN` in the chosen store and says which files an
    installation fits. **One file:** it names the call. **Several:** you ask which device it should be.
    **None:** `/device <name>` first. The guard blocks every command that carries a code.
+   **A code from the free months goes in with `--store --free`.** The portal does not say which kind it is,
+   so ask if it is not clear. The tool then shows the list of the technical feedback and one question, see
+   `.ara/knowledge/telemetry.md`. Without a yes nothing is sent.
 5. Then `--install arasul` on the chosen file, as a level 2 intervention, further down.
 6. **No:** it stays noted in the file, nothing else happens, and you do not ask a second time in the
    same session.

@@ -46,6 +46,15 @@ export const FREE_OFFER = Object.freeze({
   de: "Drei Monate gratis, in begrenzter Anzahl, einmal je Firma: ohne Zahlungsdaten, endet von selbst, ein Abo wird daraus nicht. Die Kasse fragt nach der Einwilligung, dass das Kit technische Daten an Arasul senden darf, nie Kundendaten. Ob noch ein Platz frei ist, zeigt nur die Kasse: steht „Gratis“ dort nicht zur Wahl, sind alle vergeben, und die Seite zeigt das bezahlte Abo.",
 });
 
+/**
+ * Was nach den Gratismonaten gilt, nach Ziffer 4 Absatz 3 und Ziffer 6 Absatz 4 der Bedingungen,
+ * https://www.arasul.de/agb. Das Kit sagt es rechtzeitig vorher, siehe lib/telemetry.mjs.
+ */
+export const FREE_END = Object.freeze({
+  en: "They end by themselves, nothing is charged and no subscription comes of it. After that Arasul keeps working for 30 days, then it can only be read: all data can be viewed and exported, nothing new entered and no app added. The data stays on your server. To keep working, take out a subscription before that: node .ara/tools/device.mjs --licence --buy. It comes with a new installation code.",
+  de: "Sie enden von selbst, es wird nichts abgebucht, und ein Abo wird daraus nicht. Danach arbeitet Arasul noch 30 Tage weiter, dann lässt es sich nur noch lesen: alle Daten ansehen und exportieren geht, Neues eintragen und Apps hinzufügen nicht. Die Daten bleiben auf eurem Server. Wer weiterarbeiten will, schließt vorher ein Abo ab: node .ara/tools/device.mjs --licence --buy. Dazu gehört ein neuer Installationscode.",
+});
+
 export function planById(id) {
   return PLANS.find((plan) => plan.id === String(id || "").toLowerCase()) || null;
 }
