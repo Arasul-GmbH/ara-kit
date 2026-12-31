@@ -5,7 +5,7 @@ family: Jetson AGX Orin
 arch: arm64
 system: Linux
 support: supported
-match: \borin\b
+match: \bagx orin\b
 platform: orin-64
 platform_min_memory_gb: 40
 as_of: 2026-08-28
@@ -43,8 +43,10 @@ die Geräteakte und in den Laufzettel, nicht hierher.
 | `uname -srm` | `Linux 5.15.148-tegra aarch64` |
 | `/proc/meminfo` | `64348860` kB, vom Kit als 61 GB gemeldet |
 
-Gegriffen wird das Wort `orin` im Modell oder in der Grafikzeile. Das reicht hier: der
-Gerätebaum eines Jetson nennt das Board, und sonst trägt kein Befund dieses Wort.
+Gegriffen wird `AGX Orin` im Modell. **Das Wort `orin` allein reicht nicht:** ein Orin Nano und ein
+Orin NX tragen es auch, haben aber einen Bruchteil des Speichers, und bis 0.111.0 galten sie darum als
+dieses Gerät. Sie treffen heute kein Blatt und bekommen das Urteil eines ARM-Servers,
+`.ara/knowledge/server.de.md`.
 
 ## Welche Speichergrößen es gibt
 

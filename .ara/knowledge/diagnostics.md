@@ -46,6 +46,7 @@ commands from memory.
 
 | Symptom | Where you look first |
 |---|---|
+| AI steps say no model is there, everything else runs | `ai: provider` in the device file: installed without local AI, no fault. Has the administrator entered the access to the provider? |
 | Answers not at all | Is the language processing running? Is a model loaded? |
 | Answers empty or nonsensical | Usually no model loaded, looks like a reasoning fault, is a missing model |
 | Answers very slowly | Is the computation running on the graphics unit or on the main processor? |

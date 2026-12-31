@@ -202,7 +202,8 @@ import { isVariant, variantOf } from "./lib/i18n.mjs";
 import { compareVersions, contractOf, entriesSince, parseChangelog, standBlock } from "./lib/version.mjs";
 import { ISSUE_PATH, TOKEN_SHAPE, cleanToken, tokenShape, unlock, unlockLines } from "./lib/licence.mjs";
 import { pack, parse as parseCarry, unpack } from "./lib/carry.mjs";
-import { PLANS, recommendPlan } from "./lib/plans.mjs";
+import { PLANS, REFUND, recommendPlan } from "./lib/plans.mjs";
+import { buildInquiry, chooseLocalAi, failureReport } from "./lib/server.mjs";
 import { keychainAvailable } from "./lib/secrets.mjs";
 
 helpOnly(import.meta.url);
@@ -1071,6 +1072,20 @@ const ATTRAPPEN = {
   fremd: "@uname=Linux 6.8 x86_64\n@dmi_model=ThinkStation P3\n@gpu=NVIDIA RTX 6000 Ada Generation\n@done=ja",
   mac: "@uname=Darwin 24.6.0 arm64\n@macos=15.6.1\n@hw_model=Mac14,2\n@mem_bytes=17179869184\n@done=ja",
   buero: "@uname=Linux 6.8 x86_64\n@os_release=Debian GNU/Linux 12\n@dmi_model=OptiPlex 7010\n@done=ja",
+  x86vm:
+    "@uname=Linux 6.8.0-49-generic x86_64\n@hostname=vm-geheim\n@os_release=Ubuntu 24.04.1 LTS\n@dmi_vendor=QEMU\n@dmi_model=Standard PC (Q35 + ICH9, 2009)\n" +
+    "@mem_kb=8130000\n@disk_free_kb=70000000\n@cores=4\n@bits=64\n@systemd=ja\n@cgroup_memory=ja\n@docker_bin=/usr/bin/docker\n@docker_server=27.3.1\n@done=ja",
+  armvm:
+    "@uname=Linux 6.8.0-49-generic aarch64\n@os_release=Ubuntu 24.04.1 LTS\n@dmi_vendor=QEMU\n@dmi_model=KVM Virtual Machine\n" +
+    "@mem_kb=8130000\n@disk_free_kb=70000000\n@cores=4\n@bits=64\n@systemd=ja\n@cgroup_memory=ja\n@done=ja",
+  pi:
+    "@uname=Linux 6.6.51+rpt-rpi-2712 aarch64\n@os_release=Debian GNU/Linux 12 (bookworm)\n@dt_model=Raspberry Pi 5 Model B Rev 1.0\n" +
+    "@mem_kb=8245000\n@disk_free_kb=90000000\n@cores=4\n@bits=64\n@systemd=ja\n@cgroup_memory=nein\n@done=ja",
+  nano:
+    "@uname=Linux 5.15.148-tegra aarch64\n@dt_model=NVIDIA Jetson Orin Nano Engineering Reference Developer Kit Super\n" +
+    "@dmi_vendor=NVIDIA\n@tegra=R36 (release), REVISION: 4.7\n@gpu=Orin (nvgpu)\n@mem_kb=7801000\n@disk_free_kb=90000000\n@systemd=ja\n@cgroup_memory=ja\n@done=ja",
+  wsl: "@uname=Linux 5.15.167.4-microsoft-standard-WSL2 x86_64\n@os_release=Ubuntu 24.04 LTS\n@mem_kb=16000000\n@bits=64\n@done=ja",
+  alt: "@uname=Linux 6.1 armv7l\n@dt_model=Raspberry Pi 2 Model B Rev 1.1\n@bits=32\n@done=ja",
 };
 
 /** Ein Spiegel aus Attrappen: nur die Katalogprofile, nur das Feld, um das es geht. */
@@ -1133,24 +1148,43 @@ check("Die Geräteprofile im Wissen sind vollständig und greifen eindeutig", ()
   return `${profile.length} Blätter`;
 });
 
-check("Urteil über ein Gerät folgt den Blättern, nicht dem Quelltext", () => {
-  // Orin und Thor tragen Arasul, DGX Spark ist angekündigt, ein Mac wird
-  // vorgemerkt. Woher das kommt, steht in den Blättern: nimmt man sie weg,
-  // bleibt nur noch die Regel für alles, wozu es keines gibt.
+check("Das Urteil trennt zwei Fragen: trägt das Gerät Arasul, trägt es lokale KI", () => {
+  // Bis 0.111.0 entschied NVIDIA über beides: ein gewöhnlicher Linux-Server fiel durch, und ein
+  // Orin Nano galt als AGX Orin, weil sein Name das Wort Orin trägt.
   const profile = readProfiles();
   const cases = [
-    ["orin", "supported"],
-    ["thor", "supported"],
-    ["spark", "soon"],
-    ["fremd", "soon"],
-    ["mac", "unsupported"],
-    ["buero", "unsupported"],
+    ["orin", "supported", "yes"],
+    ["thor", "supported", "yes"],
+    ["spark", "adapt", "untried"],
+    ["fremd", "fits", "untried"],
+    ["buero", "fits", "no"],
+    ["x86vm", "fits", "no"],
+    ["armvm", "adapt", "no"],
+    ["pi", "adapt", "no"],
+    ["nano", "adapt", "no"],
+    ["mac", "workstation", "no"],
+    ["wsl", "workstation", "no"],
+    ["alt", "unsupported", "no"],
   ];
-  for (const [name, expected] of cases) {
+  for (const [name, expected, ki] of cases) {
     const found = judge(parseProbe(ATTRAPPEN[name]), profile);
     assert(found.verdict === expected, `${name}: ${found.verdict} statt ${expected}`);
-    assert(found.verdictText, "Urteil ohne Satz");
+    assert(found.localAi === ki, `${name}: lokale KI ${found.localAi} statt ${ki}`);
+    assert(found.verdictText && found.localAiText && found.reason, `${name}: Urteil ohne Satz`);
   }
+  assert(judge(parseProbe(ATTRAPPEN.nano), profile).profile === null, "der Orin Nano trifft das Blatt des AGX Orin");
+  // Ein offener Punkt macht aus „passt" den Anpassungsweg, und jeder Punkt trägt seinen Weg heraus.
+  assert(judge(parseProbe(ATTRAPPEN.pi), profile).points.map((p) => p.id).join() === "cgroup_memory", "die fehlende Speichergrenze am Pi wird nicht genannt");
+  const klein = judge(parseProbe(ATTRAPPEN.x86vm.replace("8130000", "2000000").replace("70000000", "9000000").replace("@cores=4", "@cores=1").replace("@systemd=ja", "@systemd=nein")), profile);
+  assert(klein.verdict === "adapt" && klein.points.map((p) => p.id).join() === "cores,memory,disk,systemd", `kleiner Server: ${klein.verdict} ${klein.points.map((p) => p.id)}`);
+  assert(klein.points.every((p) => p.text && p.remedy), "ein Punkt ohne Weg heraus");
+  // Ein AGX Orin mit 32 GB bleibt unterstützt; ob er Modelle trägt, sagt der Katalog nicht.
+  assert(judge(parseProbe(ATTRAPPEN.orin.replace("64348860", "31000000")), profile).localAi === "untried", "ein kleiner AGX Orin bekommt eine Zusage über Modelle");
+  // Mit oder ohne Modelle: ohne Wort des Menschen wie bisher am unterstützten Gerät, sonst ohne.
+  const wahl = (name, schalter) => chooseLocalAi(judge(parseProbe(ATTRAPPEN[name]), profile), schalter);
+  assert(wahl("orin").localAi && !wahl("x86vm").localAi && !wahl("fremd").localAi, "die Vorgabe für lokale KI stimmt nicht");
+  assert(wahl("fremd", { on: true }).localAi && !wahl("orin", { off: true }).localAi, "die Schalter greifen nicht");
+  assert(wahl("x86vm", { on: true }).error && wahl("orin", { on: true, off: true }).error, "ein Schalter ohne Sinn wird angenommen");
   const orin = judge(parseProbe(ATTRAPPEN.orin), profile);
   assert(orin.profile?.id === "orin", "das Blatt steht nicht im Befund");
   assert(orin.reason.includes(".ara/knowledge/devices/orin.md"), `die Begründung nennt das Blatt nicht: ${orin.reason}`);
@@ -1162,10 +1196,10 @@ check("Urteil über ein Gerät folgt den Blättern, nicht dem Quelltext", () => 
   assert(mac.vendor === "Apple", `Hersteller des Macs: ${mac.vendor}`);
   assert(mac.profile === null, "der Mac trifft ein Geräteprofil");
 
-  // Ohne Blätter bleibt die Regel für den Rest: NVIDIA ist angekündigt, sonst
-  // vorgemerkt. Ein Orin ohne sein Blatt ist deshalb nicht mehr unterstützt.
+  // Ohne Blätter bleibt die Regel für den Rest: ein Orin ohne sein Blatt ist ein
+  // ARM-Server, den niemand erprobt hat, und nicht mehr unterstützt.
   const ohne = judge(parseProbe(ATTRAPPEN.orin), []);
-  assert(ohne.verdict === "soon", `ohne Blätter urteilt das Kit ${ohne.verdict} statt soon`);
+  assert(ohne.verdict === "adapt", `ohne Blätter urteilt das Kit ${ohne.verdict} statt adapt`);
   return `${cases.length} Befunde`;
 });
 
@@ -1362,11 +1396,11 @@ check("device.mjs legt die Akte an, urteilt und merkt sich das Gerät", () => {
     assert(run.status === 0, `lokale Prüfung fehlgeschlagen: ${run.stderr || run.stdout}`);
     out = JSON.parse(run.stdout);
     assert(out.transport === "local", "lokaler Umweg bei abgelehntem SSH auf localhost fehlt");
-    assert(["supported", "soon", "unsupported"].includes(out.verdict), `unbekanntes Urteil ${out.verdict}`);
+    assert(["supported", "fits", "adapt", "workstation", "unsupported"].includes(out.verdict), `unbekanntes Urteil ${out.verdict}`);
     assert(out.os && out.os !== "unbekannt", "Betriebssystem nicht erkannt");
     ({ fields } = readFrontmatter(join(ROOT, "devices", names[1], "device.md")));
     assert(fields.ssh === "local" && fields.verdict === out.verdict, "Akte trägt den Befund nicht");
-    assert(fields.verdict === "supported" || /^\d{4}-\d{2}-\d{2}$/.test(fields.noted_on), "nicht unterstütztes Gerät wurde nicht vorgemerkt");
+    assert(["supported", "fits"].includes(fields.verdict) || /^\d{4}-\d{2}-\d{2}$/.test(fields.noted_on), "nicht unterstütztes Gerät wurde nicht vorgemerkt");
     const body = readFileSync(join(ROOT, "devices", names[1], "device.md"), "utf8");
     assert(/## Prüfungen[\s\S]*### .*lokal/.test(body), "Prüfung nicht ins Protokoll geschrieben");
     assert(JSON.parse(readFileSync(stateFile, "utf8")).device === names[1], "Merker nicht gesetzt");
@@ -1406,7 +1440,7 @@ check("Trockenlauf: Thor und DGX Spark laufen ohne Gerät durch", () => {
   try {
     const faelle = [
       { name: "thor", attrappe: "thor", blatt: "thor", katalog: "thor-128", stufe: "emulation", urteil: "supported" },
-      { name: "dgx-spark", attrappe: "spark", blatt: "dgx-spark", katalog: "dgx-spark", stufe: "follow-up", urteil: "soon" },
+      { name: "dgx-spark", attrappe: "spark", blatt: "dgx-spark", katalog: "dgx-spark", stufe: "follow-up", urteil: "adapt" },
     ];
     for (const fall of faelle) {
       const datei = join(work, `${fall.name}.txt`);
@@ -9576,6 +9610,153 @@ await checkAsync("Ohne Browser führt ein Weg zu Mitarbeiter und Freigabe", asyn
   }
 });
 
+await checkAsync("Vom gewöhnlichen Linux-Server bis zum Installer: ohne lokale KI, mit Bericht, wenn es scheitert", async () => {
+  // Der ganze Weg gegen Attrappen: ein Portal, das ein Artefakt liefert, ein ssh, das die Befunde
+  // eines x86-Servers ohne Grafik nennt und jeden anderen Befehl in einem Wegwerfordner ausführt,
+  // und ein Installer, der nur aufschreibt, womit er gerufen wurde.
+  if (WINDOWS) return "übersprungen, die Attrappen für ssh und den Installer brauchen eine POSIX-Shell";
+  const work = mkdtempSync(join(tmpdir(), "ara-server-"));
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const savedState = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  const paket = (name, installer) => {
+    const dir = join(work, name, "arasul");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "arasul-release.json"), JSON.stringify({ fassung: "9.9.9", einstiegspunkt: "install.sh" }));
+    writeFileSync(join(dir, "install.sh"), installer, { mode: 0o755 });
+    const run = spawnSync("tar", ["-czf", join(work, `${name}.tgz`), "-C", join(work, name), "arasul"]);
+    assert(run.status === 0, "das Artefakt ließ sich nicht packen");
+  };
+  const notiz = '#!/bin/sh\n# --ohne-lokale-ki --mit-lokaler-ki\necho "$@" > "$HOME/aufruf"\n';
+  paket("neu", `${notiz}exit 0\n`);
+  paket("kaputt", `${notiz}echo "FEHLER: 10.0.0.9 vm-geheim antwortet nicht"\nexit 7\n`);
+  paket("alt", "#!/bin/sh\ntouch \"$HOME/alt-lief\"\n");
+  let artefakt = "neu";
+  const server = createServer((request, response) => {
+    if (!request.url.startsWith("/api/download")) return response.writeHead(503).end("{}");
+    if (/pruefen=1/.test(request.url)) return response.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true,"artefakt":"bereit"}');
+    response.writeHead(200, { "Content-Type": "application/gzip" });
+    response.end(readFileSync(join(work, `${artefakt}.tgz`)));
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  try {
+    const bin = join(work, "bin");
+    const heim = join(work, "heim");
+    for (const n of [bin, heim, join(work, "devices"), join(work, "customers")]) mkdirSync(n);
+    const code = "ara_" + "5".repeat(32);
+    writeFileSync(join(work, "env"), `ARASUL_BASIS=http://127.0.0.1:${server.address().port}\nARASUL_TOKEN=${code}\n`);
+    ausfuehrbar(
+      join(bin, "ssh"),
+      `#!/bin/sh\nfor last; do :; done\nif [ "$last" = "sh -s" ]; then cat >/dev/null; cat "${join(work, "befunde")}"; exit 0; fi\nHOME="${heim}" exec sh -c "$last"\n`
+    );
+    const env = { ...pfadVorn(bin), ARA_ENV_FILE: join(work, "env"), ARA_DEVICES: join(work, "devices"), ARA_CUSTOMERS: join(work, "customers"), ARA_MIRROR: join(work, "spiegel") };
+    const lauf = (name, attrappe, ...mehr) => {
+      writeFileSync(join(work, "befunde"), ATTRAPPEN[attrappe] + "\n");
+      return toolAsync("device.mjs", ["--host", "10.0.0.9", "--user", "bauer", "--name", name, "--install", "arasul", ...mehr], env);
+    };
+    const aufruf = () => (existsSync(join(heim, "aufruf")) ? readFileSync(join(heim, "aufruf"), "utf8") : "");
+    const akte = (name) => readFrontmatter(join(work, "devices", name, "device.md")).fields;
+
+    // Der gewöhnliche Server: ein Aufruf, ohne Schalter des Menschen, und der Installer hört --ohne-lokale-ki.
+    let run = await lauf("vps", "x86vm");
+    assert(/--ohne-lokale-ki/.test(aufruf()), `der Installer wurde ohne den Schalter gerufen: „${aufruf()}“\n${run.stdout}${run.stderr}`);
+    assert(/noch nicht erprobt/.test(run.stdout), "dass es dort niemand erprobt hat, wird nicht gesagt");
+    assert(akte("vps").ai === "provider" && akte("vps").local_ai === "no" && akte("vps").verdict === "fits", `die Akte trägt die Betriebsart nicht: ${JSON.stringify(akte("vps"))}`);
+    assert(!run.stdout.includes(code), "der Code steht in der Ausgabe");
+
+    // Dasselbe Gerät mit Grafik für Modelle, und der unterstützte Orin.
+    rmSync(join(heim, "aufruf"));
+    run = await lauf("orin", "orin");
+    assert(!aufruf() && /--install docker/.test(run.stderr), "ohne Docker wurde installiert");
+    const mitDocker = (name) => { ATTRAPPEN[`${name}Docker`] = ATTRAPPEN[name].replace("@done", "@docker_bin=/usr/bin/docker\n@docker_server=27\n@done"); return `${name}Docker`; };
+    run = await lauf("orin", mitDocker("orin"));
+    assert(/--mit-lokaler-ki/.test(aufruf()), `der Orin verliert seine Modelle: „${aufruf()}“`);
+
+    // Ein Gerät, das niemand erprobt hat: erst der Weg, dann mit dem ausdrücklichen Schalter.
+    rmSync(join(heim, "aufruf"));
+    run = await lauf("arm", mitDocker("armvm"));
+    assert(run.status !== 0 && !aufruf() && /noch niemand erprobt/.test(run.stderr) && /--untried/.test(run.stderr), `ARM ohne Schalter: ${run.stdout}${run.stderr}`);
+    run = await lauf("arm", mitDocker("armvm"), "--untried");
+    assert(/--ohne-lokale-ki/.test(aufruf()), `ARM mit Schalter kam nicht bis zum Installer: ${run.stdout}${run.stderr}`);
+
+    // Ein Arbeitsplatz wird auch mit Schalter nicht zum Server.
+    rmSync(join(heim, "aufruf"));
+    run = await lauf("windows", mitDocker("wsl"), "--untried");
+    assert(run.status !== 0 && !aufruf() && /--where/.test(run.stderr), "auf einem Arbeitsplatz wurde installiert");
+
+    // Eine Fassung, die den Schalter nicht kennt: Halt, bevor etwas aufs Gerät geht.
+    artefakt = "alt";
+    run = await lauf("vps2", "x86vm");
+    assert(run.status !== 0 && /kennt --ohne-lokale-ki nicht/.test(run.stderr) && !existsSync(join(heim, "alt-lief")), `alte Fassung: ${run.stdout}${run.stderr}`);
+
+    // Es scheitert: Bericht ohne Adresse, Rechnername und Konto, und was schon versucht wurde, bleibt.
+    artefakt = "kaputt";
+    run = await lauf("vps3", "x86vm");
+    const datei = join(work, "devices", "vps3", "installation-report.md");
+    assert(run.status !== 0 && existsSync(datei) && /installation-report\.md/.test(run.stdout), `kein Bericht: ${run.stdout}${run.stderr}`);
+    let bericht = readFileSync(datei, "utf8");
+    assert(/Rückgabecode 7/.test(bericht) && /Ubuntu 24\.04/.test(bericht), `der Bericht sagt nicht, was war:\n${bericht}`);
+    for (const wort of ["10.0.0.9", "vm-geheim", "bauer", code]) assert(!bericht.includes(wort), `„${wort}“ steht im Bericht:\n${bericht}`);
+    appendFileSync(datei, "- IPv6 abgeschaltet, half nicht, zurückgenommen\n");
+    await lauf("vps3", "x86vm");
+    bericht = readFileSync(datei, "utf8");
+    assert(bericht.split("IPv6 abgeschaltet").length === 2, `der zweite Versuch hat den Verlauf verloren oder verdoppelt:\n${bericht}`);
+    return "x86, Orin, ARM, Arbeitsplatz, alte Fassung, gescheitert";
+  } finally {
+    server.close();
+    rmSync(work, { recursive: true, force: true });
+    if (savedState === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, savedState);
+  }
+});
+
+check("Worauf Arasul laufen soll: vier Wege, ehrliche Prüfung, Anfrage erst nach Ansicht", () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-wo-"));
+  try {
+    for (const n of ["devices", "customers"]) mkdirSync(join(work, n));
+    writeFileSync(join(work, "env"), "");
+    const env = { ARA_ENV_FILE: join(work, "env"), ARA_DEVICES: join(work, "devices"), ARA_CUSTOMERS: join(work, "customers") };
+    // /device ohne Akte und --where stellen dieselbe Frage.
+    let run = tool("device.mjs", ["--where", "--json"], "", env);
+    const wo = JSON.parse(run.stdout);
+    assert(wo.dialog.options.map((o) => o.id).join() === "have,rent,buy,arasul", "die vier Wege fehlen");
+    assert(wo.here?.verdict, "der eigene Rechner wurde nicht geprüft");
+    run = tool("device.mjs", [], "", env);
+    assert(run.status === 0 && /Worauf soll Arasul laufen/.test(run.stdout) && /Dieser Rechner/.test(run.stdout), `/device ohne Akte fragt nicht: ${run.stdout}`);
+    for (const id of ["have", "rent", "buy", "arasul"]) {
+      for (const sprache of ["de", "en"]) {
+        run = tool("device.mjs", ["--where", id], "", { ...env, ARA_LANGUAGE: sprache });
+        assert(run.status === 0 && run.stdout.trim().split("\n").length >= 3, `--where ${id} (${sprache}) sagt nichts`);
+      }
+    }
+    assert(tool("device.mjs", ["--where", "mond"], "", env).status !== 0, "eine unbekannte Antwort wird angenommen");
+
+    // Kaufen ohne Gerät geht, und vor der Frage steht, was geprüft ist.
+    run = tool("device.mjs", ["--licence"], "", env);
+    const vorher = run.stdout.indexOf("noch kein Server geprüft");
+    assert(run.status === 0 && vorher > 0 && vorher < run.stdout.indexOf("Welche Stufe passt"), `vor dem Kauf fehlt das Ergebnis der Prüfung:\n${run.stdout}`);
+    if (REFUND) assert(run.stdout.includes(REFUND.de) && run.stdout.indexOf(REFUND.de) < run.stdout.indexOf("Welche Stufe passt"), "die Zusage zur Erstattung steht nicht vor der Frage");
+    mkdirSync(join(work, "devices", "pi"));
+    writeFileSync(join(work, "devices", "pi", "device.md"), "---\nname: pi\nverdict: adapt\narasul: none\n---\n");
+    run = tool("device.mjs", ["--licence"], "", env);
+    assert(/Prüfung, pi: noch nicht erprobt/.test(run.stdout), "das Urteil der Akte steht nicht vor dem Kauf");
+
+    // Die Anfrage: feste Felder, gezeigt, nicht gesendet.
+    const gut = { name: "Eva Muster", email: "eva@example.invalid", company: "Muster GmbH", users: 12, purpose: "Urlaubsantrag", place: "gemietet" };
+    const datei = join(work, "anfrage.json");
+    writeFileSync(datei, JSON.stringify(gut));
+    run = tool("device.mjs", ["--inquiry", datei], "", env);
+    assert(run.status === 0 && /Gesendet ist nichts/.test(run.stdout) && /Firma: Muster GmbH/.test(run.stdout), `die Anfrage wird nicht gezeigt: ${run.stdout}${run.stderr}`);
+    writeFileSync(datei, JSON.stringify({ ...gut, passwort: "x", email: "keine" }));
+    run = tool("device.mjs", ["--inquiry", datei], "", env);
+    assert(run.status !== 0 && /„passwort“ gehört nicht/.test(run.stderr) && /keine E-Mail-Adresse/.test(run.stderr), `fremdes Feld oder falsche Adresse geht durch: ${run.stderr}`);
+    assert(!buildInquiry([]).ok && !buildInquiry({}).ok, "eine leere Anfrage geht durch");
+    assert(/nicht gemessen/.test(failureReport({ found: { points: [], localAi: "no" }, install: { status: 1 }, localAi: false, date: "2026-12-31", kit: "x" })), "ein fehlender Wert wird im Bericht nicht benannt");
+    return "vier Wege in zwei Sprachen, Kauf ohne Gerät, Anfrage";
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 check("Auf einem Gerät ohne Urteil wird nichts installiert", () => {
   const stateFile = join(ROOT, ".ara", "state.json");
   const savedState = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
@@ -9586,7 +9767,7 @@ check("Auf einem Gerät ohne Urteil wird nichts installiert", () => {
     let run = tool("device.mjs", ["--host", "localhost", "--port", "1", "--name", name, "--json"]);
     const lage = JSON.parse(run.stdout);
     run = tool("device.mjs", ["--name", name, "--install", "arasul"]);
-    if (lage.verdict === "supported") return "übersprungen, dieser Rechner ist ein unterstütztes Gerät";
+    if (!["workstation", "unsupported"].includes(lage.verdict)) return "übersprungen, dieser Rechner trägt Arasul";
     assert(run.status !== 0, "auf einem nicht unterstützten Gerät wurde installiert");
     assert(/läuft Arasul nicht/.test(run.stderr), `unerwartete Begründung: ${run.stderr}`);
 

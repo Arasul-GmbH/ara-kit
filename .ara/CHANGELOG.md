@@ -13,6 +13,16 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.112.0 (2026-12-31)
+
+Contract: up to 17
+
+- **Arasul goes onto ordinary Linux servers.** Up to now NVIDIA alone decided. The verdict answers two questions separately: does the device carry Arasul, and does it carry language models itself (`local_ai` in the file)? A 64-bit Linux on x86 fits, with or without graphics, and is installed without local AI, for which the kit passes the installer its switch. If the fetched version does not know it, the kit stops before anything goes onto the device. The Orin Nano no longer counts as an AGX Orin.
+- **`/device` asks where Arasul is going to run.** `--where` checks this computer and lays out the question: a server is there, rent, buy, or through Arasul. A Mac and Windows are workplaces, not servers. For "through Arasul" `--inquiry` builds the inquiry from a fixed list of fields and shows it; it goes out only through the human's mail program. New sheet `.ara/knowledge/server.md`.
+- **Guided adapting instead of an abort.** ARM servers, Raspberry Pi, Orin Nano and announced devices install with `--untried`, and the kit says openly that nobody has tried it. Memory, disk, systemd and memory limits are checked beforehand, each with a remedy. Changes only beside Arasul, never in signed files, licence check or source. If an installation fails, `installation-report.md` lies beside the device file, without address and account.
+- **Buying works without a matching device.** What the check found stands before the question for the stage. Freelancers approved by Arasul get 20 percent, one subscription per customer.
+- **Shorter README for three kinds of people**, freelancer, employee, owner, with the start from the phone; everything else stands in `.ara/knowledge/kit-in-detail.md`.
+
 ## 0.111.0 (2026-12-26)
 
 Contract: up to 17

@@ -92,6 +92,12 @@ heute sagt, schlägt das Kit. Der Weg von der Stufe über die Kasse zum Installa
 **Sag nie „einmalig" und nie „unbefristet".** Arasul wird genutzt, solange das Abo läuft. Fragt jemand,
 was danach ist: 30 Tage voll weiter, dann bleiben die Daten lesbar und lassen sich ausgeben.
 
-**Als Partner schließt du je Kunde ein eigenes Abo ab** und nennst deinem Kunden deinen Preis, nicht
-deinen Einkauf. Sprich vor dem ersten Kunden mit Arasul (<info@arasul.de>) über deine Bedingungen: die
-Weitergabe an Dritte braucht dessen Zustimmung.
+**Du schließt je Kunde ein eigenes Abo ab**, auf den Namen des Kunden, nie eines für mehrere. Als von
+Arasul freigeschalteter Freelancer bekommst du darauf 20 Prozent Rabatt: melde dich vor der Kasse an, sie
+zeigt den ermäßigten Preis. Deinem Kunden nennst du deinen Preis, nicht deinen Einkauf. Freischaltung und
+Zustimmung zur Weitergabe holst du vor dem ersten Kunden: <info@arasul.de>.
+
+**„Welches Gerät brauchen wir?“** Ein gewöhnlicher Linux-Server reicht, ein eigener oder ein gemieteter,
+solange die KI über einen Anbieter läuft. Das Kit prüft ihn, bevor jemand Hardware bezahlt:
+`.ara/knowledge/server.de.md`. Sag offen, wenn so ein Gerät noch niemand erprobt hat, und versprich nie
+„alles bleibt im Haus“, wenn ein externer Anbieter die KI rechnet.

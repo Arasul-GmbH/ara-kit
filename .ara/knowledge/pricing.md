@@ -10,7 +10,7 @@ question.
 
 | What | Where it stands |
 |---|---|
-| Arasul subscription, per stage | `node .ara/tools/device.mjs --licence`, source <https://www.arasul.de/preis>, less what the partner has agreed with Arasul |
+| Arasul subscription, per stage | `node .ara/tools/device.mjs --licence`, source <https://www.arasul.de/preis>, one per customer, less the 20 percent discount for freelancers approved by Arasul |
 | Purchase price of the hardware | Partner portal or dealer, the partner sees their own |
 | The partner's own rates | `business/company.md`, calculation sheet |
 | What this customer needs | `customers/<c>/customer.md` |
@@ -35,7 +35,7 @@ frontmatter, the purchase prices in the table under "Einkaufspreise".
 | Payment terms | the partner | the offer, it stands in the letterhead |
 | Travel | the partner | it falls off the table when calculating |
 | Minimum fee | the partner | small jobs go out below value |
-| Purchase Arasul subscription, monthly, per stage | arasul.de/preis and the agreement with Arasul | the subscription item, the recurring part of Arasul |
+| Purchase Arasul subscription, monthly, per stage | arasul.de/preis less 20 percent, once approved | the subscription item, the recurring part of Arasul |
 | Purchase hardware, per type | Partner portal or dealer | hardware price and margin |
 
 What is there and what is missing:
@@ -71,7 +71,7 @@ each with an open option.
    Say what each one is for, otherwise it feels like a form. Afterwards `rates_asof` to today.
 
 3. **The purchase prices**, in a second round. They have to look those up: the
-   subscription on the price page and in their agreement with Arasul, the hardware at the dealer. If they do not have that at hand right now, that is fine: the own rates stay
+   subscription on the price page less the 20 percent discount, once Arasul has approved them, the hardware at the dealer. If they do not have that at hand right now, that is fine: the own rates stay
    entered anyway, and you say at the end what is therefore not yet possible. One line per
    hardware type they offer. **Guess no purchase price and take none from an old offer.**
 

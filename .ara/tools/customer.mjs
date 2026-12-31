@@ -110,8 +110,8 @@ const DEVICE_STATUS = t(
 );
 
 const VERDICT = t(
-  { supported: "supported", soon: "soon", unsupported: "not supported" },
-  { supported: "unterstützt", soon: "bald", unsupported: "nicht unterstützt" }
+  { supported: "supported", fits: "fits, not tried", adapt: "to be adapted", soon: "announced", workstation: "workplace", unsupported: "not supported" },
+  { supported: "unterstützt", fits: "passt, nicht erprobt", adapt: "mit Anpassung", soon: "angekündigt", workstation: "Arbeitsplatz", unsupported: "nicht unterstützt" }
 );
 
 const RUNSHEET_STATE = t(

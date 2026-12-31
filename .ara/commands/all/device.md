@@ -6,7 +6,8 @@ argument-hint: [<device> or <customer>/<device>]
 Device: **$1**
 
 Read `.ara/knowledge/device.md` and work along it. Knowledge this command loads:
-`.ara/knowledge/device.md`, `.ara/knowledge/security.md`, plus, only after the verdict and
+`.ara/knowledge/device.md`, `.ara/knowledge/security.md`, `.ara/knowledge/server.md` when the server is open
+or untried, plus, only after the verdict and
 only when needed, `.ara/knowledge/remote-access.md`, `.ara/knowledge/boot-and-flash.md`,
 `.ara/knowledge/identify-device.md`, the matching sheet under `.ara/knowledge/devices/`,
 `.ara/knowledge/flash-orin.md` for a Jetson AGX Orin without a Linux,
@@ -22,7 +23,11 @@ under `customers/mueller/devices/zentrale/`, and the customer already exists by 
 (otherwise `/customer` first). No argument: first the marker `.ara/state.json`, then the
 existing files. If there is exactly one, take it. Otherwise ask through the interview tool.
 
-**First, always:**
+**No device yet, or a new one:** `node .ara/tools/device.mjs --where` checks this computer and lays out the
+question where Arasul is going to run: a server is there, rent, buy, or through Arasul. Ask it that way,
+also when this computer would do, then `--where <answer>`. Procedure in `.ara/knowledge/server.md`.
+
+**With a device, always first:**
 
 ```
 node .ara/tools/device.mjs --name <device>
@@ -36,8 +41,8 @@ created over HTTPS, without an invented name. What you do not know of that, you 
 the tool, not afterwards.
 
 The tool creates the file, checks SSH, recognises hardware and system, finds Docker,
-Ollama and traces of Arasul and delivers the verdict: **supported**, **soon** or **not
-supported, we note it down**. It only reads. Say the result in three lines and the next
+Ollama and traces of Arasul and answers two questions: does the device carry Arasul, and does it carry
+language models itself. It only reads. Say the result in three lines and the next
 step it names.
 
 **Recognition needs no prior knowledge, and you supply none.** The tool reads what the
@@ -60,9 +65,10 @@ what the kit would say about a device they do not own yet.
 a level 2 intervention: name intent, target and way back, have it confirmed, then call it.
 Linux only.
 
-**Installing Arasul** works with `--install arasul`, on a supported device that has none
-yet. For that it needs an installation code, and **there is no command for buying it**: the way
-hangs here. If the verdict is supported, nothing of Arasul runs and no code is stored, the tool
+**Installing Arasul** works with `--install arasul`, on a device whose verdict allows it and that has none
+yet; on one nobody has tried only with `--untried`, along `.ara/knowledge/server.md`, "Adapting". Without
+suitable graphics it installs without language models, and that is no fault. For that it needs an installation code, and **there is no command for buying it**: the way
+hangs here. If the verdict allows it, nothing of Arasul runs and no code is stored, the tool
 lays out the finished question under "Buying Arasul": the three stages of the subscription with
 price and user limit, one recommended, and "I already have a code". Ask it that way through the
 interview tool. You name prices only the way the tool prints them. **A stage:**
@@ -138,7 +144,7 @@ employees and permissions live anyway. Read the third way out instead of asking 
 password nobody has. Rolling out apps does not hang on it, that is what the kit key is
 for.
 
-**Without Arasul it ends here, and helpfully.** The tool closes by itself with what Arasul
+**On a computer that does not carry Arasul it closes helpfully.** The tool closes by itself with what Arasul
 would bring, which devices carry it and a calm sentence on the licence. Pass that on and add
 nothing to it. If the human then asks about Arasul, answer them: that needs no device, and
 `.ara/knowledge/extensions.md` is there for it, for a partner the skill `sales` too. Where the answer would be a product value you

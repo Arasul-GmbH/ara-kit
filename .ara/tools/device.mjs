@@ -11,6 +11,11 @@
  *   node .ara/tools/device.mjs --name orin --install arasul --net-name werk2
  *   node .ara/tools/device.mjs --name orin --install arasul --despite-traces
  *   node .ara/tools/device.mjs --name orin --install arasul --keep-ssh   leave SSH and firewall as they are
+ *   node .ara/tools/device.mjs --name vps --install arasul --no-local-ai   without language models on the device; --local-ai with them
+ *   node .ara/tools/device.mjs --name pi --install arasul --untried   on a device nobody has tried yet
+ *   node .ara/tools/device.mjs --where                            where Arasul is going to run: checks this computer, lays out the question
+ *   node .ara/tools/device.mjs --where rent                       what follows from the answer: have, rent, buy, arasul
+ *   node .ara/tools/device.mjs --inquiry business/inquiry.json    the inquiry "through Arasul", shown and not sent; --open for the mail program
  *
  *   As administrator, over HTTPS, without SSH. Every line takes the same login switches:
  *   --password-ref <NAME> (the entry with the password, otherwise the start password),
@@ -118,6 +123,11 @@
  *   node .ara/tools/device.mjs --name orin --install arasul --net-name werk2
  *   node .ara/tools/device.mjs --name orin --install arasul --despite-traces
  *   node .ara/tools/device.mjs --name orin --install arasul --keep-ssh   SSH und Firewall lassen, wie sie sind
+ *   node .ara/tools/device.mjs --name vps --install arasul --no-local-ai   ohne Sprachmodelle am Gerät; --local-ai mit
+ *   node .ara/tools/device.mjs --name pi --install arasul --untried   auf einem Gerät, das noch niemand erprobt hat
+ *   node .ara/tools/device.mjs --where                            worauf Arasul laufen soll: prüft diesen Rechner, legt die Frage hin
+ *   node .ara/tools/device.mjs --where rent                       was aus der Antwort folgt: have, rent, buy, arasul
+ *   node .ara/tools/device.mjs --inquiry business/inquiry.json    die Anfrage „Über Arasul", gezeigt und nicht gesendet; --open für das Mailprogramm
  *
  *   Als Administrator, über HTTPS, ohne SSH. Jede Zeile nimmt dieselben Anmelde-Schalter:
  *   --password-ref <NAME> (der Eintrag mit dem Passwort, sonst das Startpasswort),
@@ -211,7 +221,9 @@ import { appendFileSync, closeSync, existsSync, fstatSync, readFileSync, writeFi
 import { homedir, userInfo } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import {
+  INSTALLABLE_VERDICTS,
   PROBE,
+  UNTRIED_VERDICTS,
   VERDICTS,
   arasulRunning,
   deployKeyName,
@@ -248,10 +260,12 @@ import { CONTRACT_PATH, catchUpLines, checkVersion } from "./lib/contract.mjs";
 import { TOKEN_FIELDS, loginBody, loginSpec, pickToken } from "./lib/session.mjs";
 import { cloudLines, inCloud, stopInCloud } from "./lib/cloud.mjs";
 import { PLANS, checkoutUrl, planById } from "./lib/plans.mjs";
+import { adaptationLines, answerLines, buildInquiry, chooseLocalAi, failureReport, giveUpLines, inquiryLines, needsLine, providerLine, whereDialog, whereLines } from "./lib/server.mjs";
 import {
   BUY_URL,
   CODE_HOLDS,
   STORE_CALL,
+  beforeBuyingLines,
   buyLines,
   checkToken,
   checkoutLines,
@@ -281,6 +295,7 @@ import {
   keyLogin,
   licenceRunner,
   listKeys,
+  localAiOption,
   movePort,
   releaseData,
   revokeKey,
@@ -306,7 +321,7 @@ const SERVICES = ["docker", "ollama"];
 const codeQuestion = () =>
   [
     t("Installing Arasul needs an installation code, and none is stored.", "Für die Installation von Arasul braucht es einen Installationscode, und es ist keiner hinterlegt."),
-    ...buyLines(peopleOnFile(customer)),
+    ...buyLines(peopleOnFile(customer), found),
   ].join("\n");
 
 helpOnly(import.meta.url);
@@ -378,7 +393,7 @@ async function licencePath() {
   // Für wie viele Menschen: beim einen passenden Kundengerät aus dessen Akte, sonst aus dem Profil.
   const client = customer || (targets.length === 1 ? targets[0].customer : null) || null;
   const people = peopleOnFile(client);
-  const result = { stored, buy_url: BUY_URL, dialog: purchaseDialog(people), devices, targets, checked: null, stored_in: null };
+  const result = { stored, buy_url: BUY_URL, dialog: purchaseDialog(people), before: beforeBuyingLines(), devices, targets, checked: null, stored_in: null };
 
   if (arg.stage) {
     const plan = planById(str(arg.stage));
@@ -422,10 +437,10 @@ async function licencePath() {
     if (!targets.length) {
       return [
         t(
-          "No file of a supported device without Arasul lies here yet. Create one first: /device <name>, " +
-            "with address and login name. The verdict says whether Arasul runs on it.",
-          "Es liegt noch keine Akte eines unterstützten Geräts ohne Arasul hier. Leg erst eine an: /device <name>, " +
-            "mit Adresse und Anmeldename. Das Urteil sagt, ob Arasul darauf läuft."
+          "No file of a server Arasul can go onto lies here yet. Create one first: /device <name>, " +
+            "with address and login name. The verdict says whether Arasul runs on it. No server yet: node .ara/tools/device.mjs --where",
+          "Es liegt noch keine Akte eines Servers hier, auf den Arasul kann. Leg erst eine an: /device <name>, " +
+            "mit Adresse und Anmeldename. Das Urteil sagt, ob Arasul darauf läuft. Noch kein Server: node .ara/tools/device.mjs --where"
         ),
       ];
     }
@@ -485,6 +500,61 @@ if (wantsLicence && (arg.store || arg.stage || arg.buy || !str(arg.name))) {
   await licencePath();
   process.exit(0);
 }
+
+// --- Worauf Arasul laufen soll -------------------------------------------------
+
+/** Der Rechner, auf dem das Kit läuft. Unter Windows ohne sh bleibt er ungeprüft. */
+function checkHere() {
+  const local = spawnSync("sh", ["-s"], { input: PROBE, encoding: "utf8" });
+  const facts = parseProbe(local.stdout);
+  return facts.uname ? judge(facts, readProfiles()) : null;
+}
+
+/** Die Frage nach dem Server, und was aus der Antwort folgt. Schreibt nichts. */
+function wherePath() {
+  const answer = str(arg.where);
+  if (answer) {
+    const lines = answerLines(answer);
+    if (!lines) fail(t(`--where knows ${whereDialog().options.map((o) => o.id).join(", ")}, not "${answer}".`, `--where kennt ${whereDialog().options.map((o) => o.id).join(", ")}, nicht „${answer}“.`));
+    if (arg.json) console.log(JSON.stringify({ answer, lines }, null, 2));
+    else console.log(lines.map((line) => `- ${line}`).join("\n"));
+    return;
+  }
+  // In der Cloud ist „dieser Rechner“ einer von Anthropic, und über ihn ist nichts zu sagen.
+  const found = inCloud() ? null : checkHere();
+  const known = knownDevices().map((d) => d.place);
+  if (arg.json) {
+    console.log(JSON.stringify({ here: found && { ...found, profile: found.profile?.id || null }, known, dialog: whereDialog(), needs: needsLine() }, null, 2));
+    return;
+  }
+  console.log([...whereLines(found, { known }), ...(inCloud() ? ["", ...cloudLines()] : [])].join("\n"));
+}
+
+/** Die Anfrage „Über Arasul“: prüfen, zeigen, auf Wunsch ins Mailprogramm. Gesendet wird hier nichts. */
+function inquiryPath() {
+  const source = str(arg.inquiry);
+  if (!source || !existsSync(source)) fail(t("The answers are missing: --inquiry business/inquiry.json", "Die Antworten fehlen: --inquiry business/inquiry.json"));
+  let answers;
+  try {
+    answers = JSON.parse(readFileSync(source, "utf8"));
+  } catch {
+    fail(t(`${source} is not readable as JSON.`, `${source} ist nicht als JSON lesbar.`));
+  }
+  const inquiry = buildInquiry(answers);
+  if (!inquiry.ok) fail([t("The inquiry is not complete:", "Die Anfrage ist nicht vollständig:"), ...inquiry.problems.map((p) => `- ${p}`)].join("\n"));
+  const opened = arg.open ? openInBrowser(inquiry.mailto) : null;
+  if (arg.json) console.log(JSON.stringify({ ...inquiry, opened, sent: false }, null, 2));
+  else console.log(inquiryLines(inquiry, { opened }).join("\n"));
+}
+
+if (arg.where) {
+  wherePath();
+  process.exit(0);
+}
+if (arg.inquiry) {
+  inquiryPath();
+  process.exit(0);
+}
 if (!dryRun) stopInCloud({ json: Boolean(arg.json) });
 
 // --- Welche Akte -------------------------------------------------------------
@@ -514,18 +584,18 @@ if (!name) {
       console.log(JSON.stringify({ devices: listDevices(null), customers: Object.fromEntries(listCustomers().map((c) => [c, listDevices(c)])) }, null, 2));
       process.exit(0);
     }
+    // Noch keine Akte und kein Name: dann ist die erste Frage nicht die Adresse, sondern worauf.
+    if (!lines.length) {
+      wherePath();
+      process.exit(0);
+    }
     console.log(
-      lines.length
-        ? t(
-            `Which device? ${lines.join(". ")}. Name it with --name <name>.`,
-            `Welches Gerät? ${lines.join(". ")}. Angeben mit --name <name>.`
-          )
-        : t(
-            "No device file yet. The first time: node .ara/tools/device.mjs --host <address> --name <name>",
-            "Noch keine Geräteakte. Beim ersten Mal: node .ara/tools/device.mjs --host <adresse> --name <name>"
-          )
+      t(
+        `Which device? ${lines.join(". ")}. Name it with --name <name>. A new one: node .ara/tools/device.mjs --where`,
+        `Welches Gerät? ${lines.join(". ")}. Angeben mit --name <name>. Ein neues: node .ara/tools/device.mjs --where`
+      )
     );
-    process.exit(lines.length ? 1 : 0);
+    process.exit(1);
   }
 }
 if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
@@ -1917,13 +1987,13 @@ async function installArasul() {
   // Der Netzname wird vor dem Download geprüft. Ein Tippfehler soll nicht erst
   // auffallen, wenn das Artefakt schon am Gerät liegt.
   const net = netName();
-  if (found.verdict !== "supported") {
+  if (!INSTALLABLE_VERDICTS.includes(found.verdict)) {
     fail(
       t(
         `Arasul does not run on this device: ${found.reason}. Verdict: ${found.verdictText}.\n` +
-          "It is noted down in the file, nothing gets installed.",
+          "It is noted down in the file, nothing gets installed. Which server instead: node .ara/tools/device.mjs --where",
         `Auf diesem Gerät läuft Arasul nicht: ${found.reason}. Urteil: ${found.verdictText}.\n` +
-          "Vorgemerkt ist es in der Akte, installiert wird nichts."
+          "Vorgemerkt ist es in der Akte, installiert wird nichts. Welcher Server stattdessen: node .ara/tools/device.mjs --where"
       )
     );
   }
@@ -1954,6 +2024,10 @@ async function installArasul() {
       )
     );
   }
+  const untried = UNTRIED_VERDICTS.includes(found.verdict);
+  if (untried && !arg.untried) fail(adaptationLines(found, { call: where }).join("\n"));
+  const choice = chooseLocalAi(found, { on: Boolean(arg["local-ai"]), off: Boolean(arg["no-local-ai"]) });
+  if (choice.error) fail(choice.error);
   if (svc.docker.state === "missing") {
     fail(
       t(
@@ -1976,6 +2050,14 @@ async function installArasul() {
   }
   if (!hasSecret("ARASUL_TOKEN")) fail(codeQuestion());
 
+  if (found.verdict !== "supported") {
+    console.log(
+      t(
+        `Said openly: ${VERDICTS[found.verdict]}. ${found.reason}. If it does not work out, the kit writes a report.`,
+        `Offen gesagt: ${VERDICTS[found.verdict]}. ${found.reason}. Klappt es nicht, schreibt das Kit einen Bericht.`
+      )
+    );
+  }
   console.log(
     t(
       "Fetching the installer, with the stored installation code. The mirror comes into being right now.",
@@ -2000,6 +2082,9 @@ async function installArasul() {
     );
   }
 
+  const ai = localAiOption(entry, choice.localAi);
+  if (!ai.ok) fail(ai.reason);
+
   const state = fetched.state || {};
   const target = installTarget(state.version);
   console.log(t(`Pushing the artifact to ${label}, to ${target} ...`, `Artefakt an ${label} schieben, nach ${target} ...`));
@@ -2014,7 +2099,7 @@ async function installArasul() {
   }
 
   const secret = startPassword(startRef);
-  const command = installCommand(entry, { password: secret.password, netName: net, keepSsh });
+  const command = installCommand(entry, { password: secret.password, netName: net, keepSsh, option: ai.option });
   // Die Härtung wird angesagt, bevor der Installer läuft, mit dem Port aus dem
   // Artefakt, das gerade geholt wurde. Am Orin lag SSH nach einem Durchlauf
   // sieben Minuten auf dem neuen Port, und vorher hatte niemand davon gehört.
@@ -2054,6 +2139,7 @@ async function installArasul() {
     sshPort: step.sshPort,
     keepSsh,
     model: step.model,
+    localAi: choice.localAi,
     // Brach er ab, weil schon Daten des Projekts am Gerät liegen, steht hier,
     // welche und welche Wege er selbst nennt. Sonst null.
     existing: step.status === 0 ? null : existingData(step.output),
@@ -2124,6 +2210,24 @@ if (wantsArasul) {
           "lies die letzte Ausgabe, behebe die Ursache und ruf denselben Befehl noch einmal auf."
       )
     );
+  }
+  if (!arasul.ok) {
+    // Der Bericht liegt beim Gerät, wird bei jedem Versuch neu geschrieben und geht nirgends hin.
+    const report = join(dir, "installation-report.md");
+    const mask = (text) => {
+      let out = scrub(text);
+      for (const [value, word] of [[host, "<adresse>"], [facts.hostname, "<rechner>"], [user, "<konto>"]]) {
+        if (value && value.length > 2) out = out.split(value).join(word);
+      }
+      return out;
+    };
+    const steps = existsSync(report) ? readFileSync(report, "utf8").split(/^## (?:What was tried|Was versucht wurde)\n+/m)[1] : "";
+    const fresh = failureReport({ found, install: arasul, localAi: arasul.localAi, date: today(), kit: readFileSync(join(ROOT, ".ara", "VERSION"), "utf8").trim(), mask });
+    // Was schon versucht wurde, bleibt stehen: es ist der Teil, den nur der Mensch und Ara kennen.
+    ensureDir(dir);
+    writeFileSync(report, steps ? fresh.replace(/<!--[^>]*-->\n*$/, steps) : fresh);
+    arasul.report = relative(ROOT, report);
+    console.log(`\n${giveUpLines(arasul.report, { untried: found.verdict !== "supported" }).join("\n")}`);
   }
   // Die Härtung kann SSH auf einen anderen Port gelegt haben. Der Installer
   // meldet ihn in `ARASUL_SSH_PORT=`, und ab hier geht alles darüber: die
@@ -2300,6 +2404,7 @@ if (known) {
     arch: found.arch,
     hostname: facts.hostname || existing.hostname || "",
     verdict: found.verdict,
+    local_ai: found.localAi,
     docker: svc.docker.state,
     ollama: svc.ollama.state,
     arasul: svc.arasul.state,
@@ -2308,7 +2413,7 @@ if (known) {
   // führt. Sonst wäre es eine Zusage über Modell, Engine und Speicherbudget, die
   // niemand nachlesen kann: die Leistungsbeschreibung liest genau dieses Feld.
   if (platform.id && verification.level) changes.profile = platform.id;
-  if (found.verdict !== "supported" && !existing.noted_on) changes.noted_on = today();
+  if (!["supported", "fits"].includes(found.verdict) && !existing.noted_on) changes.noted_on = today();
   if (!existing.status || existing.status === "planned") changes.status = "delivered";
 }
 // Die Geheimnisse liegen in der Ablage, die Akte trägt nur ihre Namen.
@@ -2332,6 +2437,7 @@ if (arasul) {
   changes.status = arasul.ok && arasulRunning(svc.arasul.state) ? "installed" : "installing";
 }
 if (arasul?.ok) {
+  changes.ai = arasul.localAi ? "local" : "provider";
   changes.net_name = arasul.netName;
   // Ein frisch installiertes Gerät trägt ein Zertifikat aus seiner eigenen
   // Geräte-CA. Ohne diesen Eintrag scheiterte am 28.08.2026 der erste Aufruf
@@ -2441,7 +2547,7 @@ const entry = [
   known
     ? `Hardware: ${found.hardware}. System: ${found.os} (${found.arch}). ` +
       `Docker: ${svc.docker.text}. Ollama: ${svc.ollama.text}. Arasul: ${svc.arasul.text}. ` +
-      `Urteil: ${found.verdictText} (${found.reason}).`
+      `Urteil: ${found.verdictText} (${found.reason}). Lokale KI: ${found.localAiText}.`
     : `Keine Verbindung. ${run.message || ""}`.trim(),
   // Profil, Stand, Quelle und Verifikationsstand gehören ins Protokoll und
   // nicht nur auf den Bildschirm: in einem halben Jahr soll nachlesbar sein,
@@ -2520,8 +2626,8 @@ const where = `${customer ? `--customer ${customer} ` : ""}--device ${name}`;
 function buyStep() {
   purchase = true;
   return t(
-    "Arasul fits this device, and no installation code is stored. Ask the question under „Buying Arasul“ below through the interview tool. No means: it stays noted here, nothing else happens.",
-    "Auf dieses Gerät passt Arasul, und es ist kein Installationscode hinterlegt. Stell die Frage unter „Arasul kaufen“ weiter unten über das Interview-Werkzeug. Nein heißt: es bleibt hier vermerkt, sonst passiert nichts."
+    "Arasul can go onto this device, and no installation code is stored. Ask the question under „Buying Arasul“ below through the interview tool. No means: it stays noted here, nothing else happens.",
+    "Auf dieses Gerät kann Arasul, und es ist kein Installationscode hinterlegt. Stell die Frage unter „Arasul kaufen“ weiter unten über das Interview-Werkzeug. Nein heißt: es bleibt hier vermerkt, sonst passiert nichts."
   );
 }
 
@@ -2629,7 +2735,8 @@ function nextSteps() {
         )
       );
     }
-    if (found.verdict === "supported" && svc.arasul.state !== "running" && !hasSecret("ARASUL_TOKEN")) {
+    if (UNTRIED_VERDICTS.includes(found.verdict)) steps.push(adaptationLines(found, { call: `node .ara/tools/device.mjs --name ${name}` }).join(" "));
+    if (INSTALLABLE_VERDICTS.includes(found.verdict) && svc.arasul.state !== "running" && !hasSecret("ARASUL_TOKEN")) {
       steps.push(buyStep());
     }
     return steps;
@@ -2668,26 +2775,15 @@ function nextSteps() {
       )
     );
   }
-  if (found.verdict === "unsupported") {
+  if (!INSTALLABLE_VERDICTS.includes(found.verdict) && !arasulRunning(svc.arasul.state)) {
     // Was Arasul brächte, steht im Abschlussblock und nicht auch noch hier:
     // zweimal derselbe Satz liest sich wie ein Verkaufsgespräch.
     steps.push(
       t(
-        `Noted in the file since ${changes.noted_on || existing.noted_on}. Without Arasul it ends here, ` +
-          "and the rest of the kit works on this computer.",
-        `Vorgemerkt in der Akte seit ${changes.noted_on || existing.noted_on}. Ohne Arasul endet es hier, ` +
-          "und der Rest des Kits läuft auf diesem Rechner."
-      )
-    );
-  } else if (found.verdict === "soon") {
-    steps.push(
-      t(
-        `Noted in the file since ${changes.noted_on || existing.noted_on}. As soon as the mirror carries a profile for this ` +
-          "hardware (node .ara/tools/mirror.mjs), it continues. Until then: harden access along " +
-          ".ara/knowledge/remote-access.md.",
-        `Vorgemerkt in der Akte seit ${changes.noted_on || existing.noted_on}. Sobald der Spiegel ein Profil für diese ` +
-          "Hardware führt (node .ara/tools/mirror.mjs), geht es weiter. Bis dahin: Zugang härten nach " +
-          ".ara/knowledge/remote-access.de.md."
+        `Noted in the file since ${changes.noted_on || existing.noted_on}. Everything in the kit except installing works on this computer. ` +
+          "Where Arasul is to run instead, ask that now: node .ara/tools/device.mjs --where",
+        `Vorgemerkt in der Akte seit ${changes.noted_on || existing.noted_on}. Alles im Kit außer der Installation läuft auf diesem Rechner. ` +
+          "Worauf Arasul stattdessen laufen soll, frag jetzt: node .ara/tools/device.mjs --where"
       )
     );
   } else if (arasulRunning(svc.arasul.state)) {
@@ -2756,11 +2852,17 @@ function nextSteps() {
       // einem frischen Gerät liege kein Modell, und der Mensch sollte es in der
       // Oberfläche ein zweites Mal anstoßen. Jetzt gilt, was die Zeile sagt;
       // welches Modell es ist, steht in ihr, nicht in diesem Satz.
-      if (arasul?.ok) steps.push(modelStep(arasul.model));
+      if (arasul?.ok) steps.push(arasul.localAi ? modelStep(arasul.model) : providerLine());
+      else if (existing.ai === "provider") steps.push(providerLine());
       steps.push(t(`Running operation: /maintain ${place}.`, `Laufender Betrieb: /maintain ${place}.`));
     }
   } else if (!hasSecret("ARASUL_TOKEN")) {
+    if (UNTRIED_VERDICTS.includes(found.verdict)) steps.push(adaptationLines(found, { call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}` }).join(" "));
     steps.push(buyStep());
+  } else if (arasul && !arasul.ok && arasul.report && !arasul.existing) {
+    steps.push(giveUpLines(arasul.report, { untried: found.verdict !== "supported" }).join(" "));
+  } else if (UNTRIED_VERDICTS.includes(found.verdict) && !arasul) {
+    steps.push(adaptationLines(found, { call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}` }).join(" "));
   } else if (arasul?.existing) {
     steps.push(existingLines(arasul.existing).join(" "));
   } else {
@@ -2788,7 +2890,8 @@ function nextSteps() {
         hardeningNotice({ keepSsh, port: hardeningPort() })
     );
   }
-  const missing = SERVICES.filter((w) => svc[w].state === "missing");
+  // Ollama nur dort, wo eine Grafik dafür da ist: ohne sie wäre es ein Vorschlag, der nichts bringt.
+  const missing = SERVICES.filter((w) => svc[w].state === "missing" && (w !== "ollama" || found.localAi !== "no"));
   if (missing.length && /linux/i.test(facts.uname || "")) {
     steps.push(
       t("Optional, after a confirmation: ", "Optional, nach Bestätigung: ") +
@@ -2811,7 +2914,7 @@ const steps = nextSteps();
  * einen ruhigen Satz zur Lizenz. Danach ist Schluss.
  */
 function closingLines() {
-  if (found.verdict !== "unsupported") return [];
+  if (INSTALLABLE_VERDICTS.includes(found.verdict)) return [];
   const carriers = supportedDevices(profiles);
   // Das Blatt zum Verkaufen gehört dem Partner: im Firmenzweig räumt /init es
   // weg, und ein Verweis darauf ginge ins Leere.
@@ -2825,7 +2928,9 @@ function closingLines() {
       `Arasul läuft auf diesem Rechner nicht. ${ARASUL_SENTENCE}`
     ),
     "",
-    t("Which devices carry it, according to the sheets in the kit:", "Welche Geräte es tragen, nach den Blättern im Kit:"),
+    needsLine(),
+    "",
+    t("With language models on the device, according to the sheets in the kit:", "Mit Sprachmodellen am Gerät, nach den Blättern im Kit:"),
     "",
     ...carriers.map(
       (device) =>
@@ -2950,6 +3055,9 @@ if (arg.json) {
               keep_ssh: Boolean(arasul.keepSsh),
               // Was der Installer zum Standardmodell gesagt hat. `null`: nichts.
               model: arasul.model || null,
+              local_ai: arasul.localAi,
+              // Nach einem gescheiterten Lauf: wo der Bericht liegt.
+              report: arasul.report || null,
             }
           : null,
         deploy_key: deployKey
@@ -2969,7 +3077,7 @@ if (arg.json) {
           ? { device: contractState.version.device, kit: contractState.version.kit, ok: contractState.version.ok }
           : null,
         next: steps,
-        licence: { token_stored: hasSecret("ARASUL_TOKEN"), buy_url: BUY_URL, store_call: STORE_CALL, dialog: purchase ? purchaseDialog(peopleOnFile(customer)) : null },
+        licence: { token_stored: hasSecret("ARASUL_TOKEN"), buy_url: BUY_URL, store_call: STORE_CALL, dialog: purchase ? purchaseDialog(peopleOnFile(customer)) : null, before: purchase ? beforeBuyingLines(found) : null },
         closing: closingLines().filter((line) => line && !line.startsWith("#")),
       },
       null,
@@ -3035,6 +3143,8 @@ if (known) {
         ]
       : []),
     "",
+    t(`- Local AI (language models on the device): ${found.localAiText}`, `- Lokale KI (Sprachmodelle am Gerät): ${found.localAiText}`),
+    "",
     t(`**Verdict: ${VERDICTS[found.verdict]}.** ${found.reason}.`, `**Urteil: ${VERDICTS[found.verdict]}.** ${found.reason}.`)
   );
 }
@@ -3043,7 +3153,7 @@ if (licenceState) {
   lines.push("", t("## Licence", "## Lizenz"), "", ...unlockLines(licenceState, { place, again: unlockCall }));
 }
 lines.push("", t("## Next steps", "## Nächste Schritte"), "", ...steps.map((s) => `- ${s}`));
-if (purchase) lines.push("", t("## Buying Arasul", "## Arasul kaufen"), "", ...buyLines(peopleOnFile(customer)));
+if (purchase) lines.push("", t("## Buying Arasul", "## Arasul kaufen"), "", ...buyLines(peopleOnFile(customer), found));
 lines.push(...closingLines());
 console.log(lines.join("\n"));
 process.exit(code);

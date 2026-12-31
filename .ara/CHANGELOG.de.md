@@ -15,6 +15,16 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.112.0 (2026-12-31)
+
+Contract: up to 17
+
+- **Arasul geht auf gewöhnliche Linux-Server.** Bisher entschied allein NVIDIA. Das Urteil beantwortet zwei Fragen getrennt: Trägt das Gerät Arasul, und trägt es selbst Sprachmodelle (`local_ai` in der Akte)? Ein 64-Bit-Linux auf x86 passt, mit oder ohne Grafik, und wird ohne lokale KI installiert, dafür gibt das Kit dem Installer seinen Schalter mit. Kennt die geholte Fassung ihn nicht, hält das Kit an, bevor etwas aufs Gerät geht. Der Orin Nano gilt nicht mehr als AGX Orin.
+- **`/device` fragt, worauf Arasul laufen soll.** `--where` prüft diesen Rechner und legt die Frage hin: ein Server ist da, mieten, kaufen, oder über Arasul. Mac und Windows sind Arbeitsplätze, keine Server. Für „über Arasul“ macht `--inquiry` die Anfrage aus einer festen Feldliste und zeigt sie; hinaus geht sie nur über das Mailprogramm des Menschen. Neues Blatt `.ara/knowledge/server.de.md`.
+- **Geführte Anpassung statt Abbruch.** ARM-Server, Raspberry Pi, Orin Nano und angekündigte Geräte installieren mit `--untried`, und das Kit sagt offen, dass es dort niemand erprobt hat. Speicher, Platte, systemd und Speichergrenzen werden vorher geprüft, je mit einem Weg heraus. Geändert wird nur neben Arasul, nie in signierten Dateien, Lizenzprüfung oder Quelltext. Scheitert eine Installation, liegt `installation-report.md` neben der Geräteakte, ohne Adresse und Konto.
+- **Kaufen geht ohne passendes Gerät.** Was die Prüfung ergab, steht vor der Frage nach der Stufe. Von Arasul freigeschaltete Freelancer bekommen 20 Prozent, ein Abo je Kunde.
+- **Kürzere README für drei Zielgruppen**, selbstständig, angestellt, Inhaber, mit dem Start vom Handy; alles Weitere steht in `.ara/knowledge/kit-in-detail.de.md`.
+
 ## 0.111.0 (2026-12-26)
 
 Contract: up to 17

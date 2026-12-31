@@ -8,7 +8,9 @@ arch:                     # Architektur, von device.mjs eingetragen
 profile:                  # Plattformprofil aus dem Katalog. Von device.mjs eingetragen, nur wenn der Spiegel es wirklich führt
 serial:
 status: planned           # planned | delivered | installing | installed | live | retired
-verdict:                  # supported | soon | unsupported, von device.mjs eingetragen
+verdict:                  # supported | fits | adapt | workstation | unsupported, von device.mjs eingetragen
+local_ai:                 # yes | untried | no, ob das Gerät selbst Sprachmodelle trägt, von device.mjs eingetragen
+ai:                       # local | provider, wie Arasul dort installiert wurde, von device.mjs eingetragen
 noted_on:                 # JJJJ-MM-TT. Wann ein nicht unterstütztes Gerät vorgemerkt wurde
 location:                 # Raum, Gebäude
 hostname:

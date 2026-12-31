@@ -10,7 +10,7 @@ teurer als eine Rückfrage.
 
 | Was | Wo es steht |
 |---|---|
-| Arasul-Abo, je Stufe | `node .ara/tools/device.mjs --licence`, Quelle <https://www.arasul.de/preis>, abzüglich dessen, was der Partner mit Arasul vereinbart hat |
+| Arasul-Abo, je Stufe | `node .ara/tools/device.mjs --licence`, Quelle <https://www.arasul.de/preis>, eines je Kunde, abzüglich 20 Prozent Rabatt für von Arasul freigeschaltete Freelancer |
 | Einkaufspreis der Hardware | Partnerportal oder Händler, der Partner sieht seine eigenen |
 | Die eigenen Sätze des Partners | `business/company.md`, Kalkulationsblatt |
 | Was dieser Kunde braucht | `customers/<k>/customer.md` |
@@ -35,7 +35,7 @@ eigenen Sätze im Frontmatter, die Einkaufspreise in der Tabelle unter „Einkau
 | Zahlungsziel | der Partner | das Angebot, es steht im Briefkopf |
 | Anfahrt | der Partner | sie fällt beim Rechnen unter den Tisch |
 | Mindestpauschale | der Partner | kleine Aufträge gehen unter Wert raus |
-| Einkauf Arasul-Abo, monatlich, je Stufe | arasul.de/preis und die Vereinbarung mit Arasul | die Aboposition, der laufende Teil von Arasul |
+| Einkauf Arasul-Abo, monatlich, je Stufe | arasul.de/preis abzüglich 20 Prozent, sobald freigeschaltet | die Aboposition, der laufende Teil von Arasul |
 | Einkauf Hardware, je Typ | Partnerportal oder Händler | Hardwarepreis und Marge |
 
 Was liegt vor und was fehlt:
@@ -73,7 +73,7 @@ Interview-Werkzeug, jede mit einer offenen Möglichkeit.
    Danach `rates_asof` auf heute.
 
 3. **Die Einkaufspreise**, in einer zweiten Runde. Dafür muss er nachsehen: das
-   Abo unter arasul.de/preis und in seiner Vereinbarung mit Arasul, die Hardware beim Händler. Hat er das gerade nicht zur Hand, ist das in Ordnung: die
+   Abo unter arasul.de/preis abzüglich 20 Prozent Rabatt, sobald Arasul ihn freigeschaltet hat, die Hardware beim Händler. Hat er das gerade nicht zur Hand, ist das in Ordnung: die
    eigenen Sätze bleiben trotzdem eingetragen, und du sagst am Ende, was deshalb noch
    nicht geht. Eine Zeile je Hardwaretyp, den er anbietet. **Rate keinen Einkaufspreis
    und übernimm keinen aus einem alten Angebot.**

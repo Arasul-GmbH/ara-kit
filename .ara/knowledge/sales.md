@@ -92,6 +92,12 @@ code".
 **Never say "one-off" and never "unlimited in time".** Arasul is used as long as the subscription runs. If
 somebody asks what comes after: 30 days in full, then the data stays readable and can be exported.
 
-**As a partner you take out one subscription per customer** and name your customer your price, not your
-purchase price. Talk to Arasul (<info@arasul.de>) about your conditions before the first customer: passing it
-on to third parties needs their consent.
+**You take out one subscription per customer**, in the customer's name, and never one for several. As a
+freelancer approved by Arasul you get a 20 percent discount on it: sign in before the checkout, it shows
+the discounted price. You name your customer your price, not your purchase price. Approval and the consent to
+pass Arasul on you ask for before the first customer: <info@arasul.de>.
+
+**"Which device do we need?"** An ordinary Linux server is enough, their own or a rented one, as long as AI
+runs through a provider. The kit checks it before anyone pays for hardware: `.ara/knowledge/server.md`. Say
+openly when nobody has tried such a device yet, and never promise "everything stays in the house" when an
+external provider does the AI.

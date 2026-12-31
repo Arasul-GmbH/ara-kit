@@ -7,9 +7,12 @@
  * bekommt diese Profile hereingereicht. Das Urteil ist damit geräteunabhängig:
  * ein neues Gerät ist ein neues Blatt und keine neue Zeile in diesem Modul.
  *
- * Was hier bleibt, ist die Regel für alles, wozu es kein Blatt gibt: ein Rechner
- * mit NVIDIA-Grafik ist angekündigt, alles andere wird vorgemerkt. Werte für ein
- * Gerät (Modell, Engine, Speicherbudget) stehen weiter nur im Spiegel.
+ * Was hier bleibt, ist die Regel für alles, wozu es kein Blatt gibt. Sie beantwortet
+ * **zwei Fragen getrennt**: Trägt das Gerät Arasul, und trägt es dazu Sprachmodelle am
+ * Gerät (lokale KI)? Das erste hängt an System, Architektur, Speicher und Platte, das
+ * zweite an der Grafik. Bis 0.111.0 entschied allein NVIDIA über beides, und jeder
+ * gewöhnliche Linux-Server fiel durch. Werte für ein Gerät (Modell, Engine,
+ * Speicherbudget) stehen weiter nur im Spiegel.
  */
 
 /**
@@ -37,6 +40,14 @@ command -v nvidia-smi >/dev/null 2>&1 && p gpu "$(nvidia-smi --query-gpu=name --
 command -v lspci >/dev/null 2>&1 && p pci_nvidia "$(lspci 2>/dev/null | grep -i nvidia | head -1)"
 [ -r /proc/meminfo ] && p mem_kb "$(awk '/MemTotal/ {print $2}' /proc/meminfo 2>/dev/null)"
 command -v sysctl >/dev/null 2>&1 && p mem_bytes "$(sysctl -n hw.memsize 2>/dev/null)"
+command -v nproc >/dev/null 2>&1 && p cores "$(nproc 2>/dev/null)"
+if [ "$(uname -s 2>/dev/null)" = Linux ]; then
+  p bits "$(getconf LONG_BIT 2>/dev/null)"
+  if [ -d /run/systemd/system ]; then p systemd ja; else p systemd nein; fi
+  # Ohne diese Speichergrenzen gelten die Grenzen der Container nicht. Beide Fassungen von cgroup.
+  if grep -qw memory /sys/fs/cgroup/cgroup.controllers 2>/dev/null || [ -d /sys/fs/cgroup/memory ]; then p cgroup_memory ja; else p cgroup_memory nein; fi
+  p uid "$(id -u 2>/dev/null)"
+fi
 p disk_free_kb "$(df -k / 2>/dev/null | tail -1 | awk '{print $4}')"
 if command -v docker >/dev/null 2>&1; then
   p docker_bin "$(command -v docker)"
@@ -78,31 +89,146 @@ export function parseProbe(output) {
   return facts;
 }
 
-/** Die drei Urteile, mit dem Satz, der dem Menschen gesagt wird. */
+/**
+ * Die Urteile, mit dem Satz, der dem Menschen gesagt wird.
+ *
+ * `soon` fällt nur noch in den Blättern (`support: soon`) und in Akten, die vor 0.112.0
+ * entstanden sind. Ein Gerät mit so einem Blatt bekommt heute `adapt`: angekündigt oder
+ * nicht, der Weg ist derselbe, und er ist offen statt versperrt.
+ */
 export const VERDICTS = t(
-  { supported: "supported", soon: "soon", unsupported: "not supported, we note it down" },
-  { supported: "unterstützt", soon: "bald", unsupported: "nicht unterstützt, wir merken es vor" }
+  {
+    supported: "supported",
+    fits: "fits, not yet tried on a device like this",
+    adapt: "not tried yet, possible with guided adaptation",
+    soon: "announced, not tried yet",
+    workstation: "a workplace, not a server",
+    unsupported: "does not carry Arasul, we note it down",
+  },
+  {
+    supported: "unterstützt",
+    fits: "passt, an so einem Gerät noch nicht erprobt",
+    adapt: "noch nicht erprobt, mit geführter Anpassung möglich",
+    soon: "angekündigt, noch nicht erprobt",
+    workstation: "ein Arbeitsplatz, kein Server",
+    unsupported: "trägt Arasul nicht, wir merken es vor",
+  }
 );
+
+/** Auf welche Urteile hin eine Installation überhaupt in Frage kommt. */
+export const INSTALLABLE_VERDICTS = Object.freeze(["supported", "fits", "adapt", "soon"]);
+
+/** Diese brauchen den ausdrücklichen Schalter --untried: hier geht jemand als Erster. */
+export const UNTRIED_VERDICTS = Object.freeze(["adapt", "soon"]);
+
+/** Trägt das Gerät Sprachmodelle am Gerät? Die zweite Frage, getrennt von der ersten. */
+export const LOCAL_AI = t(
+  { yes: "yes", untried: "possible, not tried on this hardware", no: "no, AI steps run through a provider of your choice" },
+  { yes: "ja", untried: "möglich, an dieser Hardware nicht erprobt", no: "nein, KI-Schritte laufen über einen Anbieter eurer Wahl" }
+);
+
+/**
+ * Was ein Server ohne lokale KI mitbringen muss. **Vorläufig**: gemessen wurde ein Rechner,
+ * nicht viele, und der Installer prüft am Gerät selbst. Sagt er etwas anderes, gilt er.
+ */
+export const SERVER_NEEDS = Object.freeze({ cores: 2, memoryGb: 4, memoryGoodGb: 8, diskFreeGb: 40, asOf: "2026-12-29" });
+
+/** Ab wieviel gemeinsamem Speicher ein Jetson neben dem System noch ein Modell trägt. */
+const SHARED_MEMORY_FOR_AI_GB = 40;
+
+/**
+ * Was vor einer Installation zu klären ist, je Punkt mit dem Weg heraus.
+ *
+ * Nur Gemessenes: fehlt ein Befund, fehlt der Punkt. Ein Gerät, das nichts über seine
+ * Platte sagt, hat keine zu kleine.
+ */
+export function serverPoints(facts, { memoryGb = null, diskFreeGb = null } = {}) {
+  const points = [];
+  const cores = Number(facts.cores) || null;
+  if (cores && cores < SERVER_NEEDS.cores) {
+    points.push({
+      id: "cores",
+      text: t(`${cores} processor core, ${SERVER_NEEDS.cores} are needed`, `${cores} Prozessorkern, gebraucht werden ${SERVER_NEEDS.cores}`),
+      remedy: t("Give the virtual machine more cores, or take a larger server.", "Der virtuellen Maschine mehr Kerne geben, oder einen größeren Server nehmen."),
+    });
+  }
+  if (memoryGb !== null && memoryGb < SERVER_NEEDS.memoryGb) {
+    points.push({
+      id: "memory",
+      text: t(
+        `${memoryGb} GB memory, at least ${SERVER_NEEDS.memoryGb} are needed, ${SERVER_NEEDS.memoryGoodGb} are better`,
+        `${memoryGb} GB Arbeitsspeicher, gebraucht werden mindestens ${SERVER_NEEDS.memoryGb}, besser ${SERVER_NEEDS.memoryGoodGb}`
+      ),
+      remedy: t("Add memory, or take a larger server.", "Arbeitsspeicher nachrüsten, oder einen größeren Server nehmen."),
+    });
+  }
+  if (diskFreeGb !== null && diskFreeGb < SERVER_NEEDS.diskFreeGb) {
+    points.push({
+      id: "disk",
+      text: t(`${diskFreeGb} GB free on the disk, ${SERVER_NEEDS.diskFreeGb} are needed`, `${diskFreeGb} GB auf der Platte frei, gebraucht werden ${SERVER_NEEDS.diskFreeGb}`),
+      remedy: t(
+        "Look first at what fills the disk, then clear up or enlarge it. A memory card does not last as the disk of a database, take an SSD.",
+        "Erst nachsehen, was die Platte füllt, dann aufräumen oder vergrößern. Eine Speicherkarte hält als Platte einer Datenbank nicht durch, nimm eine SSD."
+      ),
+    });
+  }
+  if (facts.systemd === "nein") {
+    points.push({
+      id: "systemd",
+      text: t("the system does not start its services with systemd", "das System startet seine Dienste nicht mit systemd"),
+      remedy: t("Take a common server system such as Ubuntu Server or Debian. In a container Arasul does not run, only in a machine of its own.", "Ein übliches Serversystem nehmen, etwa Ubuntu Server oder Debian. In einem Container läuft Arasul nicht, nur in einer eigenen Maschine."),
+    });
+  }
+  if (facts.cgroup_memory === "nein") {
+    points.push({
+      id: "cgroup_memory",
+      text: t("the kernel does not limit the memory of containers (cgroup without memory)", "der Kern begrenzt den Speicher von Containern nicht (cgroup ohne memory)"),
+      remedy: t(
+        "Switch the limits on in the boot options of the system and restart. Which line that is, the documentation of the system says; on Raspberry Pi OS it stands in the cmdline.txt of the boot partition.",
+        "Die Grenzen in den Startoptionen des Systems einschalten und neu starten. Welche Zeile das ist, sagt die Dokumentation des Systems; bei Raspberry Pi OS steht sie in der cmdline.txt der Startpartition."
+      ),
+    });
+  }
+  return points;
+}
+
+/** Trägt es lokale KI? Nur nach dem, was das Gerät über seine Grafik sagt. */
+function localAiOf({ facts, profile, nvidia, memoryGb }) {
+  if (!nvidia) return "no";
+  if (profile?.support === "supported") {
+    const min = profile.platform_min_memory_gb;
+    return !min || (memoryGb !== null && memoryGb >= min) ? "yes" : "untried";
+  }
+  // Ein Jetson teilt seinen Speicher zwischen System und Grafik. Ein Orin Nano trägt
+  // Arasul oder ein Modell, nicht beides.
+  const shared = Boolean(facts.tegra || /jetson/i.test(facts.dt_model || ""));
+  if (shared && memoryGb !== null && memoryGb < SHARED_MEMORY_FOR_AI_GB) return "no";
+  return "untried";
+}
 
 /**
  * Hardware und Betriebssystem aus den Befunden, dazu das Urteil.
  *
  * Die Erkennung läuft ohne Vorwissen: sie liest, was das Gerät über sich sagt,
- * und hält es gegen die Profile, die hereingereicht werden. Greift eines, gilt
- * dessen Feld `support`, und das Blatt steht als Begründung dabei. Greift keines,
- * bleibt die Regel für den Rest: NVIDIA-Grafik ist angekündigt, alles andere wird
- * vorgemerkt, damit die Nachfrage in der Akte sichtbar bleibt.
+ * und hält es gegen die Profile, die hereingereicht werden. Sagt ein Blatt
+ * `supported`, gilt das. Sonst entscheidet, was das Gerät ist: ein Mac oder Windows ist
+ * ein Arbeitsplatz, ein 64-Bit-Linux auf x86 passt, jedes andere 64-Bit-Linux bekommt
+ * den geführten Anpassungsweg, und nur der Rest trägt Arasul nicht. Offene Punkte
+ * (Speicher, Platte, systemd) machen aus „passt" ebenfalls den Anpassungsweg.
+ *
+ * `verdict` beantwortet, ob es Arasul trägt, `localAi`, ob es dazu Modelle trägt.
  */
 export function judge(facts, profiles = []) {
   const model = facts.dt_model || facts.dmi_model || facts.hw_model || "";
   const gpu = facts.gpu || facts.pci_nvidia || "";
   const nvidia = Boolean(facts.tegra || gpu || /nvidia/i.test(model));
-  const arch = (facts.uname || "").split(/\s+/).pop() || "";
-  const kernel = (facts.uname || "").split(/\s+/).slice(0, 2).join(" ");
+  const uname = facts.uname || "";
+  const arch = uname.split(/\s+/).pop() || "";
+  const kernel = uname.split(/\s+/).slice(0, 2).join(" ");
 
   let os = facts.os_release || "";
   if (facts.macos) os = `macOS ${facts.macos}`;
-  if (!os && facts.uname) os = facts.uname;
+  if (!os && uname) os = uname;
 
   const memoryGb = facts.mem_kb
     ? Math.round(Number(facts.mem_kb) / 1024 / 1024)
@@ -113,23 +239,46 @@ export function judge(facts, profiles = []) {
 
   const profile = matchProfile(facts, profiles);
   const vendor = vendorOf(facts, profile);
+  const localAi = localAiOf({ facts, profile, nvidia, memoryGb });
+
+  const linux = /^linux\b/i.test(uname);
+  // Das Linux in Windows (WSL) ist ein Windows-Rechner, auch wenn uname Linux sagt.
+  const windows = /microsoft|wsl/i.test(uname) || /^(mingw|msys|cygwin|windows)/i.test(uname);
+  const x86 = /^(x86_64|amd64)$/i.test(arch) && facts.bits !== "32";
+  const arm = /^(aarch64|arm64)$/i.test(arch) && facts.bits !== "32";
+  const points = linux && !windows ? serverPoints(facts, { memoryGb, diskFreeGb }) : [];
 
   let verdict = "unsupported";
-  let reason = t("no NVIDIA hardware recognised", "keine NVIDIA-Hardware erkannt");
-  if (profile) {
-    verdict = profile.support;
+  let reason;
+  if (facts.macos || /^darwin\b/i.test(uname) || windows) {
+    const what = windows ? "Windows" : t("a Mac", "ein Mac");
+    verdict = "workstation";
+    reason = t(
+      `${what} is the place to build from, Arasul runs on a Linux server beside it`,
+      `${what} ist der Platz zum Bauen, Arasul läuft auf einem Linux-Server daneben`
+    );
+  } else if (profile?.support === "supported") {
+    verdict = "supported";
     reason = t(
       `${profile.vendor} ${profile.family} recognised, according to ${profile.sheet}`,
       `${profile.vendor} ${profile.family} erkannt, nach ${profile.sheet}`
     );
-  } else if (nvidia) {
-    // Kein Blatt, aber NVIDIA-Grafik. Angekündigt heißt hier: das Kit hat für
-    // genau dieses Gerät nichts aufgeschrieben, und das ist eine Nachfrage wert.
-    verdict = "soon";
-    reason = t(
-      `NVIDIA hardware recognised (${gpu || facts.tegra || model}), no profile in the kit for it, announced`,
-      `NVIDIA-Hardware erkannt (${gpu || facts.tegra || model}), kein Profil im Kit dafür, angekündigt`
-    );
+  } else if (linux && (x86 || arm)) {
+    const kind = profile
+      ? t(`${profile.vendor} ${profile.family} recognised, according to ${profile.sheet} announced`, `${profile.vendor} ${profile.family} erkannt, nach ${profile.sheet} angekündigt`)
+      : x86
+        ? t("a 64-bit Linux server with x86 processor", "ein 64-Bit-Linux-Server mit x86-Prozessor")
+        : t("a 64-bit Linux server with ARM processor", "ein 64-Bit-Linux-Server mit ARM-Prozessor");
+    verdict = x86 && !profile && !points.length ? "fits" : "adapt";
+    reason = points.length
+      ? t(`${kind}, to be cleared first: ${points.map((p) => p.text).join("; ")}`, `${kind}, vorher zu klären: ${points.map((p) => p.text).join("; ")}`)
+      : verdict === "fits"
+        ? t(`${kind}, the check found nothing in the way`, `${kind}, die Prüfung fand nichts, was im Weg steht`)
+        : t(`${kind}, nobody has tried Arasul on it yet`, `${kind}, darauf hat Arasul noch niemand erprobt`);
+  } else {
+    reason = linux
+      ? t(`the processor (${arch || "unknown"}) has no 64-bit version Arasul is built for`, `für diesen Prozessor (${arch || "unbekannt"}) gibt es keine 64-Bit-Fassung von Arasul`)
+      : t("no 64-bit Linux recognised", "kein 64-Bit-Linux erkannt");
   }
 
   return {
@@ -146,6 +295,9 @@ export function judge(facts, profiles = []) {
     verdict,
     verdictText: VERDICTS[verdict],
     reason,
+    points,
+    localAi,
+    localAiText: LOCAL_AI[localAi],
   };
 }
 

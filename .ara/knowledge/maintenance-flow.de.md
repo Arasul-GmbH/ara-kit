@@ -75,6 +75,9 @@ die neben dem Gerät liegt, ist nach einem Wasserschaden auch weg.
 **In eine Leistungsbeschreibung oder ein Übergabeprotokoll kommt nur, was du gesehen
 hast**, mit Datum und mit dem Weg, auf dem du es gesehen hast.
 
+**Ein Gerät mit `ai: provider` in der Akte läuft ohne eigene Sprachmodelle.** Dass sie fehlen, ist kein
+Befund und nichts zu heilen.
+
 ## Was geklärt sein muss
 
 Die Regel steht in `AGENTS.md`, „Every command asks to full depth". Nach der Statuszeile, die du zuerst liest.
