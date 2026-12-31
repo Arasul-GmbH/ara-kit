@@ -17,6 +17,7 @@
  * Zeile `@schlüssel=wert`, mehrfach für Listen. Was ein Gerät nicht hat, fehlt
  * einfach.
  */
+import { isLocalAi } from "./device.mjs";
 import { t } from "./i18n.mjs";
 
 export const HEALTH_PROBE = `
@@ -33,7 +34,7 @@ if command -v docker >/dev/null 2>&1; then
   # nur liest, waere eine Falle.
   d=docker
   docker ps >/dev/null 2>&1 || { sudo -n true >/dev/null 2>&1 && d="sudo -n docker"; }
-  $d ps -a --format '{{.Names}}|{{.State}}|{{.Status}}' 2>/dev/null |
+  $d ps -a --format '{{.Names}}|{{.State}}|{{.Status}}|{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}' 2>/dev/null |
     while IFS= read -r zeile; do [ -n "$zeile" ] && printf '@container=%s\\n' "$zeile"; done
 fi
 if command -v systemctl >/dev/null 2>&1; then
@@ -91,13 +92,18 @@ const gb = (kb) => (kb ? Math.round((Number(kb) / 1024 / 1024) * 10) / 10 : null
  * Container laufen nicht" ist ein Befund, „das Gerät ist kaputt" wäre eine
  * Deutung. Die Diagnose steht in `.ara/knowledge/diagnostics.md` und macht ein
  * Mensch mit Ara zusammen.
+ *
+ * `localAi: false` heißt: dieses Gerät rechnet nicht selbst. Dann stehen die Container der lokalen
+ * KI zu Recht still, kommen nach `resting` und sind kein Befund.
  */
-export function readHealth(facts) {
+export function readHealth(facts, { localAi = true } = {}) {
   const containers = (facts.container || []).map((line) => {
-    const [name, state, status] = String(line).split("|");
-    return { name: name || "", state: state || "", status: status || "" };
+    const [name, state, status, project, service] = String(line).split("|");
+    return { name: name || "", state: state || "", status: status || "", project: project || "", service: service || "" };
   });
-  const stopped = containers.filter((c) => !CONTAINER_OK.has(c.state));
+  const off = containers.filter((c) => !CONTAINER_OK.has(c.state));
+  const resting = localAi ? [] : off.filter((c) => isLocalAi(c.name));
+  const stopped = off.filter((c) => !resting.includes(c));
   const failedUnits = facts.failed_unit || [];
   const logs = facts.log || [];
 
@@ -173,6 +179,7 @@ export function readHealth(facts) {
     memory,
     containers,
     stopped,
+    resting,
     failedUnits,
     logs,
     logSource: facts.log_source || "",
@@ -244,11 +251,15 @@ export function needsParameter(path) {
  * „ungemessen" darin und wird nicht weggelassen: eine Zeile ohne Sicherung
  * liest sich sonst wie eine Zeile mit einer heilen Sicherung.
  */
-export function statusLine({ place, platform, apps, backup, health, unmeasured = [] }) {
+export function statusLine({ place, platform, apps, backup, health, ki = null, unmeasured = [] }) {
   const parts = [];
   const unmessbar = t("unmeasured", "ungemessen");
 
   parts.push(platform?.text || t("platform unmeasured", "Plattform ungemessen"));
+
+  // Nur, wenn das Gerät nicht selbst rechnet: das ist der Fall, in dem jemand nach der KI fragt.
+  if (ki === "extern") parts.push(t("AI over a provider", "KI über einen Anbieter"));
+  else if (ki === "ohne") parts.push(t("no AI set up, not a fault", "keine KI eingerichtet, keine Störung"));
 
   if (!apps || apps.state === "ungemessen") parts.push(t("apps unmeasured", "Apps ungemessen"));
   else if (!apps.found?.length) parts.push(t("no app found", "keine App gefunden"));

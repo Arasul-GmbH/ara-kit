@@ -11515,6 +11515,107 @@ await checkAsync("maintain.mjs berichtet auch ohne SSH und sagt, was fehlt", asy
   }
 });
 
+await checkAsync("maintain und heal: ohne lokale KI keine Störung, bei offenem Fehler ein Bericht ohne Kundendaten", async () => {
+  if (WINDOWS) return "übersprungen: gespielt mit einer Attrappe von ssh und docker als Shell-Skript";
+  // Überall, wo am echten Gerät Kundendaten stehen, steht hier dieser Name: Gerät, Rechner, Benutzer, App, Container, Protokoll.
+  const GEHEIM = "mueller";
+  const name = `selftest-${GEHEIM}`;
+  const akte = join(ROOT, "devices", name);
+  const home = mkdtempSync(join(tmpdir(), "ara-ohne-ki-"));
+  const fake = join(home, "bin");
+  const tree = join(home, "arasul", "arasul-jet");
+  mkdirSync(tree, { recursive: true });
+  const plattform = (dienst, stand) => `${stand}|arasul-platform|${dienst}|${tree}`;
+  const LAEUFT = "running|Up 3 hours (healthy)";
+  const AUS = "exited|Exited (137) 3 days ago";
+  let docker = dockerAttrappe(fake, {
+    "dashboard-backend": plattform("dashboard-backend", LAEUFT),
+    "llm-service": plattform("llm-service", AUS),
+    "embedding-service": plattform("embedding-service", AUS),
+  });
+  // `ssh … "sh -s"` läuft hier: das letzte Argument ist der Befehl. Platte und Journal sagen, was der Test ihnen gibt.
+  ausfuehrbar(join(fake, "ssh"), `#!/bin/sh\nfor a in "$@"; do last="$a"; done\nexec sh -c "$last"\n`);
+  ausfuehrbar(join(fake, "df"), `#!/bin/sh\necho "Filesystem 1024-blocks Used Available Capacity Mounted"\necho "/dev/x 100000000 40000000 60000000 40% /"\n`);
+  ausfuehrbar(join(fake, "systemctl"), "#!/bin/sh\nexit 0\n");
+  ausfuehrbar(join(fake, "journalctl"), `#!/bin/sh\necho "Dez 31 kanzlei-${GEHEIM} app[1]: No space left on device /home/${GEHEIM}"\n`);
+  let betrieb = "ohne";
+  const server = createServer((request, response) => {
+    const antwort = (status, body) => (response.writeHead(status, { "Content-Type": "application/json" }), response.end(JSON.stringify(body)));
+    if (request.url === "/api/v1/external/contract") return antwort(200, { data: { ...(betrieb ? kontraktMitKi(betrieb, KONTRAKT) : KONTRAKT), arasul: "0.12.0" } });
+    antwort(404, { error: { message: "nichts" } });
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  const env = { ...heimat(home), ...pfadVorn(fake), ARASUL_KEY_WARTUNG: "aras_wartung" };
+  const feld = (mehr) => writeFrontmatter(join(akte, "device.md"), mehr);
+  const berichte = () => (existsSync(join(akte, "reports")) ? readdirSync(join(akte, "reports")).filter((n) => /stoerung/.test(n)) : []);
+  mkdirSync(akte, { recursive: true });
+  cpSync(join(ROOT, ".ara", "templates", "device.md"), join(akte, "device.md"));
+  feld({ name, address: "localhost", ssh_user: GEHEIM, ssh_port: "1", hostname: `kanzlei-${GEHEIM}`, api_base: `http://127.0.0.1:${server.address().port}`, api_key_ref: "ARASUL_KEY_WARTUNG", arch: "x86_64", os: "Ubuntu 24.04" });
+  try {
+    // Ohne KI und über einen Anbieter: die KI-Container stehen zu Recht still, nichts ist auffällig, kein Bericht.
+    for (const [art, zeile] of [["ohne", /keine KI eingerichtet, keine Störung/], ["extern", /KI über einen Anbieter/]]) {
+      betrieb = art;
+      const run = await toolAsync("maintain.mjs", ["--device", name, "--apps", "x"], env);
+      assert(run.status === 0, `maintain (${art}): ${run.stderr}${run.stdout}`);
+      const kopf = run.stdout.split("\n")[0];
+      assert(zeile.test(kopf) && !/Achtung/.test(run.stdout), `${art}: die fehlende lokale KI ist eine Störung: ${run.stdout}`);
+      assert(/Steht mit Absicht still.*embedding-service, llm-service|Steht mit Absicht still.*llm-service/.test(run.stdout), `${art}: die stillen Container stehen nirgends: ${run.stdout}`);
+      const fehlt = run.stdout.split("## Was fehlt")[1];
+      assert(!/Modelle:/.test(fehlt), `${art}: die Modelle stehen unter „Was fehlt“: ${fehlt}`);
+      assert(!berichte().length, `${art}: ein Störungsbericht ohne Störung`);
+      const heil = JSON.parse((await toolAsync("heal.mjs", ["--device", name, "--wait", "0", "--json"], env)).stdout);
+      assert(!heil.done.length && !heil.questions.length && heil.resting.length === 2 && docker.stateOf("llm-service") === "exited", `${art}: heal fasst die KI-Container an: ${JSON.stringify(heil)}`);
+    }
+    // Ohne Kontrakt gilt die Akte: dort steht seit der Installation, dass nichts selbst rechnet.
+    feld({ ai: "provider" });
+    let run = await toolAsync("maintain.mjs", ["--device", name, "--no-api"], env);
+    assert(!/Achtung/.test(run.stdout), `mit ai: provider in der Akte eine Störung: ${run.stdout}`);
+    // Ein Gerät, das selbst rechnet, und eines von früher: dort ist es weiter ein Fehler.
+    feld({ ai: "local" });
+    for (const art of ["lokal", null]) {
+      betrieb = art;
+      run = await toolAsync("maintain.mjs", ["--device", name, "--line", "--apps", "x"], env);
+      assert(/1 mal Achtung/.test(run.stdout), `${art ?? "von früher"}: ausgefallene lokale KI fällt nicht mehr auf: ${run.stdout}`);
+    }
+    assert(!berichte().length, "--line hat einen Bericht geschrieben");
+
+    // Ein offener Fehler: ein Dienst der Plattform, der nicht oben bleibt, und eine App des Hauses.
+    betrieb = "ohne";
+    docker = dockerAttrappe(fake, {
+      flattert: plattform("reverse-proxy", AUS),
+      [`arasul-app-akte-${GEHEIM}-live`]: "exited|Exited (1)|||",
+    });
+    run = await toolAsync("maintain.mjs", ["--device", name, "--apps", "x"], env);
+    assert(berichte().length === 1 && /Störungsbericht ohne Kundendaten/.test(run.stdout) && /beginnt hier im Kit/.test(run.stdout), `kein Bericht zum offenen Fehler: ${run.stdout}`);
+    const lesen = (datei) => readFileSync(join(akte, "reports", datei), "utf8");
+    const erster = lesen(berichte()[0]);
+    for (const soll of [/Arasul 0\.12\.0, Kontrakt \d+/, /x86_64, ubuntu_24/, /keine KI eingerichtet, das ist eine Betriebsart/, /Platte belegt: 40 Prozent/, /- reverse-proxy: exited/, /- 1 weitere, nicht Teil der Plattform/, /- platte_zu_klein: 1/]) {
+      assert(soll.test(erster), `im Bericht fehlt ${soll}: ${erster}`);
+    }
+    // Derselbe Befund noch einmal: der Bericht bleibt liegen, samt dem, was jemand hineinschrieb.
+    writeFileSync(join(akte, "reports", berichte()[0]), `${erster}- Dienst neu gestartet, ohne Erfolg\n`);
+    await toolAsync("maintain.mjs", ["--device", name, "--apps", "x"], env);
+    assert(berichte().length === 1 && /ohne Erfolg/.test(lesen(berichte()[0])), `derselbe Befund überschrieb den Bericht oder legte einen zweiten an: ${berichte()}`);
+    // heal versucht es, gibt auf, und der Bericht sagt, was es versucht hat.
+    run = await toolAsync("heal.mjs", ["--device", name, "--wait", "0"], env);
+    assert(run.status === 1 && /Störungsbericht ohne Kundendaten/.test(run.stdout), `heal gibt auf und schreibt keinen Bericht: ${run.stdout}${run.stderr}`);
+    const alle = berichte().map(lesen);
+    assert(alle.some((x) => /Kit hat reverse-proxy gestartet: bleibt nicht oben/.test(x) && /Kit hat einen Container außerhalb der Plattform gestartet: läuft/.test(x)), `der Bericht nennt die Versuche nicht: ${alle.join("\n---\n")}`);
+    for (const text of alle) {
+      for (const [was, wort] of [["der Name des Kunden", GEHEIM], ["ein Rechner", "kanzlei"], ["eine Adresse", "127.0.0.1"], ["eine Adresse", "localhost"], ["eine Protokollzeile", "No space"], ["eine Protokollzeile", "letzte zeile"], ["ein Pfad", "/home"], ["ein Pfad", home]]) {
+        assert(!text.includes(wort), `im Bericht steht ${was} (${wort}): ${text}`);
+      }
+      assert(text.length < 4000, "der Bericht ist zu lang für --text");
+    }
+    return "ohne KI und über einen Anbieter unauffällig, lokal weiter ein Fehler; Bericht mit Dienst, Art und Versuchen, ohne den Kunden";
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    rmSync(akte, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 // --- Eine neue Fassung auf ein Gerät spielen ---------------------------------
 
 await checkAsync("upgrade: Fassung am Gerät, Entscheidung, Release, Prüfsumme, Rückweg und Vergleich", async () => {

@@ -26,7 +26,7 @@
  * einer Attrappe von Docker und einem erfundenen Baum.
  */
 
-import { PLATFORM_CONTAINERS } from "./device.mjs";
+import { PLATFORM_CONTAINERS, isLocalAi } from "./device.mjs";
 import { t } from "./i18n.mjs";
 
 /**
@@ -98,18 +98,24 @@ export function containersOf(facts) {
  * unten der Plan wird. Was außerhalb des Baums liegt, wird gemeldet und nicht
  * geplant: das ist die erste Grenze.
  */
-export function findFaults(facts) {
+export function findFaults(facts, { localAi = true } = {}) {
   const faults = [];
   const outside = [];
+  // Ein Gerät, das nicht selbst rechnet: seine KI-Container stehen zu Recht still, niemand startet sie.
+  const resting = [];
   for (const c of containersOf(facts)) {
     let kind = null;
     if (c.state !== "running") kind = "container-stopped";
     else if (c.health === "unhealthy") kind = "container-unhealthy";
     if (!kind) continue;
+    if (!localAi && c.inTree && isLocalAi(c.name)) {
+      resting.push({ kind, ...c });
+      continue;
+    }
     if (c.inTree) faults.push({ kind, ...c });
     else outside.push({ kind, ...c });
   }
-  return { faults, outside };
+  return { faults, outside, resting };
 }
 
 /**
