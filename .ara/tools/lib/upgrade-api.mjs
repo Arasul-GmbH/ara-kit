@@ -24,7 +24,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { t } from "./i18n.mjs";
-import { ROOT, adminSession, customerPath, ensureDir, now, today } from "./kit.mjs";
+import { ROOT, adminSession, apiAddress, customerPath, ensureDir, now, today } from "./kit.mjs";
 import { baseUrl, call, reason } from "./arasul.mjs";
 import { CONTRACT_PATH, findEndpoint } from "./contract.mjs";
 import { getSecret } from "./secrets.mjs";
@@ -132,10 +132,9 @@ export async function runViaInterface({ device, arg, mode, place, call_ }) {
     return 0;
   }
 
-  const address = String(device.fields.address || device.fields.hostname || "");
   let base;
   try {
-    base = baseUrl(device.fields.api_base || str(arg.base) || address);
+    base = baseUrl(device.fields.api_base || str(arg.base) || apiAddress(device.fields));
   } catch (error) {
     return stop(`${error.message}\n${sshHint}`);
   }

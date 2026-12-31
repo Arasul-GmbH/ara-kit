@@ -712,7 +712,7 @@ async function prove() {
       line("  - " + t("no kit key in this store: nothing to test", "kein Kit-Schlüssel in dieser Ablage: nichts zu prüfen"));
       continue;
     }
-    const base = fields.api_base || (fields.address ? `https://${fields.address}` : "");
+    const base = fields.api_base || (fields.address && fields.access !== "private" ? `https://${fields.address}` : "");
     if (!base) {
       unclear = true;
       line("  - " + t("no address in the device file", "keine Adresse in der Geräteakte"));

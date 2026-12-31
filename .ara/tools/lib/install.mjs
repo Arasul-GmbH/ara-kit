@@ -127,6 +127,16 @@ export function stripAnsi(text) {
 /** Ein Kit-Schlüssel, so wie das Gerät ihn schreibt. Nach dem Entfernen der Steuerzeichen. */
 const KEY_PATTERN = /\baras_[A-Za-z0-9_-]{4,}/g;
 
+/** Der Wiederherstellungscode der Sicherungen, Gruppen zu vier. Er öffnet jede Sicherung und gehört in keinen Chat. */
+const RECOVERY_PATTERN = /\b[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5,}\b/g;
+
+/** Nennt der Installer einen Wiederherstellungscode, dann die Datei am Gerät, in der er steht, sonst `null`. */
+export function recoveryFileFrom(text) {
+  const plain = stripAnsi(text);
+  if (!/^\s*Wiederherstellungscode\b/m.test(plain)) return null;
+  return (plain.match(/steht auch in (\S+)/) || [])[1] || null;
+}
+
 /** Alle Kit-Schlüssel in einem Text, auch fett oder farbig gedruckte. Nur zum Weiterreichen, nie zum Zeigen. */
 export function findKeys(text) {
   return [...new Set(stripAnsi(text).match(KEY_PATTERN) || [])];
@@ -145,6 +155,7 @@ export function findKeys(text) {
 export function scrub(text, secrets = []) {
   let out = stripAnsi(text)
     .replace(KEY_PATTERN, "aras_…")
+    .replace(RECOVERY_PATTERN, "…")
     .replace(new RegExp(`(${OPTION_PASSWORD}\\s+)('[^']*'|"[^"]*"|\\S+)`, "g"), "$1…");
   for (const secret of secrets) {
     if (typeof secret !== "string" || secret.length < 4) continue;
@@ -182,6 +193,7 @@ export function createMasker(secrets = []) {
     if (/\x1B(\[[0-9;?]*[ -\/]*|\][^\x07\x1B]*)?$/.test(raw)) return true;
     const tail = stripAnsi(raw);
     if (/(^|[^A-Za-z0-9_-])a(r(a(s(_[A-Za-z0-9_-]*)?)?)?)?$/.test(tail)) return true;
+    if (/(^|[^A-Za-z0-9-])[A-Z0-9]{1,4}(-[A-Z0-9]{0,4})*$/.test(tail)) return true;
     return known.some((secret) => {
       for (let length = 1; length < secret.length; length++) {
         if (tail.endsWith(secret.slice(0, length))) return true;
@@ -392,7 +404,7 @@ export function hardeningPort(dir = mirrorDir()) {
  * der Satz, was stattdessen bleibt, denn auch das ist eine Entscheidung mit
  * Folgen: kein Schlüsselzwang und keine Firewall am Gerät.
  */
-export function hardeningNotice({ keepSsh = false, port = null } = {}) {
+export function hardeningNotice({ keepSsh = false, port = null, rented = false } = {}) {
   if (keepSsh) {
     return t(
       "SSH stays as it is (--keep-ssh): the installer gets ENABLE_SSH_HARDENING=false and ENABLE_FIREWALL=false, " +
@@ -406,6 +418,12 @@ export function hardeningNotice({ keepSsh = false, port = null } = {}) {
   const where = port
     ? t(`to port ${port.port} (${port.source})`, `auf Port ${port.port} (${port.source})`)
     : t("to another port", "auf einen anderen Port");
+  if (rented) {
+    return t(
+      `The installer hardens the server: SSH moves ${where}, only a key gets in afterwards, and a firewall closes every other port to the internet. Arasul answers only in the private network.`,
+      `Der Installer härtet den Server: SSH wandert ${where}, danach kommt nur noch ein Schlüssel herein, und eine Firewall schließt jeden anderen Port zum Internet. Arasul antwortet nur im privaten Netz.`
+    );
+  }
   return t(
     `The installer hardens the device when it has sudo without a password: SSH moves ${where}, only a key gets in ` +
       "afterwards, and a firewall closes every port but SSH, web and the device's own services. " +
@@ -597,6 +615,35 @@ export function installerEntry() {
   return { ok: true, file, release: data };
 }
 
+// --- Docker Compose -------------------------------------------------------------
+
+/**
+ * Docker Compose ab 5 gibt die Angaben eines Dienstes in anderer Reihenfolge aus, und eine Prüfung im
+ * Installer sucht nur in den ersten Zeilen. Gemessen am 31.12.2026: Arasul 0.11.0 bricht mit Compose
+ * 5.8.1 jedes Mal ab, „metrics-collector must depend on postgres-db“, und läuft mit 2.40.3 durch.
+ * get.docker.com liefert die neueste. Signierte Dateien fasst das Kit nicht an, also nimmt es nach
+ * Docker die jüngste 2er-Fassung aus derselben Paketquelle. Kennt ein Artefakt die Stelle nicht mehr,
+ * hält hier auch nichts mehr an.
+ */
+export const composeTooNew = (version) => Number((String(version || "").match(/^v?(\d+)\./) || [])[1]) >= 5;
+
+export const COMPOSE_2 =
+  'als=""; [ "$(id -u)" = 0 ] || als=sudo; ' +
+  "if docker compose version --short 2>/dev/null | grep -qE '^v?([5-9]|[1-9][0-9]+)[.]' && command -v apt-cache >/dev/null 2>&1; then " +
+  "v=\"$(apt-cache madison docker-compose-plugin | awk '{print $3}' | grep '^2[.]' | head -1)\"; " +
+  '[ -z "$v" ] || $als apt-get -o DPkg::Lock::Timeout=300 install -y -qq --allow-downgrades docker-compose-plugin="$v"; fi';
+
+/** Hält das geholte Artefakt mit dieser Compose-Fassung an? Dann der Satz dazu, sonst `null`. */
+export function composeTrap(version, call, dir = mirrorDir()) {
+  if (!composeTooNew(version)) return null;
+  const check = join(dir, "scripts", "validate", "validate-dependencies.sh");
+  if (!existsSync(check) || !/grep -A 30 "\^ {2}metrics-collector:"/.test(readFileSync(check, "utf8"))) return null;
+  return t(
+    `Docker Compose ${version} on this device is newer than this version of Arasul can deal with: its installer would stop in the middle. Nothing was changed on the device. Take the version before it from the same source, after a confirmation: ${call} --install docker. Then the same command again.`,
+    `Docker Compose ${version} an diesem Gerät ist neuer, als diese Fassung von Arasul verträgt: ihr Installer bräche mittendrin ab. Am Gerät wurde nichts verändert. Die Fassung davor aus derselben Quelle nehmen, nach Bestätigung: ${call} --install docker. Danach derselbe Befehl noch einmal.`
+  );
+}
+
 /**
  * Kennt der Installer des geholten Artefakts den Schalter für lokale KI?
  *
@@ -633,14 +680,16 @@ function quote(value) {
  * Einstiegspunkt ohne sie ruft, bekommt ein Gerät ohne Zugang.
  *
  * Zurück kommen zwei Fassungen desselben Befehls: eine zum Ausführen und eine
- * zum Anzeigen. Der Mensch soll mitlesen können, ohne dass das Startpasswort
+ * zum Anzeigen. `more` sind die Schalter eines gemieteten Servers (`accessOptions` in
+ * lib/access.mjs), bei jedem anderen Gerät leer. Der Mensch soll mitlesen können, ohne dass das Startpasswort
  * über den Bildschirm und in die Geräteakte wandert.
  */
-export function installCommand(entry, { password, netName, keepSsh = false, option = null } = {}) {
+export function installCommand(entry, { password, netName, keepSsh = false, option = null, more = [] } = {}) {
   const parts = [...(keepSsh ? KEEP_SSH_ENV : []), `./${entry.file}`];
   if (password) parts.push(OPTION_PASSWORD, quote(password));
   if (netName) parts.push(OPTION_NAME, quote(netName));
   if (option) parts.push(option);
+  parts.push(...more);
   const command = parts.join(" ");
   return { command, shown: scrub(command) };
 }

@@ -52,7 +52,7 @@ The rule is in `AGENTS.md`, "Every command asks to full depth". Read what the de
 - What it is for: which workload, how many people, which apps. That decides the verdict.
 - Where Arasul is going to run: a server is there, rent, buy, or through Arasul (`--where`). Asked also when this computer would do.
 - The verdict and what follows from it, and separately whether language models run on the device or through a provider.
-- On a rented server: the private network and the backup outside of it.
+- On a rented server: whether the company already has a private network and who otherwise creates the account for it, and the backup outside of the server.
 - Arasul: whether an installation code already exists, and otherwise which stage fits. Asked once, a no stays noted.
 - How far the setup is: the phase in the runsheet.
 - For the first employee: who, and with which role.
@@ -173,6 +173,16 @@ That is a level 2 intervention (`.ara/knowledge/security.md`): name intent, targ
 beforehand and have it confirmed. It runs on Linux only, needs root on the device and uses the
 manufacturers' installation routes. On a Mac it stays manual work, the tool says so itself. After
 the installation it checks again, so that the file carries the state and not the intention.
+
+**Docker Compose stays in the 2 series for now.** With Compose 5 the installer of some versions of Arasul
+stops in the middle. `--install docker` therefore takes the newest 2 version from Docker's package source,
+even if Docker is already there and Arasul does not run yet. If a device carries the newer one, the kit
+stops before the installation and names this command, but only if the fetched artifact is affected.
+
+**A rented server needs a private network as a third thing**, `--install private-network`, and that
+before Arasul. The kit recognises such a server by its public address or by the provider and names the
+step by itself: `.ara/knowledge/server.md`, "Renting". It never asks a device in the company network for
+it.
 
 **Ollama can lie on the device as a program or run in a container.** The tool recognises both and
 says what it found: `present` for the program, `container` with the name of the container,
@@ -336,8 +346,9 @@ node .ara/tools/device.mjs --name <device> --install arasul --net-name werk2
 ```
 
 That is a **level 2 intervention**, and it takes a while. Name intent, target and way back
-beforehand and have it confirmed. The tool stops at five points beforehand, and each is a no and
-not a maybe: no connection, a device that does not carry Arasul, a running platform, no Docker, no installation code.
+beforehand and have it confirmed. The tool stops at six points beforehand, and each is a no and
+not a maybe: no connection, a device that does not carry Arasul, a running platform, no Docker, a rented
+server without a private network, no installation code.
 Then it starts:
 
 1. **The installer is fetched**, over `www.arasul.de/api/download` with the installation code, and lands as a
@@ -420,6 +431,22 @@ the new port for everything that follows in the same run, and writes it into the
 `ssh_port`. Every later command, `remote.mjs`, `maintain.mjs` and `device.mjs` itself, takes it from
 there. The history entry of the installation names the old and the new port. Without the line the
 port stays as it was: the kit does not guess a port.
+
+**On newer Ubuntu systems the kit reloads SSH itself afterwards**, in the same session. Some versions of the
+installer do not manage the change there, and the firewall would let nobody in any more. If SSH still does
+not answer on the new port, the kit says so: a restart through the hoster's console or at the device helps
+then.
+
+**After the hardening the firewall allows only a few new connections in a short time.** The kit therefore
+shares one. "Connection refused" shortly after many `ssh` calls of your own means wait, not broken.
+
+**The recovery code of the backups does not appear on the screen.** The installer writes it into the first
+output on the device. The human writes it down there and keeps it elsewhere, you never read it.
+
+**If you came as `root`, the user changes too.** Arasul does not run as `root`: the installer sets up an
+ordinary user, gives it the SSH keys of `root` and carries on as this user. The kit reads the name from
+the output, logs in that way from then on and writes it into the file as `ssh_user`, even if the
+installation fails afterwards.
 
 ### Traces, but nothing runs
 
@@ -654,6 +681,10 @@ a tunnel, under a different name, on a different port. Then the file carries `ap
 with a prefix at which the interface really answers. It beats `address`, stays in the file and does
 not have to be typed along at every call. `--base <url>` still exists, for the one attempt that does
 not belong in the file.
+
+**On a rented server the kit enters `api_base` itself**, with the private address, and `access: private`
+along with it. If it does not answer, this computer is mostly not in the private network. Never replace
+the address with the public one: Arasul does not answer there on purpose.
 
 ## The first employee and the first permission
 

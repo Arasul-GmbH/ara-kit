@@ -13,6 +13,18 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.114.0 (2026-12-31)
+
+Contract: up to 17
+
+- **A freshly rented server gets to the first login with the kit**, even if it only has `root` and a public address. The kit recognises it, names the next step and stops before the installation as long as it has no private network. Arasul needs version 0.11.0 for this; the kit turns an older one away there.
+- **The kit sets up the private network too**, `--install private-network`: Tailscale on the server, then a link and the steps one by one. The company creates the account itself. Whoever already has a network of their own names the address with `--private-address`.
+- **The kit reads access, address, user and SSH port from the output of the installation** and writes them into the file, new field `access`. After that it addresses Arasul only under the private address, never under the public one, and it never suggests making it public.
+- **Docker Compose 5 no longer stops the installation in the middle.** The installer of Arasul 0.11.0 aborts with it, and Docker has been delivering it by itself for some time. `--install docker` takes the newest 2 version, and before the installation the kit says so when the newer one is in the way.
+- **The server stays reachable after the hardening.** On Ubuntu 24.04 the installer of Arasul 0.11.0 only changed SSH halfway, and the firewall closed the rest: the kit therefore reloads SSH itself. If the installer left out the hardening after an aborted attempt, the kit catches up on it on a rented server. On hardened devices it shares one connection, because the firewall turns many in quick succession away.
+- **The recovery code of the backups is masked.** So far it ran across the screen with the output of the installer. The kit now says where the human finds it on the device.
+- **For devices in the company network nothing changes in the call of the installer**: the same switches, the same fields.
+
 ## 0.113.0 (2026-12-31)
 
 Contract: up to 17

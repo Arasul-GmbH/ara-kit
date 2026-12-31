@@ -36,19 +36,68 @@ einem Anbieter.
 
 ## Mieten
 
+Ein frisch gemieteter Server hat meist nur `root` und eine öffentliche Adresse. Das reicht dem Kit: den
+Benutzer richtet der Installer ein, das private Netz das Kit. Von Hand legst du nichts davon an.
+
+**Vor dem Mieten:**
+
 1. **Angebote jetzt nachsehen**, mit Datum und Quelle. Nenn nie einen Hoster, einen Preis oder einen
    Servertyp aus dem Gedächtnis. Nimm zuerst x86. Den Vertrag schließt die Firma selbst, auch den zur
    Auftragsverarbeitung.
 2. **Mit deinem öffentlichen SSH-Schlüssel bestellen**, `.ara/knowledge/remote-access.de.md`, und mit
-   einem aktuellen Ubuntu Server oder Debian.
-3. **Ein gewöhnlicher Benutzer statt `root`.** Leg den ersten gewöhnlichen Benutzer des Systems an, gib
-   ihm `sudo` und denselben SSH-Schlüssel, und installiere als dieser Benutzer. Will der Installer einen
-   bestimmten, sagt er es.
-4. **Ein privates Netz vor der Installation.** Der Server steht im Internet, ein Gerät im Büro nicht.
-   Mitarbeiter und Server kommen zuerst in ein VPN, `.ara/knowledge/remote-access.de.md`, und die
-   Oberfläche ist nur dort erreichbar. Prüf von außen, mit einem Handy im Mobilfunk, dass keine Seite
-   antwortet. Nimm auf einem gemieteten Server kein `--keep-ssh`: das lässt die Firewall aus.
-5. **Eine Sicherung außerhalb des Servers.** Die Platte eines gemieteten Servers sichert sich nicht selbst.
+   einem aktuellen Ubuntu Server oder Debian. Ohne Schlüssel kommt nach der Installation niemand mehr
+   herein, denn sie schaltet die Anmeldung mit Passwort ab.
+
+**Danach vier Aufrufe**, jeder Eingriff erst nach einer Bestätigung. Der erste sagt, was dran ist:
+
+```
+node .ara/tools/device.mjs --host <adresse> --user root --name <gerät>
+node .ara/tools/device.mjs --name <gerät> --install docker
+node .ara/tools/device.mjs --name <gerät> --install private-network
+node .ara/tools/device.mjs --name <gerät> --install arasul
+```
+
+### Das private Netz
+
+Der Server steht im Internet, ein Gerät im Büro nicht. Arasul antwortet darum nur in einem privaten Netz,
+einer geschlossenen Verbindung zwischen dem Server und den Rechnern der Firma. **Ohne dieses Netz hält das
+Kit vor der Installation an.**
+
+- `--install private-network` richtet Tailscale am Server ein und nennt einen Link. **Anmelden tut sich der
+  Mensch**, und hat die Firma dort noch kein Konto, legt sie es selbst an. Du legst keines an, gibst nichts
+  für sie ein und nennst keinen Preis. Das Werkzeug nennt die Schritte einzeln: geh sie mit dem Menschen
+  durch, einen nach dem anderen.
+- **Derselbe Befehl noch einmal** sieht, ob die Anmeldung durch ist, und nennt die private Adresse.
+- **Dieser Rechner gehört auch hinein**, sonst kann das Kit Arasul nach der Installation nicht prüfen.
+- Bei einem Haus mit Berufsgeheimnis sag vorher, dass ein fremder Dienst die Verbindung vermittelt,
+  `.ara/knowledge/remote-access.de.md`.
+- **Die Firma hat schon ein eigenes Netz**, etwa WireGuard: den Server dort anschließen. Sieht das Kit es
+  nicht von selbst, nenn die Adresse des Servers darin, `--install arasul --private-address <adresse>`. Ein
+  Netz, das der Hoster zwischen seinen Servern anbietet, zählt nicht von selbst: es kann mit Fremden
+  geteilt sein.
+
+### Die Installation
+
+Das Kit gibt dem Installer mit, dass Arasul nur im privaten Netz antwortet und dass er einen gewöhnlichen
+Benutzer einrichtet. Kennt die geholte Fassung diese Schalter nicht, hält es an, bevor etwas aufs Gerät
+geht. Danach liest es aus der Ausgabe, was gilt, und schreibt es in die Akte: `access`, `api_base` mit der
+privaten Adresse, `ssh_user` und `ssh_port`. `address` bleibt die öffentliche und dient nur noch SSH.
+**Arasul spricht das Kit ab da nur unter der privaten Adresse an.** Nimm auf einem gemieteten Server kein
+`--keep-ssh`: das lässt die Firewall aus.
+
+### Die erste Anmeldung
+
+Der Mensch öffnet die private Adresse im Browser, an einem Rechner im privaten Netz, und meldet sich mit
+dem Startpasswort an. Arasul verlangt sofort ein neues. Prüf danach von außen, mit einem Handy im
+Mobilfunk und ohne das private Netz, dass unter der öffentlichen Adresse keine Seite antwortet.
+
+**Öffentlich erreichbar schlägst du nie vor.** Solange irgendwo noch ein Startpasswort gilt, wäre es eine
+offene Tür. Verlangt der Mensch es von sich aus, sag das zuerst, und lies am Gerät nach, was Arasul dafür
+voraussetzt: es prüft die Startpasswörter selbst und weigert sich, solange eines gilt.
+
+### Die Sicherung
+
+**Außerhalb des Servers.** Die Platte eines gemieteten Servers sichert sich nicht selbst.
 
 ## Kaufen
 

@@ -236,6 +236,7 @@ function readDeviceFile(customer, device) {
     verdict: fields.verdict || "",
     address: fields.address || fields.hostname || "",
     api_base: fields.api_base || "",
+    access: fields.access || "",
     tls: fields.tls || "",
     arasul: fields.arasul || "",
     ssh: fields.ssh || "",
@@ -565,6 +566,7 @@ if (!devices.length) {
     const reach = [];
     if (d.address) reach.push(t(`SSH over ${d.address}`, `SSH über ${d.address}`) + (d.ssh ? ` (${d.ssh})` : ""));
     if (d.api_base) reach.push(t(`interface ${d.api_base}`, `Schnittstelle ${d.api_base}`));
+    else if (d.access === "private") reach.push(t("interface closed, the private network is missing", "Schnittstelle zu, das private Netz fehlt"));
     else if (d.address) reach.push(t("interface at the same address", "Schnittstelle unter derselben Adresse"));
     if (d.tls) reach.push(t(`certificate ${d.tls}`, `Zertifikat ${d.tls}`));
     if (reach.length) out.push(`  ${reach.join(", ")}`);

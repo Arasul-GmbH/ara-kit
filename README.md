@@ -69,7 +69,8 @@ With Arasul you switch an app live yourself, and people see it only once it has 
 
 On a Linux server that is there, bought or rented. `/device` asks which, checks it and sets it up. AI runs on
 the device if its graphics carry it, otherwise through a provider you choose. If nobody has tried such a
-device yet, Ara says so and guides you through adapting.
+device yet, Ara says so and guides you through adapting. A freshly rented server is enough as it comes: Ara
+puts it into a private network first, so that only your company reaches it.
 
 | | A plain server | With Arasul |
 |---|---|---|

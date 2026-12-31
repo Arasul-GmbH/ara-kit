@@ -112,7 +112,7 @@ export function answerLines(id) {
         lookUp,
         t("The company signs the contract with the hoster, including the one on data processing. Ask in which country the server should stand.", "Die Firma schließt den Vertrag mit dem Hoster selbst, auch den zur Auftragsverarbeitung. Frag, in welchem Land der Server stehen soll."),
         t("When ordering: a current Ubuntu Server or Debian, and your public SSH key, .ara/knowledge/remote-access.md.", "Beim Bestellen: ein aktuelles Ubuntu Server oder Debian, und deinen öffentlichen SSH-Schlüssel, .ara/knowledge/remote-access.de.md."),
-        t(`Before installing: a private network between server and staff, and an ordinary user instead of root. ${SHEET()} says how.`, `Vor der Installation: ein privates Netz zwischen Server und Mitarbeitern, und ein gewöhnlicher Benutzer statt root. Wie, sagt ${SHEET()}.`),
+        t(`A server with only root and a public address is enough. The kit sets up the private network between server and staff before the installation, the installer the ordinary user. The company creates the account for the network itself. ${SHEET()} says how.`, `Ein Server mit nur root und einer öffentlichen Adresse reicht. Das private Netz zwischen Server und Mitarbeitern richtet das Kit vor der Installation ein, den gewöhnlichen Benutzer der Installer. Das Konto für das Netz legt die Firma selbst an. Wie, sagt ${SHEET()}.`),
         t(`As soon as it is there: ${CHECK_CALL()}`, `Sobald er da ist: ${CHECK_CALL()}`),
         beforeMoney,
       ];
