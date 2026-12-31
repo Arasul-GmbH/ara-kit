@@ -37,7 +37,7 @@
  *   node .ara/tools/device.mjs --name orin --license --pipe       unlock with a pasted installation code
  *   node .ara/tools/device.mjs --licence                          where things stand, and without a code the question for the stage
  *   node .ara/tools/device.mjs --licence --buy                    that question also when a code is stored
- *   node .ara/tools/device.mjs --licence --stage team             the link to the checkout; --yearly, --open for the browser
+ *   node .ara/tools/device.mjs --licence --stage team             the link to the checkout; --yearly, --free for the free months, --open for the browser
  *   node .ara/tools/device.mjs --licence --store                  check the pasted installation code, store it
  *   node .ara/tools/device.mjs                                    which files there are
  *   node .ara/tools/device.mjs --name mac --json                  the same as JSON
@@ -118,7 +118,7 @@
  *   node .ara/tools/device.mjs --name orin --license --pipe       mit eingefügtem Installationscode freischalten
  *   node .ara/tools/device.mjs --licence                          der Stand, und ohne Code die Frage nach der Stufe
  *   node .ara/tools/device.mjs --licence --buy                    diese Frage auch, wenn ein Code liegt
- *   node .ara/tools/device.mjs --licence --stage team             der Link zur Kasse; --yearly, --open für den Browser
+ *   node .ara/tools/device.mjs --licence --stage team             der Link zur Kasse; --yearly, --free für die Gratismonate, --open für den Browser
  *   node .ara/tools/device.mjs --licence --store                  eingefügten Installationscode prüfen und hinterlegen
  *   node .ara/tools/device.mjs --name orin --install arasul --net-name werk2
  *   node .ara/tools/device.mjs --name orin --install arasul --despite-traces
@@ -259,7 +259,7 @@ import { KIT_SCOPE, createKeyApi, listKeysApi, maskSecrets, revokeKeyApi } from 
 import { CONTRACT_PATH, catchUpLines, checkVersion } from "./lib/contract.mjs";
 import { TOKEN_FIELDS, loginBody, loginSpec, pickToken } from "./lib/session.mjs";
 import { cloudLines, inCloud, stopInCloud } from "./lib/cloud.mjs";
-import { PLANS, checkoutUrl, planById } from "./lib/plans.mjs";
+import { FREE_OFFER, PLANS, checkoutUrl, planById } from "./lib/plans.mjs";
 import { adaptationLines, answerLines, buildInquiry, chooseLocalAi, failureReport, giveUpLines, inquiryLines, needsLine, providerLine, whereDialog, whereLines } from "./lib/server.mjs";
 import {
   BUY_URL,
@@ -402,10 +402,13 @@ async function licencePath() {
       fail(t(`--stage knows ${known}, not "${arg.stage}".`, `--stage kennt ${known}, nicht „${arg.stage}".`));
     }
     const yearly = Boolean(arg.yearly);
-    const url = checkoutUrl(plan, { base: portalBase(), language: language(), yearly, client: Boolean(client) });
+    const free = Boolean(arg.free);
+    if (free && yearly) fail(t("--free and --yearly exclude each other: the free months end by themselves.", "--free und --yearly schließen sich aus: die Gratismonate enden von selbst."));
+    if (free && !FREE_OFFER) fail(t("There is no free offer at the moment.", "Ein Gratisangebot gibt es gerade nicht."));
+    const url = checkoutUrl(plan, { base: portalBase(), language: language(), yearly, free, client: Boolean(client) });
     const opened = arg.open ? openInBrowser(url) : null;
-    if (arg.json) console.log(JSON.stringify({ stage: plan.id, yearly, customer: client, checkout: url, opened }, null, 2));
-    else console.log([t("# Buying Arasul", "# Arasul kaufen"), "", ...checkoutLines(plan, { yearly, opened, client }), ...(inCloud() ? ["", ...cloudLines()] : [])].join("\n"));
+    if (arg.json) console.log(JSON.stringify({ stage: plan.id, yearly, free, customer: client, checkout: url, opened }, null, 2));
+    else console.log([t("# Buying Arasul", "# Arasul kaufen"), "", ...checkoutLines(plan, { yearly, free, opened, client }), ...(inCloud() ? ["", ...cloudLines()] : [])].join("\n"));
     return;
   }
 

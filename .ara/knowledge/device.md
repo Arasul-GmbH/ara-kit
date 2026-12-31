@@ -273,7 +273,9 @@ into no file and no procedure. What belongs to the stages:
 
 1. `/device` delivers a verdict that allows an installation, nothing of Arasul runs, no code is stored.
    **Before the question you read out what the check found**, and the refund promise if the tool prints
-   one. Buying works without a matching device too, `--licence`; then say that a server is missing. Under
+   one. Buying works without a matching device too, `--licence`; then say that a server is missing.
+   If the tool names free months, read that out too, with the limited number. **Never promise that a
+   place is left**, only the checkout shows that. Under
    "Buying Arasul" the tool lays out the finished question: Start, Team, Firma with price and user
    limit, and "I already have a code". You ask exactly this question, the recommended stage first. The
    recommendation follows `users` in the profile, for a customer device the one in the customer's file.
@@ -281,6 +283,8 @@ into no file and no procedure. What belongs to the stages:
 2. **A stage:** `node .ara/tools/device.mjs --licence --stage <start|team|firma>` names the link to the
    checkout, with `--yearly` for yearly payment. Show the link and offer to open it in the browser; on
    yes the same call with `--open`. The human pays there, never you.
+   For the free months `--free` instead of `--yearly`. If "Free" is not offered at the checkout, all
+   places are taken: the page then shows the paid subscription, and you say so before anybody submits.
    If the device belongs to a client, add `--customer <client>`: the checkout then asks for the
    client's company, and the licence names it.
 3. **Ask for the code.** After the payment it stands on the page, the same one comes by mail. The human
