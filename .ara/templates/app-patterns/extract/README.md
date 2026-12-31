@@ -19,6 +19,13 @@ fetches the result on `wege.dokument_abholen`, and it sends at most as many read
 pattern**, the self-test holds it to that. A photo can also go to an
 image model itself: `geraet.fragen` with `bilder`, how stands in `--contract` under `bilder`.
 
+**Local, over a provider, without AI: the same pattern.** It asks the device what it computes with
+before a document leaves the app. With local AI everything stays on the device. Over a provider it
+reads only when the plan says "ja" (section "AI over a provider", in the app `backend/kern/ki.mjs`),
+and the page names the provider before the click. Without AI the form stands open. **The fields can
+be entered and corrected by hand in every mode** (`POST dokumente/<id>/felder`): the same checks, a
+new row in the log with "von Hand" in place of a model, and what the model read stays below it.
+
 **Replace `SCHEMA`, `ANWEISUNG` and `fachlich`** with what your customer reads. A flat schema with
 `required` is the most reliable; a field the model would have to guess is better left out, and the
 instruction says so. Every field carries a `title` the page shows, `ARTEN` says date or amount.
@@ -26,6 +33,6 @@ Whoever discards a reading triggers a new one: the log keeps every one, and for 
 does not exist and has no log it answers 404.
 
 **Checked**: the self-test against a played device, fields, a defect at the tax rate, no fields, a
-device error, the log after the document went, a reading fetched after a 202, six at once; the Orin
+device error, the log after the document went, a reading fetched after a 202, six at once, the three modes and the entry by hand; the Orin
 on 26.09.2026 with a probe out of the scaffold, pattern 2 and this one: six photos at once, all six
 read, one after the other. The customer's model and real receipts you check on their device.

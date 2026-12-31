@@ -15,7 +15,7 @@ export interface Auslesung {
   dokument_id: number;
   von: string;
   zeit: string;
-  /** Welches Modell die Felder gefüllt hat, wie das Gerät es nennt. */
+  /** Welches Modell die Felder gefüllt hat, wie das Gerät es nennt, oder `VON_HAND`. */
   modell: string | null;
   dauer_ms: number | null;
   /** Ob das Gerät den Text über seine Texterkennung holen musste: Foto oder Scan. */
@@ -36,9 +36,14 @@ export interface FeldBeschriftung {
   art: "datum" | "betrag" | "waehrung" | "prozent" | "zahl" | "text";
 }
 
+/** Steht statt eines Modells, wenn ein Mensch die Felder eingetragen hat (`VON_HAND` in `kern/auslesen.mjs`). */
+export const VON_HAND = "von Hand";
+
 export interface AuslesenLage {
   kann: boolean;
   grund: string | null;
+  /** Der Anbieter, an den der Text des Dokuments geht, oder `null`: dann bleibt er am Gerät. */
+  anbieter: string | null;
   felder: FeldBeschriftung[];
 }
 
@@ -61,6 +66,26 @@ export function useAuslesen() {
       hole<{ auslesung: Auslesung }>(`api/dokumente/${dokumentId}/auslesen`, { method: "POST" }),
     onSuccess: (_, dokumentId) => speicher.invalidateQueries({ queryKey: ["auslesungen", dokumentId] }),
   });
+}
+
+/** Die Felder von Hand eintragen oder berichtigen. Geht auch, wenn am Gerät keine KI eingerichtet ist. */
+export function useEintragen() {
+  const speicher = useQueryClient();
+  return useMutation({
+    mutationFn: ({ dokumentId, felder }: { dokumentId: number; felder: Record<string, string> }) =>
+      hole<{ auslesung: Auslesung }>(`api/dokumente/${dokumentId}/felder`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ felder }),
+      }),
+    onSuccess: (_, { dokumentId }) => speicher.invalidateQueries({ queryKey: ["auslesungen", dokumentId] }),
+  });
+}
+
+/** Ein Wert, wie er im Eingabefeld steht: ein Datum als 2025-01-14 für den Kalender, eine Zahl mit Komma. */
+export function alsEingabe(wert: unknown): string {
+  if (wert === null || wert === undefined) return "";
+  return typeof wert === "number" ? wert.toLocaleString("de-DE", { useGrouping: false, maximumFractionDigits: 10 }) : String(wert);
 }
 
 /** Ein Betrag mit zwei Nachkommastellen und seiner Währung, ohne gültigen Code in Euro. */

@@ -30,6 +30,9 @@
  *                                      geantwortet hat: eine halbe Minute ist
  *                                      normal, mehrere Minuten sind es, wenn
  *                                      das Modell erst geladen wird
+ *   POST /dokumente/<id>/felder        die Felder von Hand, `{ "felder": { … } }`. Geht
+ *                                      auch ohne KI am Gerät und berichtigt, was ein
+ *                                      Modell falsch las
  */
 
 function json(antwort, status, daten) {
@@ -37,16 +40,33 @@ function json(antwort, status, daten) {
   antwort.end(JSON.stringify(daten));
 }
 
+/** Die Felder aus dem Rumpf, oder `null`. Mehr als ein paar Seiten Text trägt kein Formular ein. */
+async function felderLesen(anfrage) {
+  const teile = [];
+  let groesse = 0;
+  for await (const stueck of anfrage) {
+    groesse += stueck.length;
+    if (groesse <= 200_000) teile.push(stueck);
+  }
+  if (groesse > 200_000) return null;
+  try {
+    const felder = JSON.parse(Buffer.concat(teile).toString("utf8"))?.felder;
+    return felder && typeof felder === "object" && !Array.isArray(felder) ? felder : null;
+  } catch {
+    return null;
+  }
+}
+
 export function auslesenWege({ kern, von }) {
   return async function bedienen(anfrage, antwort, pfad) {
     const teile = pfad.split("/").filter(Boolean);
 
     if (teile.length === 1 && teile[0] === "auslesen" && anfrage.method === "GET") {
-      json(antwort, 200, kern.lage());
+      json(antwort, 200, await kern.lage());
       return true;
     }
 
-    if (teile[0] !== "dokumente" || teile.length !== 3 || !["auslesen", "auslesungen"].includes(teile[2])) return false;
+    if (teile[0] !== "dokumente" || teile.length !== 3 || !["auslesen", "auslesungen", "felder"].includes(teile[2])) return false;
     const id = Number(teile[1]);
     if (!Number.isInteger(id) || id <= 0) {
       json(antwort, 404, { fehler: `${pfad} ist kein Dokument.` });
@@ -61,13 +81,26 @@ export function auslesenWege({ kern, von }) {
     }
 
     if (teile[2] === "auslesen" && anfrage.method === "POST") {
-      const lage = kern.lage();
+      const lage = await kern.lage();
       if (!lage.kann) {
         json(antwort, 503, { fehler: lage.grund });
         return true;
       }
       const auslesung = await kern.anstossen(id, von(anfrage));
       if (!auslesung) json(antwort, 404, { fehler: `Dokument ${id} gibt es nicht.` });
+      else json(antwort, 201, { auslesung });
+      return true;
+    }
+
+    if (teile[2] === "felder" && anfrage.method === "POST") {
+      const felder = await felderLesen(anfrage);
+      if (!felder) {
+        json(antwort, 400, { fehler: "Die Angaben waren nicht lesbar. Bitte noch einmal eintragen." });
+        return true;
+      }
+      const auslesung = await kern.eintragen(id, felder, von(anfrage));
+      if (!auslesung) json(antwort, 404, { fehler: `Dokument ${id} gibt es nicht.` });
+      else if (auslesung.leer) json(antwort, 400, { fehler: "Es ist noch kein Feld ausgefüllt." });
       else json(antwort, 201, { auslesung });
       return true;
     }

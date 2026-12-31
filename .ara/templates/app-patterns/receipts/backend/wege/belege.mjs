@@ -33,7 +33,7 @@
  * mit (`belegArgumente` in `kern/belege.mjs`); die Bytes sind immer die des Belegs.
  *
  * **Nach dem Einreichen ändert sich nichts mehr.** Anhängen, Entfernen und
- * ein neues Auslesen an einem Beleg eines eingereichten Vorgangs bekommen 409:
+ * ein neues Auslesen oder ein Eintrag von Hand an einem Beleg eines eingereichten Vorgangs bekommen 409:
  * der Entscheider gibt frei, was er gesehen hat. Anhängen und Auslesen prüft
  * dieser Weg, bevor eine Datei gelesen oder das Gerät gefragt ist, das
  * Entfernen der Kern des Musters Dokumente.
@@ -127,12 +127,12 @@ export function belegWege({
       }
     }
 
-    // Ein neues Auslesen änderte die Felder, über die schon entschieden wird.
-    if (teile[0] === "dokumente" && teile[2] === "auslesen" && anfrage.method === "POST" && Number.isInteger(Number(teile[1]))) {
+    // Ein neues Auslesen oder ein Eintrag von Hand änderte die Felder, über die schon entschieden wird.
+    if (teile[0] === "dokumente" && ["auslesen", "felder"].includes(teile[2]) && anfrage.method === "POST" && Number.isInteger(Number(teile[1]))) {
       const dokument = await dokumente(benutzer).eines(Number(teile[1]));
       const vorgang = dokument?.vorgang ? await vorgaenge(benutzer).eines(dokument.vorgang) : null;
       if (vorgang && !darfAendern(vorgang)) {
-        json(antwort, 409, { fehler: `Vorgang ${vorgang.id} ist eingereicht; seine Belege werden nicht neu ausgelesen.` });
+        json(antwort, 409, { fehler: `Vorgang ${vorgang.id} ist eingereicht; die Felder seiner Belege ändern sich nicht mehr.` });
         return true;
       }
     }

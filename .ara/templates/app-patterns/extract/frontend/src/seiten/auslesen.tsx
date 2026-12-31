@@ -21,6 +21,10 @@
  * Satz als Meldung da, mit „Erneut auslesen" als Knopf darin, und über den
  * Feldern steht nicht „gelesen".
  *
+ * **Die Felder lassen sich immer von Hand eintragen.** Ohne KI am Gerät steht das
+ * Formular gleich offen, sonst hinter „Von Hand eintragen“ oder „Berichtigen“. Rechnet
+ * das Gerät über einen Anbieter, steht sein Name über dem Knopf, bevor jemand klickt.
+ *
  * **Liste und Ergebnis stehen ab 900 px nebeneinander**, das Ergebnis
  * mitlaufend, und darunter als Blatt von unten. So hält es die Liste der
  * Vorlage auch (`seiten/liste.tsx`). In der schmalen Spalte daneben stehen
@@ -35,13 +39,16 @@
  * (`rahmen/pfeile.ts`). In der Adresse steht die Wahl als `?nr=17`.
  */
 
+import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Button,
   Datenliste,
   Dokumentanzeige,
+  Input,
   Karte,
   Kopf,
+  Label,
   Leerzustand,
   Meldung,
   Sheet,
@@ -57,11 +64,15 @@ import { NeuLaden } from "../rahmen/neu-laden";
 import { zeilenPfeile } from "../rahmen/pfeile";
 import { anzeigeArt, dokumentAdresse, useDokumente, type Dokument } from "../dokumente";
 import {
+  VON_HAND,
+  alsEingabe,
   useAuslesen,
   useAuslesenLage,
   useAuslesungen,
+  useEintragen,
   wertInWorten,
   type Auslesung,
+  type AuslesenLage,
   type FeldBeschriftung,
 } from "../auslesen";
 import { zeitpunkt } from "../vorgaenge";
@@ -87,7 +98,7 @@ interface Feld {
 
 const FELDER: ReadonlyArray<Spalte<Feld>> = [
   { schluessel: "titel", titel: "Feld", zelle: (f) => f.titel, wert: (f) => f.titel },
-  { schluessel: "wert", titel: "Gelesen", zelle: (f) => f.wert, wert: (f) => f.wert },
+  { schluessel: "wert", titel: "Wert", zelle: (f) => f.wert, wert: (f) => f.wert },
 ];
 
 /**
@@ -112,7 +123,7 @@ function felderInWorten(werte: Record<string, unknown>, beschriftungen: FeldBesc
 
 const PROTOKOLL: ReadonlyArray<Spalte<Auslesung>> = [
   { schluessel: "zeit", titel: "Wann", zelle: (a) => zeitpunkt(a.zeit), wert: (a) => a.zeit },
-  { schluessel: "von", titel: "Angestoßen von", zelle: (a) => a.von, wert: (a) => a.von },
+  { schluessel: "von", titel: "Von", zelle: (a) => a.von, wert: (a) => a.von },
   { schluessel: "modell", titel: "Modell", zelle: (a) => a.modell ?? "unbekannt", wert: (a) => a.modell ?? "" },
   {
     schluessel: "dauer",
@@ -129,10 +140,66 @@ const PROTOKOLL: ReadonlyArray<Spalte<Auslesung>> = [
   {
     schluessel: "ergebnis",
     titel: "Ergebnis",
-    zelle: (a) => a.fehler ?? (a.maengel.length ? `${a.maengel.length} Mängel` : "Felder gelesen"),
+    zelle: (a) => a.fehler ?? (a.maengel.length ? `${a.maengel.length} Mängel` : a.modell === VON_HAND ? "Felder eingetragen" : "Felder gelesen"),
     wert: (a) => a.fehler ?? "",
   },
 ];
+
+/**
+ * Die Felder von Hand, vorbelegt mit dem, was zuletzt galt. Pflicht ist hier nichts: was fehlt,
+ * steht nach dem Speichern als Mangel über den Feldern, wie bei einem Modell auch.
+ */
+function Eingabe({
+  dokument,
+  beschriftungen,
+  werte,
+  aufFertig,
+}: {
+  dokument: Dokument;
+  beschriftungen: FeldBeschriftung[];
+  werte: Record<string, unknown>;
+  aufFertig: () => void;
+}) {
+  const eintragen = useEintragen();
+  const [felder, setFelder] = useState<Record<string, string>>(() =>
+    Object.fromEntries(beschriftungen.map((b) => [b.name, alsEingabe(werte[b.name])]))
+  );
+  const absenden = (ereignis: FormEvent) => {
+    ereignis.preventDefault();
+    eintragen.mutate({ dokumentId: dokument.id, felder }, { onSuccess: aufFertig });
+  };
+  return (
+    <form onSubmit={absenden} noValidate className="flex flex-col gap-4" data-kennzeichen="felder-von-hand">
+      {beschriftungen.map((b) => {
+        const id = `hand-${dokument.id}-${b.name}`;
+        // Ein Datum, das der Kalender nicht zeigen kann, bliebe unsichtbar: dann steht es als Text da.
+        const kalender = b.art === "datum" && /^(\d{4}-\d{2}-\d{2})?$/.test(alsEingabe(werte[b.name]));
+        return (
+          <div key={b.name} className="flex flex-col gap-2">
+            <Label htmlFor={id}>{b.titel}</Label>
+            <Input
+              id={id}
+              type={kalender ? "date" : "text"}
+              inputMode={b.art === "betrag" || b.art === "prozent" || b.art === "zahl" ? "decimal" : undefined}
+              value={felder[b.name] ?? ""}
+              onChange={(e) => setFelder((alt) => ({ ...alt, [b.name]: e.target.value }))}
+            />
+          </div>
+        );
+      })}
+      {eintragen.isError && (
+        <Meldung art="fehler" titel="Die Angaben sind nicht gespeichert">
+          {eintragen.error instanceof Error ? eintragen.error.message : "Die App hat keine Verbindung zum Gerät."}
+        </Meldung>
+      )}
+      <div className="flex justify-end">
+        <Button type="submit" variant="solid" disabled={eintragen.isPending} data-kennzeichen="felder-speichern">
+          {eintragen.isPending ? "Wird gespeichert …" : "Angaben speichern"}
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 /**
  * Das Ergebnis zum gewählten Dokument. Der Name steht ganz da: der Titel der
@@ -141,13 +208,16 @@ const PROTOKOLL: ReadonlyArray<Spalte<Auslesung>> = [
  */
 function Ergebnis({
   dokument,
-  beschriftungen,
+  lage,
   imBlatt = false,
 }: {
   dokument: Dokument;
-  beschriftungen: FeldBeschriftung[];
+  lage: AuslesenLage | undefined;
   imBlatt?: boolean;
 }) {
+  const beschriftungen = lage?.felder ?? [];
+  // `null`: niemand hat es umgestellt. Dann steht das Formular offen, solange kein Modell liest und nichts eingetragen ist.
+  const [vonHand, setVonHand] = useState<boolean | null>(null);
   const protokoll = useAuslesungen(dokument.id);
   const auslesen = useAuslesen();
   return (
@@ -159,7 +229,8 @@ function Ergebnis({
         const schief = neueste && !neueste.felder ? neueste : null;
         const letzte = auslesungen.find((a) => a.felder) ?? null;
         const felder: Feld[] = letzte?.felder ? felderInWorten(letzte.felder, beschriftungen) : [];
-        const knopf = (
+        const offen = beschriftungen.length > 0 && (vonHand ?? (lage?.kann === false && !letzte));
+        const knopf = lage?.kann === false ? null : (
           <Button
             variant="solid"
             onClick={() => auslesen.mutate(dokument.id)}
@@ -177,8 +248,10 @@ function Ergebnis({
                 {schief
                   ? `zuletzt versucht ${zeitpunkt(schief.zeit)}, ohne Ergebnis`
                   : letzte
-                    ? `gelesen ${zeitpunkt(letzte.zeit)}`
-                    : "noch nicht gelesen"}
+                    ? `${letzte.modell === VON_HAND ? "eingetragen" : "gelesen"} ${zeitpunkt(letzte.zeit)}`
+                    : lage?.kann === false
+                      ? "noch nichts eingetragen"
+                      : "noch nicht gelesen"}
               </p>
               <div className="flex flex-col gap-ui-3">
                 <Dokumentanzeige
@@ -197,7 +270,12 @@ function Ergebnis({
                   {schief && !auslesen.isError && (
                     <Meldung art="warnung" titel="Das Auslesen ging nicht" kennzeichen="auslesen-schief">
                       <p>{schief.fehler ?? "Das Modell hat keine Felder geliefert."}</p>
-                      <div className="mt-2">{knopf}</div>
+                      {knopf && <div className="mt-2">{knopf}</div>}
+                    </Meldung>
+                  )}
+                  {lage?.anbieter && (
+                    <Meldung art="hinweis" titel="Der Text geht an einen Anbieter" kennzeichen="auslesen-anbieter">
+                      {`Dieses Gerät liest über ${lage.anbieter}. Beim Auslesen verlässt der Text des Dokuments das Gerät.`}
                     </Meldung>
                   )}
                   {letzte && letzte.maengel.length > 0 && (
@@ -205,14 +283,31 @@ function Ergebnis({
                       {letzte.maengel.join(" ")}
                     </Meldung>
                   )}
-                  <Datenliste
-                    daten={felder}
-                    spalten={FELDER}
-                    kennung={(f) => f.name}
-                    beschriftung="Die gelesenen Felder"
-                    leer={{ titel: "Noch keine Felder gelesen." }}
-                  />
-                  {!(schief && !auslesen.isError) && <div className="flex justify-end">{knopf}</div>}
+                  {offen ? (
+                    <Eingabe
+                      key={letzte?.id ?? 0}
+                      dokument={dokument}
+                      beschriftungen={beschriftungen}
+                      werte={letzte?.felder ?? {}}
+                      aufFertig={() => setVonHand(false)}
+                    />
+                  ) : (
+                    <Datenliste
+                      daten={felder}
+                      spalten={FELDER}
+                      kennung={(f) => f.name}
+                      beschriftung="Die Felder"
+                      leer={{ titel: "Noch keine Felder." }}
+                    />
+                  )}
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {beschriftungen.length > 0 && (
+                      <Button variant="outline" onClick={() => setVonHand(!offen)} data-kennzeichen="von-hand">
+                        {offen ? "Eingabe schließen" : letzte ? "Berichtigen" : "Von Hand eintragen"}
+                      </Button>
+                    )}
+                    {!(schief && !auslesen.isError) && knopf}
+                  </div>
                 </div>
               </div>
             </Karte>
@@ -220,7 +315,7 @@ function Ergebnis({
               daten={auslesungen}
               spalten={PROTOKOLL}
               kennung={(a) => String(a.id)}
-              beschriftung={`Protokoll: ${auslesungen.length} Auslesungen`}
+              beschriftung={`Protokoll: ${auslesungen.length} Einträge`}
               leer={{ titel: "Noch nichts ausgelesen." }}
             />
           </div>
@@ -236,7 +331,6 @@ export function Auslesen() {
   const schmal = useSchmalesFenster();
   const liste = useDokumente();
   const lage = useAuslesenLage();
-  const beschriftungen = lage.data?.felder ?? [];
 
   const waehlen = (id: number | null) => {
     const naechste = new URLSearchParams(suche);
@@ -249,7 +343,7 @@ export function Auslesen() {
     <>
       <Kopf
         titel="Auslesen"
-        beschreibung="Das Gerät liest ein Dokument in Felder, die App prüft sie, ein Mensch sieht sie am Dokument."
+        beschreibung="Das Gerät liest ein Dokument in Felder, oder Sie tragen sie ein. Die App prüft sie, und ein Mensch sieht sie am Dokument."
         werkzeuge={<NeuLaden schluessel={["auslesen"]} />}
       />
       {lage.data && !lage.data.kann && (
@@ -285,7 +379,7 @@ export function Auslesen() {
                           <SheetTitle className="pr-8 leading-snug break-words">{offen.name}</SheetTitle>
                           <SheetDescription>Abgelegt {zeitpunkt(offen.abgelegt)}</SheetDescription>
                         </SheetHeader>
-                        <Ergebnis dokument={offen} beschriftungen={beschriftungen} imBlatt />
+                        <Ergebnis key={offen.id} dokument={offen} lage={lage.data} imBlatt />
                       </>
                     )}
                   </SheetContent>
@@ -301,7 +395,7 @@ export function Auslesen() {
               </div>
               <aside aria-label="Einzelheiten" className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto">
                 {offen ? (
-                  <Ergebnis dokument={offen} beschriftungen={beschriftungen} />
+                  <Ergebnis key={offen.id} dokument={offen} lage={lage.data} />
                 ) : (
                   <Leerzustand
                     titel="Kein Dokument gewählt"

@@ -20,6 +20,13 @@ ab, und sie schickt höchstens so viele Auslesungen zugleich, wie `warten.gleich
 ohne Zahl eine. **Kein Weg und kein Modellname steht im Muster**, der Selbsttest hält es daran. Ein Foto kann auch selbst an ein Bildmodell gehen: `geraet.fragen` mit `bilder`, wie,
 steht in `--contract` unter `bilder`.
 
+**Lokal, über einen Anbieter, ohne KI: dasselbe Muster.** Es fragt das Gerät, womit es rechnet, bevor
+ein Dokument hinausgeht. Mit lokaler KI bleibt alles am Gerät. Über einen Anbieter liest es nur, wenn der
+Plan „ja“ sagt (Abschnitt „KI über einen Anbieter“, in der App `backend/kern/ki.mjs`), und die Seite nennt
+den Anbieter vor dem Klick. Ohne KI steht das Formular offen. **Die Felder lassen sich in jeder Betriebsart
+von Hand eintragen und berichtigen** (`POST dokumente/<id>/felder`): dieselben Prüfungen, eine neue Zeile im
+Protokoll mit „von Hand“ statt eines Modells, und was das Modell las, bleibt darunter.
+
 **Ersetze `SCHEMA`, `ANWEISUNG` und `fachlich`** durch das, was dein Kunde liest. Ein flaches Schema
 mit `required` ist am verlässlichsten; ein Feld, das das Modell raten müsste, lässt du besser weg,
 und die Anweisung sagt es. Jedes Feld trägt ein `title`, das die Seite zeigt, `ARTEN` sagt Datum
@@ -28,6 +35,6 @@ und für ein Dokument, das es nicht gibt und von dem nichts im Protokoll steht, 
 
 **Geprüft**: der Selbsttest gegen ein gespieltes Gerät, Felder, ein Mangel am Steuersatz, keine
 Felder, ein Fehler des Geräts, das Protokoll, nachdem das Dokument ging, ein Auslesen nach einem 202
-abgeholt, sechs zugleich; der Orin am 26.09.2026 mit einer Probe aus Vorlage, Muster 2 und diesem:
+abgeholt, sechs zugleich, die drei Betriebsarten und der Eintrag von Hand; der Orin am 26.09.2026 mit einer Probe aus Vorlage, Muster 2 und diesem:
 sechs Fotos zugleich, alle sechs gelesen, eines nach dem anderen. Das Modell des Kunden und seine echten Belege prüfst
 du an seinem Gerät.

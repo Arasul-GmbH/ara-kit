@@ -22,6 +22,15 @@
  * Kontenrahmen nicht gibt, ein Steuersatz, der nicht zum Schlüssel passt. Das
  * Modell darf sich irren; die App darf es nicht übersehen.
  *
+ * **Die Felder lassen sich immer von Hand eintragen** (`eintragen`), auch ohne KI
+ * am Gerät, und ein gelesener Wert lässt sich so berichtigen. Der Eintrag geht
+ * durch dieselben Prüfungen und steht als neue Zeile im Protokoll, unter
+ * `VON_HAND` statt eines Modells. Was das Modell vorher las, bleibt darunter.
+ *
+ * **Wohin der Text geht, steht auf der Seite.** Rechnet das Gerät über einen
+ * Anbieter, nennt `lage` ihn, bevor jemand klickt. Ob die App das darf, sagt
+ * `kern/ki.mjs`; ohne Ja geht nichts hinaus.
+ *
  * **`SCHEMA` und `ANWEISUNG` durch die eigenen Felder ersetzen.** Das Beispiel
  * liest einen Beleg: Datum, Betrag, Aussteller, Steuersatz. Das Gerät verlangt
  * ein JSON-Schema; flach und mit `required` ist es am verlässlichsten.
@@ -80,6 +89,30 @@ export function beschriftungen(schema = SCHEMA, arten = ARTEN) {
   }));
 }
 
+/** Steht im Protokoll statt eines Modells, wenn ein Mensch die Felder eingetragen hat. */
+export const VON_HAND = "von Hand";
+
+/**
+ * Ein Wert aus dem Formular, nach dem Typ des Feldes: „1.234,50“ wird 1234.5, „14.01.2025“ wird
+ * 2025-01-14, ein leeres Feld fehlt. Was sich nicht lesen lässt, bleibt stehen, und `pruefen`
+ * nennt es als Mangel: der Mensch sieht, was er getippt hat.
+ */
+export function eingabeLesen(regel, art, wert) {
+  if (wert === null || wert === undefined) return null;
+  if (regel.type === "number") {
+    if (typeof wert === "number") return wert;
+    const text = String(wert).trim().replace(/\s|€|%/g, "");
+    if (!text) return null;
+    // Mit Komma ist der Punkt ein Tausenderpunkt. Ohne Komma auch, wenn genau Dreiergruppen folgen: „1.234“.
+    const zahl = text.includes(",") || /^-?\d{1,3}(\.\d{3})+$/.test(text) ? text.replace(/\./g, "").replace(",", ".") : text;
+    return /^-?\d+(\.\d+)?$/.test(zahl) ? Number(zahl) : String(wert).trim();
+  }
+  const text = String(wert).trim().slice(0, 2000);
+  if (!text) return null;
+  const tag = art === "datum" ? /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(text) : null;
+  return tag ? `${tag[3]}-${tag[2].padStart(2, "0")}-${tag[1].padStart(2, "0")}` : text;
+}
+
 export const ANWEISUNG =
   "Lies nur, was auf dem Beleg steht. Rate kein Feld: fehlt eine Angabe, lass das Feld weg. " +
   "Beträge als Zahl ohne Währungszeichen.";
@@ -127,12 +160,45 @@ export function fachlich(felder, schema = SCHEMA) {
 export function auslesen({ dokumente, auslesungen, geraet, schema = SCHEMA, anweisung = ANWEISUNG, arten = ARTEN }) {
   const felder = beschriftungen(schema, arten);
   return {
-    /** Kann das Gerät hier auslesen? Wenn nicht, der Satz dazu. Dazu die Felder mit Beschriftung und Art. */
-    lage() {
+    /**
+     * Kann das Gerät hier auslesen? Wenn nicht, der Satz dazu. Dazu die Felder mit Beschriftung und Art,
+     * und der Anbieter, wenn der Text des Dokuments das Gerät verlässt.
+     */
+    async lage() {
+      const nein = (grund) => ({ kann: false, grund, anbieter: null, felder });
       const grund = geraet.warumKeinRahmen();
-      if (grund) return { kann: false, grund, felder };
-      if (!geraet.kannAuslesen()) return { kann: false, grund: "Dieses Gerät bietet das Auslesen von Dokumenten nicht an.", felder };
-      return { kann: true, grund: null, felder };
+      if (grund) return nein(grund);
+      if (!geraet.kannAuslesen()) return nein("Dieses Gerät bietet das Auslesen von Dokumenten nicht an.");
+      const zu = await geraet.kiSperre();
+      if (zu) return nein(zu);
+      const ki = await geraet.betriebsart();
+      return { kann: true, grund: null, anbieter: ki.art === "extern" ? ki.anbieter ?? "einen externen Anbieter" : null, felder };
+    },
+
+    /**
+     * Die Felder eines Dokuments von Hand eintragen oder berichtigen. Geht in jeder Betriebsart und
+     * auch ohne Gerät. Zurück kommt der neue Eintrag des Protokolls mit seinen Mängeln, `null`, wenn
+     * es das Dokument nicht gibt, oder `{ leer: true }`, wenn nichts eingetragen war.
+     */
+    async eintragen(dokumentId, eingaben, von) {
+      const dokument = await dokumente.eines(dokumentId);
+      if (!dokument) return null;
+      const werte = {};
+      for (const [name, regel] of Object.entries(schema.properties ?? {})) {
+        const wert = eingabeLesen(regel, arten[name], eingaben?.[name]);
+        if (wert !== null) werte[name] = wert;
+      }
+      if (!Object.keys(werte).length) return { leer: true };
+      return await auslesungen.anlegen({
+        dokument_id: dokument.id,
+        mandant: dokument.mandant ?? null,
+        von: von || "unbekannt",
+        zeit: new Date().toISOString(),
+        modell: VON_HAND,
+        felder: werte,
+        maengel: [...pruefen(schema, werte), ...fachlich(werte, schema)],
+        fehler: null,
+      });
     },
 
     /**
