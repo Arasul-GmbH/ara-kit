@@ -114,7 +114,7 @@ export function fileFaultReport(devicePath, text, date = today()) {
   const befund = (x) => x.split(/^## (?:What was tried|Was versucht wurde)$/m);
   const [kopf, versuche] = befund(text);
   for (let n = 1; ; n++) {
-    const file = join(dir, `${date}-${t("fault", "stoerung")}${n > 1 ? `-${n}` : ""}.md`);
+    const file = join(dir, `${date}-fault${n > 1 ? `-${n}` : ""}.md`);
     if (!existsSync(file)) {
       writeFileSync(file, text);
       return file;

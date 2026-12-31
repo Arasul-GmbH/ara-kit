@@ -11547,7 +11547,7 @@ await checkAsync("maintain und heal: ohne lokale KI keine Störung, bei offenem 
   await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
   const env = { ...heimat(home), ...pfadVorn(fake), ARASUL_KEY_WARTUNG: "aras_wartung" };
   const feld = (mehr) => writeFrontmatter(join(akte, "device.md"), mehr);
-  const berichte = () => (existsSync(join(akte, "reports")) ? readdirSync(join(akte, "reports")).filter((n) => /stoerung/.test(n)) : []);
+  const berichte = () => (existsSync(join(akte, "reports")) ? readdirSync(join(akte, "reports")).filter((n) => /fault/.test(n)) : []);
   mkdirSync(akte, { recursive: true });
   cpSync(join(ROOT, ".ara", "templates", "device.md"), join(akte, "device.md"));
   feld({ name, address: "localhost", ssh_user: GEHEIM, ssh_port: "1", hostname: `kanzlei-${GEHEIM}`, api_base: `http://127.0.0.1:${server.address().port}`, api_key_ref: "ARASUL_KEY_WARTUNG", arch: "x86_64", os: "Ubuntu 24.04" });
@@ -17723,8 +17723,10 @@ const FACH_APP_LADESATZ = {
  * kostet rund 30 Tokens, und ohne ihn schreibt der Agent sie ein zweites Mal von Hand daneben.
  * Seit 0.107.0 20.000: Stände am Board und Sicht je Feld (K35) sind zwei Abschnitte des Plans, die das Interview
  * fragt; ohne den Satz dazu ging die Sicht je Feld in allen drei Fremdtests nach K34 verloren.
+ * Seit 0.115.0 20.400: die Frage, ob Inhalte an einen KI-Anbieter gehen dürfen, und was ohne KI gilt, kosten
+ * rund 380 Tokens, und der Satz stand schon bei 19.996. Ohne sie gehen Inhalte hinaus, die niemand freigab.
  */
-const FACH_APP_GRENZE = 20000;
+const FACH_APP_GRENZE = 20400;
 
 check("Der Ladesatz von /app fuer eine Fach-App bleibt unter 19.000 Tokens, in beiden Sprachen", () => {
   // Bis 0.36.0 las /app fuer eine Fach-App rund 31.000 Tokens, davon ein

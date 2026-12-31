@@ -19,12 +19,10 @@ fetches the result on `wege.dokument_abholen`, and it sends at most as many read
 pattern**, the self-test holds it to that. A photo can also go to an
 image model itself: `geraet.fragen` with `bilder`, how stands in `--contract` under `bilder`.
 
-**Local, over a provider, without AI: the same pattern.** It asks the device what it computes with
-before a document leaves the app. With local AI everything stays on the device. Over a provider it
-reads only when the plan says "ja" (section "AI over a provider", in the app `backend/kern/ki.mjs`),
-and the page names the provider before the click. Without AI the form stands open. **The fields can
-be entered and corrected by hand in every mode** (`POST dokumente/<id>/felder`): the same checks, a
-new row in the log with "von Hand" in place of a model, and what the model read stays below it.
+**Local, over a provider, without AI: the same pattern.** Over a provider it reads only when the plan says
+"ja" (`backend/kern/ki.mjs`), and the page names the provider before the click. Without AI the form
+stands open. **The fields can be entered and corrected by hand in every mode** (`POST
+dokumente/<id>/felder`): a new row in the log with "von Hand" in place of a model.
 
 **Replace `SCHEMA`, `ANWEISUNG` and `fachlich`** with what your customer reads. A flat schema with
 `required` is the most reliable; a field the model would have to guess is better left out, and the

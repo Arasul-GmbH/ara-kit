@@ -114,8 +114,6 @@ container.
 **The chat is stateless**: every call is a job with exactly the history sent along. An app that
 builds on a memory on the device builds on nothing.
 
-**What the device computes with** the contract says under `ki.stand`: itself, over a provider, or not at
-all. The app's way is the same in all three, and it asks for the state while running
-(`geraet.betriebsart()` of the scaffold), because the administrator can change it at any time. Without AI
-every flow ends in an error at once, even one that only calls tools: the case then goes back into work,
-and nobody loses what they entered. A device whose contract does not know `ki.stand` is treated as before.
+**What the device computes with** the contract says under `ki.stand`: itself, over a provider, or not at all.
+The app asks while running (`geraet.betriebsart()`), because the administrator can change it. Without AI
+every flow ends in an error, even one that only calls tools; the case goes back into work.

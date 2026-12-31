@@ -67,7 +67,7 @@ Sag zu Beginn in einem Satz, dass du ohne Fragen weitermachst und die Annahmen i
 | **Wo ein Flow gebraucht wird** | Wo wirklich ein Sprachmodell arbeitet. Daten schieben ist ein Programm, kein Flow |
 | **Wo ein Mensch entscheidet** | Jede Freigabe, wann ein Vorgang vollständig genug dafür ist, wer entscheidet und wer ausdrücklich nicht. Jemand außerhalb des Hauses (ein Beirat, ein Kunde): ein Konto am Gerät, oder wer trägt es ein? |
 | **Wer was sehen darf** | Jeder darin alles, oder nur seine Mandanten, Abteilungen, Akten. Das entscheidet die App. Mit Mandanten (Muster 7) außerdem: sieht die Verwaltung alle Mandanten oder nur die ihr zugeordneten (`alleSehen`)? Welches Wort das Haus für eine Akte nimmt (`--akte "das Haus, die Häuser"`). Wer welchen Mandanten bekommt, lässt sich festlegen, bevor die Person die App je geöffnet hat |
-| **Rollen, was ins Netz geht, welches Modell je Flow** | **Wird immer gefragt**, weil niemand ohne Programmiererfahrung es von selbst anspricht. Vorgaben: ein Admin und Mitarbeiter, die nur ihre Akten sehen, nichts verlässt das Gerät, auch nicht zu einem KI-Anbieter, ein Modellvorschlag je Flow. Siehe „Drei Fragen, die jede App bekommt" |
+| **Rollen, was ins Netz geht, welches Modell je Flow** | **Wird immer gefragt**, weil niemand ohne Programmiererfahrung es von selbst anspricht. Vorgaben: ein Admin und Mitarbeiter, die nur ihre Akten sehen, nichts verlässt das Gerät, ein Modellvorschlag je Flow. Siehe „Drei Fragen, die jede App bekommt" |
 | **Bild, Freigabestufen, was gelesen wird** | Siehe „Weitere Fragen" |
 | **Was bleiben muss** | Was eine neue Fassung, ein Schalten und ein Jahr überlebt. Siehe „Daten, die bleiben" |
 | **Welche Fachstandards gelten** | Exportformat, Kontenrahmen, Aufbewahrung: `.ara/knowledge/app-professional.de.md` |
@@ -148,7 +148,7 @@ bekommt beim ersten Mal einen Satz.
    `--contract` sagt sie unter „Das Netz einer App". Eine Schriftart aus dem Netz, ein Webdienst, ein
    Paketmanager beim Start: all das scheitert ohne Eintrag, was die App braucht, wird also vorher
    in sie eingebaut. Modelle und Dokumente bekommt die App über das Gerät, dafür braucht es keinen
-   Eintrag; ob das Gerät dafür einen Anbieter fragt, klärt der letzte Absatz von Frage 3. Der Eintrag ist nur der Name der Seite, klein geschrieben, ohne `https://`, ohne Port
+   Eintrag. Der Eintrag ist nur der Name der Seite, klein geschrieben, ohne `https://`, ohne Port
    und Pfad; `--check` sagt in einem Satz, was an einem Eintrag nicht passt, und welche Seiten die
    App erreicht.
 3. **Welches Modell je Flow.** Sag zuerst, was ein Modell ist: „das Programm, das Texte liest und
@@ -158,15 +158,11 @@ bekommt beim ersten Mal einen Satz.
    Kopf**: was das Gerät hat, kommt aus `--contract`, der Katalog aus dem Spiegel. Der Vorschlag steht
    im Kopf der Flow-Datei; der Plan listet Flow, Aufgabe, Vorschlag und Grund unter `Modelle je Flow`. Wie lange eine
    Anfrage wartet, wenn viele zugleich fragen, sagt `--contract` unter `last`: sag es in Sekunden.
-   **Arbeitet irgendwo ein Modell, frag, ob die Inhalte an einen Anbieter gehen dürfen.** Ein Gerät rechnet
-   selbst, über einen Anbieter, den die Firma gewählt hat, oder gar nicht; `--contract` sagt es unter „Womit
-   das Gerät rechnet“. Frag auch, wenn es heute selbst rechnet: die App ist überall dieselbe und kann
-   umziehen. „Rechnet Ihr Gerät einmal über einen Anbieter, geht dorthin, was die App das Modell lesen lässt,
-   hier der ganze Beleg mit Namen und Beträgen. Darf das sein?“ Optionen: *Nein, dann füllt dort ein Mensch
-   die Felder aus (Vorgabe)*; *Ja, bei dieser App*. Nenne, was hinausginge, Personenbezogenes ausdrücklich.
-   Die Antwort kommt in den Plan unter `KI über einen Anbieter`, erste Zeile „- Antwort: ja“, „nein“ oder
-   „kein KI-Schritt“; `--plan-aktiv` schreibt sie in die App. An einem Gerät mit Anbieter hält das
-   Einspielen ohne ein Ja an, und ohne KI bleibt das Formular von Hand nutzbar.
+   **Arbeitet irgendwo ein Modell, frag, ob die Inhalte an einen Anbieter gehen dürfen**, auch wenn das Gerät
+   heute selbst rechnet: die App kann umziehen. „Rechnet Ihr Gerät einmal über einen Anbieter, geht der ganze
+   Beleg dorthin, mit Namen und Beträgen. Darf das sein?“ Optionen: *Nein, dann füllt dort ein Mensch die
+   Felder aus (Vorgabe)*; *Ja, bei dieser App*. Die Antwort kommt in den Plan unter `KI über einen Anbieter`;
+   `--plan-aktiv` schreibt sie in die App, und ohne ein Ja hält das Einspielen an einem Gerät mit Anbieter an.
 
 **„Genug" lässt die drei Fragen oben nicht fallen.** Was offen bleibt, wird zur sicheren Vorgabe und laut
 gesagt: Admin und Mitarbeiter, nichts geht hinaus, auch nicht an einen KI-Anbieter, der Vorschlag aus dem Kopf des Flows.

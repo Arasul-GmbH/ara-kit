@@ -20,12 +20,10 @@ ab, und sie schickt höchstens so viele Auslesungen zugleich, wie `warten.gleich
 ohne Zahl eine. **Kein Weg und kein Modellname steht im Muster**, der Selbsttest hält es daran. Ein Foto kann auch selbst an ein Bildmodell gehen: `geraet.fragen` mit `bilder`, wie,
 steht in `--contract` unter `bilder`.
 
-**Lokal, über einen Anbieter, ohne KI: dasselbe Muster.** Es fragt das Gerät, womit es rechnet, bevor
-ein Dokument hinausgeht. Mit lokaler KI bleibt alles am Gerät. Über einen Anbieter liest es nur, wenn der
-Plan „ja“ sagt (Abschnitt „KI über einen Anbieter“, in der App `backend/kern/ki.mjs`), und die Seite nennt
-den Anbieter vor dem Klick. Ohne KI steht das Formular offen. **Die Felder lassen sich in jeder Betriebsart
-von Hand eintragen und berichtigen** (`POST dokumente/<id>/felder`): dieselben Prüfungen, eine neue Zeile im
-Protokoll mit „von Hand“ statt eines Modells, und was das Modell las, bleibt darunter.
+**Lokal, über einen Anbieter, ohne KI: dasselbe Muster.** Über einen Anbieter liest es nur, wenn der Plan
+„ja“ sagt (`backend/kern/ki.mjs`), und die Seite nennt ihn vor dem Klick. Ohne KI steht das Formular offen.
+**Die Felder lassen sich in jeder Betriebsart von Hand eintragen und berichtigen** (`POST
+dokumente/<id>/felder`): eine neue Zeile im Protokoll, mit „von Hand“ statt eines Modells.
 
 **Ersetze `SCHEMA`, `ANWEISUNG` und `fachlich`** durch das, was dein Kunde liest. Ein flaches Schema
 mit `required` ist am verlässlichsten; ein Feld, das das Modell raten müsste, lässt du besser weg,
