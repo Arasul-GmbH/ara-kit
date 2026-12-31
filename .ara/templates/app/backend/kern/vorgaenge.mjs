@@ -62,7 +62,7 @@
  *
  * **Wer mitschreibt, erfährt es.** `melden` bekommt jedes Ereignis eines Vorgangs als
  * `{ vorgang, was, wer, angaben }`: angelegt, eingereicht, genehmigt, abgelehnt,
- * abgelaufen, nicht gezählt. Die Vorlage meldet niemandem; das Muster Verlauf schreibt es
+ * abgelaufen, nicht gezählt, nicht angefragt. Die Vorlage meldet niemandem; das Muster Verlauf schreibt es
  * in eine Tabelle, an die nur angehängt wird. Ein Fehler beim Mitschreiben hält den
  * Vorgang nicht an, er steht im Protokoll des Containers.
  *
@@ -305,18 +305,64 @@ export function vorgaenge({
   }
 
   /**
+   * Ein wartender Vorgang, zu dem keine Freigabe da ist: hat das Gerät den Lauf abgebrochen, bevor
+   * es jemanden gefragt hat? Dann wartet niemand auf ihn, und stünde er weiter auf „wartet“, fände
+   * das erst jemand, der nachfragt. Ohne KI am Gerät geht das jedem Lauf so.
+   *
+   * Der Vorgang geht zurück in Arbeit, mit allem, was darin steht, und neu eingereicht an dieselbe
+   * Stufe. Läuft der Lauf noch oder sagt das Gerät nichts, bleibt alles, wie es ist.
+   */
+  async function ohneFreigabe(vorgang) {
+    if (vorgang.status !== "wartet" || typeof ablage.zurueckInArbeit !== "function") return vorgang;
+    const jetzt = vorgang.flow || flow;
+    const anschluss = anschlussFuer(jetzt) ?? geraet;
+    const lauf = typeof anschluss.lauf === "function" ? await anschluss.lauf(vorgang.lauf) : null;
+    if (lauf?.status !== "fehler") return vorgang;
+    // Zwischen der Liste und dieser Frage kann eine Freigabe dazugekommen sein: dann gilt sie.
+    const neu = await geraet.freigaben();
+    if (neu.fehler || neu.eintraege.some((eintrag) => String(eintrag.lauf) === String(vorgang.lauf))) return vorgang;
+    const ohneKi = typeof geraet.ohneKi === "function" && (await geraet.ohneKi());
+    await melde(vorgang, "nicht angefragt", null, { flow: stammVon(jetzt), grund: ohneKi ? "keine KI am Gerät" : "Lauf gescheitert" });
+    return await ablage.zurueckInArbeit(vorgang.id, {
+      // Beim ersten Einreichen fragt `weiter` danach neu, mit den Angaben, wie sie dann sind.
+      flow: Object.values(klaerung).includes(jetzt) ? jetzt : (await stufeDavor(vorgang, jetzt)) === null ? null : stammVon(jetzt),
+      hinweis:
+        `„${nameVon(jetzt)}“ wurde nicht gefragt: ` +
+        (ohneKi
+          ? "an diesem Gerät ist keine KI eingerichtet, und ohne sie startet es keinen Ablauf. Der Administrator richtet sie am Gerät ein. "
+          : "das Gerät hat den Ablauf vorher abgebrochen. Den Grund sieht der Administrator am Gerät. ") +
+        "Der Vorgang ist zurück in Arbeit, alle Angaben sind noch da, und er lässt sich danach neu einreichen.",
+    });
+  }
+
+  /**
+   * Gleich nach dem Einreichen an einem Gerät ohne KI: der Lauf scheitert in Sekundenbruchteilen, und
+   * der Mensch steht noch vor dem Formular. Er soll es dort erfahren und nicht erst beim nächsten Öffnen.
+   */
+  async function gleichGescheitert(vorgang) {
+    if (typeof geraet.ohneKi !== "function" || !(await geraet.ohneKi())) return vorgang;
+    for (let mal = 0; mal < 5; mal += 1) {
+      const danach = await ohneFreigabe(vorgang);
+      if (danach.status !== "wartet") return danach;
+      await new Promise((weiterfragen) => setTimeout(weiterfragen, 300));
+    }
+    return vorgang;
+  }
+
+  /**
    * Den Stand eines Vorgangs nachziehen.
    *
    * Gesucht wird die Freigabe zu genau diesem Lauf. Ist keine dabei, bleibt der
    * Vorgang, wie er ist: eine Freigabe, die noch nicht in der Liste steht, ist
-   * keine Aussage darüber, dass niemand entschieden hat.
+   * keine Aussage darüber, dass niemand entschieden hat. Nur wenn der Lauf selbst
+   * gescheitert ist, geht der Vorgang zurück (`ohneFreigabe`).
    */
   async function nachziehen(vorgang, freigaben) {
     if (freigaben.fehler) {
       return await ablage.fortschreiben(vorgang.id, { ...vorgang, hinweis: freigaben.fehler });
     }
     const freigabe = freigaben.eintraege.find((eintrag) => String(eintrag.lauf) === String(vorgang.lauf));
-    if (!freigabe) return vorgang;
+    if (!freigabe) return await ohneFreigabe(vorgang);
     // An einer Weiche (Kontrakt 16) steht der gewählte Ausgang an der Freigabe; „ja“ und „nein“ sind keiner.
     const gewaehlt = freigaben.eintraege
       .filter((eintrag) => String(eintrag.lauf) === String(vorgang.lauf))
@@ -790,8 +836,13 @@ export function vorgaenge({
       if (lauf !== null) {
         await melde(vorgang, "eingereicht", wer || vorgang.von, { lauf, ...(gestartet !== flow ? { flow: gestartet } : {}) });
         // Nach einer Klärung steht schon ein Flow am Vorgang; `weiterLaufen` setzt Lauf und Flow neu.
-        if ((nachKlaerung || neuAb !== undefined || gestartet !== erster) && typeof ablage.weiterLaufen === "function") return { status: 200, vorgang: await mitFrist(await ablage.weiterLaufen(id, { lauf, flow: gestartet }), gestartet), fehler: null };
-        return { status: 200, vorgang: await mitFrist(await ablage.fortschreiben(id, { ...vorgang, status: "wartet", lauf, flow: gestartet, hinweis: null }), gestartet), fehler: null };
+        const eingereicht =
+          (nachKlaerung || neuAb !== undefined || gestartet !== erster) && typeof ablage.weiterLaufen === "function"
+            ? await mitFrist(await ablage.weiterLaufen(id, { lauf, flow: gestartet }), gestartet)
+            : await mitFrist(await ablage.fortschreiben(id, { ...vorgang, status: "wartet", lauf, flow: gestartet, hinweis: null }), gestartet);
+        const danach = await gleichGescheitert(eingereicht);
+        if (danach.status === "wartet") return { status: 200, vorgang: danach, fehler: null };
+        return { status: 409, vorgang: danach, fehler: danach.hinweis };
       }
 
       // Der Rahmen steht, der Lauf kam trotzdem nicht zustande. Das ist etwas

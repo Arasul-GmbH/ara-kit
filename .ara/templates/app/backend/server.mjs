@@ -296,6 +296,8 @@ const server = createServer(async (anfrage, antwort) => {
       geraet: geraet.geraetename(),
       // Und ob bleibt, was sie ablegt. Nur die Datenbank des Geräts bleibt.
       ablage: { art: db.art, dauerhaft: db.dauerhaft },
+      // Womit das Gerät gerade rechnet: selbst, über einen Anbieter oder gar nicht. `null`, wenn es das nicht sagt.
+      ki: await geraet.betriebsart(),
     });
   }
 

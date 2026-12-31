@@ -133,6 +133,13 @@ export const APP_WAYS = Object.freeze([
     pflicht: false,
     was: t("ask a model, with an image too", "ein Modell fragen, auch mit einem Bild"),
   },
+  {
+    key: "modelle_lesen",
+    verb: "GET",
+    pfad: `${EXTERNAL_PREFIX}/models`,
+    pflicht: false,
+    was: t("read whether the device computes itself, over a provider or not at all", "lesen, ob das Gerät selbst rechnet, über einen Anbieter oder gar nicht"),
+  },
 ]);
 
 /**
@@ -418,6 +425,9 @@ export function appArrangement(contract, { device = null, date = null } = {}) {
     abschluss: { kennung: closingKey(contract) },
     warten,
     protokoll: logArrangement(contract),
+    // Nennt das Gerät seine Betriebsart? Der Stand selbst steht hier nicht: er kann sich ändern, und die App
+    // fragt ihn im Betrieb. Sie weiß damit nur, ob eine fehlende Auskunft ein altes Gerät heißt oder eine Störung.
+    ki_stand: Boolean(contract?.ki?.stand),
     missing,
     unangeboten,
   };
