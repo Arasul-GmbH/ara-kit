@@ -13,6 +13,15 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.113.0 (2026-12-31)
+
+Contract: up to 17
+
+- **Technical feedback to Arasul, only after a yes.** When a code from the three free months goes in (`--licence --store --free`), the kit shows the exact list of fields and asks once. Without a yes nothing is sent. After it every tool reports its step by itself: step, version, kind of device, and for an error one word from a fixed list, never names, addresses, paths or the wording. It runs in the background, from the computer of the person who builds, never from the company's server. New tool `node .ara/tools/telemetry.mjs`: `--sent` shows everything ever sent, `--off` switches it off, `--off --final` withdraws the consent at Arasul for good, and says so beforehand. New sheet `.ara/knowledge/telemetry.md`.
+- **Own words go to Arasul only after they have been shown**, with `--text <file>`, and only exactly the text shown.
+- **"Through Arasul" sends the inquiry itself.** After the yes `--inquiry <file> --send` hands it to Arasul; if that does not work, it lands in the mail program as before. New field `consultation`, true or false: an inquiry file from before needs it.
+- **Three weeks before the free months end the kit says what applies afterwards**, once a day, and in the overview of what is due.
+
 ## 0.112.1 (2026-12-31)
 
 Contract: up to 17

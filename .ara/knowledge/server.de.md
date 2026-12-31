@@ -66,9 +66,11 @@ auf:
 node .ara/tools/device.mjs --inquiry business/inquiry.json
 ```
 
-Das Werkzeug zeigt den Text genau so, wie er hinausgeht, und weist unbekannte Felder ab. **Es sendet
-nichts.** Zeig den Text, frag, und nach dem Ja legt `--open` ihn ins Mailprogramm des Menschen. Gesendet
-wird dort von ihm.
+Das Werkzeug zeigt den Text genau so, wie er hinausgeht, und weist unbekannte Felder ab. **Ohne Ja sendet
+es nichts.** Zeig den Text Wort für Wort und frag. Nach dem Ja sendet derselbe Aufruf mit `--send` genau
+diesen Text an Arasul; ist die Datei seither geändert, zeigt er sie stattdessen neu. Die Bestätigung kommt
+per Mail an die Adresse in der Anfrage. Klappt das Senden nicht, landet der Text im Mailprogramm des
+Menschen, und gesendet wird dort von ihm. Lieber gleich per Mail: `--open`.
 
 ## Anpassen
 

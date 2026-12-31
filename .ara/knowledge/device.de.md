@@ -314,6 +314,9 @@ schreibst sie in keine Akte und kein Verfahren. Zu den Stufen gehört:
    auf welche Akten eine Installation passt. **Eine Akte:** es nennt den Aufruf. **Mehrere:** du
    fragst, welches Gerät es sein soll. **Keine:** erst `/device <name>`. Der Riegel blockiert jeden
    Befehl, in dem ein Code steht.
+   **Ein Code aus den Gratismonaten geht mit `--store --free` hinein.** Welcher es ist, sagt das Portal
+   nicht, frag also, wenn es nicht klar ist. Das Werkzeug zeigt dann die Liste der technischen Rückmeldung
+   und eine Frage, siehe `.ara/knowledge/telemetry.de.md`. Ohne Ja wird nichts gesendet.
 5. Danach `--install arasul` auf der gewählten Akte, als Eingriff der Stufe 2, weiter unten.
 6. **Nein:** es bleibt in der Akte vermerkt, sonst passiert nichts, und du fragst in derselben
    Sitzung kein zweites Mal.

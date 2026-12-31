@@ -15,6 +15,15 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.113.0 (2026-12-31)
+
+Kontrakt: bis 17
+
+- **Technische Rückmeldung an Arasul, nur nach einem Ja.** Geht ein Code aus den drei Gratismonaten hinein (`--licence --store --free`), zeigt das Kit die genaue Feldliste und fragt einmal. Ohne Ja wird nichts gesendet. Danach meldet jedes Werkzeug seinen Schritt von selbst: Schritt, Fassung, Geräteart, und bei einem Fehler ein Wort aus einer festen Liste, nie Namen, Adressen, Pfade oder den Wortlaut. Es läuft im Hintergrund, vom Rechner dessen, der baut, nie vom Server der Firma. Neues Werkzeug `node .ara/tools/telemetry.mjs`: `--sent` zeigt alles je Gesendete, `--off` schaltet ab, `--off --final` widerruft die Zustimmung bei Arasul endgültig und sagt das vorher. Neues Blatt `.ara/knowledge/telemetry.de.md`.
+- **Eigene Worte gehen erst nach Ansicht an Arasul**, mit `--text <datei>`, und nur genau der gezeigte Text.
+- **„Über Arasul“ sendet die Anfrage selbst.** Nach dem Ja übergibt `--inquiry <datei> --send` sie an Arasul; klappt das nicht, landet sie wie bisher im Mailprogramm. Neues Feld `consultation`, true oder false: eine Anfragedatei von früher braucht es.
+- **Drei Wochen vor dem Ende der Gratismonate sagt das Kit, was danach gilt**, einmal am Tag und in der Übersicht dessen, was ansteht.
+
 ## 0.112.1 (2026-12-31)
 
 Kontrakt: bis 17

@@ -92,6 +92,9 @@ kommt Arasul auf den Server: ein eigenes Produkt mit eigener Lizenz, bezahlt je 
 - **Was das Kit darf:** Es fragt, bevor es ein Kundengerät verändert, und ein Riegel sperrt die Befehle,
   die keinen Rückweg haben. Auf Arasul legt `/device` einen Schlüssel für das Kit an: `--keys` listet
   die Schlüssel, `--revoke-key` nimmt deinen zurück.
+- **Was das Kit meldet:** nichts, außer du startest die drei Gratismonate von Arasul und sagst Ja zu der
+  Liste, die es dir zeigt. Dann sendet es Arasul jeden Schritt als technische Daten, nie Namen, Pfade oder
+  Inhalte. `node .ara/tools/telemetry.mjs --sent` zeigt alles, `--off` schaltet es ab.
 - **Deine Dateien bleiben deine:** `business/`, `customers/`, `devices/` und `apps/` gehören nicht zum
   Repository, und ein Update fasst sie nie an.
 - **Vertragspapier:** Die Vorlagen sind deutsch und für Deutschland, Österreich und die Schweiz gedacht.

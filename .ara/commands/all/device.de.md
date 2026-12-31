@@ -79,7 +79,9 @@ Stell sie so über das Interview-Werkzeug. Preise nennst du nur, wie das Werkzeu
 Kasse; zeig ihn und biete an, ihn zu öffnen (`--open`). Dann bitte um den Installationscode.
 **Der Code:** der Mensch fügt ihn in den Chat ein, du schreibst ihn mit deinem Dateiwerkzeug
 nach `business/.installation-code` und rufst `node .ara/tools/device.mjs --licence --store`
-auf, nie in einem Befehl und nie im Text wiederholt. Das Werkzeug löscht den Zettel, prüft den
+auf, nie in einem Befehl und nie im Text wiederholt. Bei einem Code aus den drei Gratismonaten kommt
+`--free` dazu; das Werkzeug legt dann eine Frage zur technischen Rückmeldung hin,
+`.ara/knowledge/telemetry.de.md`, und ohne Ja wird nichts gesendet. Das Werkzeug löscht den Zettel, prüft den
 Code beim Portal, hinterlegt ihn und sagt, auf welche Akte installiert wird; passen mehrere,
 fragst du, welches Gerät. Dann geht es ohne Umweg mit der Installation weiter. Wird der Code
 abgelehnt, sagt das Werkzeug warum und was als Nächstes hilft, lies genau das vor. Wer ohne

@@ -64,6 +64,7 @@ import {
   services,
   startPasswordRef,
 } from "./lib/device.mjs";
+import * as RM from "./lib/telemetry.mjs";
 import { findFaults, insideTree, nextId, parseHealProbe, planFor as healPlan, reached, readVerify } from "./lib/heal.mjs";
 import {
   matchProfile,
@@ -202,7 +203,7 @@ import { isVariant, variantOf } from "./lib/i18n.mjs";
 import { compareVersions, contractOf, entriesSince, parseChangelog, standBlock } from "./lib/version.mjs";
 import { ISSUE_PATH, TOKEN_SHAPE, cleanToken, tokenShape, unlock, unlockLines } from "./lib/licence.mjs";
 import { pack, parse as parseCarry, unpack } from "./lib/carry.mjs";
-import { FREE_OFFER, PLANS, REFUND, YEAR_IN_MONTHS, recommendPlan } from "./lib/plans.mjs";
+import { FREE_END, FREE_OFFER, PLANS, REFUND, YEAR_IN_MONTHS, recommendPlan } from "./lib/plans.mjs";
 import { buildInquiry, chooseLocalAi, failureReport } from "./lib/server.mjs";
 import { keychainAvailable } from "./lib/secrets.mjs";
 
@@ -375,6 +376,9 @@ if (!process.env.ARA_LANGUAGE) {
  */
 const CUSTOMERS_TMP = mkdtempSync(join(tmpdir(), "ara-customers-"));
 process.on("exit", () => rmSync(CUSTOMERS_TMP, { recursive: true, force: true }));
+// Ebenso die technische Rückmeldung: wer ihr zugestimmt hat, soll nicht melden, was der Selbsttest tut.
+process.env.ARA_TELEMETRY_DIR = mkdtempSync(join(tmpdir(), "ara-rueckmeldung-leer-"));
+process.on("exit", () => rmSync(process.env.ARA_TELEMETRY_DIR, { recursive: true, force: true }));
 
 /**
  * Bringt dieser Klon die Partnerware mit? Ein Unternehmen hat sie nach /init
@@ -9755,7 +9759,7 @@ check("Worauf Arasul laufen soll: vier Wege, ehrliche Prüfung, Anfrage erst nac
     assert(/Prüfung, pi: noch nicht erprobt/.test(run.stdout), "das Urteil der Akte steht nicht vor dem Kauf");
 
     // Die Anfrage: feste Felder, gezeigt, nicht gesendet.
-    const gut = { name: "Eva Muster", email: "eva@example.invalid", company: "Muster GmbH", users: 12, purpose: "Urlaubsantrag", place: "gemietet" };
+    const gut = { name: "Eva Muster", email: "eva@example.invalid", company: "Muster GmbH", users: 12, purpose: "Urlaubsantrag", place: "gemietet", consultation: false };
     const datei = join(work, "anfrage.json");
     writeFileSync(datei, JSON.stringify(gut));
     run = tool("device.mjs", ["--inquiry", datei], "", env);
@@ -9768,6 +9772,448 @@ check("Worauf Arasul laufen soll: vier Wege, ehrliche Prüfung, Anfrage erst nac
     return "vier Wege in zwei Sprachen, Kauf ohne Gerät, Anfrage";
   } finally {
     rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// --- Technische Rückmeldung und Anfrage an Arasul ------------------------------------
+//
+// Alles hier läuft gegen eine Attrappe auf 127.0.0.1, die sich streng an den Vertrag hält
+// (arasul-website, apps/web/docs/api-kit.md): ein fremdes Feld ist dort ein Fehler wie in echt.
+
+/** Die Listen des Vertrags, hier abgeschrieben und nicht aus dem Kit geholt: sonst prüfte es sich selbst. */
+const KIT_VERTRAG = {
+  schritt: "kit_start server_wahl geraet_pruefen code_einloesen herunterladen installieren lizenz_holen prozess_aufnehmen app_bauen app_testen app_ausrollen rueckmeldungen_holen aktualisieren".split(" "),
+  ergebnis: "ok fehler abgebrochen".split(" "),
+  fehler:
+    "code_abgelehnt abo_beendet anderes_geraet portal_nicht_erreichbar kein_installer server_nicht_erreichbar anmeldung_abgelehnt rechte_fehlen prozessor_passt_nicht system_passt_nicht speicher_zu_klein platte_zu_klein programm_fehlt anschluss_belegt netz_unterbrochen pruefsumme_falsch schalter_unbekannt installer_abgebrochen dienst_startet_nicht lizenz_abgelehnt bau_fehlgeschlagen test_fehlgeschlagen ausrollen_fehlgeschlagen zeit_ueberschritten sonstiges".split(" "),
+  architektur: "x86_64 arm64 andere unbekannt".split(" "),
+  ram: "unter_8 8_bis_15 16_bis_31 32_bis_63 64_bis_127 ab_128 unbekannt".split(" "),
+  system: "ubuntu_22 ubuntu_24 ubuntu_26 debian_12 debian_13 anderes_linux macos windows unbekannt".split(" "),
+};
+const KIT_ANFRAGE = { name: 100, email: 200, company: 100, phone: 40, users: 100, purpose: 1000, place: 200, local_ai: 200, when: 100, note: 2000 };
+const GRATIS_CODE = `ara_${"7".repeat(32)}`;
+
+/** Eine Meldung, wie der Server sie annimmt: genau diese Felder, jeder Wert aus einer Liste. */
+function meldungNachVertrag(b) {
+  const felder = (o, namen) => o && typeof o === "object" && Object.keys(o).sort().join() === [...namen].sort().join();
+  const fassung = (v) => typeof v === "string" && /^\d+\.\d+\.\d+$/.test(v);
+  return (
+    felder(b, ["code", "schritt", "ergebnis", "fehler", "kit", "arasul", "geraet"]) &&
+    felder(b.geraet, ["architektur", "ram", "system"]) &&
+    KIT_VERTRAG.schritt.includes(b.schritt) &&
+    KIT_VERTRAG.ergebnis.includes(b.ergebnis) &&
+    (b.ergebnis === "fehler" ? KIT_VERTRAG.fehler.includes(b.fehler) : b.fehler === null) &&
+    fassung(b.kit) &&
+    (b.arasul === null || fassung(b.arasul)) &&
+    ["architektur", "ram", "system"].every((f) => KIT_VERTRAG[f].includes(b.geraet[f]))
+  );
+}
+
+/** arasul.de als Attrappe, dazu eine eigene Ablage und ein eigener Zustand je Prüfung. */
+async function arasulAttrappe() {
+  const lage = { posts: [], stumm: false, aus: false, zustimmung: true, offen: 0, falsch: [] };
+  const server = createServer((request, response) => {
+    const teile = [];
+    request.on("data", (d) => teile.push(d));
+    request.on("end", () => {
+      const pfad = new URL(request.url, "http://x").pathname;
+      const senden = (status, inhalt) => {
+        response.writeHead(status, { "Content-Type": "application/json" });
+        response.end(JSON.stringify(inhalt));
+      };
+      const nein = (status, fehler) => senden(status, { ok: false, fehler, meldung: "x" });
+      if (request.method === "POST") {
+        const roh = Buffer.concat(teile).toString("utf8");
+        const b = JSON.parse(roh);
+        lage.posts.push({ pfad, b, roh });
+        if (lage.stumm) return void lage.offen++;
+        if (lage.aus) return nein(503, "dienst_aus");
+        if (pfad === "/api/kit/rueckmeldung") {
+          if (!meldungNachVertrag(b)) return lage.falsch.push(roh), nein(400, "anfrage_ungueltig");
+          return lage.zustimmung ? senden(201, { ok: true }) : nein(403, "keine_zustimmung");
+        }
+        if (pfad === "/api/kit/rueckmeldung/text") {
+          if (Object.keys(b).sort().join() !== "bestaetigt,code,text" || b.bestaetigt !== true) return lage.falsch.push(roh), nein(400, "anfrage_ungueltig");
+          return lage.zustimmung ? senden(201, { ok: true }) : nein(403, "keine_zustimmung");
+        }
+        if (pfad === "/api/kit/rueckmeldung/widerruf") {
+          if (Object.keys(b).sort().join() !== "code,loeschen" || typeof b.loeschen !== "boolean") return lage.falsch.push(roh), nein(400, "anfrage_ungueltig");
+          lage.zustimmung = false;
+          return senden(200, { ok: true, widerrufen: true, geloescht: b.loeschen ? 3 : 0 });
+        }
+        if (pfad === "/api/kit/anfrage") {
+          const { consultation, lang, ...rest } = b;
+          const gut =
+            typeof consultation === "boolean" && ["de", "en"].includes(lang) &&
+            ["name", "email", "company", "users", "purpose", "place"].every((f) => rest[f]) &&
+            Object.entries(rest).every(([f, w]) => KIT_ANFRAGE[f] && typeof w === "string" && w.length <= KIT_ANFRAGE[f]);
+          return gut ? senden(201, { ok: true, benachrichtigt: true }) : (lage.falsch.push(roh), nein(400, "anfrage_ungueltig"));
+        }
+        return nein(404, "unbekannt");
+      }
+      if (lage.stumm) return void lage.offen++;
+      senden(200, { ok: true, typ: "commercial", artefakt: "bereit", fassung: "1.0.0" });
+    });
+  });
+  await new Promise((bereit) => server.listen(0, "127.0.0.1", bereit));
+  const work = mkdtempSync(join(tmpdir(), "ara-rueckmeldung-"));
+  for (const n of ["devices", "customers", "bin"]) mkdirSync(join(work, n));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const env = {
+    ARA_ENV_FILE: join(work, "env"),
+    ARA_CODE_FILE: join(work, "zettel"),
+    ARA_DEVICES: join(work, "devices"),
+    ARA_CUSTOMERS: join(work, "customers"),
+    ARA_TELEMETRY_DIR: join(work, "rueckmeldung"),
+    CLAUDE_CODE_REMOTE: "",
+  };
+  writeFileSync(env.ARA_ENV_FILE, `ARASUL_BASIS=${base}\n`);
+  return {
+    lage, work, env, base,
+    ruf: (datei, args, extra = {}) => toolAsync(datei, args, { ...env, ...extra }),
+    portal: (ziel) => writeFileSync(env.ARA_ENV_FILE, readFileSync(env.ARA_ENV_FILE, "utf8").replace(/^ARASUL_BASIS=.*$/m, `ARASUL_BASIS=${ziel}`)),
+    zustand: () => (existsSync(join(work, "rueckmeldung", "state.json")) ? JSON.parse(readFileSync(join(work, "rueckmeldung", "state.json"), "utf8")) : {}),
+    setzen(aenderung) {
+      mkdirSync(env.ARA_TELEMETRY_DIR, { recursive: true });
+      writeFileSync(join(env.ARA_TELEMETRY_DIR, "state.json"), JSON.stringify({ ...this.zustand(), ...aenderung }));
+    },
+    einloesen(code = GRATIS_CODE, gratis = ["--free"]) {
+      writeFileSync(env.ARA_CODE_FILE, code);
+      return this.ruf("device.mjs", ["--licence", "--store", ...gratis]);
+    },
+    /** Wartet, bis so viele Sendungen da sind. Der Absender ist ein abgelöster Prozess. */
+    async bis(zahl, was) {
+      const ende = Date.now() + 20_000;
+      while (lage.posts.length < zahl && Date.now() < ende) await new Promise((w) => setTimeout(w, 50));
+      assert(lage.posts.length === zahl, `${was}: ${lage.posts.length} statt ${zahl} Sendungen\n${lage.posts.map((p) => p.roh).join("\n")}`);
+      // Die Antwort schreibt der Prozess noch ins Protokoll.
+      const protokoll = join(work, "rueckmeldung", "sent.jsonl");
+      while (!lage.stumm && Date.now() < ende && existsSync(protokoll) && readFileSync(protokoll, "utf8").split("\n").filter((z) => z.includes('"answer"')).length < zahl) await new Promise((w) => setTimeout(w, 50));
+      return lage.posts[zahl - 1];
+    },
+    /** Lange genug für einen abgelösten Prozess, der nicht kommen darf. */
+    async keine(zahl, was) {
+      await new Promise((w) => setTimeout(w, 1500));
+      assert(lage.posts.length === zahl, `${was}: es ging etwas hinaus\n${lage.posts.slice(zahl).map((p) => p.roh).join("\n")}`);
+    },
+    zu() {
+      server.closeAllConnections();
+      server.close();
+      rmSync(work, { recursive: true, force: true });
+    },
+  };
+}
+
+check("Rückmeldung: Pfade, Namen und Adressen in einem Fehler werden höchstens zu einer Kennung", () => {
+  for (const [liste, soll] of [[RM.STEPS, "schritt"], [RM.RESULTS, "ergebnis"], [RM.FAULTS, "fehler"], [RM.ARCHITECTURES, "architektur"], [RM.RAM_CLASSES, "ram"], [RM.SYSTEMS, "system"]]) {
+    assert([...liste].join() === KIT_VERTRAG[soll].join(), `die Liste ${soll} weicht vom Vertrag ab`);
+  }
+  const heikel = ["/Users/eva.muster/Kanzlei", "C:\\Users\\Eva", "Eva Muster", "eva@muster-kanzlei.de", "192.168.17.44", "fe80::1c2", "srv-muster", "ara_" + "9".repeat(32), "Muster GmbH"];
+  const saetze = [
+    [`ssh: connect to host srv-muster port 22: Connection refused, 192.168.17.44`, "server_nicht_erreichbar"],
+    [`eva@muster-kanzlei.de: Permission denied (publickey).`, "anmeldung_abgelehnt"],
+    [`tar: /Users/eva.muster/Kanzlei: Cannot write: No space left on device`, "platte_zu_klein"],
+    [`Muster GmbH: ENOENT, open '/Users/eva.muster/Kanzlei/app.json' at C:\\Users\\Eva`, "sonstiges"],
+    [`Eva Muster fe80::1c2 ${heikel[7]}`, "sonstiges"],
+    // Zwei Gründe zugleich: geraten wird nicht.
+    ["Permission denied\nNo space left on device", "sonstiges"],
+    ["", "sonstiges"],
+  ];
+  for (const [text, soll] of saetze) {
+    const id = RM.classify(text);
+    assert(id === soll, `„${text}“ wird ${id} statt ${soll}`);
+    const meldung = RM.buildReport({ step: "installieren", result: "fehler", fault: id, arasul: text, device: RM.deviceClass({ arch: text, os: text, memoryGb: text, hardware: text, verdict: "x" }) });
+    assert(RM.validReport(meldung) && meldungNachVertrag({ code: "x", ...meldung }), `ungültig: ${JSON.stringify(meldung)}`);
+    const roh = JSON.stringify(meldung);
+    for (const wort of heikel) assert(!roh.includes(JSON.stringify(wort).slice(1, -1)), `${wort} steht in der Meldung: ${roh}`);
+    // Selbst wer den Wortlaut als Kennung übergibt, bekommt ihn nicht hinaus.
+    assert(RM.buildReport({ step: "installieren", result: "fehler", fault: text }).fehler === "sonstiges", "ein Wortlaut geht als Kennung durch");
+  }
+  const gut = RM.buildReport({ step: "app_bauen", result: "ok" });
+  for (const falsch of [{ ...gut, pfad: "/Users" }, { ...gut, schritt: "/Users/eva" }, { ...gut, kit: "0.1.0 Eva" }, { ...gut, fehler: "sonstiges" }, { ...gut, geraet: { ...gut.geraet, name: "srv" } }, { ...gut, geraet: { ...gut.geraet, system: "Eva" } }, { ...gut, arasul: "eva" }, null, []]) {
+    assert(!RM.validReport(falsch), `die Schranke lässt durch: ${JSON.stringify(falsch)}`);
+  }
+  const klassen = [
+    [{ arch: "x86_64", os: "Ubuntu 24.04.1 LTS", memoryGb: 31, verdict: "supported" }, "x86_64 16_bis_31 ubuntu_24"],
+    [{ arch: "aarch64", os: "Debian GNU/Linux 12 (bookworm)", memoryGb: 128, verdict: "fits" }, "arm64 ab_128 debian_12"],
+    [{ arch: "arm64", os: "macOS 15.1", memoryGb: 7, verdict: "workstation" }, "arm64 unter_8 macos"],
+    [{ arch: "riscv64", os: "Alpine Linux 3.20", memoryGb: null, verdict: "unsupported" }, "andere unbekannt anderes_linux"],
+    [null, "unbekannt unbekannt unbekannt"],
+  ];
+  for (const [befund, soll] of klassen) {
+    const ist = Object.values(RM.deviceClass(befund)).join(" ");
+    assert(ist === soll, `${JSON.stringify(befund)} wird „${ist}“ statt „${soll}“`);
+  }
+  return `${saetze.length} Fehlertexte, ${klassen.length} Geräte, 9 verbotene Meldungen`;
+});
+
+await checkAsync("Rückmeldung: ohne Ja geht nichts hinaus, danach jeder Schritt von selbst, und alles ist zu sehen", async () => {
+  const a = await arasulAttrappe();
+  const { lage, ruf } = a;
+  try {
+    // Einlösen: die genaue Feldliste und eine Frage, und kein einziger Aufruf der Rückmeldung.
+    let run = await a.einloesen();
+    assert(run.status === 0 && (run.stdout.match(/Darf das Kit das ab jetzt an Arasul senden\?/g) || []).length === 1, `die Frage fehlt oder kommt doppelt:\n${run.stdout}${run.stderr}`);
+    for (const [feld, werte] of Object.entries(KIT_VERTRAG)) for (const wert of werte) assert(run.stdout.includes(wert), `${feld}: ${wert} steht nicht in der gezeigten Liste`);
+    assert(/endgültig/.test(run.stdout) && /--off/.test(run.stdout) && /--sent/.test(run.stdout), "Widerruf, Abschalten oder Nachsehen steht nicht bei der Frage");
+    assert(!run.stdout.includes(GRATIS_CODE), "der Code steht in der Ausgabe");
+    for (const args of [["--where", "rent"], ["--where", "buy"]]) assert((await ruf("device.mjs", args)).status === 0, "ein Werkzeug scheitert vor der Antwort");
+    assert(/nie etwas gesendet/.test((await ruf("telemetry.mjs", ["--sent"])).stdout), "das Protokoll ist nicht leer");
+    await a.keine(0, "vor der Antwort");
+    assert(!existsSync(join(a.env.ARA_TELEMETRY_DIR, "sent.jsonl")), "ohne Ja entstand ein Eintrag im Protokoll");
+
+    // Nein: es bleibt dabei, und die Frage kommt nicht wieder.
+    run = await ruf("telemetry.mjs", ["--no"]);
+    assert(run.status === 0, run.stderr);
+    await ruf("device.mjs", ["--where", "rent"]);
+    run = await a.einloesen();
+    assert(run.status === 0 && !/Darf das Kit/.test(run.stdout), "nach dem Nein wird noch einmal gefragt");
+    run = await ruf("telemetry.mjs", ["--text", a.env.ARA_ENV_FILE, "--send"]);
+    assert(run.status !== 0, "eigene Worte gehen ohne Ja");
+    await a.keine(0, "nach dem Nein");
+
+    // Ein Ja, ohne dass die Liste zu diesem Code gezeigt war, zählt nicht: es zeigt sie.
+    a.setzen({ asked: undefined, consent: undefined });
+    run = await ruf("telemetry.mjs", ["--yes"]);
+    assert(run.status === 1 && /Darf das Kit/.test(run.stdout) && !a.zustand().consent, "ein Ja ohne gezeigte Liste zählt");
+    await a.keine(0, "Ja ohne Liste");
+
+    // Das Ja: das Einlösen ist die erste Meldung, danach kommt jeder Schritt von selbst.
+    run = await ruf("telemetry.mjs", ["--yes"]);
+    assert(run.status === 0, run.stderr);
+    let post = await a.bis(1, "nach dem Ja");
+    assert(post.b.schritt === "code_einloesen" && post.b.ergebnis === "ok" && post.b.code === GRATIS_CODE, post.roh);
+    await ruf("device.mjs", ["--where", "rent"]);
+    post = await a.bis(2, "server_wahl");
+    assert(post.b.schritt === "server_wahl" && post.b.kit === readFileSync(join(ROOT, ".ara", "VERSION"), "utf8").trim(), post.roh);
+
+    // Ein Fehler mit allem, was nicht hinausdarf: Kunde, Rechner, Konto, Pfad, Adresse.
+    ausfuehrbar(join(a.work, "bin", "ssh"), `#!/usr/bin/env node
+process.stderr.write("geheimkonto@srv-muster.invalid: Permission denied (publickey).\\n/Users/eva.muster/.ssh/id Muster GmbH 192.168.17.44\\n"); process.exit(255);`);
+    run = await ruf("device.mjs", ["--host", "srv-muster.invalid", "--user", "geheimkonto", "--name", "kanzlei-muster"], pfadVorn(join(a.work, "bin")));
+    assert(run.status !== 0, "die Prüfung ohne Verbindung gelingt");
+    post = await a.bis(3, "geraet_pruefen");
+    assert(post.b.schritt === "geraet_pruefen" && post.b.ergebnis === "fehler" && post.b.fehler === "anmeldung_abgelehnt", post.roh);
+
+    // Alles Gesendete, Wort für Wort, ohne den Code.
+    run = await ruf("telemetry.mjs", ["--sent", "--json"]);
+    const gezeigt = JSON.parse(run.stdout);
+    assert(gezeigt.length === 3 && gezeigt.every((e, i) => JSON.stringify({ code: GRATIS_CODE, ...e.body }) === lage.posts[i].roh && e.answer === "ok"), `gezeigt wird nicht, was hinausging:\n${run.stdout}`);
+    run = await ruf("telemetry.mjs", ["--sent"]);
+    assert(gezeigt.every((e) => run.stdout.includes(JSON.stringify(e.body))) && !run.stdout.includes(GRATIS_CODE), "die lesbare Fassung zeigt nicht alles, oder den Code");
+
+    // Eigene Worte: erst gezeigt, dann genau dieser Text.
+    const datei = join(a.work, "worte.txt");
+    writeFileSync(datei, "Der Schritt mit dem Schlüssel war unklar.\n");
+    run = await ruf("telemetry.mjs", ["--text", datei, "--send"]);
+    assert(run.status === 1 && run.stdout.includes("Der Schritt mit dem Schlüssel war unklar."), "ungesehen gesendet, oder nicht gezeigt");
+    writeFileSync(datei, "Geändert.\n");
+    run = await ruf("telemetry.mjs", ["--text", datei, "--send"]);
+    assert(run.status === 1 && run.stdout.includes("Geändert."), "ein geänderter Text geht ohne Ansicht");
+    await a.keine(3, "eigene Worte vor der Ansicht");
+    run = await ruf("telemetry.mjs", ["--text", datei, "--send"]);
+    post = await a.bis(4, "eigene Worte");
+    assert(run.status === 0 && post.b.text === "Geändert." && post.b.bestaetigt === true, post.roh);
+    writeFileSync(datei, `Mein Code ist ${GRATIS_CODE}`);
+    assert((await ruf("telemetry.mjs", ["--text", datei])).status !== 0, "ein Text mit dem Installationscode wird angenommen");
+
+    // Aus der Cloud nie. Und abgeschaltet heißt sofort still, mit einem Weg zurück.
+    await ruf("telemetry.mjs", [], { CLAUDE_CODE_REMOTE: "true" });
+    await ruf("device.mjs", ["--where", "rent"], { CLAUDE_CODE_REMOTE: "true" });
+    run = await ruf("telemetry.mjs", ["--off"]);
+    assert(run.status === 0 && /endgültig/.test(run.stdout), "beim Abschalten fehlt der Satz zum Widerruf");
+    await ruf("device.mjs", ["--where", "rent"]);
+    await a.keine(4, "Cloud oder abgeschaltet");
+    assert((await ruf("telemetry.mjs", ["--yes"])).status === 0, "wieder einschalten geht nicht");
+    await a.bis(5, "wieder an");
+
+    // Beide müssen zustimmen: sagt der Server nein, schaltet das Kit ab.
+    lage.zustimmung = false;
+    await ruf("device.mjs", ["--where", "rent"]);
+    await a.bis(6, "Server ohne Zustimmung");
+    assert(a.zustand().off?.by === "server", "das Kit schaltet nach keine_zustimmung nicht ab");
+    await ruf("device.mjs", ["--where", "rent"]);
+    await a.keine(6, "nach keine_zustimmung");
+
+    assert(!lage.falsch.length, `gegen den Vertrag: ${lage.falsch.join("\n")}`);
+    const alles = lage.posts.map((p) => p.roh).join("\n");
+    for (const wort of ["muster", "Muster", "geheimkonto", "/Users", "192.168", "kanzlei", ".invalid"]) assert(!alles.includes(wort), `${wort} ging hinaus:\n${alles}`);
+    return "kein Aufruf ohne Ja, sechs nach Vertrag, jeder davon gezeigt";
+  } finally {
+    a.zu();
+  }
+});
+
+await checkAsync("Rückmeldung: der Widerruf ist endgültig, vorher gesagt und wird ohne Netz nachgeholt", async () => {
+  const a = await arasulAttrappe();
+  const { lage, ruf } = a;
+  try {
+    await a.einloesen();
+    await ruf("telemetry.mjs", ["--yes"]);
+    await a.bis(1, "Ja");
+    // Der erste Aufruf sagt nur, was er bedeutet.
+    let run = await ruf("telemetry.mjs", ["--off", "--final", "--delete"]);
+    assert(run.status === 1 && /endgültig/.test(run.stdout) && /Widerrufen ist noch nichts/.test(run.stdout), `ohne Ansage widerrufen:\n${run.stdout}`);
+    await a.keine(1, "vor der Ansage");
+    // Kein Netz: hier ist sofort Schluss, der Widerruf bleibt vorgemerkt.
+    a.portal("http://127.0.0.1:9");
+    run = await ruf("telemetry.mjs", ["--off", "--final", "--delete"]);
+    assert(run.status === 0 && /holt den Widerruf von selbst nach/.test(run.stdout) && a.zustand().revoked?.pending, `${run.stdout}${run.stderr}`);
+    a.portal(a.base);
+    // Vor Ablauf der Pause klopft es nicht bei jedem Schritt an.
+    await ruf("device.mjs", ["--where", "rent"]);
+    await a.keine(1, "in der Pause");
+    a.setzen({ revoked: { ...a.zustand().revoked, tried: "2026-01-01T00:00:00Z" } });
+    await ruf("device.mjs", ["--where", "rent"]);
+    const post = await a.bis(2, "nachgeholter Widerruf");
+    assert(post.pfad.endsWith("/widerruf") && post.b.loeschen === true && post.b.code === GRATIS_CODE, post.roh);
+    const ende = Date.now() + 5000;
+    while (a.zustand().revoked?.pending && Date.now() < ende) await new Promise((w) => setTimeout(w, 50));
+    assert(!a.zustand().revoked.pending && !readFileSync(a.env.ARA_ENV_FILE, "utf8").includes("TOKEN_REVOKE"), "der Widerruf bleibt offen, oder sein Code liegt noch in der Ablage");
+    // Kein Weg zurück, und eine neue Meldung geht nicht hinaus.
+    run = await ruf("telemetry.mjs", ["--yes"]);
+    assert(run.status !== 0 && /endgültig/.test(run.stderr), "nach dem Widerruf geht ein Ja");
+    run = await a.einloesen();
+    assert(run.status === 0 && !/Darf das Kit/.test(run.stdout), "nach dem Widerruf wird noch einmal gefragt");
+    await ruf("device.mjs", ["--where", "rent"]);
+    await a.keine(2, "nach dem Widerruf");
+    // Ein zweiter Aufruf ist kein Fehler.
+    run = await ruf("telemetry.mjs", ["--off", "--final", "--delete"]);
+    assert(run.status === 0 && /Dort gelöscht: 3/.test(run.stdout), `${run.stdout}${run.stderr}`);
+    assert(!lage.falsch.length, lage.falsch.join("\n"));
+    return "angesagt, vorgemerkt, nachgeholt, kein zweites Ja";
+  } finally {
+    a.zu();
+  }
+});
+
+await checkAsync("Rückmeldung: ein stummes Netz hält nichts auf, ein Abbruch heißt abgebrochen, vom Server der Firma geht nichts", async () => {
+  const a = await arasulAttrappe();
+  const { lage, ruf } = a;
+  try {
+    await a.einloesen();
+    await ruf("telemetry.mjs", ["--yes"]);
+    await a.bis(1, "Ja");
+    // Der Server nimmt an und antwortet nie: das Werkzeug ist fertig, während die Sendung noch hängt.
+    lage.stumm = true;
+    let run = await ruf("device.mjs", ["--where", "rent"]);
+    assert(run.status === 0, run.stderr);
+    await a.bis(2, "stumm");
+    assert(lage.offen === 1, "die Sendung hing nicht mehr, als das Werkzeug fertig war");
+    // Ganz ohne Netz: kein Wort davon in der Ausgabe.
+    a.portal("http://127.0.0.1:9");
+    run = await ruf("device.mjs", ["--where", "rent"]);
+    assert(run.status === 0 && !run.stderr, `ohne Netz meldet sich das Werkzeug: ${run.stderr}`);
+    // Der abgelöste Prozess liest die Adresse selbst: erst wenn er durch ist, kommt sie zurück.
+    const eintraege = async () => JSON.parse((await ruf("telemetry.mjs", ["--sent", "--json"])).stdout);
+    const frist = Date.now() + 20_000;
+    while ((await eintraege())[2]?.answer !== "keine_antwort" && Date.now() < frist) await new Promise((w) => setTimeout(w, 100));
+    assert((await eintraege())[2]?.answer === "keine_antwort", "der Versuch ohne Netz steht nicht im Protokoll");
+    a.portal(a.base);
+    if (process.platform !== "win32") {
+      // Strg+C, während das Portal auf sich warten lässt.
+      writeFileSync(a.env.ARA_CODE_FILE, GRATIS_CODE);
+      const vorher = lage.offen;
+      const lauf = spawn(process.execPath, [join(ROOT, ".ara", "tools", "device.mjs"), "--licence", "--store", "--free"], { env: { ...process.env, ARA_LANGUAGE: "de", ...a.env }, stdio: "ignore" });
+      const zu = new Promise((fertig) => lauf.on("close", fertig));
+      const ende = Date.now() + 20_000;
+      while (lage.offen === vorher && Date.now() < ende) await new Promise((w) => setTimeout(w, 50));
+      lage.stumm = false;
+      lauf.kill("SIGINT");
+      assert((await zu) === 130, "ein Abbruch endet nicht mit 130");
+      const post = await a.bis(3, "Abbruch");
+      assert(post.b.schritt === "code_einloesen" && post.b.ergebnis === "abgebrochen" && post.b.fehler === null, post.roh);
+    }
+    // Das Kit auf dem Server selbst: die Akte trägt localhost, und das Urteil ist keines für einen Arbeitsplatz.
+    const frage = () =>
+      spawnSync(process.execPath, ["--input-type=module", "-e", `const m = await import(${JSON.stringify(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "telemetry.mjs")).href)}); console.log(m.onCompanyDevice("linux"), m.onCompanyDevice("darwin"));`], { encoding: "utf8", env: { ...process.env, ...a.env } }).stdout.trim();
+    mkdirSync(join(a.work, "devices", "hier"));
+    const akte = (urteil) => writeFileSync(join(a.work, "devices", "hier", "device.md"), `---\nname: hier\naddress: localhost\nverdict: ${urteil}\n---\n`);
+    akte("supported");
+    assert(frage() === "true false", `Server der Firma nicht erkannt: ${frage()}`);
+    akte("workstation");
+    assert(frage() === "false false", "ein Arbeitsplatz gilt als Server der Firma");
+    return "nicht gewartet, still ohne Netz, Abbruch gemeldet";
+  } finally {
+    a.zu();
+  }
+});
+
+await checkAsync("Die Anfrage „Über Arasul“ geht erst nach Ansicht hinaus, sonst ins Mailprogramm", async () => {
+  const a = await arasulAttrappe();
+  const { lage, ruf } = a;
+  try {
+    const gut = { name: "Eva Muster", email: "eva@example.invalid", company: "Muster GmbH", users: 12, purpose: "Urlaubsantrag", place: "gemietet", consultation: true };
+    const datei = join(a.work, "anfrage.json");
+    writeFileSync(datei, JSON.stringify(gut));
+    let run = await ruf("device.mjs", ["--inquiry", datei, "--send"]);
+    assert(run.status === 1 && /noch nicht gezeigt/.test(run.stdout) && /Firma: Muster GmbH/.test(run.stdout), `ungesehen gesendet:\n${run.stdout}`);
+    writeFileSync(datei, JSON.stringify({ ...gut, note: "neu" }));
+    run = await ruf("device.mjs", ["--inquiry", datei, "--send"]);
+    assert(run.status === 1 && /Anmerkung: neu/.test(run.stdout), "eine geänderte Anfrage geht ohne Ansicht");
+    await a.keine(0, "vor der Ansicht");
+    run = await ruf("device.mjs", ["--inquiry", datei, "--send"]);
+    const post = await a.bis(1, "Anfrage");
+    assert(run.status === 0 && /An Arasul gesendet/.test(run.stdout) && post.b.users === "12" && post.b.lang === "de" && post.b.consultation === true, `${run.stdout}${run.stderr}${post.roh}`);
+    assert(!lage.falsch.length, lage.falsch.join("\n"));
+    // Einmal gesendet ist erledigt.
+    assert((await ruf("device.mjs", ["--inquiry", datei, "--send"])).status === 1 && lage.posts.length === 1, "dieselbe Anfrage geht zweimal hinaus");
+    assert(JSON.parse((await ruf("telemetry.mjs", ["--sent", "--json"])).stdout)[0].body.company === "Muster GmbH", "die Anfrage fehlt beim Gesendeten");
+    // Klappt es nicht, übernimmt das Mailprogramm mit demselben Text.
+    lage.aus = true;
+    const ziel = join(a.work, "geoeffnet");
+    if (process.platform !== "win32") {
+      const browser = ausfuehrbar(join(a.work, "bin", "oeffnen"), `#!/usr/bin/env node
+require("node:fs").writeFileSync(${JSON.stringify(ziel)}, process.argv[2]);`);
+      run = await ruf("device.mjs", ["--inquiry", datei, "--send"], { ARA_OPEN: browser });
+      assert(run.status === 0 && /Mailprogramm ist mit diesem Text offen/.test(run.stdout) && decodeURIComponent(readFileSync(ziel, "utf8")).includes("Firma: Muster GmbH"), `kein Rückfall:\n${run.stdout}${run.stderr}`);
+    }
+    a.portal("http://127.0.0.1:9");
+    run = await ruf("device.mjs", ["--inquiry", datei, "--send"], { ARA_OPEN: join(a.work, "gibt-es-nicht") });
+    assert(run.status === 1 && /info@arasul\.de/.test(run.stdout) && /keine Antwort/.test(run.stdout), `ohne Netz und ohne Mailprogramm fehlt der Weg:\n${run.stdout}`);
+    // Längen, Wahl und Pflicht prüft das Kit, bevor der Server es tut.
+    for (const falsch of [{ consultation: "ja" }, { consultation: undefined }, { purpose: "x".repeat(1001) }, { note: { a: 1 } }]) assert(!buildInquiry({ ...gut, ...falsch }).ok, `geht durch: ${JSON.stringify(falsch).slice(0, 60)}`);
+    assert(buildInquiry({ ...gut, consultation: false }).ok, "ohne Beratungstermin geht keine Anfrage");
+    return "erst gezeigt, einmal gesendet, sonst per Mail";
+  } finally {
+    a.zu();
+  }
+});
+
+await checkAsync("Vor dem Ende der Gratismonate sagt das Kit, was danach gilt", async () => {
+  const a = await arasulAttrappe();
+  const { ruf } = a;
+  const tag = (n) => {
+    const d = new Date(Date.now() + n * 86_400_000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  try {
+    // Ein gekaufter Code hat keine Gratiszeit und stellt keine Frage.
+    let run = await a.einloesen(GRATIS_CODE, []);
+    assert(run.status === 0 && !/Gratismonate von Arasul enden/.test(run.stdout) && !/Darf das Kit/.test(run.stdout), "ein gekaufter Code gilt als gratis");
+    run = await a.einloesen();
+    assert(/Die drei Gratismonate von Arasul enden spätestens am/.test(run.stdout) && run.stdout.includes(FREE_END.de), `beim Einlösen fehlt das Ende:\n${run.stdout}`);
+    const gratis = a.zustand().free;
+    const blick = async (bis, sprache = "de") => {
+      a.setzen({ free: { ...gratis, until: tag(bis) }, noticed: undefined });
+      return ruf("device.mjs", ["--where", "rent"], { ARA_LANGUAGE: sprache });
+    };
+    assert(!(await blick(60)).stderr, "zwei Monate vorher wird schon erinnert");
+    run = await blick(14);
+    assert(run.stderr.includes(`am ${tag(14)}`) && run.stderr.includes(FREE_END.de), `zwei Wochen vorher fehlt die Erinnerung: ${run.stderr}`);
+    assert(!(await ruf("device.mjs", ["--where", "rent"])).stderr, "die Erinnerung kommt zweimal am selben Tag");
+    assert((await blick(14, "en")).stderr.includes(FREE_END.en), "die englische Erinnerung fehlt");
+    assert(/zu Ende gegangen/.test((await blick(-3)).stderr), "nach dem Ende sagt das Kit nichts");
+    a.setzen({ free: { ...gratis, until: tag(14) } });
+    run = await ruf("agenda.mjs", ["--json"]);
+    assert(JSON.parse(run.stdout).some((e) => e.type === "free_months" && e.days === 14), `die Übersicht kennt das Ende nicht: ${run.stdout}`);
+    // Ein neuer, gekaufter Code beendet die Gratiszeit.
+    await a.einloesen(`ara_${"8".repeat(32)}`, []);
+    assert(!a.zustand().free, "nach dem Kauf wird weiter ans Ende der Gratismonate erinnert");
+    assert(/30 Tage/.test(FREE_END.de) && /exportieren/.test(FREE_END.de) && /30 days/.test(FREE_END.en) && /export/.test(FREE_END.en), "der Satz weicht von Ziffer 6 der Bedingungen ab");
+    return "beim Einlösen, drei Wochen vorher, einmal am Tag, danach";
+  } finally {
+    a.zu();
   }
 });
 

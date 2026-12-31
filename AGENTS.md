@@ -89,8 +89,7 @@ in the kit, values are not. Details: `.ara/knowledge/live-knowledge.md`
 | `/root [<path>]` | Lay out the root folder of a whole house outside of the kit, check it, put it onto the device | `.ara/knowledge/root.md` |
 
 **Every command says at the start which knowledge files it loads.** Read exactly those, not the
-whole folder. Everything else happens in ordinary language: "show me all devices" needs no
-command. **Somebody wants an app** (a form, an intake, an approval, an overview): that is `/app`,
+whole folder. Everything else happens in ordinary language. **Somebody wants an app** (a form, an intake, an approval, an overview): that is `/app`,
 also without the slash; the skill `build-app` leads there. Where the work behind it is not yet written down, `/process`
 comes first: the interview about how it runs today, whose sheet `/app` builds from and does not ask again. There is no command for buying Arasul:
 `/device` asks when the code is missing, `.ara/knowledge/device.md`, "The installation code".
@@ -108,6 +107,7 @@ All under `.ara/tools/`, each procedure names its calls. For building an app:
 | `remote.mjs` | Run a command on a device. **Always address devices through it**, never with your own `ssh`: it takes the connection from the device file. `device.mjs` is the one exception |
 | `secrets.mjs` | Store secrets and look up what is set, never showing a value |
 | `mirror.mjs`, `marken.mjs` | The installation artifact and its manuals; the guard of the design system's copies |
+| `telemetry.mjs` | Technical feedback to Arasul, only after a yes: show, switch off |
 | `selftest.mjs` | Does the kit work on this computer |
 
 `guard.mjs` stops dangerous commands as a hook for both agents. A browser and `gh` you use
@@ -150,7 +150,7 @@ yourself: `.ara/knowledge/browser.md`.
   happened and what the person can do, not the status code. Technical words stay in files and code.
 - **One call per shell command**, from the kit folder, without `cd` or `$(…)`.
 - **Write along.** What you did belongs in the device's runsheet or, for a customer, in their
-  history. Nothing important lives only in the conversation.
+  history.
 
 ## Access
 
