@@ -58,3 +58,6 @@ node_modules/
 
 # Interne Planung am Kit selbst. Bleibt lokal, gehoert nicht ins oeffentliche Repo.
 entwicklung/
+
+# Consent to technical feedback and the log of what was sent
+.telemetry/
