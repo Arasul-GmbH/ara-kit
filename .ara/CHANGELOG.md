@@ -13,6 +13,12 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.112.1 (2026-12-31)
+
+Contract: up to 17
+
+- **Prices as on the price page, and the refund promise stands before the purchase.** `node .ara/tools/device.mjs --licence` names both.
+
 ## 0.112.0 (2026-12-31)
 
 Contract: up to 17

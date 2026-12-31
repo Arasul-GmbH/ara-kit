@@ -15,6 +15,12 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.112.1 (2026-12-31)
+
+Kontrakt: bis 17
+
+- **Preise wie auf der Preisseite, und die Zusage zur Erstattung steht vor dem Kauf.** Beides nennt `node .ara/tools/device.mjs --licence`.
+
 ## 0.112.0 (2026-12-31)
 
 Contract: up to 17

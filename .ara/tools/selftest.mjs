@@ -9028,7 +9028,7 @@ await checkAsync("Nach einer Installation gilt genau ein Kit-Schlüssel", async 
 check("Die Preise des Abos stehen an genau einer Stelle, und die Seite ist die Quelle", () => {
   // K21, B2 hielt jeden Preis aus dem Kit, weil drei Stellen drei Beträge nannten. Seit dem Abo nennt
   // der Kaufdialog sie, aus lib/plans.mjs und nur von dort: keine andere Datei trägt einen Betrag.
-  assert(PLANS.map((p) => `${p.id} ${p.month} ${p.users}`).join("|") === "start 39 5|team 129 25|firma 390 null", "Stufen, Preise oder Grenzen weichen vom Vertrag ab");
+  assert(PLANS.map((p) => `${p.id} ${p.month} ${p.users}`).join("|") === "start 39 5|team 199 25|firma 690 null", "Stufen, Preise oder Grenzen weichen vom Vertrag ab");
   const plan = readFileSync(join(ROOT, ".ara/tools/lib/plans.mjs"), "utf8");
   assert(plan.includes("https://www.arasul.de/preis"), "lib/plans.mjs nennt ihre Quelle nicht");
   const betrag = new RegExp(`(?<![\\d.,])(?:${PLANS.map((p) => p.month).join("|")})(?:[.,]00)?\\s*(?:Euro|euros?|EUR|€)|€\\s*(?:${PLANS.map((p) => p.month).join("|")})(?!\\d)`, "i");

@@ -19,8 +19,8 @@ export const PLANS_ASOF = "2026-12-26";
 
 export const PLANS = Object.freeze([
   Object.freeze({ id: "start", name: "Start", month: 39, users: 5 }),
-  Object.freeze({ id: "team", name: "Team", month: 129, users: 25 }),
-  Object.freeze({ id: "firma", name: "Firma", month: 390, users: null }),
+  Object.freeze({ id: "team", name: "Team", month: 199, users: 25 }),
+  Object.freeze({ id: "firma", name: "Firma", month: 690, users: null }),
 ]);
 
 /** Jährlich im Voraus kostet so viele Monatspreise. */
@@ -30,7 +30,10 @@ export const YEAR_IN_MONTHS = 10;
  * Die Zusage zur Erstattung, in beiden Sprachen, wie die Seite sie gibt. `null`, solange sie dort
  * nicht steht: das Kit verspricht kein Geld, das die Bedingungen nicht zusagen.
  */
-export const REFUND = null;
+export const REFUND = Object.freeze({
+  en: "For Linux servers. The kit checks your device and sets it up. If that does not work, you get your money back: the full amount, within 30 days of the purchase, if the installation does not succeed despite the kit.",
+  de: "Für Linux-Server. Das Kit prüft dein Gerät und richtet es ein. Klappt es nicht, bekommst du dein Geld zurück: den vollen Betrag, binnen 30 Tagen ab Kauf, wenn die Installation trotz Kit nicht gelingt.",
+});
 
 export function planById(id) {
   return PLANS.find((plan) => plan.id === String(id || "").toLowerCase()) || null;
