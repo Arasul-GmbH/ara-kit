@@ -1,0 +1,235 @@
+/**
+ * Womit ein Gerät rechnet, und ob die Inhalte einer App dorthin dürfen.
+ *
+ * Ein Gerät rechnet selbst (`lokal`), über einen Anbieter (`extern`) oder gar nicht (`ohne`).
+ * Welches davon gilt, sagt sein Kontrakt unter `ki.stand`; ein Gerät von davor sagt dazu nichts,
+ * und dann bleibt alles, wie es war. Die App ist in allen drei Fällen dieselbe: sie fragt das
+ * Gerät im Betrieb (`betriebsart` in `backend/arasul.mjs` der Vorlage).
+ *
+ * Ob Inhalte an einen Anbieter gehen dürfen, entscheidet ein Mensch. `/app` fragt es, die Antwort
+ * steht im Plan unter „KI über einen Anbieter“, `--plan-aktiv` schreibt sie nach
+ * `backend/kern/ki.mjs`, und an einem Gerät mit Anbieter hält `--deploy` ohne sie an.
+ *
+ * Die oberen Funktionen sind rein; `kiAnwenden` und `kiStellen` lesen und schreiben im Ordner der App.
+ */
+
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { ROOT } from "./kit.mjs";
+import { t } from "./i18n.mjs";
+
+export const KI_KOPF = Object.freeze({ en: "AI over a provider", de: "KI über einen Anbieter" });
+
+const BETRIEBSARTEN = ["lokal", "extern", "ohne"];
+const KI_DATEI = join("backend", "kern", "ki.mjs");
+const VORLAGE = join(ROOT, ".ara", "templates", "app", KI_DATEI);
+
+/**
+ * Der Stand aus dem Kontrakt: `{ art, text, bild, einbettung, anbieter }`, oder `null`, wenn dieses
+ * Gerät seine Betriebsart nicht nennt. Eine Betriebsart, die das Kit nicht kennt, ist keine Auskunft.
+ */
+export function kiStand(contract) {
+  const stand = contract?.ki?.stand;
+  if (!stand || !BETRIEBSARTEN.includes(stand.betriebsart)) return null;
+  return {
+    art: stand.betriebsart,
+    text: stand.text === true,
+    bild: stand.bild === true,
+    einbettung: stand.einbettung === true,
+    anbieter: typeof stand.anbieter === "string" && stand.anbieter.trim() ? stand.anbieter.trim() : null,
+  };
+}
+
+/** Der Stand in einem Satz, für jeden, der nie Software gebaut hat. */
+export function kiSatz(stand) {
+  const wer = stand.anbieter ? ` (${stand.anbieter})` : "";
+  if (stand.art === "ohne") {
+    return t(
+      "No AI is set up on this device. That is an operating mode, not a fault: apps run, and their fields are filled in by hand.",
+      "An diesem Gerät ist keine KI eingerichtet. Das ist eine Betriebsart und keine Störung: Apps laufen, und ihre Felder werden von Hand ausgefüllt."
+    );
+  }
+  if (stand.art === "extern") {
+    return t(
+      `This device computes over a provider${wer}: what an app gives a model leaves the device.${stand.bild ? "" : " No model for images is set up."}`,
+      `Dieses Gerät rechnet über einen Anbieter${wer}: was eine App einem Modell gibt, verlässt das Gerät.${stand.bild ? "" : " Ein Modell für Bilder ist nicht eingerichtet."}`
+    );
+  }
+  const fehlt = [stand.text ? null : t("text", "Texte"), stand.bild ? null : t("images", "Bilder")].filter(Boolean);
+  return t(
+    `This device computes itself: what an app gives a model stays on it.${fehlt.length ? ` No model for ${fehlt.join(" and ")} is installed.` : ""}`,
+    `Dieses Gerät rechnet selbst: was eine App einem Modell gibt, bleibt darauf.${fehlt.length ? ` Ein Modell für ${fehlt.join(" und ")} ist nicht installiert.` : ""}`
+  );
+}
+
+/** Der Abschnitt für `--contract`: der Stand dieses Geräts, dann die Regeln wörtlich. */
+export function kiSection(contract) {
+  const stand = kiStand(contract);
+  const regeln = Array.isArray(contract?.ki?.regeln) ? contract.ki.regeln : [];
+  if (!stand && !regeln.length) return [];
+  return [
+    "",
+    t("## What the device computes with", "## Womit das Gerät rechnet"),
+    "",
+    ...(stand ? [kiSatz(stand), ""] : []),
+    ...(regeln.length ? [t("The rules stand word for word in the contract, under `ki`:", "Die Regeln stehen wörtlich im Kontrakt, unter `ki`:"), "", ...regeln.map((r) => `- ${r}`)] : []),
+  ];
+}
+
+/** Der Text unter der Überschrift des Plans, oder `null`, wenn der Plan sie nicht hat. */
+function abschnitt(planText) {
+  const teile = String(planText).split(/^## /m).slice(1);
+  const teil = teile.find((x) => Object.values(KI_KOPF).includes(x.split("\n", 1)[0].trim()));
+  return teil === undefined ? null : teil.slice(teil.indexOf("\n") + 1).trim();
+}
+
+/**
+ * Die Antwort des Plans: `{ antwort, klar }`, oder `null`, wenn der Plan den Abschnitt nicht hat (ein
+ * Plan von davor). `antwort` ist „ja“, „nein“ oder „kein KI-Schritt“. Ohne eine klare Antwort gilt
+ * „nein“ und `klar` ist falsch: dass Inhalte das Haus verlassen, nimmt niemand an.
+ */
+export function kiAusPlan(planText) {
+  const text = abschnitt(planText);
+  if (text === null) return null;
+  const zeile = /^\s*[-*]?\s*\**(?:Antwort|Answer)\**\s*:\**\s*(.+)$/im.exec(text)?.[1] ?? "";
+  const wort = zeile.replace(/^(?:Annahme|Assumption)\s*:\s*/i, "").replace(/^[„"'*]+/, "").trim();
+  if (/^(?:kein(?:en)? KI-Schritt|no AI step)\b/i.test(wort)) return { antwort: "kein KI-Schritt", klar: true };
+  if (/^(?:ja|yes)(?![\p{L}\p{N}]|\s*\/|\s+(?:oder|or)\b)/iu.test(wort)) return { antwort: "ja", klar: true };
+  if (/^(?:nein|no)(?![\p{L}\p{N}/])/iu.test(wort)) return { antwort: "nein", klar: true };
+  return { antwort: "nein", klar: false };
+}
+
+/** Die Antwort, die in der App steht, oder `null`: noch keine, oder eine App von vor dieser Frage. */
+export function kiDerApp(dir) {
+  const datei = join(dir, KI_DATEI);
+  if (!existsSync(datei)) return null;
+  return /^export const KI_ANBIETER = "(ja|nein|kein KI-Schritt)";/m.exec(readFileSync(datei, "utf8"))?.[1] ?? null;
+}
+
+/** Die Antwort des Plans in die App schreiben. Zurück kommen die Sätze für den Menschen. */
+export function kiAnwenden(dir, planText) {
+  const plan = kiAusPlan(planText);
+  if (!plan || !existsSync(join(dir, "backend"))) return [];
+  const datei = join(dir, KI_DATEI);
+  if (!existsSync(datei)) {
+    mkdirSync(dirname(datei), { recursive: true });
+    cpSync(VORLAGE, datei);
+  }
+  // Ein späterer Plan ohne klare Antwort nimmt eine frühere nicht zurück: die hat jemand gegeben.
+  const bisher = kiDerApp(dir);
+  if (!plan.klar && bisher) {
+    return [t(`AI over a provider: this plan gives no clear answer, the earlier one stays: "${bisher}".`, `KI über einen Anbieter: dieser Plan gibt keine klare Antwort, die frühere bleibt: „${bisher}“.`)];
+  }
+  const text = readFileSync(datei, "utf8");
+  const zeile = /^export const KI_ANBIETER = .*;$/m;
+  if (!zeile.test(text)) {
+    return [
+      t(
+        `The line KI_ANBIETER in ${KI_DATEI} is missing; write: export const KI_ANBIETER = "${plan.antwort}";`,
+        `Die Zeile KI_ANBIETER in ${KI_DATEI} fehlt; schreib: export const KI_ANBIETER = "${plan.antwort}";`
+      ),
+    ];
+  }
+  writeFileSync(datei, text.replace(zeile, `export const KI_ANBIETER = "${plan.antwort}";`));
+  if (!plan.klar) {
+    return [
+      t(
+        `AI over a provider: the plan gives no clear answer, so "nein" applies: nothing goes to a provider. Write "- Answer: ja", "nein" or "kein KI-Schritt" under "${KI_KOPF.en}" once somebody has decided.`,
+        `KI über einen Anbieter: der Plan gibt keine klare Antwort, also gilt „nein“: nichts geht an einen Anbieter. Schreib „- Antwort: ja“, „nein“ oder „kein KI-Schritt“ unter „${KI_KOPF.de}“, sobald es jemand entschieden hat.`
+      ),
+    ];
+  }
+  return [
+    {
+      ja: t("AI over a provider: yes. If a device computes over one, the app gives it contents.", "KI über einen Anbieter: ja. Rechnet ein Gerät über einen, gibt die App ihm Inhalte."),
+      nein: t(
+        "AI over a provider: no. If a device computes over one, the app sends it nothing, and the fields are filled in by hand.",
+        "KI über einen Anbieter: nein. Rechnet ein Gerät über einen, schickt die App ihm nichts, und die Felder werden von Hand ausgefüllt."
+      ),
+      "kein KI-Schritt": t("AI over a provider: the app gives no model any contents.", "KI über einen Anbieter: die App gibt keinem Modell Inhalte."),
+    }[plan.antwort],
+  ];
+}
+
+/** Jede Quelldatei unter `dir`, ohne Tests und Abhängigkeiten. */
+function quellen(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    if (["node_modules", "test", "probe", "daten"].includes(e.name)) return [];
+    const pfad = join(dir, e.name);
+    return e.isDirectory() ? quellen(pfad) : /\.(?:mjs|js)$/.test(e.name) ? [pfad] : [];
+  });
+}
+
+/**
+ * Wo in dieser App ein Modell arbeitet: `{ flows, direkt }`. `flows` sind die Dateien unter `flows/`,
+ * jeder Lauf braucht am Gerät ein Modell; `direkt` die Quelldateien, die ein Dokument oder eine Frage
+ * selbst an eines geben.
+ */
+export function kiStellen(dir) {
+  const flowOrdner = join(dir, "flows");
+  return {
+    flows: existsSync(flowOrdner) ? readdirSync(flowOrdner).filter((n) => n.endsWith(".md")).map((n) => n.replace(/\.md$/, "")) : [],
+    direkt: quellen(join(dir, "backend"))
+      .filter((pfad) => !pfad.endsWith(join("backend", "arasul.mjs")) && /\.(?:auslesen|fragen)\(\s*\{/.test(readFileSync(pfad, "utf8")))
+      .map((pfad) => pfad.slice(dir.length + 1).split("\\").join("/")),
+  };
+}
+
+/**
+ * Was am Paket nicht zu einem Gerät mit Anbieter passt. Lokal, ohne KI und an einem Gerät, das
+ * nichts dazu sagt, hält nichts an.
+ */
+export function kiFindings(contract, dir) {
+  const stand = kiStand(contract);
+  if (stand?.art !== "extern") return [];
+  const { flows, direkt } = kiStellen(dir);
+  if (!flows.length && !direkt.length) return [];
+  const antwort = kiDerApp(dir);
+  if (antwort === "ja" || (antwort === "kein KI-Schritt" && !direkt.length)) return [];
+  const wer = stand.anbieter ?? t("a provider", "einen Anbieter");
+  const weg = t(
+    `Ask the human, write the answer under "${KI_KOPF.en}" into the plan and run --plan-aktiv.`,
+    `Frag den Menschen, schreib die Antwort unter „${KI_KOPF.de}“ in den Plan und ruf --plan-aktiv auf.`
+  );
+  if (antwort === "nein") {
+    return [
+      t(
+        `This device computes over ${wer}, and the plan says no contents may go there. The app would read nothing here and start no flow. Either it goes onto a device with its own AI, or somebody decides anew. ${weg}`,
+        `Dieses Gerät rechnet über ${wer}, und der Plan sagt, dass keine Inhalte dorthin dürfen. Die App läse hier nichts und startete keinen Flow. Entweder kommt sie auf ein Gerät mit eigener KI, oder jemand entscheidet neu. ${weg}`
+      ),
+    ];
+  }
+  if (antwort === "kein KI-Schritt") {
+    return [
+      t(
+        `The plan says the app gives no model any contents, but ${direkt.join(", ")} does, and this device computes over ${wer}. ${weg}`,
+        `Der Plan sagt, die App gebe keinem Modell Inhalte, aber ${direkt.join(", ")} tut es, und dieses Gerät rechnet über ${wer}. ${weg}`
+      ),
+    ];
+  }
+  return [
+    t(
+      `This device computes over ${wer}, and nobody has said yet whether contents of this app may go there. ${weg}`,
+      `Dieses Gerät rechnet über ${wer}, und noch hat niemand gesagt, ob Inhalte dieser App dorthin gehen dürfen. ${weg}`
+    ),
+  ];
+}
+
+/** Was man vor dem Einspielen wissen sollte und was nichts anhält. */
+export function kiHints(contract, dir) {
+  const stand = kiStand(contract);
+  if (!stand || stand.art === "lokal") return [];
+  const { flows, direkt } = kiStellen(dir);
+  if (!flows.length && !direkt.length) return [];
+  if (stand.art === "extern") return [kiSatz(stand)];
+  return [
+    kiSatz(stand) +
+      (flows.length
+        ? t(
+            ` A flow does not start here until the administrator has set up an AI: a case that is submitted goes back into work, with everything in it.`,
+            ` Ein Flow startet hier erst, wenn der Administrator eine KI eingerichtet hat: ein eingereichter Vorgang geht zurück in Arbeit, mit allem, was darin steht.`
+          )
+        : ""),
+  ];
+}

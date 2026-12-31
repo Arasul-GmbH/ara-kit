@@ -17,6 +17,7 @@
       "file": "backend/server.mjs",
       "seam": "setup",
       "when": "!receipts",
+      "unless": "const dokumente = dokumentWege({",
       "text": "const dokumente = dokumentWege({\n  kern: dokumentKern({ ablage: dokumentAblage(db) }),\n  von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,\n});\n"
     },
     {

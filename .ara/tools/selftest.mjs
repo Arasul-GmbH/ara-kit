@@ -55,6 +55,7 @@ import {
 import { homedir, platform, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { kiAnwenden, kiAusPlan, kiDerApp, kiFindings, kiHints, kiSection, kiStand } from "./lib/ki.mjs";
 import {
   PROBE,
   arasulRunning,
@@ -6284,14 +6285,173 @@ await checkAsync("Das Muster Dokument auslesen spricht mit einem gespielten Ger�
 
     // Ohne den Weg im Kontrakt sagt der Kern, dass es hier nicht geht.
     const { auslesen } = await import(pathToFileURL(join(PATTERNS, "extract", "backend", "kern", "auslesen.mjs")).href);
-    const ohne = auslesen({ dokumente: {}, auslesungen: {}, geraet: { warumKeinRahmen: () => null, kannAuslesen: () => false } }).lage();
-    assert(!ohne.kann && /nicht an/.test(ohne.grund), `ohne den Weg: ${JSON.stringify(ohne)}`);
+    const ohne = auslesen({ dokumente: {}, auslesungen: {}, geraet: { warumKeinRahmen: () => null, kannAuslesen: () => false } });
+    const lageOhne = await ohne.lage();
+    assert(!lageOhne.kann && /nicht an/.test(lageOhne.grund), `ohne den Weg: ${JSON.stringify(lageOhne)}`);
     return "Formular am Gerät, Felder, Mangel am Steuersatz, Modell und Texterkennung im Protokoll, rohe Antwort und Fehler benannt, Protokoll bleibt";
   } finally {
     await appBeenden(app);
     geraet.close();
     rmSync(paket, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
+});
+
+/** Der Kontrakt eines Geräts, das seine Betriebsart nennt. `betrieb` ist der Stand, wie das Gerät ihn schreibt. */
+const KI_STAENDE = {
+  lokal: { betriebsart: "lokal", lokal: true, extern: false, text: true, bild: true, einbettung: true, anbieter: null },
+  extern: { betriebsart: "extern", lokal: false, extern: true, text: true, bild: false, einbettung: false, anbieter: "Beispiel KI" },
+  ohne: { betriebsart: "ohne", lokal: false, extern: false, text: false, bild: false, einbettung: false, anbieter: null },
+};
+const kontraktMitKi = (betrieb, kontrakt = VORLAGE_KONTRAKT) => ({
+  ...kontrakt,
+  ki: { betriebsarten: Object.keys(KI_STAENDE), lesen: { kontrakt: "ki.stand", models: "ki" }, regeln: ["Das Gerät wechselt nie von selbst nach außen."], stand: KI_STAENDE[betrieb] },
+  endpunkte: [...kontrakt.endpunkte, { verb: "GET", pfad: "/api/v1/external/models", was: "Modelle" }],
+});
+
+await checkAsync("Dieselbe App läuft lokal, über einen Anbieter und ohne KI: ein Prozess, das Gerät wechselt darunter", async () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-betriebsart-"));
+  let app = null;
+  let betrieb = "lokal";
+  let laeufe = 0;
+  const laufArt = new Map();
+  const gelesen = [];
+  const geraet = createServer((anfrage, antwort) => {
+    anfrage.resume();
+    anfrage.on("end", () => {
+      const weg = new URL(anfrage.url, "http://x").pathname.replace("/api/v1/external", "");
+      const json = (code, daten) => (antwort.writeHead(code, { "content-type": "application/json" }), antwort.end(JSON.stringify(daten)));
+      if (weg === "/models") return json(200, { success: true, models: [], ki: KI_STAENDE[betrieb] });
+      if (weg === "/document/extract-structured") {
+        // Wie das echte Gerät: ohne Modell ein 503 mit einem Satz.
+        if (betrieb === "ohne") return json(503, { error: { code: "SERVICE_UNAVAILABLE", message: "Kein KI-Modell eingerichtet." } });
+        gelesen.push(betrieb);
+        return json(200, { success: true, model: `modell-${betrieb}`, data: { belegdatum: "2026-09-01", betrag_brutto: 119, aussteller: "Probe GmbH" } });
+      }
+      if (weg === "/flows/freigabe/run") return laufArt.set(++laeufe, betrieb), json(200, { data: { run_id: laeufe } });
+      const lauf = /^\/flows\/runs\/(\d+)$/.exec(weg);
+      if (lauf) return json(200, { data: { id: Number(lauf[1]), status: laufArt.get(Number(lauf[1])) === "ohne" ? "fehler" : "wartend" } });
+      if (weg === "/freigaben") return json(200, { data: { freigaben: [...laufArt].filter(([, art]) => art !== "ohne").map(([id]) => ({ run_id: id, status: "offen" })) } });
+      json(404, {});
+    });
+  });
+  await new Promise((fertig) => geraet.listen(0, "127.0.0.1", fertig));
+  let ausgabe = "";
+  const starten = async () => {
+    app = spawn("node", [join(work, "backend", "server.mjs")], {
+      env: { ...process.env, PORT: "0", ARASUL_APP_NAME: "Probe", APP_DATEN: join(work, "daten"), ARASUL_BASIS_URL: `http://127.0.0.1:${geraet.address().port}`, ARASUL_APP_KEY: "aras_selbsttest" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    ausgabe = "";
+    app.stderr.on("data", (d) => (ausgabe += d));
+    return await new Promise((fertig, gescheitert) => {
+      const zeit = setTimeout(() => gescheitert(new Error(`die App hat nicht gestartet: ${ausgabe}`)), 10_000);
+      app.stdout.on("data", (d) => {
+        ausgabe += d;
+        const treffer = ausgabe.match(/auf (\d+)/);
+        if (treffer) clearTimeout(zeit), fertig(`http://127.0.0.1:${treffer[1]}`);
+      });
+    });
+  };
+  try {
+    appVorlage(work, "probe", "Probe");
+    addPatterns(work, ["documents", "extract"], { id: "probe", name: "Probe" });
+    writeFileSync(join(work, "backend", ARRANGEMENT_FILE), arrangementFile(appArrangement(kontraktMitKi("lokal"), { device: "selbsttest", date: today() })));
+    kiAnwenden(work, "## KI über einen Anbieter\n\n- Antwort: ja\n");
+    let basis = await starten();
+    const ruf = async (pfad, rumpf, kopf = {}) => {
+      const antwort = await fetch(`${basis}${pfad}`, {
+        method: rumpf === undefined ? "GET" : "POST",
+        headers: { [VORLAGE_KONTRAKT.koepfe.benutzer]: "dora", "content-type": "application/json", ...kopf },
+        body: rumpf === undefined ? undefined : Buffer.isBuffer(rumpf) ? rumpf : JSON.stringify(rumpf),
+      }).catch((fehler) => {
+        throw new Error(`${pfad}: ${fehler.cause?.message ?? fehler.message}; die App schrieb: ${ausgabe.slice(-600)}`);
+      });
+      return { code: antwort.status, daten: await antwort.json() };
+    };
+    let r = await ruf("/dokumente", Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"), { "content-type": "image/png", "x-dateiname": "beleg.png" });
+    assert(r.code === 201, `das Dokument kam nicht an: ${JSON.stringify(r.daten)}`);
+    const id = r.daten.dokument.id;
+
+    for (const art of ["lokal", "extern", "ohne"]) {
+      betrieb = art;
+      const lage = (await ruf("/auslesen")).daten;
+      assert((await ruf("/lage")).daten.ki?.art === art, `/lage nennt die Betriebsart ${art} nicht`);
+      assert(lage.kann === (art !== "ohne") && lage.anbieter === (art === "extern" ? "Beispiel KI" : null) && lage.felder.length > 0, `${art}: die Lage stimmt nicht: ${JSON.stringify(lage)}`);
+      const beginn = Date.now();
+      r = await ruf(`/dokumente/${id}/auslesen`, {});
+      if (art === "ohne") assert(r.code === 503 && /keine KI eingerichtet.*von Hand/.test(r.daten.fehler) && Date.now() - beginn < 3000, `ohne KI kam kein Satz, oder erst nach langem Warten: ${JSON.stringify(r.daten)}`);
+      else assert(r.code === 201 && r.daten.auslesung.modell === `modell-${art}`, `${art}: nicht gelesen: ${JSON.stringify(r.daten)}`);
+      // Von Hand geht es in jeder Betriebsart, durch dieselben Prüfungen, und das Protokoll sagt es.
+      r = await ruf(`/dokumente/${id}/felder`, { felder: { belegdatum: "14.01.2026", betrag_brutto: "1.234,50 €", aussteller: `Hand ${art}`, steuersatz: "16" } });
+      const hand = r.daten.auslesung;
+      assert(r.code === 201 && hand.modell === "von Hand" && hand.von === "dora" && hand.felder.belegdatum === "2026-01-14" && hand.felder.betrag_brutto === 1234.5, `${art}: der Eintrag von Hand kam nicht an: ${JSON.stringify(r.daten)}`);
+      assert(hand.maengel.length === 1 && /Steuersatz 16 %/.test(hand.maengel[0]), `${art}: der Eintrag von Hand wurde nicht geprüft: ${JSON.stringify(hand.maengel)}`);
+      const vorgang = (await ruf("/vorgaenge", { titel: `Vorgang ${art}`, text: "alles da" })).daten.vorgang;
+      assert(vorgang.status === (art === "ohne" ? "in arbeit" : "wartet") && vorgang.text === "alles da", `${art}: der Vorgang steht falsch: ${JSON.stringify(vorgang)}`);
+      if (art === "ohne") assert(/keine KI eingerichtet/.test(vorgang.hinweis) && vorgang.lauf === null, `ohne KI sagt der Vorgang nicht, warum: ${vorgang.hinweis}`);
+    }
+    assert(gelesen.join() === "lokal,extern", `gelesen wurde ${gelesen.join()}`);
+    r = await ruf(`/dokumente/${id}/felder`, { felder: { aussteller: "  " } });
+    assert(r.code === 400, "ein leerer Eintrag kam ins Protokoll");
+    assert((await ruf("/dokumente/999/felder", { felder: { aussteller: "x" } })).code === 404, "Felder an ein Dokument, das es nicht gibt");
+    r = await ruf(`/dokumente/${id}/felder`, { felder: { betrag_brutto: "zwölf" } });
+    assert(r.daten.auslesung.maengel.some((m) => /Betrag brutto ist keine Zahl/.test(m)), `„zwölf“ ging als Betrag durch: ${JSON.stringify(r.daten)}`);
+
+    // Dieselbe App mit einem Nein im Plan: über einen Anbieter verlässt nichts den Container, lokal liest sie weiter.
+    await appBeenden(app);
+    kiAnwenden(work, "## KI über einen Anbieter\n\n- Antwort: nein\n");
+    basis = await starten();
+    betrieb = "extern";
+    const vorher = [gelesen.length, laeufe];
+    assert((await ruf("/auslesen")).daten.kann === false, "mit einem Nein bietet die Seite das Auslesen über einen Anbieter an");
+    r = await ruf(`/dokumente/${id}/auslesen`, {});
+    assert(r.code === 503 && /Beispiel KI.*nichts gesendet/.test(r.daten.fehler), `mit einem Nein kam kein Satz: ${JSON.stringify(r.daten)}`);
+    const zu = (await ruf("/vorgaenge", { titel: "Nein" })).daten.vorgang;
+    assert(zu.status === "in arbeit" && /nicht freigegeben/.test(zu.hinweis), `mit einem Nein startete ein Flow: ${JSON.stringify(zu)}`);
+    assert(gelesen.length === vorher[0] && laeufe === vorher[1], "mit einem Nein ging etwas ans Gerät, das über einen Anbieter rechnet");
+    betrieb = "lokal";
+    r = await ruf(`/dokumente/${id}/auslesen`, {});
+    assert(r.code === 201 && r.daten.auslesung.felder, "mit einem Nein liest die App auch am eigenen Gerät nicht mehr");
+    return "Auslesen lokal und über den Anbieter, ohne KI ein Satz statt eines Wartens; von Hand in allen dreien; ein Nein hält alles im Haus";
+  } finally {
+    await appBeenden(app);
+    geraet.closeAllConnections();
+    geraet.close();
+    rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
+
+check("Die Antwort zum Anbieter steht im Plan, kommt in die App, und --deploy hält an einem Gerät mit Anbieter ohne sie an", () => {
+  for (const [text, soll] of [
+    ["- Antwort: ja, der Text der Belege", ["ja", true]], ["- **Antwort:** Nein.", ["nein", true]], ["- Answer: yes", ["ja", true]], ["- Antwort: kein KI-Schritt", ["kein KI-Schritt", true]],
+    ["- Antwort: Annahme: nein", ["nein", true]], ["- Antwort: ja / nein", ["nein", false]], ["- Antwort: ja oder nein", ["nein", false]], ["Annahme: nicht gefragt.", ["nein", false]],
+  ]) {
+    const gelesen = kiAusPlan(`# X\n\n## KI über einen Anbieter\n\n${text}\n\n## Annahmen\n\n- Antwort: ja\n`);
+    assert(gelesen.antwort === soll[0] && gelesen.klar === soll[1], `„${text}“ gelesen als ${JSON.stringify(gelesen)}`);
+  }
+  assert(kiAusPlan("# X\n\n## Annahmen\n") === null, "ein Plan von davor bekommt eine Antwort, die er nicht hat");
+  for (const sprache of ["plan.md", "plan.de.md"]) assert(kiAusPlan(readFileSync(join(ROOT, ".ara", "templates", sprache), "utf8"))?.klar === false, `${sprache}: der Text der Vorlage gilt als Antwort`);
+  const work = mkdtempSync(join(tmpdir(), "ara-ki-plan-"));
+  try {
+    appVorlage(work, "probe", "Probe");
+    const extern = kontraktMitKi("extern");
+    assert(kiDerApp(work) === null && /noch hat niemand gesagt/.test(kiFindings(extern, work)[0]), "ohne Antwort hält das Einspielen nicht an");
+    for (const art of ["lokal", "ohne"]) assert(!kiFindings(kontraktMitKi(art), work).length, `${art}: hält an`);
+    assert(!kiFindings(VORLAGE_KONTRAKT, work).length && !kiHints(VORLAGE_KONTRAKT, work).length && !kiSection(VORLAGE_KONTRAKT).length, "ein Gerät ohne `ki` bekommt einen Befund");
+    kiAnwenden(work, "## KI über einen Anbieter\n\n- Antwort: ja\n");
+    assert(kiDerApp(work) === "ja" && !kiFindings(extern, work).length, "das Ja kam nicht in die App");
+    assert(/frühere bleibt: „ja“/.test(kiAnwenden(work, "## KI über einen Anbieter\n\nAnnahme: nicht gefragt.\n")[0]) && kiDerApp(work) === "ja", "ein späterer Plan ohne Antwort nahm das Ja zurück");
+    kiAnwenden(work, "## KI über einen Anbieter\n\n- Antwort: nein\n");
+    assert(/Beispiel KI.*keine Inhalte dorthin/.test(kiFindings(extern, work)[0]), "ein Nein hält das Einspielen nicht an");
+    kiAnwenden(work, "## KI über einen Anbieter\n\n- Antwort: kein KI-Schritt\n");
+    assert(!kiFindings(extern, work).length, "ohne KI-Schritt hält das Einspielen an");
+    addPatterns(work, ["documents", "extract"], { id: "probe", name: "Probe" });
+    assert(/kern\/auslesen\.mjs/.test(kiFindings(extern, work)[0]), "das Auslesen widerspricht „kein KI-Schritt“, und nichts hält an");
+    assert(/startet hier erst/.test(kiHints(kontraktMitKi("ohne"), work)[0]), "ohne KI fehlt der Hinweis zu den Flows");
+  } finally {
+    rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+  return "ja, nein, kein KI-Schritt; unklar heißt nein; ein Gerät von davor hält nichts an";
 });
 
 await checkAsync("Die Vorlage nennt jedem Modellaufruf seinen Menschen, wie der Kontrakt es sagt, und sonst keinem Weg", async () => {

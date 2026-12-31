@@ -113,6 +113,13 @@ Vorschlag, der Grund, und dass der Admin es am Gerät umstellen darf. Kein Model
 | Flow | Aufgabe | Vorschlag (Art) | Grund | Wer umstellen darf |
 | --- | --- | --- | --- | --- |
 
+## KI über einen Anbieter
+
+Immer ausgefüllt. Ein Gerät ohne eigene KI kann über einen Anbieter rechnen: was die App einem Modell
+gibt, geht dann an ihn. Darf das sein? Die erste Zeile heißt „- Antwort: ja“, „- Antwort: nein“ oder
+„- Antwort: kein KI-Schritt“. Darunter: was hinausginge, Personenbezogenes benannt, und wer es
+entschieden hat. Bei „nein“ füllt dort ein Mensch die Felder aus.
+
 ## Wo ein Flow gebraucht wird
 
 Wo ein Sprachmodell arbeitet und wo nicht. Ein Flow, der nur Daten hin und her schiebt,

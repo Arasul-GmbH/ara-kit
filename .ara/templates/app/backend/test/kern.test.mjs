@@ -1187,7 +1187,7 @@ async function mitGeraet(ki, tun, { kiStand = ki !== undefined, anbieter = null,
       if (pfad === "/fragen") return json(200, { response: "gut", model: "probe" });
       if (pfad === "/lauf") return json(200, { run_id: 7 });
       if (pfad === "/laeufe/7") return json(200, { id: 7, status: ki?.betriebsart === "ohne" ? "fehler" : "laeuft" });
-      if (pfad === "/freigaben") return json(200, { freigaben: ki?.betriebsart === "ohne" ? [] : [{ run_id: 7, status: "offen" }] });
+      if (pfad === "/entscheide") return json(200, { freigaben: ki?.betriebsart === "ohne" ? [] : [{ run_id: 7, status: "offen" }] });
       return json(404, {});
     });
   });
@@ -1198,7 +1198,7 @@ async function mitGeraet(ki, tun, { kiStand = ki !== undefined, anbieter = null,
     kopf: "x-probe",
     ki_stand: kiStand,
     wege: {
-      flow_starten: weg("POST", "/lauf"), lauf_lesen: weg("GET", "/laeufe/{lauf}"), freigaben_lesen: weg("GET", "/freigaben"),
+      flow_starten: weg("POST", "/lauf"), lauf_lesen: weg("GET", "/laeufe/{lauf}"), freigaben_lesen: weg("GET", "/entscheide"),
       dokument_auslesen: weg("POST", "/auslesen"), modell_fragen: weg("POST", "/fragen"), modelle_lesen: weg("GET", "/models"),
     },
   };
