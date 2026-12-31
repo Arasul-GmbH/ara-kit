@@ -232,20 +232,35 @@ export function step(name, { device = null, arasul = null } = {}) {
   current = { step: name, fault: null, device, arasul };
   if (hooked) return;
   hooked = true;
-  if (agreed(telemetryState())) {
-    // Nur dann, sonst bliebe ein Abbruch mit Strg+C nicht, was er ohne die Rückmeldung ist.
-    for (const [signal, status] of [["SIGINT", 130], ["SIGTERM", 143]]) {
-      process.once(signal, () => {
-        done("abgebrochen");
-        process.exit(status);
-      });
-    }
-  }
   process.on("exit", (status) => {
     if (current) done(status === 0 ? "ok" : "fehler");
     dispatch();
   });
   remindFree();
+}
+
+/**
+ * Wartet auf `work` und meldet einen Abbruch mit Strg+C in dieser Zeit als „abgebrochen“.
+ *
+ * Nur um ein echtes Warten herum. Ein Griff nach dem Signal gilt sonst auch, während `spawnSync` läuft:
+ * dann stirbt nur das gerufene Programm, und das Werkzeug macht mit dem nächsten Schritt weiter, statt
+ * aufzuhören. Ohne Ja bleibt der Abbruch ganz, was er ohne die Rückmeldung ist.
+ */
+export async function abortable(work) {
+  if (!current || !agreed(telemetryState())) return work;
+  const stops = [["SIGINT", 130], ["SIGTERM", 143]].map(([signal, status]) => {
+    const stop = () => {
+      done("abgebrochen");
+      process.exit(status);
+    };
+    process.once(signal, stop);
+    return () => process.off(signal, stop);
+  });
+  try {
+    return await work;
+  } finally {
+    for (const undo of stops) undo();
+  }
 }
 
 /** Woran der offene Schritt gleich scheitert, falls er scheitert. Nur eine Kennung aus der Liste. */
@@ -468,11 +483,11 @@ export function fieldLines() {
   return [
     t("Exactly this goes to Arasul, after each step, and nothing else:", "Genau das geht nach jedem Schritt an Arasul, und sonst nichts:"),
     t("  - the installation code, by which Arasul knows which company it is; stored there only as a checksum", "  - der Installationscode, an dem Arasul die Firma erkennt; gespeichert wird dort nur seine Prüfsumme"),
-    t(`  - the step (schritt), one of: ${list(STEPS)}`, `  - der Schritt (schritt), einer von: ${list(STEPS)}`),
-    t(`  - how it went (ergebnis): ${list(RESULTS)}`, `  - wie er ausging (ergebnis): ${list(RESULTS)}`),
-    t(`  - for an error, one word from this list (fehler): ${list(FAULTS)}`, `  - bei einem Fehler ein Wort aus dieser Liste (fehler): ${list(FAULTS)}`),
-    t("  - the version of the kit (kit) and of Arasul (arasul), three numbers each", "  - die Fassung des Kits (kit) und die von Arasul (arasul), je drei Zahlen"),
-    t(`  - the kind of server (geraet): processor (${list(ARCHITECTURES)}), memory in GB as a class (${list(RAM_CLASSES)}), system (${list(SYSTEMS)})`, `  - die Art des Servers (geraet): Prozessor (${list(ARCHITECTURES)}), Arbeitsspeicher in GB als Klasse (${list(RAM_CLASSES)}), System (${list(SYSTEMS)})`),
+    t(`  - the step (\`schritt\`), one of: ${list(STEPS)}`, `  - der Schritt (\`schritt\`), einer von: ${list(STEPS)}`),
+    t(`  - how it went (\`ergebnis\`): ${list(RESULTS)}`, `  - wie er ausging (\`ergebnis\`): ${list(RESULTS)}`),
+    t(`  - for an error, one word from this list (\`fehler\`): ${list(FAULTS)}`, `  - bei einem Fehler ein Wort aus dieser Liste (\`fehler\`): ${list(FAULTS)}`),
+    t("  - the version of the kit (`kit`) and of Arasul (`arasul`), three numbers each", "  - die Fassung des Kits (`kit`) und die von Arasul (`arasul`), je drei Zahlen"),
+    t(`  - the kind of server (\`geraet\`): processor (${list(ARCHITECTURES)}), memory in GB as a class (${list(RAM_CLASSES)}), system (${list(SYSTEMS)})`, `  - die Art des Servers (\`geraet\`): Prozessor (${list(ARCHITECTURES)}), Arbeitsspeicher in GB als Klasse (${list(RAM_CLASSES)}), System (${list(SYSTEMS)})`),
     t("Never: names, addresses, paths, the wording of an error, names or contents of apps, customer data.", "Nie: Namen, Adressen, Pfade, der Wortlaut eines Fehlers, Namen oder Inhalte von Apps, Kundendaten."),
     t("It is sent from the computer the kit runs on, never from the company's server. Without internet it is dropped, nothing waits for it. Arasul deletes it after twelve months.", "Gesendet wird von dem Rechner, auf dem das Kit läuft, nie vom Server der Firma. Ohne Internet fällt es weg, nichts wartet darauf. Arasul löscht es nach zwölf Monaten."),
   ];

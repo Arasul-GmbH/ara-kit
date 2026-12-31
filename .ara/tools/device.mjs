@@ -310,6 +310,7 @@ import {
   INSTALLER_FAULTS,
   NETWORK_FAULTS,
   ROUTES,
+  abortable,
   about,
   askLines,
   changeState,
@@ -469,7 +470,7 @@ async function licencePath() {
         ) + handInLine()
       );
     }
-    const check = await checkToken(token);
+    const check = await abortable(checkToken(token));
     result.checked = { ok: check.ok, reachable: check.reachable, status: check.status, error: check.error || null, message: check.message };
     if (!check.ok && !CODE_HOLDS.includes(check.error)) {
       fault(portalFault(check));
@@ -2207,7 +2208,7 @@ async function installArasul() {
   about({ arasul: state.version });
   const target = installTarget(state.version);
   console.log(t(`Pushing the artifact to ${label}, to ${target} ...`, `Artefakt an ${label} schieben, nach ${target} ...`));
-  const shipped = await ship(sshArgs, run.transport, target);
+  const shipped = await abortable(ship(sshArgs, run.transport, target));
   if (!shipped.ok) {
     fault(classify(shipped.message, { allow: NETWORK_FAULTS, fallback: "netz_unterbrochen" }));
     fail(
@@ -2245,9 +2246,11 @@ async function installArasul() {
   );
   // Mitgelesen statt durchgereicht. Nur so kann das Kit hinterher sagen, was der
   // Installer nicht konnte, und nur so bleibt der Klartext vom Bildschirm weg.
-  const step = await runInstaller(sshArgs, run.transport, `cd ${target} && ${command.command}`, {
-    secrets: [secret.password],
-  });
+  const step = await abortable(
+    runInstaller(sshArgs, run.transport, `cd ${target} && ${command.command}`, {
+      secrets: [secret.password],
+    })
+  );
   // Aus der Ausgabe wird höchstens ein Wort der Liste, siehe lib/telemetry.mjs.
   done(step.status === 0 ? "ok" : "fehler", step.status === 0 ? null : classify(step.output, { allow: INSTALLER_FAULTS, fallback: "installer_abgebrochen" }));
   return {

@@ -89,8 +89,8 @@ in the kit, values are not. Details: `.ara/knowledge/live-knowledge.md`
 | `/root [<path>]` | Lay out the root folder of a whole house outside of the kit, check it, put it onto the device | `.ara/knowledge/root.md` |
 
 **Every command says at the start which knowledge files it loads.** Read exactly those, not the
-whole folder. Everything else happens in ordinary language. **Somebody wants an app** (a form, an intake, an approval, an overview): that is `/app`,
-also without the slash; the skill `build-app` leads there. Where the work behind it is not yet written down, `/process`
+whole folder. Everything else happens in ordinary language. **Somebody wants an app** (a form, an
+intake, an approval, an overview): that is `/app`, also without the slash; the skill `build-app` leads there. Where the work behind it is not yet written down, `/process`
 comes first: the interview about how it runs today, whose sheet `/app` builds from and does not ask again. There is no command for buying Arasul:
 `/device` asks when the code is missing, `.ara/knowledge/device.md`, "The installation code".
 

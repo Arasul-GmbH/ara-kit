@@ -213,7 +213,7 @@ import { appSicht, appStaende, SICHT_DATEI, SICHT_KOPF, sichtAbweichungen, sicht
 import { appFormular, AUSWAHL_DATEI, auswahlIstBeispiel, auswahlSchreiben, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI, parseAuswahl } from "./lib/formular.mjs";
 import { beiNeinArt, checkSheet, deriveApp, findSheet, firstClause, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
 import { bedingungenSchreiben, bedingungImCode, bedingungPlanen, schwelleLesen } from "./lib/bedingung.mjs";
-import { classFromFile, classify, fault, step } from "./lib/telemetry.mjs";
+import { abortable, classFromFile, classify, fault, step } from "./lib/telemetry.mjs";
 
 helpOnly(import.meta.url);
 const arg = parseArgs();
@@ -3802,7 +3802,7 @@ if (arg.deploy !== undefined) {
     // Absage des Geräts wird nicht wiederholt: sie kommt als Antwort, nicht als Fehler.
     let sent;
     try {
-      sent = await einmalWiederholen(
+      sent = await abortable(einmalWiederholen(
         () =>
           link.endpoint("POST", "/api/v1/external/apps", {
             file: archive,
@@ -3821,7 +3821,7 @@ if (arg.deploy !== undefined) {
               )
             ),
         }
-      );
+      ));
     } catch (error) {
       if (!error.code) fail(error.message);
       // Hat das Gerät die Fassung abgewiesen und dabei die Leitung geschlossen, ging sein Satz mit

@@ -10124,6 +10124,17 @@ await checkAsync("Rückmeldung: ein stummes Netz hält nichts auf, ein Abbruch h
       const post = await a.bis(3, "Abbruch");
       assert(post.b.schritt === "code_einloesen" && post.b.ergebnis === "abgebrochen" && post.b.fehler === null, post.roh);
     }
+    if (process.platform !== "win32") {
+      // Strg+C, während ein gerufenes Programm läuft, beendet das Werkzeug wie immer: es macht nicht weiter.
+      const da = join(a.work, "ssh-laeuft");
+      ausfuehrbar(join(a.work, "bin", "ssh"), `#!/usr/bin/env node\nrequire("node:fs").writeFileSync(${JSON.stringify(da)}, ""); setTimeout(() => {}, 4000);`);
+      const lauf = spawn(process.execPath, [join(ROOT, ".ara", "tools", "device.mjs"), "--host", "10.0.0.9", "--user", "x", "--name", "abbruch", "--install", "docker"], { env: { ...process.env, ARA_LANGUAGE: "de", ...a.env, ...pfadVorn(join(a.work, "bin")) }, stdio: "ignore" });
+      const zu = new Promise((fertig) => lauf.on("close", (status, signal) => fertig(signal)));
+      const ende = Date.now() + 20_000;
+      while (!existsSync(da) && Date.now() < ende) await new Promise((w) => setTimeout(w, 50));
+      lauf.kill("SIGINT");
+      assert((await zu) === "SIGINT", "Strg+C während eines gerufenen Programms beendet das Werkzeug nicht");
+    }
     // Das Kit auf dem Server selbst: die Akte trägt localhost, und das Urteil ist keines für einen Arbeitsplatz.
     const frage = () =>
       spawnSync(process.execPath, ["--input-type=module", "-e", `const m = await import(${JSON.stringify(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "telemetry.mjs")).href)}); console.log(m.onCompanyDevice("linux"), m.onCompanyDevice("darwin"));`], { encoding: "utf8", env: { ...process.env, ...a.env } }).stdout.trim();
