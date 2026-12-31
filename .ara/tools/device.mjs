@@ -350,6 +350,7 @@ import {
   accessOptions,
   addressKind,
   firstLoginLines,
+  hardeningLeft,
   joinLines,
   joinResult,
   moveUser,
@@ -361,6 +362,7 @@ import {
   rootNotice,
   usablePrivate,
   whyNetwork,
+  withSshPort,
 } from "./lib/access.mjs";
 
 const TEMPLATE = localized(join(ROOT, ".ara", "templates", "device.md"));
@@ -2352,10 +2354,31 @@ async function installArasul() {
   // Mitgelesen statt durchgereicht. Nur so kann das Kit hinterher sagen, was der
   // Installer nicht konnte, und nur so bleibt der Klartext vom Bildschirm weg.
   const step = await abortable(
-    runInstaller(sshArgs, run.transport, `cd ${target} && ${command.command}`, {
+    runInstaller(sshArgs, run.transport, withSshPort(`cd ${target} && ${command.command}`, facts, { keepSsh }), {
       secrets: [secret.password],
     })
   );
+  // Im Internet ohne Firewall bleibt kein Server stehen: angesagt war die Härtung vor dem Lauf.
+  const harden = step.status === 0 && site.rented && !keepSsh && !newUserFrom(step.output) ? hardeningLeft(step.output) : null;
+  if (harden) {
+    console.log(
+      t(
+        `\nThe installer took this for an update and left out the hardening. This server stands on the internet, so it follows now, as announced: ${harden}\n`,
+        `\nDer Installer hielt das für eine Aktualisierung und ließ die Härtung aus. Dieser Server steht im Internet, darum kommt sie jetzt nach, wie angesagt: ${harden}\n`
+      )
+    );
+    const later = await abortable(runInstaller(sshArgs, run.transport, withSshPort(`cd ${target} && ${harden}`, facts), { secrets: [secret.password] }));
+    step.sshPort = later.sshPort || step.sshPort;
+    step.keys = [...(step.keys || []), ...(later.keys || [])];
+    if (later.status !== 0 || hardeningLeft(later.output)) {
+      step.troubles.push(
+        t(
+          `The server is not hardened: no firewall, SSH as before. On the server itself, in ${target}: ${harden}`,
+          `Der Server ist nicht gehärtet: keine Firewall, SSH wie vorher. Am Server selbst, in ${target}: ${harden}`
+        )
+      );
+    }
+  }
   // Aus der Ausgabe wird höchstens ein Wort der Liste, siehe lib/telemetry.mjs.
   done(step.status === 0 ? "ok" : "fehler", step.status === 0 ? null : classify(step.output, { allow: INSTALLER_FAULTS, fallback: "installer_abgebrochen" }));
   return {
@@ -2484,15 +2507,25 @@ if (wantsArasul) {
       )
     );
   }
+  let portSilent = false;
   const before = movePort(sshArgs, arasul.sshPort);
   if (before) {
     port = arasul.sshPort;
     label = `${user}@${host}:${port}`;
     arasul.portMoved = { from: before, to: port };
+    portSilent = !keyLogin(sshArgs).ok;
     console.log(
       t(
         `\nThe installer moved SSH from port ${before} to ${port}. The kit connects over ${port} from now on and writes it into the file.`,
         `\nDer Installer hat SSH von Port ${before} auf ${port} gelegt. Das Kit verbindet sich ab jetzt über ${port} und schreibt ihn in die Akte.`
+      )
+    );
+  }
+  if (portSilent) {
+    console.log(
+      t(
+        `\nSSH does not answer on port ${port}. Restart the server through the console of the hoster or at the device; after that it usually answers there. Then: node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}`,
+        `\nSSH antwortet auf Port ${port} nicht. Den Server über die Konsole des Hosters oder am Gerät neu starten, danach antwortet er dort in der Regel. Dann: node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}`
       )
     );
   }

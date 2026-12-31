@@ -209,7 +209,7 @@ import { ISSUE_PATH, TOKEN_SHAPE, cleanToken, tokenShape, unlock, unlockLines } 
 import { pack, parse as parseCarry, unpack } from "./lib/carry.mjs";
 import { FREE_END, FREE_OFFER, PLANS, REFUND, YEAR_IN_MONTHS, recommendPlan } from "./lib/plans.mjs";
 import { buildInquiry, chooseLocalAi, failureReport } from "./lib/server.mjs";
-import { accessFrom, accessOptions, addressKind, moveUser, newUserFrom, placeOf, usablePrivate } from "./lib/access.mjs";
+import { hardeningLeft, withSshPort, accessFrom, accessOptions, addressKind, moveUser, newUserFrom, placeOf, usablePrivate } from "./lib/access.mjs";
 import { keychainAvailable } from "./lib/secrets.mjs";
 
 helpOnly(import.meta.url);
@@ -9798,6 +9798,34 @@ check("Mietserver: die Lage aus den Befunden, und das Firmennetz bleibt, wie es 
   try { apiAddress({ address: "203.0.113.10", access: "private" }); } catch (error) { satz = error.message; }
   assert(/nur im privaten Netz/.test(satz), "die öffentliche Adresse dient als Ersatz");
   return "Internet, Anbieter, Tailscale, WireGuard, fünfmal Firmennetz, Schalter";
+});
+
+check("Die Härtung sperrt den Server nicht aus, und nach einem Abbruch kommt sie nach", () => {
+  const vps = parseProbe("@uid=0\n@ssh_socket=active\n@done=ja\n");
+  assert(withSshPort("x", { ssh_socket: "inactive" }) === "x" && withSshPort("x", vps, { keepSsh: true }) === "x", "der Aufruf ändert sich, wo nichts zu tun ist");
+  // Der Satz des Installers nach einem abgebrochenen ersten Versuch, wortgleich aus dem Lauf vom 31.12.2026.
+  const satz = "[INFO] SSH: SSH bleibt, wie es ist (Port 22, Anmeldung nur mit Schluessel): eine Aktualisierung haertet nicht nach, auch ufw und fail2ban bleiben unberuehrt (haerten: ./install.sh --haerten).";
+  assert(hardeningLeft(`\x1b[0;34m${satz}\x1b[0m\nARASUL_SSH_PORT=22\n`) === "./install.sh --haerten", "die ausgelassene Härtung wird nicht erkannt");
+  assert(hardeningLeft(installerSagt("closed.txt")) === null, "eine abgewählte Härtung gilt als ausgelassen");
+  assert(hardeningLeft("haertet nicht nach (haerten: ./x.sh --a; reboot)") === null, "aus der Ausgabe wird ein fremder Befehl");
+  if (WINDOWS) return "erkannt, der Nachgang braucht eine POSIX-Shell";
+  // Der Nachgang gegen Attrappen: neu geladen wird nur, wenn auf dem eingestellten Port niemand hört, und der Rückgabecode bleibt.
+  const work = mkdtempSync(join(tmpdir(), "ara-ssh-"));
+  try {
+    ausfuehrbar(join(work, "systemctl"), `#!/bin/sh\necho "$*" >> "${join(work, "log")}"\n`);
+    ausfuehrbar(join(work, "sudo"), '#!/bin/sh\nshift\nexec "$@"\n');
+    ausfuehrbar(join(work, "sshd"), "#!/bin/sh\necho port 2222\n");
+    ausfuehrbar(join(work, "ss"), `#!/bin/sh\necho "LISTEN 0 4096 0.0.0.0:$(cat "${join(work, "hoert")}") 0.0.0.0:*"\n`);
+    const lauf = (port, code) => {
+      writeFileSync(join(work, "hoert"), port);
+      return spawnSync("sh", ["-c", withSshPort(`(exit ${code})`, vps)], { env: { ...process.env, ...pfadVorn(work) } }).status;
+    };
+    assert(lauf("2222", 0) === 0 && !existsSync(join(work, "log")), "SSH wird ohne Not neu geladen");
+    assert(lauf("22", 7) === 7 && readFileSync(join(work, "log"), "utf8") === "daemon-reload\nrestart ssh.socket\n", "SSH folgt dem neuen Port nicht, oder der Rückgabecode geht verloren");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  return "SSH folgt dem neuen Port, ausgelassene Härtung erkannt";
 });
 
 await checkAsync("Docker Compose ab 5: das Kit nimmt die Fassung, mit der der Installer von 0.11.0 durchläuft", async () => {

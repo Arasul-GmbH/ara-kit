@@ -142,6 +142,16 @@ export function newUserFrom(text) {
   return found;
 }
 
+/**
+ * Der Befehl, mit dem die Härtung nachkommt, wenn der Installer sie ausgelassen hat. Nach einem
+ * abgebrochenen ersten Versuch hält er den nächsten für eine Aktualisierung, und die härtet nicht
+ * nach: ein Server im Internet stünde dann ohne Firewall da. Den Befehl nennt der Installer selbst.
+ */
+export function hardeningLeft(text) {
+  const match = stripAnsi(text).match(/^.*haertet nicht nach.*\(haerten: (\.\/[\w.-]+ --[a-z-]+)\)/m);
+  return match ? match[1] : null;
+}
+
 /** Legt eine laufende SSH-Aufrufzeile auf einen anderen Benutzer um, an Ort und Stelle. */
 export function moveUser(sshArgs, user) {
   const at = sshArgs.length - 1;
@@ -180,6 +190,29 @@ export function accessOptions(entry, place, { named = null, dir = mirrorDir() } 
         "Am Gerät wurde nichts verändert. Der Code bleibt hinterlegt; derselbe Befehl geht, sobald das Portal eine neuere Fassung liefert."
     ),
   };
+}
+
+// --- SSH nach der Härtung -----------------------------------------------------------
+
+/**
+ * Ubuntu startet SSH seit 22.10 über `ssh.socket`. Einen Dienst `sshd` gibt es dann nicht, und die
+ * Härtung des Installers startet genau den neu. Gemessen am 31.12.2026 mit Arasul 0.11.0 auf Ubuntu
+ * 24.04: der Neustart scheitert, SSH hört weiter auf dem alten Port, und die Firewall lässt nur noch
+ * den neuen herein. Der Server ist ausgesperrt, bis ihn jemand über die Konsole neu startet.
+ *
+ * Darum läuft nach dem Installer, in derselben noch offenen Sitzung, was Ubuntu für einen neuen Port
+ * vorsieht: `ssh.socket` neu laden. Nur wenn auf dem eingestellten Port niemand hört, und auch nach
+ * einem Abbruch. Vorher umzustellen ging schief: der alte sshd hielt den Port fest.
+ */
+const FOLLOW_PORT =
+  'als=""; [ "$(id -u)" = 0 ] || als="sudo -n"; ' +
+  "soll=\"$($als sshd -T 2>/dev/null | sed -n 's/^port //p' | head -1)\"; " +
+  '[ -z "$soll" ] || ss -ltn | grep -q ":$soll " || { $als systemctl daemon-reload; $als systemctl restart ssh.socket; }';
+
+/** Der Aufruf des Installers, auf einem Gerät mit `ssh.socket` samt Nachgang. Sein Rückgabecode bleibt. */
+export function withSshPort(command, facts, { keepSsh = false } = {}) {
+  if (keepSsh || facts.ssh_socket !== "active") return command;
+  return `${command}; code=$?; ${FOLLOW_PORT}; exit $code`;
 }
 
 // --- Docker und das private Netz am Gerät ------------------------------------------
