@@ -392,7 +392,7 @@ export function hardeningPort(dir = mirrorDir()) {
  * der Satz, was stattdessen bleibt, denn auch das ist eine Entscheidung mit
  * Folgen: kein Schlüsselzwang und keine Firewall am Gerät.
  */
-export function hardeningNotice({ keepSsh = false, port = null } = {}) {
+export function hardeningNotice({ keepSsh = false, port = null, rented = false } = {}) {
   if (keepSsh) {
     return t(
       "SSH stays as it is (--keep-ssh): the installer gets ENABLE_SSH_HARDENING=false and ENABLE_FIREWALL=false, " +
@@ -406,6 +406,12 @@ export function hardeningNotice({ keepSsh = false, port = null } = {}) {
   const where = port
     ? t(`to port ${port.port} (${port.source})`, `auf Port ${port.port} (${port.source})`)
     : t("to another port", "auf einen anderen Port");
+  if (rented) {
+    return t(
+      `The installer hardens the server: SSH moves ${where}, only a key gets in afterwards, and a firewall closes every other port to the internet. Arasul answers only in the private network.`,
+      `Der Installer härtet den Server: SSH wandert ${where}, danach kommt nur noch ein Schlüssel herein, und eine Firewall schließt jeden anderen Port zum Internet. Arasul antwortet nur im privaten Netz.`
+    );
+  }
   return t(
     `The installer hardens the device when it has sudo without a password: SSH moves ${where}, only a key gets in ` +
       "afterwards, and a firewall closes every port but SSH, web and the device's own services. " +
@@ -633,14 +639,16 @@ function quote(value) {
  * Einstiegspunkt ohne sie ruft, bekommt ein Gerät ohne Zugang.
  *
  * Zurück kommen zwei Fassungen desselben Befehls: eine zum Ausführen und eine
- * zum Anzeigen. Der Mensch soll mitlesen können, ohne dass das Startpasswort
+ * zum Anzeigen. `more` sind die Schalter eines gemieteten Servers (`accessOptions` in
+ * lib/access.mjs), bei jedem anderen Gerät leer. Der Mensch soll mitlesen können, ohne dass das Startpasswort
  * über den Bildschirm und in die Geräteakte wandert.
  */
-export function installCommand(entry, { password, netName, keepSsh = false, option = null } = {}) {
+export function installCommand(entry, { password, netName, keepSsh = false, option = null, more = [] } = {}) {
   const parts = [...(keepSsh ? KEEP_SSH_ENV : []), `./${entry.file}`];
   if (password) parts.push(OPTION_PASSWORD, quote(password));
   if (netName) parts.push(OPTION_NAME, quote(netName));
   if (option) parts.push(option);
+  parts.push(...more);
   const command = parts.join(" ");
   return { command, shown: scrub(command) };
 }

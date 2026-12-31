@@ -115,7 +115,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { stopInCloud } from "./lib/cloud.mjs";
 import { t } from "./lib/i18n.mjs";
-import { ROOT, adminSession, customerPath, ensureDir, fail, helpOnly, now, parseArgs, readDevice, sshArgs, today } from "./lib/kit.mjs";
+import { ROOT, adminSession, apiAddress, customerPath, ensureDir, fail, helpOnly, now, parseArgs, readDevice, sshArgs, today } from "./lib/kit.mjs";
 import { baseUrl, call, reason } from "./lib/arasul.mjs";
 import { connect, withContract } from "./lib/link.mjs";
 import { APPLEDOUBLE, installCommand, installTarget, installerEntry, packEnv, releaseData, releaseVersion, runInstaller, runRemote, ship } from "./lib/install.mjs";
@@ -259,7 +259,7 @@ const routes = apiReference ? routeRows(apiReference) : [];
 
 let base;
 try {
-  base = baseUrl(device.fields.api_base || address);
+  base = baseUrl(apiAddress(device.fields));
 } catch (error) {
   fail(error.message);
 }

@@ -47,6 +47,15 @@ if [ "$(uname -s 2>/dev/null)" = Linux ]; then
   # Ohne diese Speichergrenzen gelten die Grenzen der Container nicht. Beide Fassungen von cgroup.
   if grep -qw memory /sys/fs/cgroup/cgroup.controllers 2>/dev/null || [ -d /sys/fs/cgroup/memory ]; then p cgroup_memory ja; else p cgroup_memory nein; fi
   p uid "$(id -u 2>/dev/null)"
+  # Wo der Rechner steht: seine Adressen je Karte, sein Anbieter, sein privates Netz.
+  p first_user "$(getent passwd 1000 2>/dev/null | cut -d: -f1)"
+  [ -r /run/cloud-init/cloud-id ] && p cloud_id "$(head -1 /run/cloud-init/cloud-id 2>/dev/null)"
+  [ -r /sys/class/dmi/id/chassis_asset_tag ] && p dmi_asset "$(cat /sys/class/dmi/id/chassis_asset_tag 2>/dev/null)"
+  if command -v ip >/dev/null 2>&1; then
+    ip -o addr show scope global 2>/dev/null | awk '{ split($4, a, "/"); print $2, a[1] }' \
+      | grep -vE '^(lo|docker[0-9]*|docker_gwbridge|br-[0-9a-f]+|veth[^ ]*|virbr[0-9]*) ' | while read -r line; do p net "$line"; done
+    ip -o link show type wireguard 2>/dev/null | awk -F': ' '{ sub(/@.*/, "", $2); print $2 }' | while read -r line; do p wg "$line"; done
+  fi
 fi
 p disk_free_kb "$(df -k / 2>/dev/null | tail -1 | awk '{print $4}')"
 if command -v docker >/dev/null 2>&1; then
@@ -65,7 +74,15 @@ if command -v ollama >/dev/null 2>&1; then
   p ollama_version "$(ollama --version 2>/dev/null | head -1)"
 fi
 command -v systemctl >/dev/null 2>&1 && p arasul_units "$(systemctl list-units --type=service --no-pager --plain 2>/dev/null | awk '{print $1}' | grep -i arasul | tr '\\n' ' ')"
-for d in /opt/arasul "$HOME/arasul" "$HOME"/arasul-*; do [ -d "$d" ] && p arasul_dir "$d"; done
+for d in /opt/arasul "$HOME/arasul" "$HOME"/arasul-*; do
+  [ -d "$d" ] || continue
+  p arasul_dir "$d"
+  # Wer das Geraet erreicht, seit Arasul 0.11.0. Genau diese zwei Zeilen, nichts sonst aus der Datei.
+  if [ -r "$d/.env" ]; then
+    p access "$(sed -n 's/^ARASUL_ZUGANG=//p' "$d/.env" 2>/dev/null | tail -1)"
+    p bind_address "$(sed -n 's/^ARASUL_BIND_ADRESSE=//p' "$d/.env" 2>/dev/null | tail -1)"
+  fi
+done
 command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1 && p sudo "ohne Passwort"
 p user "$(id -un 2>/dev/null)"
 p done ja
@@ -80,7 +97,7 @@ export function parseProbe(output) {
     const [, key, raw] = m;
     const value = raw.trim();
     if (!value) continue;
-    if (key === "arasul_dir") {
+    if (["arasul_dir", "net", "wg"].includes(key)) {
       facts[key] = [...(facts[key] || []), value];
     } else {
       facts[key] = value;

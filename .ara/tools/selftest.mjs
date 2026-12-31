@@ -198,6 +198,7 @@ import {
   today,
   tracked,
   writeFrontmatter,
+  apiAddress,
 } from "./lib/kit.mjs";
 import { isVariant, variantOf } from "./lib/i18n.mjs";
 import { compareVersions, contractOf, entriesSince, parseChangelog, standBlock } from "./lib/version.mjs";
@@ -205,6 +206,7 @@ import { ISSUE_PATH, TOKEN_SHAPE, cleanToken, tokenShape, unlock, unlockLines } 
 import { pack, parse as parseCarry, unpack } from "./lib/carry.mjs";
 import { FREE_END, FREE_OFFER, PLANS, REFUND, YEAR_IN_MONTHS, recommendPlan } from "./lib/plans.mjs";
 import { buildInquiry, chooseLocalAi, failureReport } from "./lib/server.mjs";
+import { accessFrom, accessOptions, addressKind, moveUser, newUserFrom, placeOf, usablePrivate } from "./lib/access.mjs";
 import { keychainAvailable } from "./lib/secrets.mjs";
 
 helpOnly(import.meta.url);
@@ -9374,7 +9376,7 @@ await checkAsync("Ein geänderter SSH-Port landet in der Akte, der nächste Befe
   // den Port in die Akte, den es dann benutzt.
   const werkzeug = readFileSync(join(ROOT, ".ara", "tools", "device.mjs"), "utf8");
   const umzug = werkzeug.indexOf("movePort(sshArgs, arasul.sshPort)");
-  const zweitePruefung = werkzeug.indexOf("const again = probe();", umzug);
+  const zweitePruefung = werkzeug.indexOf("\n  look();", umzug);
   assert(umzug > 0 && zweitePruefung > umzug, "device.mjs prüft nach der Installation über den alten Port");
   assert(/ssh_port: port,/.test(werkzeug), "device.mjs schreibt den benutzten Port nicht in die Akte");
   for (const blatt of ["device.md", "device.de.md"]) {
@@ -9717,6 +9719,175 @@ await checkAsync("Vom gewöhnlichen Linux-Server bis zum Installer: ohne lokale 
     bericht = readFileSync(datei, "utf8");
     assert(bericht.split("IPv6 abgeschaltet").length === 2, `der zweite Versuch hat den Verlauf verloren oder verdoppelt:\n${bericht}`);
     return "x86, Orin, ARM, Arbeitsplatz, alte Fassung, gescheitert";
+  } finally {
+    server.close();
+    rmSync(work, { recursive: true, force: true });
+    if (savedState === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, savedState);
+  }
+});
+
+// --- Ein gemieteter Server: nur root, eine öffentliche Adresse ---------------------------
+
+/** Echte Ausgabe von `install.sh` aus v0.11.0. Geheimnisse sind ersetzt, sonst ist nichts geändert. */
+const installerSagt = (name) => readFileSync(join(ROOT, ".ara", "tools", "samples", `install-0.11.0-${name}`), "utf8");
+const MIETE =
+  "@uname=Linux 6.8.0-49-generic x86_64\n@hostname=mietserver\n@os_release=Ubuntu 24.04.1 LTS\n@dmi_vendor=QEMU\n@dmi_model=Standard PC\n" +
+  "@mem_kb=8130000\n@disk_free_kb=70000000\n@cores=4\n@bits=64\n@systemd=ja\n@cgroup_memory=ja\n@uid=0\n@net=ens3 203.0.113.10\n";
+const MIT_DOCKER = "@docker_bin=/usr/bin/docker\n@docker_server=27.3.1\n";
+
+check("Mietserver: Zugang, Adresse und Benutzer aus der echten Ausgabe von 0.11.0", () => {
+  const zu = installerSagt("closed.txt");
+  const offen = installerSagt("private.txt");
+  assert(/\x1B\[/.test(zu) && /\x1B\[/.test(offen), "die Muster tragen keine Farbcodes mehr, sie sind nicht echt");
+  assert(accessFrom(zu)?.access === "private" && accessFrom(zu).address === null, `127.0.0.1 gilt als Adresse: ${JSON.stringify(accessFrom(zu))}`);
+  const da = accessFrom(offen);
+  assert(da?.access === "private" && usablePrivate(da.address) && offen.includes(`ARASUL_ADRESSE=${da.address}`), `die private Adresse fehlt: ${JSON.stringify(da)}`);
+  assert(newUserFrom(zu)?.user === "arasul" && newUserFrom(zu).folder === "/home/arasul/arasul", `der neue Benutzer fehlt: ${JSON.stringify(newUserFrom(zu))}`);
+  assert(newUserFrom(offen)?.user === "arasul", "der neue Benutzer fehlt im zweiten Muster");
+  assert(/^\d+$/.test(sshPortFrom(zu)) && /^\d+$/.test(sshPortFrom(offen)), "der SSH-Port fehlt");
+  // Ohne die Zeile ist es ein Gerät wie bisher, und erfunden wird nichts.
+  assert(accessFrom(zu.replace(/^.*ARASUL_ZUGANG=.*$/m, "")) === null && newUserFrom("Weiter als root in /x") === null, "ohne Zeile wird etwas behauptet");
+  assert(accessFrom("  ARASUL_ZUGANG=privat ARASUL_ADRESSE=203.0.113.10").address === null, "eine öffentliche Adresse gilt als private");
+  assert(accessFrom("ruf ARASUL_ZUGANG=privat ARASUL_ADRESSE=10.0.0.2 auf") === null, "ein Satz gilt als Zeile");
+  for (const [adresse, art] of Object.entries({ "10.0.0.2": "private", "172.31.0.1": "private", "172.32.0.1": "public", "100.64.0.1": "private", "100.128.0.1": "public", "192.168.1.4": "private", "203.0.113.10": "public", "fd00::1": "private", "2001:db8::1": "public", "300.1.1.1": null, "vps.example": null })) {
+    assert(addressKind(adresse) === art, `${adresse} gilt als ${addressKind(adresse)}`);
+  }
+  const zeile = ["-p", "22", "root@203.0.113.10"];
+  assert(moveUser(zeile, "arasul") === "root" && zeile[2] === "arasul@203.0.113.10" && moveUser(zeile, "arasul") === null, `der Benutzer wurde nicht umgelegt: ${zeile}`);
+  return "zu, offen, Benutzer, Port, elf Adressen";
+});
+
+check("Mietserver: die Lage aus den Befunden, und das Firmennetz bleibt, wie es war", () => {
+  const lage = (zeilen, mehr) => placeOf(parseProbe(zeilen), mehr);
+  let l = lage(MIETE);
+  assert(l.rented && l.root && !l.network, `öffentliche Adresse: ${JSON.stringify(l)}`);
+  l = lage(`${MIETE}@net=tailscale0 100.64.0.2\n@net=tailscale0 fd7a:115c:a1e0::2`);
+  assert(l.rented && l.network?.address === "100.64.0.2", `Tailscale wird nicht erkannt: ${JSON.stringify(l)}`);
+  assert(lage(`${MIETE}@net=buero 10.99.0.1\n@wg=buero`).network?.address === "10.99.0.1", "WireGuard mit eigenem Namen wird nicht erkannt");
+  // Das Netz des Anbieters zählt nicht von selbst, von Hand genannt schon.
+  assert(!lage(`${MIETE}@net=ens10 10.0.0.2`).network && lage(`${MIETE}@net=ens10 10.0.0.2`, { named: "10.0.0.2" }).network, "das Netz des Anbieters");
+  assert(!lage(MIETE, { named: "10.0.0.9" }).network, "eine Adresse, die es dort nicht gibt, gilt");
+  assert(lage("@net=ens5 10.1.2.3\n@cloud_id=aws").rented && lage("@net=ens5 10.1.2.3\n@dmi_vendor=Hetzner").rented, "ein Anbieter hinter NAT wird übersehen");
+  // Im Büro: private IPv4, dazu eine weltweite IPv6 und ein VPN. Nichts davon macht daraus einen Mietserver.
+  for (const buero of ["@net=eno1 192.168.1.20", "@net=eno1 192.168.1.20\n@net=eno1 2001:db8::5", "@net=eno1 10.0.0.9\n@net=tailscale0 100.64.0.9\n@cloud_id=nocloud", ATTRAPPEN.orin, ATTRAPPEN.x86vm]) {
+    assert(!lage(buero).rented, `ein Gerät im Firmennetz gilt als gemietet: ${buero}`);
+  }
+  // Der Aufruf: im Firmennetz ohne einen neuen Schalter, auf dem Mietserver mit allen, und nur mit denen, die 0.11.0 kennt.
+  const work = mkdtempSync(join(tmpdir(), "ara-schalter-"));
+  try {
+    writeFileSync(join(work, "install.sh"), installerSagt("options.sh"));
+    writeFileSync(join(work, "alt.sh"), "--ohne-lokale-ki\n");
+    const buero = accessOptions({ file: "alt.sh" }, lage("@uid=1000\n@net=eno1 192.168.1.20"), { dir: work });
+    assert(buero.ok && !buero.options.length, `das Firmennetz bekommt Schalter: ${buero.options}`);
+    assert(installCommand({ file: "install.sh" }, { password: "p", netName: "n", option: "--ohne-lokale-ki", more: buero.options }).command === "./install.sh --passwort 'p' --name 'n' --ohne-lokale-ki", "der Aufruf im Firmennetz hat sich geändert");
+    const miete = accessOptions({ file: "install.sh" }, lage(MIETE), { dir: work });
+    assert(miete.ok && miete.options.join(" ") === "--zugang privat --benutzer-anlegen", `Mietserver: ${JSON.stringify(miete)}`);
+    assert(accessOptions({ file: "install.sh" }, lage(MIETE), { dir: work, named: "10.0.0.2" }).options.includes("--private-adresse 10.0.0.2"), "die genannte Adresse geht nicht mit");
+    const alt = accessOptions({ file: "alt.sh" }, lage(MIETE), { dir: work });
+    assert(!alt.ok && /--zugang, --benutzer-anlegen/.test(alt.reason) && /offen im Internet/.test(alt.reason), `eine alte Fassung hält nicht an: ${JSON.stringify(alt)}`);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  // Die Adresse der Schnittstelle: privat ohne Adresse ist keine, nie die öffentliche.
+  assert(apiAddress({ address: "10.0.0.5" }) === "10.0.0.5" && apiAddress({ address: "203.0.113.10", access: "private", api_base: "https://10.99.0.1" }) === "https://10.99.0.1", "die Adresse stimmt nicht");
+  let satz = "";
+  try { apiAddress({ address: "203.0.113.10", access: "private" }); } catch (error) { satz = error.message; }
+  assert(/nur im privaten Netz/.test(satz), "die öffentliche Adresse dient als Ersatz");
+  return "Internet, Anbieter, Tailscale, WireGuard, fünfmal Firmennetz, Schalter";
+});
+
+await checkAsync("Mietserver: von root und einer öffentlichen Adresse bis zur ersten Anmeldung", async () => {
+  // Gegen Attrappen für ssh und Portal. Der Installer der Attrappe liest seine Schalter mit dem
+  // echten Block aus install.sh 0.11.0 und sagt, was der echte gesagt hat.
+  if (WINDOWS) return "übersprungen, die Attrappen für ssh und den Installer brauchen eine POSIX-Shell";
+  const work = mkdtempSync(join(tmpdir(), "ara-miete-"));
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const savedState = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  const paket = join(work, "paket", "arasul");
+  mkdirSync(paket, { recursive: true });
+  writeFileSync(join(paket, "arasul-release.json"), JSON.stringify({ fassung: "0.11.0", einstiegspunkt: "install.sh" }));
+  const muster = join(work, "ausgabe");
+  writeFileSync(
+    join(paket, "install.sh"),
+    `#!/bin/bash\nset -euo pipefail\nfehler() { echo "$*" >&2; }\necho "$@" > "$HOME/aufruf"\n${installerSagt("options.sh")}\n` +
+      `echo "$ZUGANG_WUNSCH $BENUTZER_ANLEGEN $LOKALE_KI" > "$HOME/gelesen"\nsed "s/Beispiel-Startpasswort1/$PASSWORT/" "${muster}"\ntouch "${join(work, "fertig")}"\n`,
+    { mode: 0o755 }
+  );
+  assert(spawnSync("tar", ["-czf", join(work, "paket.tgz"), "-C", join(work, "paket"), "arasul"]).status === 0, "das Artefakt ließ sich nicht packen");
+  const server = createServer((request, response) => {
+    if (!request.url.startsWith("/api/download")) return response.writeHead(503).end("{}");
+    if (/pruefen=1/.test(request.url)) return response.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true,"artefakt":"bereit"}');
+    response.writeHead(200, { "Content-Type": "application/gzip" });
+    response.end(readFileSync(join(work, "paket.tgz")));
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  try {
+    const bin = join(work, "bin");
+    const heim = join(work, "heim");
+    for (const n of [bin, heim, join(work, "devices"), join(work, "customers")]) mkdirSync(n);
+    writeFileSync(join(work, "env"), `ARASUL_BASIS=http://127.0.0.1:${server.address().port}\nARASUL_TOKEN=ara_${"5".repeat(32)}\n`);
+    // `sh -s` ist die Prüfung oder das private Netz, je nachdem, was hineingeht. Nach der
+    // Installation kommt root nicht mehr herein, wie nach der echten Härtung.
+    ausfuehrbar(
+      join(bin, "ssh"),
+      `#!/bin/sh\necho "$*" | tr '\\n' ' ' >> "${join(work, "ssh.log")}"; echo >> "${join(work, "ssh.log")}"\nfor last; do :; done\n` +
+        `case "$*" in *root@*) [ -e "${join(work, "fertig")}" ] && { echo "root@203.0.113.10: Permission denied (publickey)." >&2; exit 255; } ;; esac\n` +
+        `if [ "$last" = "sh -s" ]; then case "$(cat)" in *"tailscale up"*) cat "${join(work, "netz")}" ;; *) cat "${join(work, "befunde")}"; [ -e "${join(work, "fertig")}" ] && cat "${join(work, "danach")}"; echo @done=ja ;; esac; exit 0; fi\n` +
+        `HOME="${heim}" exec sh -c "$last"\n`
+    );
+    const env = { ...pfadVorn(bin), ARA_ENV_FILE: join(work, "env"), ARA_DEVICES: join(work, "devices"), ARA_CUSTOMERS: join(work, "customers"), ARA_MIRROR: join(work, "spiegel") };
+    const befunde = (text) => writeFileSync(join(work, "befunde"), text);
+    const lauf = (...mehr) => toolAsync("device.mjs", ["--name", "vps", ...mehr], env);
+    const akte = () => readFrontmatter(join(work, "devices", "vps", "device.md")).fields;
+    const gesagt = [];
+    const merke = (run) => (gesagt.push(run.stdout + run.stderr), run);
+
+    // 1. Der nackte Server: Docker und das private Netz sind dran, installiert wird noch nicht.
+    befunde(MIETE);
+    let run = merke(await lauf("--host", "203.0.113.10", "--user", "root"));
+    assert(run.status === 0 && /--install docker/.test(run.stdout) && /--install private-network/.test(run.stdout) && !/--install arasul/.test(run.stdout), `die Schritte stimmen nicht:\n${run.stdout}${run.stderr}`);
+    befunde(MIETE + MIT_DOCKER);
+    run = merke(await lauf("--install", "arasul"));
+    assert(run.status !== 0 && /privaten Netz/.test(run.stderr) && !existsSync(join(heim, "aufruf")), `ohne privates Netz wurde installiert: ${run.stdout}${run.stderr}`);
+
+    // 2. Das private Netz: erst der Link, dann derselbe Befehl noch einmal.
+    writeFileSync(join(work, "netz"), "@link=https://login.tailscale.com/a/beispiel\n@network=login\n");
+    run = merke(await lauf("--install", "private-network"));
+    assert(/login\.tailscale\.com\/a\/beispiel/.test(run.stdout) && /legt sie es auf dieser Seite selbst an/.test(run.stdout) && /key expiry/.test(run.stdout), `der Weg zur Anmeldung fehlt: ${run.stdout}${run.stderr}`);
+    const netz = accessFrom(installerSagt("private.txt")).address;
+    befunde(`${MIETE}${MIT_DOCKER}@net=tailscale0 ${netz}\n`);
+    run = merke(await lauf("--install", "private-network"));
+    assert(run.stdout.includes(netz) && /schon da/.test(run.stdout), `das private Netz wird nicht erkannt: ${run.stdout}${run.stderr}`);
+
+    // 3. Installieren: die Schalter aus 0.11.0, danach als arasul weiter, Adresse aus der Ausgabe.
+    writeFileSync(muster, installerSagt("private.txt"));
+    writeFileSync(join(work, "danach"), `@docker_names=dashboard-backend reverse-proxy\n@access=privat\n@bind_address=${netz}\n`);
+    run = merke(await lauf("--install", "arasul"));
+    assert(existsSync(join(heim, "gelesen")), `der Installer lief nicht: ${run.stdout}${run.stderr}`);
+    assert(readFileSync(join(heim, "gelesen"), "utf8").trim() === "privat true nein", `der Installer las andere Schalter: ${readFileSync(join(heim, "aufruf"), "utf8")}`);
+    const a = akte();
+    assert(a.ssh_user === "arasul" && a.access === "private" && a.api_base === `https://${netz}` && a.address === "203.0.113.10" && a.status === "installed", `die Akte stimmt nicht: ${JSON.stringify(a)}`);
+    assert(a.ssh_port === sshPortFrom(installerSagt("private.txt")), `der Port fehlt: ${a.ssh_port}`);
+    assert(run.stdout.includes(`https://${netz}/`) && /erste Anmeldung/.test(run.stdout), `die erste Anmeldung fehlt: ${run.stdout}`);
+    assert(!/https?:\/\/203\.0\.113\.10/.test(run.stdout), "die öffentliche Adresse steht als Adresse von Arasul da");
+    const gewuerfelt = readFileSync(join(heim, "aufruf"), "utf8").match(/--passwort (\S+)/)[1];
+    assert(gewuerfelt.length > 8 && !gesagt.join("").includes(gewuerfelt) && !/aras_beispiel/.test(gesagt.join("")), "ein Geheimnis steht in der Ausgabe");
+    const nachher = readFileSync(join(work, "ssh.log"), "utf8").trim().split("\n");
+    assert(/arasul@203\.0\.113\.10/.test(nachher.at(-1)), `das Kit kommt weiter als root: ${nachher.at(-1)}`);
+
+    // 4. Ein späterer Blick liest den Zugang am Gerät. Fehlt das Netz, gibt es keine Adresse, auch nicht die öffentliche.
+    writeFrontmatter(join(work, "devices", "vps", "device.md"), { api_base: "" });
+    writeFileSync(join(work, "danach"), "@docker_names=dashboard-backend\n@access=privat\n@bind_address=127.0.0.1\n");
+    run = merke(await lauf());
+    assert(akte().api_base === "" && /installiert und zu/.test(run.stdout), `zu wird nicht gesagt: ${run.stdout}${run.stderr}`);
+    writeFileSync(join(work, "danach"), `@docker_names=dashboard-backend\n@access=privat\n@bind_address=${netz}\n`);
+    merke(await lauf());
+    assert(akte().api_base === `https://${netz}`, "die Adresse wird später nicht nachgelesen");
+
+    // 5. Öffentlich hat das Kit an keiner Stelle vorgeschlagen.
+    for (const text of gesagt) assert(!/zugang oeffentlich|--zugang o|öffentlich machen|öffentlich erreichbar machen/i.test(text), `öffentlich wird vorgeschlagen:\n${text}`);
+    return "Docker, privates Netz, Schalter, Benutzer, Port, Adresse, erste Anmeldung";
   } finally {
     server.close();
     rmSync(work, { recursive: true, force: true });

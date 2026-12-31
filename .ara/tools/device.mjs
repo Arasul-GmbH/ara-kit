@@ -11,6 +11,8 @@
  *   node .ara/tools/device.mjs --name orin --install arasul --net-name werk2
  *   node .ara/tools/device.mjs --name orin --install arasul --despite-traces
  *   node .ara/tools/device.mjs --name orin --install arasul --keep-ssh   leave SSH and firewall as they are
+ *   node .ara/tools/device.mjs --name vps --install private-network   a rented server: the private network before Arasul, names the link for the login
+ *   node .ara/tools/device.mjs --name vps --install arasul --private-address 10.0.0.2   the server's address in a private network the kit does not see by itself
  *   node .ara/tools/device.mjs --name vps --install arasul --no-local-ai   without language models on the device; --local-ai with them
  *   node .ara/tools/device.mjs --name pi --install arasul --untried   on a device nobody has tried yet
  *   node .ara/tools/device.mjs --where                            where Arasul is going to run: checks this computer, lays out the question
@@ -123,6 +125,8 @@
  *   node .ara/tools/device.mjs --name orin --install arasul --net-name werk2
  *   node .ara/tools/device.mjs --name orin --install arasul --despite-traces
  *   node .ara/tools/device.mjs --name orin --install arasul --keep-ssh   SSH und Firewall lassen, wie sie sind
+ *   node .ara/tools/device.mjs --name vps --install private-network   ein gemieteter Server: das private Netz vor Arasul, nennt den Link zur Anmeldung
+ *   node .ara/tools/device.mjs --name vps --install arasul --private-address 10.0.0.2   die Adresse des Servers in einem privaten Netz, das das Kit nicht von selbst sieht
  *   node .ara/tools/device.mjs --name vps --install arasul --no-local-ai   ohne Sprachmodelle am Gerät; --local-ai mit
  *   node .ara/tools/device.mjs --name pi --install arasul --untried   auf einem Gerät, das noch niemand erprobt hat
  *   node .ara/tools/device.mjs --where                            worauf Arasul laufen soll: prüft diesen Rechner, legt die Frage hin
@@ -237,6 +241,7 @@ import {
 import { platformOf, readProfiles, supportedDevices, verificationLine, verificationOf } from "./lib/platform.mjs";
 import {
   ROOT,
+  apiAddress,
   customerPath,
   devicePath,
   ensureDir,
@@ -333,9 +338,31 @@ import {
   telemetryState,
 } from "./lib/telemetry.mjs";
 
+import {
+  DOCKER_AS_ROOT,
+  JOIN_NETWORK,
+  NETWORK,
+  accessFrom,
+  accessOnDevice,
+  accessOptions,
+  addressKind,
+  firstLoginLines,
+  joinLines,
+  joinResult,
+  moveUser,
+  newUserFrom,
+  notInNetwork,
+  placeOf,
+  reaches,
+  rentedSteps,
+  rootNotice,
+  usablePrivate,
+  whyNetwork,
+} from "./lib/access.mjs";
+
 const TEMPLATE = localized(join(ROOT, ".ara", "templates", "device.md"));
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-const INSTALLABLE = ["docker", "ollama", "arasul"];
+const INSTALLABLE = ["docker", "ollama", NETWORK, "arasul"];
 /** Was das Prüfskript als Dienst meldet und was deshalb "fehlt" heißen kann. */
 const SERVICES = ["docker", "ollama"];
 
@@ -786,7 +813,7 @@ async function openSession() {
   const ref = named || existing.start_password_ref || startRef;
   let base;
   try {
-    base = baseUrl(existing.api_base || host);
+    base = baseUrl(apiAddress({ ...existing, address: host }));
   } catch (error) {
     fail(`${error.message}\nNachsehen in ${relative(ROOT, file)}.`);
   }
@@ -1151,10 +1178,9 @@ async function adminCall() {
  */
 async function keysHttps() {
   const deviceCall = `node .ara/tools/device.mjs${customer ? ` --customer ${customer}` : ""} --name ${name}`;
-  const address = existing.api_base || host;
   let base;
   try {
-    base = baseUrl(address);
+    base = baseUrl(apiAddress({ ...existing, address: host }));
   } catch (error) {
     fail(`${error.message}\n${t("Look into", "Nachsehen in")} ${relative(ROOT, file)}.`);
   }
@@ -1361,7 +1387,7 @@ if (keysOverHttps) await keysHttps();
  * Was nur über SSH geht (Installation, Lizenz, Härtung), bleibt beim alten Weg und fragt nach dem
  * Namen.
  */
-const NUR_UEBER_SSH = ["install", "licence", "license", "lizenz", "keep-ssh", "net-name", "despite-traces", "port", "key"];
+const NUR_UEBER_SSH = ["install", "licence", "license", "lizenz", "keep-ssh", "net-name", "despite-traces", "private-address", "port", "key"];
 const ohneSsh =
   !dryRun &&
   !str(arg.user) &&
@@ -1373,10 +1399,9 @@ if (ohneSsh) await fileOverHttps();
 
 async function fileOverHttps() {
   const deviceCall = `node .ara/tools/device.mjs${customer ? ` --customer ${customer}` : ""} --name ${name}`;
-  const address = existing.api_base || host;
   let base;
   try {
-    base = baseUrl(address);
+    base = baseUrl(apiAddress({ ...existing, address: host }));
   } catch (error) {
     fail(error.message);
   }
@@ -1455,7 +1480,7 @@ async function fileOverHttps() {
 // kommt ohne diese Angaben aus.
 
 const isLocal = LOCAL_HOSTS.has(host);
-const user = str(arg.user) || existing.ssh_user || (isLocal ? userInfo().username : null) || (dryRun ? "" : null);
+let user = str(arg.user) || existing.ssh_user || (isLocal ? userInfo().username : null) || (dryRun ? "" : null);
 if (user === null) {
   fail(
     t(
@@ -1501,6 +1526,22 @@ const facts = parseProbe(run.output);
 const profiles = readProfiles();
 const found = judge(facts, profiles);
 const svc = services(facts);
+
+/** Die Adresse des privaten Netzes, von Hand genannt, wenn das Kit sie nicht von selbst erkennt. */
+const named = str(arg["private-address"]);
+if (arg["private-address"] !== undefined && !usablePrivate(named)) {
+  drop();
+  fail(t("--private-address takes the IPv4 address the server has in the private network, not a public one.", "--private-address nimmt die IPv4-Adresse, die der Server im privaten Netz hat, keine öffentliche."));
+}
+/** Steht es im Internet, kommt man als root, gibt es ein privates Netz? */
+let site = placeOf(facts, { named });
+let network = null;
+/** Noch einmal hinsehen, nach einem Eingriff. */
+function look() {
+  Object.assign(facts, parseProbe(probe().output));
+  Object.assign(svc, services(facts));
+  site = placeOf(facts, { named });
+}
 
 /** Was gegen dieses Gerät spricht, als Kennung für die technische Rückmeldung, oder `null`. */
 function deviceFault() {
@@ -1970,7 +2011,8 @@ for (const what of wanted) {
   }
 }
 const wantsArasul = wanted.includes("arasul");
-const install = wanted.filter((what) => what !== "arasul");
+const wantsNetwork = wanted.includes(NETWORK);
+const install = wanted.filter((what) => what !== "arasul" && what !== NETWORK);
 const installed = [];
 
 // Vor dem Eingriff, nicht danach. Wer auf einem Gerät etwas verändert, soll
@@ -2002,6 +2044,8 @@ if (install.length) {
     docker: "curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker \"$(id -un)\"",
     ollama: "curl -fsSL https://ollama.com/install.sh | sh",
   };
+  // Ein frisch gemieteter Server kennt oft nur root und kein sudo.
+  if (site.root) steps.docker = DOCKER_AS_ROOT;
   for (const what of install) {
     // Was da ist, wird nicht noch einmal aufgesetzt, und der Satz sagt, was
     // gefunden wurde: auf einem Gerät mit Arasul fährt das Modell im Container,
@@ -2025,12 +2069,45 @@ if (install.length) {
     }
   }
   // Danach noch einmal hinsehen, damit die Akte den Zustand trägt, nicht die Absicht.
-  const again = probe();
-  Object.assign(facts, parseProbe(again.output));
-  Object.assign(svc, services(facts));
+  look();
   // Der Spiegel ist in diesem Lauf entstanden, also wird der Katalog jetzt
   // gelesen, nicht mit dem Stand von vor der Installation berichtet.
   verification = readVerification();
+}
+
+// --- Das private Netz --------------------------------------------------------
+
+/**
+ * Vor der Installation, auf einem Server im Internet. Das Kit richtet das Programm ein und nennt den
+ * Link; Konto und Anmeldung macht der Mensch. Derselbe Aufruf noch einmal sieht, ob es geklappt hat.
+ */
+if (wantsNetwork) {
+  if (run.transport === "none") fail(t("Without a connection nothing gets set up.", "Ohne Verbindung wird nichts aufgesetzt."));
+  if (!/linux/i.test(facts.uname || "")) fail(t("The kit sets up the private network on Linux only.", "Das private Netz richtet das Kit nur auf Linux ein."));
+  const again = `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""} --install ${NETWORK}`;
+  if (!site.rented) {
+    drop();
+    fail(
+      t(
+        `${place} does not stand on the internet, as far as the check sees. In the company network Arasul needs no private network, nothing was changed. For access from outside: .ara/knowledge/remote-access.md`,
+        `${place} steht nicht im Internet, soweit die Prüfung sieht. Im Firmennetz braucht Arasul kein privates Netz, verändert wurde nichts. Für den Zugriff von außen: .ara/knowledge/remote-access.de.md`
+      )
+    );
+  }
+  if (site.network) {
+    console.log(t(`The private network is there already: ${site.network.address} (${site.network.card}). Nothing to do.`, `Das private Netz ist schon da: ${site.network.address} (${site.network.card}). Nichts zu tun.`));
+  } else {
+    console.log(t(`\nsetting up the private network on ${label} ...`, `\nprivates Netz einrichten auf ${label} ...`));
+    const step = run.transport === "ssh"
+      ? spawnSync("ssh", [...sshArgs, "sh -s"], { input: JOIN_NETWORK, encoding: "utf8" })
+      : spawnSync("sh", ["-s"], { input: JOIN_NETWORK, encoding: "utf8" });
+    network = joinResult(step.stdout);
+    if (network.state === "failed" && !network.said) network.said = String(step.stderr || "").trim().split("\n").pop() || null;
+    if (network.state === "connected") installed.push({ what: NETWORK, ok: true });
+    console.log(joinLines(network, { again, place: site }).join("\n"));
+    look();
+  }
+  if (site.network && !(await reaches(site.network.address, port))) console.log(notInNetwork(site.network.address));
 }
 
 // --- Arasul installieren -----------------------------------------------------
@@ -2132,6 +2209,15 @@ async function installArasul() {
       )
     );
   }
+  if (named && !site.network) {
+    drop();
+    fail(
+      t(
+        `${named} belongs to no network card of ${place}. The addresses there: ${(facts.net || []).join(", ") || "none read"}.`,
+        `${named} gehört zu keiner Netzwerkkarte von ${place}. Die Adressen dort: ${(facts.net || []).join(", ") || "keine gelesen"}.`
+      )
+    );
+  }
   const untried = UNTRIED_VERDICTS.includes(found.verdict);
   // Hier und beim fehlenden Code hält eine Frage an, kein Fehler.
   if (untried && !arg.untried) drop();
@@ -2147,11 +2233,18 @@ async function installArasul() {
       )
     );
   }
+  // Ein Server im Internet bekommt sein privates Netz vor der Installation: nur dann steht am Ende
+  // eine Adresse da, unter der sich jemand anmelden kann, und die Firewall lässt das Netz herein.
+  if (site.rented && !site.network) {
+    drop();
+    fail(`${whyNetwork(site)}\n` + t(`It is still missing. First: ${where} --install ${NETWORK}`, `Es fehlt noch. Erst: ${where} --install ${NETWORK}`));
+  }
   // Der Installer härtet SSH, danach geht nur noch der Schlüssel. Wer bisher
   // per Passwort kam, stünde nach der Installation vor der Tür. Lokal läuft
   // das Kit am Gerät selbst, dort sperrt die Härtung niemanden aus, und mit
   // --keep-ssh bleibt die Anmeldung, wie sie ist.
-  if (run.transport === "ssh" && !keepSsh && !keyLogin(sshArgs).ok) {
+  // Als root gilt das immer: der neue Benutzer erbt die Schlüssel von root und hat kein Passwort.
+  if (run.transport === "ssh" && (!keepSsh || site.root) && !keyLogin(sshArgs).ok) {
     fault("anmeldung_abgelehnt");
     fail(
       t(
@@ -2203,6 +2296,9 @@ async function installArasul() {
   const ai = localAiOption(entry, choice.localAi);
   if (!ai.ok) fault("schalter_unbekannt");
   if (!ai.ok) fail(ai.reason);
+  const access = accessOptions(entry, site, { named });
+  if (!access.ok) fault("schalter_unbekannt");
+  if (!access.ok) fail(access.reason);
 
   const state = fetched.state || {};
   about({ arasul: state.version });
@@ -2223,11 +2319,12 @@ async function installArasul() {
   reportStep("installieren", { device: deviceClass(found), arasul: state.version });
 
   const secret = startPassword(startRef);
-  const command = installCommand(entry, { password: secret.password, netName: net, keepSsh, option: ai.option });
+  const command = installCommand(entry, { password: secret.password, netName: net, keepSsh, option: ai.option, more: access.options });
   // Die Härtung wird angesagt, bevor der Installer läuft, mit dem Port aus dem
   // Artefakt, das gerade geholt wurde. Am Orin lag SSH nach einem Durchlauf
   // sieben Minuten auf dem neuen Port, und vorher hatte niemand davon gehört.
-  console.log(`\n${hardeningNotice({ keepSsh, port: hardeningPort() })}`);
+  console.log(`\n${hardeningNotice({ keepSsh, port: hardeningPort(), rented: site.rented })}`);
+  if (rootNotice(site)) console.log(`\n${rootNotice(site)}`);
   console.log(
     t(
       `\nThe installer runs on the device: ${command.shown}. That takes a while and wants reading along.\n` +
@@ -2265,6 +2362,9 @@ async function installArasul() {
     // nicht konnte, sondern im Verlauf als Entscheidung.
     troubles: keepSsh ? step.troubles.filter((line) => !/ENABLE_SSH_HARDENING|ENABLE_FIREWALL/.test(line)) : step.troubles,
     sshPort: step.sshPort,
+    // Zugang und Adresse, wie der Installer sie am Ende nennt, und der Benutzer, als der er weitermachte.
+    access: step.status === 0 ? accessFrom(step.output) : null,
+    newUser: newUserFrom(step.output),
     keepSsh,
     model: step.model,
     localAi: choice.localAi,
@@ -2362,6 +2462,20 @@ if (wantsArasul) {
   // zweite Prüfung, der Kit-Schlüssel, die Freischaltung und die Akte. Ohne
   // diesen Schritt klopft das Kit auf den alten Port und verliert den Zugang,
   // ohne dass jemand erfährt, warum.
+  // Und der Benutzer kann ein anderer sein: nach `--benutzer-anlegen` gehört alles ihm, und die
+  // Härtung lässt root nicht mehr herein. Auch nach einem Abbruch, der Ordner ist schon umgezogen.
+  const userBefore = moveUser(sshArgs, arasul.newUser?.user);
+  if (userBefore) {
+    user = arasul.newUser.user;
+    label = `${user}@${host}:${port}`;
+    arasul.userMoved = { from: userBefore, to: user };
+    console.log(
+      t(
+        `\nThe installer set up the user ${user}. The kit logs in as ${user} instead of ${userBefore} from now on and writes it into the file.`,
+        `\nDer Installer hat den Benutzer ${user} eingerichtet. Das Kit meldet sich ab jetzt als ${user} statt als ${userBefore} an und schreibt ihn in die Akte.`
+      )
+    );
+  }
   const before = movePort(sshArgs, arasul.sshPort);
   if (before) {
     port = arasul.sshPort;
@@ -2374,9 +2488,7 @@ if (wantsArasul) {
       )
     );
   }
-  const again = probe();
-  Object.assign(facts, parseProbe(again.output));
-  Object.assign(svc, services(facts));
+  look();
   // Der Spiegel ist in diesem Lauf entstanden, also wird der Katalog jetzt
   // gelesen, nicht mit dem Stand von vor der Installation berichtet.
   verification = readVerification();
@@ -2566,6 +2678,23 @@ if (pwRef) changes.start_password_ref = pwRef;
 if (arasul) {
   changes.status = arasul.ok && arasulRunning(svc.arasul.state) ? "installed" : "installing";
 }
+// Wer das Gerät erreicht. Nur ein Server im Internet trägt `access`: dort ist die Adresse für SSH nicht
+// die, unter der Arasul antwortet. Es gilt, was der Installer sagte, sonst, was am Gerät steht.
+const access = arasul?.access || (known ? accessOnDevice(facts) : null);
+if (access && (access.access !== "company" || existing.access)) {
+  changes.access = access.access;
+  // Eine Adresse, die ein Mensch eingetragen hat (ein Name, ein Tunnel), bleibt stehen.
+  const ours = !existing.api_base || Boolean(addressKind(String(existing.api_base).replace(/^https:\/\//, "")));
+  if (access.access === "private" && access.address && ours) changes.api_base = `https://${access.address}`;
+}
+/** Wo Arasul nach diesem Lauf antwortet, oder `null`, wenn es noch keine Adresse gibt. */
+function apiNow() {
+  try {
+    return baseUrl(apiAddress({ ...existing, ...changes, address: host }));
+  } catch {
+    return null;
+  }
+}
 if (arasul?.ok) {
   changes.ai = arasul.localAi ? "local" : "provider";
   changes.net_name = arasul.netName;
@@ -2589,9 +2718,9 @@ if (arasul?.ok) {
  * einmal ohne, und trägt nur ein, was dabei herauskam. Was nicht zu messen war,
  * bleibt leer, und dann sagt der Abbruch weiter, was zu tun ist.
  */
-if (!changes.tls && !existing.tls && arasulRunning(svc.arasul.state) && (existing.api_base || host)) {
+if (!changes.tls && !existing.tls && arasulRunning(svc.arasul.state) && apiNow()) {
   try {
-    const art = await certificateKind(baseUrl(existing.api_base || host));
+    const art = await certificateKind(apiNow());
     if (art === "selfsigned") changes.tls = "selfsigned";
   } catch {
     // Die Schnittstelle war nicht zu erreichen. Das ist keine Aussage über ihr
@@ -2614,13 +2743,13 @@ if (!changes.tls && !existing.tls && arasulRunning(svc.arasul.state) && (existin
  */
 async function readContract() {
   const ref = deployKey?.ok ? deployKey.ref : existing.api_key_ref || "";
-  const address = existing.api_base || host;
-  if (!ref || !address) return null;
+  const base = apiNow();
+  if (!ref || !base) return null;
   const secret = getSecret(ref);
   if (!secret) return { ok: false, message: t(`${ref} is not in the store.`, `${ref} steht nicht in der Ablage.`) };
   try {
     const answer = await call({
-      base: baseUrl(address),
+      base,
       key: secret,
       path: CONTRACT_PATH,
       insecure: (changes.tls || existing.tls || "").toLowerCase() === "selfsigned",
@@ -2645,6 +2774,9 @@ if (
 ) {
   contractState = await readContract();
 }
+// Schweigt die private Adresse, liegt es fast immer an diesem Rechner und nicht am Server.
+const privateAddress = access?.access === "private" ? access.address : null;
+const reached = privateAddress && !dryRun ? contractState?.ok || (await reaches(privateAddress, 443)) : null;
 if (contractState?.ok) {
   // Die Zahl des Geräts steht danach in der Akte: /init findet sie dort ohne
   // Gerät wieder und sagt vor jeder Arbeit, dass dieses Kit nachziehen muss.
@@ -2695,6 +2827,8 @@ const entry = [
           (arasul.portMoved
             ? ` SSH-Port vom Installer von ${arasul.portMoved.from} auf ${arasul.portMoved.to} gelegt, ssh_port in der Akte nachgezogen.`
             : "") +
+          (arasul.userMoved ? ` Benutzer ${arasul.userMoved.to} vom Installer eingerichtet, ssh_user in der Akte nachgezogen (vorher ${arasul.userMoved.from}).` : "") +
+          (arasul.access ? ` Zugang laut Installer: ${arasul.access.access}${arasul.access.address ? `, Arasul antwortet unter ${arasul.access.address}` : ", noch kein privates Netz"}.` : "") +
           (arasul.keepSsh ? " Härtung mit --keep-ssh ausgelassen: ENABLE_SSH_HARDENING=false, ENABLE_FIREWALL=false." : "") +
           (arasul.model ? ` Standardmodell laut Installer: ${arasul.model.line}` : ""),
         ...(arasul.troubles?.length
@@ -2917,6 +3051,10 @@ function nextSteps() {
       )
     );
   } else if (arasulRunning(svc.arasul.state)) {
+    // Ein Server im Internet: erst die Adresse, unter der man hineinkommt. Bei jedem anderen nichts.
+    if (access?.access === "private" && (arasul?.ok || !access.address || reached === false)) {
+      steps.push(...firstLoginLines({ access, reached, startRef: startPwRef, call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}` }));
+    }
     // Das Gerät läuft schon. Was jetzt fehlt, ist der Schlüssel, mit dem das Kit
     // Apps darauf rollt, und danach der Kontrakt: er sagt, ob beide zueinander passen.
     if (!keyRef) {
@@ -2993,6 +3131,8 @@ function nextSteps() {
     steps.push(giveUpLines(arasul.report, { untried: found.verdict !== "supported" }).join(" "));
   } else if (UNTRIED_VERDICTS.includes(found.verdict) && !arasul) {
     steps.push(adaptationLines(found, { call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}` }).join(" "));
+  } else if (site.rented && (svc.docker.state === "missing" || !site.network)) {
+    steps.push(...rentedSteps(site, { docker: svc.docker.state !== "missing", call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}` }));
   } else if (arasul?.existing) {
     steps.push(existingLines(arasul.existing).join(" "));
   } else {
@@ -3017,7 +3157,8 @@ function nextSteps() {
         `node .ara/tools/runsheet.mjs --create${customer ? ` --customer ${customer}` : ""} --device ${name}. ` +
         t("Procedure in .ara/knowledge/device.md.", "Verfahren in .ara/knowledge/device.de.md.") +
         " " +
-        hardeningNotice({ keepSsh, port: hardeningPort() })
+        hardeningNotice({ keepSsh, port: hardeningPort(), rented: site.rented }) +
+        (rootNotice(site) ? ` ${rootNotice(site)}` : "")
     );
   }
   // Ollama nur dort, wo eine Grafik dafür da ist: ohne sie wäre es ein Vorschlag, der nichts bringt.
@@ -3162,6 +3303,9 @@ if (arg.json) {
         docker: svc.docker,
         ollama: svc.ollama,
         arasul: svc.arasul,
+        // Steht es im Internet, hat es ein privates Netz, und wer erreicht Arasul.
+        site: { rented: site.rented, reason: site.reason, network: site.network },
+        access: access ? { ...access, reached } : null,
         installed,
         // Nie der Wert, nur ob und unter welchem Namen er liegt.
         api_key_ref: keyRef || null,
@@ -3181,6 +3325,8 @@ if (arg.json) {
               // ob das Kit deshalb umgezogen ist. `null`: keine Meldung.
               ssh_port: arasul.sshPort || null,
               ssh_port_moved: arasul.portMoved || null,
+              // Der Benutzer, den der Installer statt root eingerichtet hat.
+              ssh_user_moved: arasul.userMoved || null,
               // Mit --keep-ssh: die Härtung wurde ausdrücklich ausgelassen.
               keep_ssh: Boolean(arasul.keepSsh),
               // Was der Installer zum Standardmodell gesagt hat. `null`: nichts.
@@ -3252,6 +3398,25 @@ if (known) {
     `- Docker: ${svc.docker.text}`,
     `- Ollama: ${svc.ollama.text}`,
     `- Arasul: ${svc.arasul.text}`,
+    ...(site.rented
+      ? [
+          t(
+            `- Where it stands: on the internet, ${site.reason}. Private network: ${site.network ? `${site.network.address} (${site.network.card})` : "none yet"}`,
+            `- Wo es steht: im Internet, ${site.reason}. Privates Netz: ${site.network ? `${site.network.address} (${site.network.card})` : "noch keines"}`
+          ),
+        ]
+      : []),
+    ...(privateAddress
+      ? [t(`- Arasul answers only in the private network: https://${privateAddress}/`, `- Arasul antwortet nur im privaten Netz: https://${privateAddress}/`)]
+      : []),
+    ...(arasul?.userMoved
+      ? [
+          t(
+            `- User: ${arasul.userMoved.to}, set up by the installer in place of ${arasul.userMoved.from}, the file carries ssh_user ${arasul.userMoved.to}`,
+            `- Benutzer: ${arasul.userMoved.to}, vom Installer statt ${arasul.userMoved.from} eingerichtet, die Akte trägt ssh_user ${arasul.userMoved.to}`
+          ),
+        ]
+      : []),
     ...(arasul?.portMoved
       ? [
           t(

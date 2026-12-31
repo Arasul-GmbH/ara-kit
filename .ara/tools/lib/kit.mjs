@@ -208,6 +208,26 @@ export function readDevice(customer, device) {
 }
 
 /**
+ * Unter welcher Adresse Arasul antwortet: `api_base`, sonst die Adresse, über die SSH läuft.
+ *
+ * Ein Server im Internet ist die Ausnahme (`access: private`): dort läuft SSH über die öffentliche
+ * Adresse, und Arasul antwortet nur im privaten Netz. Fehlt dessen Adresse noch, gibt es keine, und
+ * die öffentliche ist kein Ersatz: das Kit klopft dort nie an.
+ */
+export function apiAddress(fields) {
+  if (fields.api_base) return String(fields.api_base);
+  if (fields.access === "private") {
+    throw new Error(
+      t(
+        "Arasul on this server only answers in a private network, and the file does not name its address there yet. node .ara/tools/device.mjs --name <device> reads it from the server and says what is missing.",
+        "Arasul antwortet auf diesem Server nur im privaten Netz, und dessen Adresse steht noch nicht in der Akte. node .ara/tools/device.mjs --name <gerät> liest sie vom Server und sagt, was fehlt."
+      )
+    );
+  }
+  return String(fields.address || fields.hostname || "");
+}
+
+/**
  * Die Aufrufzeile für `ssh` aus einer Geräteakte.
  *
  * Die Verbindungsdaten stehen in der Akte und nicht im Befehl: damit kann kein

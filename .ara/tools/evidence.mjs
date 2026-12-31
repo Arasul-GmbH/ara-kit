@@ -449,7 +449,7 @@ function commandViewsInit(place, lines) {
           "bleibt in Erprobung, das ist richtig und nicht schlimm.",
         customer: place.customer,
         device: place.device,
-        base: fields.address ? `https://${fields.address}` : "",
+        base: fields.api_base || (fields.address && fields.access !== "private" ? `https://${fields.address}` : ""),
         established: "",
         source: "",
         views,

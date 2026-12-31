@@ -18,7 +18,7 @@
 import { relative } from "node:path";
 import { baseUrl, call, reason } from "./arasul.mjs";
 import { CONTRACT_PATH, checkVersion, findEndpoint } from "./contract.mjs";
-import { ROOT } from "./kit.mjs";
+import { ROOT, apiAddress } from "./kit.mjs";
 import { getSecret } from "./secrets.mjs";
 import { t } from "./i18n.mjs";
 
@@ -51,9 +51,10 @@ export function connect(device, { base: override = null, insecure: force = false
   const fields = device.fields || {};
   const place = device.customer ? `${device.customer}/${device.device}` : device.device;
 
+  const address = override || apiAddress(fields);
   let base;
   try {
-    base = baseUrl(override || fields.api_base || fields.address || fields.hostname);
+    base = baseUrl(address);
   } catch (error) {
     throw new Error(
       `${error.message}\n` +
