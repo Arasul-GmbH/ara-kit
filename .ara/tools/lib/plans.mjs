@@ -26,6 +26,12 @@ export const PLANS = Object.freeze([
 /** Jährlich im Voraus kostet so viele Monatspreise. */
 export const YEAR_IN_MONTHS = 10;
 
+/**
+ * Die Zusage zur Erstattung, in beiden Sprachen, wie die Seite sie gibt. `null`, solange sie dort
+ * nicht steht: das Kit verspricht kein Geld, das die Bedingungen nicht zusagen.
+ */
+export const REFUND = null;
+
 export function planById(id) {
   return PLANS.find((plan) => plan.id === String(id || "").toLowerCase()) || null;
 }

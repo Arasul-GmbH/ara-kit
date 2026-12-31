@@ -2,7 +2,7 @@
  * Der Kaufweg: Stufe, Kasse, Installationscode, Gerät. Kein eigener Befehl.
  *
  * Das Kit ist kostenlos. Bezahlt wird ab dem Moment, in dem Arasul auf ein Gerät soll, und
- * genau dort hängt der Weg: an /device, sobald das Urteil „unterstützt" fällt oder
+ * genau dort hängt der Weg: an /device, sobald das Urteil eine Installation zulässt oder
  * `--install arasul` ohne gültigen Code läuft. Das Werkzeug legt dem Agenten eine fertige
  * Frage hin (Start, Team, Firma, „Ich habe schon einen Code"), nennt danach den Link zur
  * Kasse, und der Mensch fügt den Code in den Chat ein. Wer von sich aus nach dem Kauf fragt,
@@ -44,6 +44,8 @@ import { BUSINESS, customerPath, listCustomers, listDevices, readFrontmatter, de
 import { inCloud } from "./cloud.mjs";
 import { language, t } from "./i18n.mjs";
 import { getSecret } from "./secrets.mjs";
+import { INSTALLABLE_VERDICTS, UNTRIED_VERDICTS, VERDICTS } from "./device.mjs";
+import { WHERE_CALL, refundLines } from "./server.mjs";
 import { PLANS, PLANS_ASOF, PRICE_URL, YEAR_IN_MONTHS, checkoutUrl, priceText, recommendPlan, usersText } from "./plans.mjs";
 
 /** Wo der Preis steht. Von dort geht es zur Kasse. */
@@ -303,10 +305,33 @@ export function openInBrowser(url) {
   return spawnSync(command, args, { stdio: "ignore", timeout: 10_000 }).status === 0;
 }
 
+/**
+ * Was vor dem Kauf dasteht: das Ergebnis der Prüfung, und die Zusage zur Erstattung, wenn sie
+ * gilt. Kaufen kann jeder, auch ohne passendes Gerät; niemand soll es tun, ohne das gelesen zu
+ * haben. `found` ist der Befund dieses Laufs, sonst zählen die Akten.
+ */
+export function beforeBuyingLines(found = null, devices = knownDevices()) {
+  const judged = found ? [{ place: t("this device", "dieses Gerät"), verdict: found.verdict, reason: found.reason }] : devices.filter((d) => d.verdict);
+  const fitting = judged.filter((d) => INSTALLABLE_VERDICTS.includes(d.verdict));
+  return [
+    t("Read this out before the question:", "Lies das vor der Frage vor:"),
+    ...judged.map((d) => t(`  - Check, ${d.place}: ${VERDICTS[d.verdict] || d.verdict}${d.reason ? ` (${d.reason})` : ""}`, `  - Prüfung, ${d.place}: ${VERDICTS[d.verdict] || d.verdict}${d.reason ? ` (${d.reason})` : ""}`)),
+    ...(fitting.length
+      ? []
+      : [
+          judged.length
+            ? t(`  - None of them carries Arasul. Buying works all the same, a Linux server is still needed: ${WHERE_CALL}`, `  - Keines davon trägt Arasul. Kaufen geht trotzdem, ein Linux-Server fehlt dann noch: ${WHERE_CALL}`)
+            : t(`  - No server has been checked yet. Buying works all the same, checking first is better: ${WHERE_CALL}`, `  - Es ist noch kein Server geprüft. Kaufen geht trotzdem, erst prüfen ist besser: ${WHERE_CALL}`),
+        ]),
+    ...refundLines().map((line) => `  - ${line}`),
+  ];
+}
+
 /** Der Kaufdialog als Text: was der Agent fragt und was er nach jeder Antwort tut. */
-export function buyLines(people) {
+export function buyLines(people, found = null) {
   const dialog = purchaseDialog(people);
   return [
+    ...beforeBuyingLines(found),
     t("Ask this through the interview tool, now, as one question:", "Frag das jetzt über das Interview-Werkzeug, als eine Frage:"),
     `  ${dialog.question}`,
     ...dialog.options.map((option) => `  - ${option.label}: ${option.description}`),
@@ -369,7 +394,7 @@ export function knownDevices() {
       place: customer ? `${customer}/${name}` : name,
       verdict: fields.verdict || "",
       arasul: fields.arasul || "",
-      call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""} --install arasul`,
+      call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""} --install arasul${UNTRIED_VERDICTS.includes(fields.verdict) ? " --untried" : ""}`,
     });
   };
   for (const name of listDevices(null)) add(null, name);
@@ -377,9 +402,9 @@ export function knownDevices() {
   return out;
 }
 
-/** Die Akten, auf die eine Installation passt: unterstützt, und Arasul läuft dort nicht. */
+/** Die Akten, auf die eine Installation passt: das Urteil lässt sie zu, und Arasul läuft dort nicht. */
 export function installTargets(devices = knownDevices()) {
-  return devices.filter((d) => d.verdict === "supported" && d.arasul !== "running");
+  return devices.filter((d) => INSTALLABLE_VERDICTS.includes(d.verdict) && d.arasul !== "running");
 }
 
 // --- Die Freischaltung --------------------------------------------------------

@@ -89,6 +89,9 @@ const ENTRY_FIELDS = [
 const VERSION_FIELDS = ["fassung", "version", "produktversion", "stand", "release"];
 const OPTION_PASSWORD = "--passwort";
 const OPTION_NAME = "--name";
+/** Mit oder ohne Sprachmodelle am Gerät. Ältere Fassungen kennen beide Schalter nicht. */
+const OPTION_LOCAL_AI = "--mit-lokaler-ki";
+const OPTION_NO_LOCAL_AI = "--ohne-lokale-ki";
 
 /** Der Name der Datei, die am Gerät den Kit-Schlüssel ausstellt. */
 const KEY_SCRIPT = "kit-schluessel.sh";
@@ -594,6 +597,29 @@ export function installerEntry() {
   return { ok: true, file, release: data };
 }
 
+/**
+ * Kennt der Installer des geholten Artefakts den Schalter für lokale KI?
+ *
+ * Gelesen, nicht angenommen: eine ältere Fassung weist einen unbekannten Schalter ab, und ohne
+ * ihn verlangt sie eine NVIDIA-Grafik. Zurück kommt der Schalter für den Aufruf, `null`, wenn
+ * keiner nötig ist, oder der Satz, warum es nicht geht.
+ */
+export function localAiOption(entry, localAi, dir = mirrorDir()) {
+  const text = readFileSync(join(dir, entry.file), "utf8");
+  const option = localAi ? OPTION_LOCAL_AI : OPTION_NO_LOCAL_AI;
+  if (text.includes(option)) return { ok: true, option };
+  if (localAi) return { ok: true, option: null };
+  return {
+    ok: false,
+    reason: t(
+      `This version of Arasul cannot be installed without language models yet: its installer does not know ${option}. ` +
+        "Nothing was changed on the device. The code stays stored; the same command works as soon as the portal delivers a newer version.",
+      `Diese Fassung von Arasul lässt sich noch nicht ohne Sprachmodelle installieren: ihr Installer kennt ${option} nicht. ` +
+        "Am Gerät wurde nichts verändert. Der Code bleibt hinterlegt; derselbe Befehl geht, sobald das Portal eine neuere Fassung liefert."
+    ),
+  };
+}
+
 /** Ein Wert für die Shell am Gerät, in einfachen Anführungszeichen. */
 function quote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
@@ -610,10 +636,11 @@ function quote(value) {
  * zum Anzeigen. Der Mensch soll mitlesen können, ohne dass das Startpasswort
  * über den Bildschirm und in die Geräteakte wandert.
  */
-export function installCommand(entry, { password, netName, keepSsh = false } = {}) {
+export function installCommand(entry, { password, netName, keepSsh = false, option = null } = {}) {
   const parts = [...(keepSsh ? KEEP_SSH_ENV : []), `./${entry.file}`];
   if (password) parts.push(OPTION_PASSWORD, quote(password));
   if (netName) parts.push(OPTION_NAME, quote(netName));
+  if (option) parts.push(option);
   const command = parts.join(" ");
   return { command, shown: scrub(command) };
 }
