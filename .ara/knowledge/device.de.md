@@ -183,6 +183,11 @@ und nutzt die Installationswege der Hersteller. Auf einem Mac bleibt es Handarbe
 sagt das Werkzeug selbst. Nach der Installation prüft es erneut, damit die Akte den
 Zustand trägt, nicht die Absicht.
 
+**Docker Compose bleibt vorerst in der 2er-Reihe.** Mit Compose 5 bricht der Installer mancher Fassung
+von Arasul mittendrin ab. `--install docker` nimmt darum die jüngste 2er-Fassung aus der Paketquelle von
+Docker, auch wenn Docker schon da ist und Arasul noch nicht läuft. Trägt ein Gerät die neuere, hält das
+Kit vor der Installation an und nennt diesen Befehl, aber nur, wenn das geholte Artefakt betroffen ist.
+
 **Ein gemieteter Server braucht als Drittes ein privates Netz**, `--install private-network`, und zwar
 vor Arasul. Das Kit erkennt so einen Server an seiner öffentlichen Adresse oder am Anbieter und nennt
 den Schritt von selbst: `.ara/knowledge/server.de.md`, „Mieten“. Ein Gerät im Firmennetz fragt es nie

@@ -105,6 +105,9 @@ import {
   hardeningNotice,
   hardeningPort,
   installCommand,
+  COMPOSE_2,
+  composeTooNew,
+  composeTrap,
   installTarget,
   installerEntry,
   keyLogin,
@@ -9795,6 +9798,41 @@ check("Mietserver: die Lage aus den Befunden, und das Firmennetz bleibt, wie es 
   try { apiAddress({ address: "203.0.113.10", access: "private" }); } catch (error) { satz = error.message; }
   assert(/nur im privaten Netz/.test(satz), "die öffentliche Adresse dient als Ersatz");
   return "Internet, Anbieter, Tailscale, WireGuard, fünfmal Firmennetz, Schalter";
+});
+
+await checkAsync("Docker Compose ab 5: das Kit nimmt die Fassung, mit der der Installer von 0.11.0 durchläuft", async () => {
+  assert(composeTooNew("5.8.1") && composeTooNew("v5.0.0") && composeTooNew("10.1.0"), "eine zu neue Fassung geht durch");
+  assert(!composeTooNew("2.40.3") && !composeTooNew("v2.40.3") && !composeTooNew("") && !composeTooNew(null), "eine passende Fassung hält an");
+  assert(parseProbe("@compose=5.8.1\n@done=ja\n").compose === "5.8.1", "die Prüfung am Gerät liest die Fassung nicht");
+  const work = mkdtempSync(join(tmpdir(), "ara-compose-"));
+  try {
+    const ordner = join(work, "scripts", "validate");
+    mkdirSync(ordner, { recursive: true });
+    assert(composeTrap("5.8.1", "x", work) === null, "ein Artefakt ohne die Prüfung hält an");
+    // Die Zeile aus 0.11.0, wortgleich.
+    writeFileSync(join(ordner, "validate-dependencies.sh"), `if docker compose -f "$COMPOSE_FILE" config | grep -A 30 "^  metrics-collector:" | sed -n '/depends_on:/,/^  [a-z]/p' | grep -q "postgres-db:"; then\n`);
+    assert(/--install docker/.test(composeTrap("5.8.1", "x", work) || ""), "der Halt vor der Installation fehlt");
+    assert(composeTrap("2.40.3", "x", work) === null, "eine passende Compose-Fassung hält an");
+    writeFileSync(join(ordner, "validate-dependencies.sh"), "docker compose config --format json\n");
+    assert(composeTrap("5.8.1", "x", work) === null, "eine Fassung ohne die Stelle hält noch an");
+    if (WINDOWS) return "Halt geprüft, der Befehl braucht eine POSIX-Shell";
+    // Der Befehl gegen Attrappen: die jüngste 2er-Fassung, und bei einer passenden nichts.
+    const bin = join(work, "bin");
+    mkdirSync(bin);
+    ausfuehrbar(join(bin, "docker"), `#!/bin/sh\ncat "${join(work, "fassung")}"\n`);
+    ausfuehrbar(join(bin, "apt-cache"), "#!/bin/sh\nprintf 'docker-compose-plugin | %s | x\\n' 5.8.1-1 5.0.0-1 2.40.3-1 2.40.2-1\n");
+    ausfuehrbar(join(bin, "sudo"), '#!/bin/sh\nexec "$@"\n');
+    ausfuehrbar(join(bin, "apt-get"), `#!/bin/sh\necho "$*" >> "${join(work, "geholt")}"\n`);
+    const nimm = (fassung) => {
+      writeFileSync(join(work, "fassung"), fassung + "\n");
+      return spawnSync("sh", ["-c", COMPOSE_2], { env: { ...process.env, ...pfadVorn(bin) } }).status;
+    };
+    assert(nimm("2.40.3") === 0 && !existsSync(join(work, "geholt")), "eine passende Fassung wird ersetzt");
+    assert(nimm("5.8.1") === 0 && /docker-compose-plugin=2\.40\.3-1$/.test(readFileSync(join(work, "geholt"), "utf8").trim()), "die jüngste 2er-Fassung wird nicht genommen");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  return "5 und neuer erkannt, Halt nur beim betroffenen Artefakt, jüngste 2er-Fassung";
 });
 
 await checkAsync("Mietserver: von root und einer öffentlichen Adresse bis zur ersten Anmeldung", async () => {

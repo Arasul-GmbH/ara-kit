@@ -61,6 +61,7 @@ p disk_free_kb "$(df -k / 2>/dev/null | tail -1 | awk '{print $4}')"
 if command -v docker >/dev/null 2>&1; then
   p docker_bin "$(command -v docker)"
   p docker_server "$(docker version --format '{{.Server.Version}}' 2>/dev/null)"
+  p compose "$(docker compose version --short 2>/dev/null)"
   names="$(docker ps --format '{{.Names}}' 2>/dev/null | tr '\\n' ' ')"
   # Ohne Rechte auf den Docker-Socket sagt docker ps nichts, und dann sieht das
   # Kit weder Arasul noch das Sprachmodell im Container. Einmal mit sudo, aber

@@ -174,6 +174,11 @@ beforehand and have it confirmed. It runs on Linux only, needs root on the devic
 manufacturers' installation routes. On a Mac it stays manual work, the tool says so itself. After
 the installation it checks again, so that the file carries the state and not the intention.
 
+**Docker Compose stays in the 2 series for now.** With Compose 5 the installer of some versions of Arasul
+stops in the middle. `--install docker` therefore takes the newest 2 version from Docker's package source,
+even if Docker is already there and Arasul does not run yet. If a device carries the newer one, the kit
+stops before the installation and names this command, but only if the fetched artifact is affected.
+
 **A rented server needs a private network as a third thing**, `--install private-network`, and that
 before Arasul. The kit recognises such a server by its public address or by the provider and names the
 step by itself: `.ara/knowledge/server.md`, "Renting". It never asks a device in the company network for

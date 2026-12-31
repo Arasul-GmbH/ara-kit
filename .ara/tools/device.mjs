@@ -302,6 +302,9 @@ import {
   licenceRunner,
   listKeys,
   localAiOption,
+  COMPOSE_2,
+  composeTooNew,
+  composeTrap,
   movePort,
   releaseData,
   revokeKey,
@@ -2046,11 +2049,14 @@ if (install.length) {
   };
   // Ein frisch gemieteter Server kennt oft nur root und kein sudo.
   if (site.root) steps.docker = DOCKER_AS_ROOT;
+  // Docker ist da, aber mit einem Compose, das der Installer von Arasul nicht verträgt.
+  const composeOnly = svc.docker.state !== "missing" && composeTooNew(facts.compose) && svc.arasul.state !== "running";
+  steps.docker = composeOnly ? COMPOSE_2 : `${steps.docker} && { ${COMPOSE_2}; }`;
   for (const what of install) {
     // Was da ist, wird nicht noch einmal aufgesetzt, und der Satz sagt, was
     // gefunden wurde: auf einem Gerät mit Arasul fährt das Modell im Container,
     // und ein zweites Ollama daneben wäre ein zweites Modell im Speicher.
-    if (svc[what] && svc[what].state !== "missing") {
+    if (svc[what] && svc[what].state !== "missing" && !(what === "docker" && composeOnly)) {
       console.log(`${what}: ${svc[what].text}. ` + t("Nothing to do.", "Nichts zu tun."));
       continue;
     }
@@ -2296,6 +2302,8 @@ async function installArasul() {
   const ai = localAiOption(entry, choice.localAi);
   if (!ai.ok) fault("schalter_unbekannt");
   if (!ai.ok) fail(ai.reason);
+  const trap = composeTrap(facts.compose, `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}`);
+  if (trap) fail(trap);
   const access = accessOptions(entry, site, { named });
   if (!access.ok) fault("schalter_unbekannt");
   if (!access.ok) fail(access.reason);
@@ -3409,7 +3417,7 @@ if (known) {
           ),
         ]
       : []),
-    ...(privateAddress
+    ...(privateAddress && svc.arasul.state === "running"
       ? [t(`- Arasul answers only in the private network: https://${privateAddress}/`, `- Arasul antwortet nur im privaten Netz: https://${privateAddress}/`)]
       : []),
     ...(arasul?.userMoved

@@ -603,6 +603,35 @@ export function installerEntry() {
   return { ok: true, file, release: data };
 }
 
+// --- Docker Compose -------------------------------------------------------------
+
+/**
+ * Docker Compose ab 5 gibt die Angaben eines Dienstes in anderer Reihenfolge aus, und eine Prüfung im
+ * Installer sucht nur in den ersten Zeilen. Gemessen am 31.12.2026: Arasul 0.11.0 bricht mit Compose
+ * 5.8.1 jedes Mal ab, „metrics-collector must depend on postgres-db“, und läuft mit 2.40.3 durch.
+ * get.docker.com liefert die neueste. Signierte Dateien fasst das Kit nicht an, also nimmt es nach
+ * Docker die jüngste 2er-Fassung aus derselben Paketquelle. Kennt ein Artefakt die Stelle nicht mehr,
+ * hält hier auch nichts mehr an.
+ */
+export const composeTooNew = (version) => Number((String(version || "").match(/^v?(\d+)\./) || [])[1]) >= 5;
+
+export const COMPOSE_2 =
+  'als=""; [ "$(id -u)" = 0 ] || als=sudo; ' +
+  "if docker compose version --short 2>/dev/null | grep -qE '^v?([5-9]|[1-9][0-9]+)[.]' && command -v apt-cache >/dev/null 2>&1; then " +
+  "v=\"$(apt-cache madison docker-compose-plugin | awk '{print $3}' | grep '^2[.]' | head -1)\"; " +
+  '[ -z "$v" ] || $als apt-get -o DPkg::Lock::Timeout=300 install -y -qq --allow-downgrades docker-compose-plugin="$v"; fi';
+
+/** Hält das geholte Artefakt mit dieser Compose-Fassung an? Dann der Satz dazu, sonst `null`. */
+export function composeTrap(version, call, dir = mirrorDir()) {
+  if (!composeTooNew(version)) return null;
+  const check = join(dir, "scripts", "validate", "validate-dependencies.sh");
+  if (!existsSync(check) || !/grep -A 30 "\^ {2}metrics-collector:"/.test(readFileSync(check, "utf8"))) return null;
+  return t(
+    `Docker Compose ${version} on this device is newer than this version of Arasul can deal with: its installer would stop in the middle. Nothing was changed on the device. Take the version before it from the same source, after a confirmation: ${call} --install docker. Then the same command again.`,
+    `Docker Compose ${version} an diesem Gerät ist neuer, als diese Fassung von Arasul verträgt: ihr Installer bräche mittendrin ab. Am Gerät wurde nichts verändert. Die Fassung davor aus derselben Quelle nehmen, nach Bestätigung: ${call} --install docker. Danach derselbe Befehl noch einmal.`
+  );
+}
+
 /**
  * Kennt der Installer des geholten Artefakts den Schalter für lokale KI?
  *
