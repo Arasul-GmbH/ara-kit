@@ -75,8 +75,10 @@ die neben dem Gerät liegt, ist nach einem Wasserschaden auch weg.
 **In eine Leistungsbeschreibung oder ein Übergabeprotokoll kommt nur, was du gesehen
 hast**, mit Datum und mit dem Weg, auf dem du es gesehen hast.
 
-**Ein Gerät mit `ai: provider` in der Akte läuft ohne eigene Sprachmodelle.** Dass sie fehlen, ist kein
-Befund und nichts zu heilen.
+**Ein Gerät ohne lokale KI ist nicht gestört.** Es rechnet über einen Anbieter oder gar nicht, sein
+Kontrakt sagt es, bei älteren Fassungen `ai: provider` in der Akte. Die Statuszeile nennt es, und dass der
+Dienst für Sprachmodelle dort steht, ist kein Befund und nichts zu heilen. Soll KI dazukommen, richtet der
+Administrator sie in der Verwaltung ein, Seite KI-Zugang.
 
 ## Was geklärt sein muss
 
@@ -101,6 +103,13 @@ vor: `node .ara/tools/heal.mjs --device <gerät>`, Verfahren
 `.ara/knowledge/self-healing.de.md`. Sie startet, was nicht läuft, nur im Verzeichnisbaum
 von Arasul, protokolliert jeden Schritt in der Geräteakte mit seinem Weg zurück, und fragt
 erst, wenn sie aufgibt. Wo sie aufgibt, beginnt die Diagnose.
+
+**Bleibt ein Fehler offen, schreibt das Kit einen Störungsbericht** nach `reports/` beim Gerät: Fassungen,
+Geräteklasse, welcher Dienst der Plattform nicht läuft, was versucht wurde. Darin steht nur, was aus einer
+festen Liste kommt oder eine Zahl ist, also keine Adresse, kein Name, keine App und keine Protokollzeile. **Die
+Hilfe beginnt hier**: Ursache feststellen, beheben, je Versuch eine Zeile dazu, ohne Namen. Kommt ihr nicht
+weiter, zeigt `telemetry.mjs --text <bericht>` ihn Wort für Wort, und erst nach dem Ja des Menschen geht er
+an Arasul (`.ara/knowledge/telemetry.de.md`, „Eigene Worte“).
 
 Für alles andere gilt `.ara/knowledge/diagnostics.de.md`. Erst feststellen, dann ändern.
 

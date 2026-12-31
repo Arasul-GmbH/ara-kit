@@ -81,7 +81,7 @@ Die Aufrufe, die verbreitete KI-Bibliotheken sprechen, mit demselben Schlüssel,
 Schlüsselkopfzeile oder als `Authorization: Bearer`: ein Werkzeug außerhalb des Geräts richtet
 eine fertige Bibliothek darauf. Eine App auf dem Gerät nimmt ihn nicht. **Sie stehen in keinem
 Kontrakt**, das Kit ruft sie nicht von sich aus, und **bevor du sie zusagst, prüf sie am Gerät des
-Kunden** mit `check-docs.mjs --device`, das ohne Schlüssel anfragt.
+Kunden** mit `check-docs.mjs --device`, das ohne Schlüssel anfragt. Einbettungen rechnet nur ein Gerät mit eigener KI.
 
 ## Wer die Erweiterung lizenziert
 

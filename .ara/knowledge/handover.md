@@ -31,6 +31,11 @@ Every point gets one of three results: **met**, **not met**, **not checked**. Th
 - Note the response time. The customer will compare it with what they know from the cloud;
   better they hear the number from the partner than discover it themselves.
 
+**If the device computes over a provider**, the same test holds, and the runsheet says which one it is. **If
+no AI is set up**, this point and the next fall away, with the reason "agreed without AI" instead of "not
+checked". What is checked then is that an app takes its fields by hand. Searching documents by their content
+works only with AI on the device itself.
+
 ### 3. Documents are found
 
 - Ingest a test document that matches what the customer really has.

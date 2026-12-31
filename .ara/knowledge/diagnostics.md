@@ -46,8 +46,8 @@ commands from memory.
 
 | Symptom | Where you look first |
 |---|---|
-| AI steps say no model is there, everything else runs | `ai: provider` in the device file: installed without local AI, no fault. Has the administrator entered the access to the provider? |
-| Answers not at all | Is the language processing running? Is a model loaded? |
+| AI steps say no model is there, everything else runs | Does the device compute itself, over a provider or not at all? `--contract` says it, otherwise `ai: provider` in the file. No local AI is no fault. Has the administrator entered the access to the provider (administration, "KI-Zugang")? |
+| Answers not at all, the device computes itself | Is the language processing running? Is a model loaded? |
 | Answers empty or nonsensical | Usually no model loaded, looks like a reasoning fault, is a missing model |
 | Answers very slowly | Is the computation running on the graphics unit or on the main processor? |
 | Does not find documents | Was the document ingested? Is the format readable at all? |

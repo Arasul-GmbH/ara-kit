@@ -13,6 +13,19 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.115.0 (2026-12-31)
+
+Contract: up to 17
+
+- **The same app runs on a device with its own AI, on one with a provider and on one without AI**, without changing a line. It asks the device while running what it computes with. A device that says nothing about it is treated as before.
+- **Receipts can also be entered by hand.** The pattern "extract" has a form beside the button, with the same checks and the same approval. If the device computes over a provider, its name stands on the page before the click.
+- **`/app` asks at every AI step whether the contents may go to a provider**, and writes the answer into the plan, new section "AI over a provider". Without an answer it is no, and on a device with a provider the deployment then stops.
+- **Without AI nothing gets lost.** If a flow does not start, the case goes back into work with everything in it, and the app says why.
+- **`/maintain` no longer reports missing local AI as a fault**, and the self-healing does not start the service there.
+- **If a fault stays open, a fault report without customer data lies beside the device.** It consists only of fixed lists and numbers. The kit says how to go on and sends nothing by itself.
+- **The pattern "documents" also runs without the pattern "receipts".** So far such an app crashed on the first call.
+- **Apps that already exist run on unchanged.** For the new entry by hand and the question about the provider an app needs the new scaffold.
+
 ## 0.114.0 (2026-12-31)
 
 Contract: up to 17

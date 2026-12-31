@@ -79,7 +79,7 @@ The calls widespread AI libraries speak, with the same key, in the key header or
 `Authorization: Bearer`: a tool outside the device points a ready library at it. An app on the device
 does not take it. **They stand in no contract**, the kit does not call them unasked, and **before you
 promise them, check them on the customer's device** with `check-docs.mjs --device`, which asks
-without a key.
+without a key. Embeddings are computed only by a device with its own AI.
 
 ## Who licenses the extension
 

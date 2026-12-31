@@ -637,6 +637,8 @@ Administrators am Gerät, über dessen Schnittstelle. Das Kit tut es nicht.
 
 ### Das Standardmodell
 
+Nur für ein Gerät, das selbst rechnet. Ohne lokale KI gilt „Ohne Sprachmodelle am Gerät“ weiter oben.
+
 **Der Installer holt das Standardmodell selbst, im Hintergrund.** Er sagt es in einer
 Zeile, welches Modell und wohin der Fortschritt geht, und das Kit liest diese Zeile und
 wiederholt sie in den nächsten Schritten. **Ein zweiter Download ist nicht nötig**: stoß in

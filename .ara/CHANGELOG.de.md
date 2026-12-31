@@ -15,6 +15,19 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.115.0 (2026-12-31)
+
+Kontrakt: bis 17
+
+- **Dieselbe App läuft an einem Gerät mit eigener KI, an einem mit Anbieter und an einem ohne KI**, ohne eine Zeile zu ändern. Sie fragt das Gerät im Betrieb, womit es rechnet. Ein Gerät, das dazu nichts sagt, behandelt das Kit wie bisher.
+- **Belege lassen sich auch von Hand eintragen.** Das Muster „Auslesen“ hat neben dem Knopf ein Formular, mit denselben Prüfungen und derselben Freigabe. Rechnet das Gerät über einen Anbieter, steht dessen Name vor dem Klick auf der Seite.
+- **`/app` fragt bei jedem KI-Schritt, ob die Inhalte an einen Anbieter gehen dürfen**, und schreibt die Antwort in den Plan, neuer Abschnitt „KI über einen Anbieter“. Ohne Antwort gilt Nein, und an einem Gerät mit Anbieter hält das Einspielen dann an.
+- **Ohne KI geht nichts verloren.** Startet ein Flow nicht, geht der Vorgang zurück in Arbeit, mit allem, was darin steht, und die App sagt warum.
+- **`/maintain` meldet fehlende lokale KI nicht mehr als Störung**, und die Selbstheilung startet den Dienst dort nicht.
+- **Bleibt ein Fehler offen, liegt ein Störungsbericht ohne Kundendaten beim Gerät.** Er besteht nur aus festen Listen und Zahlen. Das Kit sagt, wie es weitergeht, und sendet nichts von sich aus.
+- **Das Muster „Dokumente“ läuft auch ohne das Muster „Belege“.** Bisher stürzte eine solche App beim ersten Aufruf ab.
+- **Apps, die es schon gibt, laufen unverändert weiter.** Für die neue Eingabe von Hand und die Frage nach dem Anbieter braucht eine App die neue Vorlage.
+
 ## 0.114.0 (2026-12-31)
 
 Kontrakt: bis 17

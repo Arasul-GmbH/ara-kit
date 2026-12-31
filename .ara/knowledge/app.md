@@ -66,7 +66,7 @@ you are going on without questions and that the assumptions stand in the plan.
 | **Where a flow is needed** | Where a language model really does the work. Shifting data is a program, not a flow |
 | **Where a human decides** | Every approval, when an item is ready for it, who decides and who not. Deciders outside the house: an account on the device, or who enters it? |
 | **Who may see what** | Everything for everybody, or only their clients, departments, files. With clients (pattern 7): does the management see every client, or only those handed to it (`alleSehen`)? The house's word for a file (`--akte "das Haus, die Häuser"`). Clients may be handed out before the person first opens the app |
-| **Roles, what leaves the device, which model per flow** | **Always asked**, because nobody without programming experience raises them. Defaults: an administrator and employees who see only their files, nothing leaves, a model suggestion per flow. See "Three questions every app gets" |
+| **Roles, what leaves the device, which model per flow** | **Always asked**, because nobody without programming experience raises them. Defaults: an administrator and employees who see only their files, nothing leaves, not to an AI provider either, a model suggestion per flow. See "Three questions every app gets" |
 | **Picture, approval stages, what is read** | See "More questions" |
 | **What has to stay** | What survives a new version, a switch and a year. See "Data that stays" |
 | **Which professional standards apply** | Export format, chart of accounts, retention: `.ara/knowledge/app-professional.md` |
@@ -142,7 +142,8 @@ Speak plainly (`AGENTS.md`, "Plain language"): a technical word gets one sentenc
    contract carries version 7 or more that is a fact, `--contract` says it under "The network of an
    app". A font from the web, a web service, a package manager at start: all of that fails without
    an entry, so what the app needs is built into it beforehand. Models and documents the app gets
-   through the device, they need no entry. The entry is only the name of the site, in small
+   through the device, they need no entry; whether the device asks a provider for them, the last
+   paragraph of question 3 settles. The entry is only the name of the site, in small
    letters, without `https://`, without port and path; `--check` says in one sentence what is
    wrong with an entry that does not fit, and which sites the app reaches.
 3. **Which model per flow.** Say first what a model is: "the program that reads and writes text.
@@ -152,9 +153,18 @@ Speak plainly (`AGENTS.md`, "Plain language"): a technical word gets one sentenc
    comes from `--contract`, the catalogue from the mirror. The suggestion stands in the header of
    the flow file; the plan lists flow, task, suggestion and reason under `Models per flow`. How long
    a request waits when many ask at once, `--contract` says under `last`: say it in seconds.
+   **If a model works anywhere, ask whether the contents may go to a provider.** A device computes
+   itself, over a provider the company chose, or not at all; `--contract` says it under "What the
+   device computes with". Ask also when it computes itself today: the app is the same everywhere and
+   may move. "If your device computes over a provider one day, what the app lets the model read goes
+   there, here the whole receipt with names and amounts. Is that allowed?" Options: *No, a human
+   fills in the fields there (default)*; *Yes, for this app*. Name what would go out, personal data
+   explicitly. The answer goes into the plan under `AI over a provider`, first line "- Answer: ja",
+   "nein" or "kein KI-Schritt"; `--plan-aktiv` writes it into the app. On a device with a provider
+   the deployment stops without a yes, and without AI the form stays usable by hand.
 
 **"Enough" does not drop the three questions above.** What stays open becomes the safe default and is said aloud:
-administrator and employees, nothing goes out, the suggestion of the flow's header.
+administrator and employees, nothing goes out, not to an AI provider either, the suggestion of the flow's header.
 
 ### More questions
 
@@ -232,7 +242,8 @@ addition:
   proposed, not asked.
 - **Stop** when every line of the four levels is answered or the human writes "enough". What is
   still open goes into the plan under `Assumptions`, one line each, and no later step builds on an
-  unmarked guess. The aim is the app that brings the house most: data and models stay on the device.
+  unmarked guess. The aim is the app that brings the house most: the data stays on the device, and only
+  what somebody said yes to goes to an AI provider.
 
 ```
 node .ara/tools/app.mjs --app <name> --new --titel "<display name>"

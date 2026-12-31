@@ -72,6 +72,11 @@ Protokoll, nie geändert. **Das Gerät protokolliert diese Aufrufe, mit dem Mens
 ihn nennt**: `nutzer`, der Name aus `angemeldet`; `auftrag` ordnet eine Auslesung dieser Zeile zu.
 Eine halbe Minute ist normal, Minuten, wenn das Modell erst geladen wird.
 
+**Es geht auch ohne Modell.** Ein Gerät kann über einen Anbieter rechnen oder gar nicht. Darum hat Muster 6
+neben „auslesen“ die Eingabe von Hand, mit denselben Prüfungen und derselben Freigabe; das Protokoll sagt,
+dass ein Mensch die Felder eingetragen hat. Rechnet das Gerät über einen Anbieter, steht dessen Name vor dem
+Klick auf der Seite, und ohne das Ja im Plan bietet die App das Auslesen dort nicht an.
+
 ## Fachstandards
 
 Der DATEV-Buchungsstapel (EXTF), ein Kontenrahmen wie SKR03, die GoBD, XRechnung: **keine

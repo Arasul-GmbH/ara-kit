@@ -68,6 +68,11 @@ changed. **The device logs these calls, with the human only if the app names the
 name from `angemeldet`; `auftrag` ties a reading to that line. Half a minute is normal, minutes when
 the model loads first.
 
+**It works without a model too.** A device may compute over a provider or not at all. So pattern 6 has
+entry by hand beside the reading, with the same checks and the same approval; the log says that a human
+entered the fields. If the device computes over a provider, its name stands on the page before the click,
+and without the yes in the plan the app does not offer the reading there.
+
 ## Professional standards
 
 The DATEV booking batch (EXTF), a chart of accounts like SKR03, the GoBD, XRechnung: **not product

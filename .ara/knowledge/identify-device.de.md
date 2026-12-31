@@ -92,6 +92,9 @@ Fällt dir dabei etwas auf, das nicht zusammenpasst, ein Modell, das die Engine 
 kann, ein Speicherbudget über der verbauten Ausstattung, halt an und sag es. Solche
 Widersprüche sind der häufigste Grund, warum eine Installation am Ende nicht antwortet.
 
+Rechnet das Gerät über einen Anbieter oder ohne KI, entfallen Standardmodell und Engine, und das ist kein
+Widerspruch.
+
 ## Wenn kein Gerät bekannt ist
 
 Beim Anlegen einer Kundenakte ist oft noch offen, welches Gerät es wird. Das ist in
