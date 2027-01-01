@@ -86,6 +86,13 @@ const STUFEN = {
   preview: "Vorschau",
 };
 
+/** Was ein Stand der Erprobung für den Kunden heißt, in den Worten der Vorlage. */
+const ERPROBUNG = {
+  live: "auf echter Hardware betrieben und abgenommen",
+  emulation: "nur nachgebildet geprüft, nicht auf dieser Hardware",
+  "follow-up": "nicht geprüft",
+};
+
 /**
  * Ein Bild von 40 mal 20 Bildpunkten belegt nichts. Ein Bildschirmfoto der
  * Weboberfläche ist so gross wie das Fenster, im Kit sind das 1400 mal 900.
@@ -193,6 +200,23 @@ function stampText(place) {
 }
 
 /**
+ * Warum ein "abgenommen" im Beleg-Stand nicht mehr trägt, oder `null`. Die Zusage steht auf dem Bild:
+ * fehlt es, oder ist es nicht mehr das geprüfte, fällt die Zeile zurück. Der Grund ist deutsch, weil
+ * er so in die Anlage kommt.
+ */
+function doubt(place, entry) {
+  if (entry.state !== "accepted") return null;
+  const image = entry.evidence?.image;
+  if (!image || !existsSync(join(evidenceDir(place), image))) {
+    return "das Bild, das diese Zeile belegt hat, fehlt";
+  }
+  if (sha256(join(evidenceDir(place), image)) !== entry.evidence.sha256) {
+    return "das Bild wurde nach der Prüfung verändert";
+  }
+  return null;
+}
+
+/**
  * Der Beleg-Stand. Neue Zeilen der Vorlage kommen als "in Erprobung" dazu, nie als
  * "abgenommen": eine Zusage entsteht nur durch --record.
  */
@@ -210,7 +234,7 @@ function readLedger(place, lines) {
     merged[line.slug] = stored.lines?.[line.slug] ?? {
       label: line.label,
       state: "trial",
-      reason: t("not backed on the device yet", "noch nicht am Gerät belegt"),
+      reason: "noch nicht am Gerät belegt",
       evidence: null,
     };
     merged[line.slug].label = line.label;
@@ -328,7 +352,7 @@ function mirrorPlatforms() {
     }
     rows.push({
       id: profile.id ?? name.replace(/\.json$/, ""),
-      name: profile.name ?? profile.id ?? name.replace(/\.json$/, ""),
+      name: profile.display_name ?? profile.name ?? profile.id ?? name.replace(/\.json$/, ""),
       verification: String(profile.verification),
     });
   }
@@ -675,11 +699,11 @@ function commandRecord(place, lines, ledger) {
 
   // Erst prüfen, dann eintragen. Was durchfällt, macht die Zeile nicht "abgenommen",
   // sondern schreibt den Grund hin.
-  const ablehnen = (grund) => {
+  const ablehnen = (en, de) => {
     ledger.lines[line.slug] = {
       label: line.label,
       state: "trial",
-      reason: grund,
+      reason: de,
       evidence: null,
       checked: now(),
     };
@@ -687,7 +711,7 @@ function commandRecord(place, lines, ledger) {
     console.log(
       [
         t(`Refused: ${line.label}`, `Abgelehnt: ${line.label}`),
-        grund,
+        t(en, de),
         "",
         ...t(
           [
@@ -706,39 +730,35 @@ function commandRecord(place, lines, ledger) {
     process.exit(1);
   };
 
-  if (!existsSync(bild)) ablehnen(t(`The picture ${bild} is not there.`, `Das Bild ${bild} ist nicht da.`));
+  if (!existsSync(bild)) ablehnen(`The picture ${bild} is not there.`, `Das Bild ${bild} ist nicht da.`);
   if (!existsSync(abbild)) {
-    ablehnen(t(`The text snapshot ${abbild} is not there.`, `Das Textabbild ${abbild} ist nicht da.`));
+    ablehnen(`The text snapshot ${abbild} is not there.`, `Das Textabbild ${abbild} ist nicht da.`);
   }
 
   let groesse;
   try {
     groesse = pngSize(bild);
   } catch (error) {
-    ablehnen(`${bild}: ${error.message}.`);
+    ablehnen(`${bild}: ${error.message}.`, `${bild} ist kein lesbares PNG.`);
   }
   if (groesse.width < MIN_BREITE || groesse.height < MIN_HOEHE) {
     ablehnen(
-      t(
-        `The picture is ${groesse.width} by ${groesse.height} pixels. ` +
-          `A screenshot of the interface has at least ${MIN_BREITE} by ${MIN_HOEHE}.`,
-        `Das Bild ist ${groesse.width} mal ${groesse.height} Bildpunkte groß. ` +
-          `Ein Bildschirmfoto der Oberfläche hat mindestens ${MIN_BREITE} mal ${MIN_HOEHE}.`
-      )
+      `The picture is ${groesse.width} by ${groesse.height} pixels. ` +
+        `A screenshot of the interface has at least ${MIN_BREITE} by ${MIN_HOEHE}.`,
+      `Das Bild ist ${groesse.width} mal ${groesse.height} Bildpunkte groß. ` +
+        `Ein Bildschirmfoto der Oberfläche hat mindestens ${MIN_BREITE} mal ${MIN_HOEHE}.`
     );
   }
 
   const text = normalize(readFileSync(abbild, "utf8"));
   if (!text.includes(normalize(kennung))) {
     ablehnen(
-      t(
-        `The id "${kennung}" is missing from the text snapshot. That does not back that the ` +
-          "recording stamp lay in the page at recording time. Run the expression from --plan " +
-          "before the recording, not after.",
-        `Im Textabbild fehlt die Kennung "${kennung}". Damit ist nicht belegt, dass der ` +
-          "Aufnahmestempel zur Aufnahmezeit in der Seite lag. Lauf den Ausdruck aus --plan " +
-          "vor der Aufnahme, nicht danach."
-      )
+      `The id "${kennung}" is missing from the text snapshot. That does not back that the ` +
+        "recording stamp lay in the page at recording time. Run the expression from --plan " +
+        "before the recording, not after.",
+      `Im Textabbild fehlt die Kennung "${kennung}". Damit ist nicht belegt, dass der ` +
+        "Aufnahmestempel zur Aufnahmezeit in der Seite lag. Lauf den Ausdruck aus --plan " +
+        "vor der Aufnahme, nicht danach."
     );
   }
   // Ohne Verfahren und ohne Schlussschrägstrich vergleichen: der Browser schreibt die
@@ -747,22 +767,18 @@ function commandRecord(place, lines, ledger) {
   const adressprobe = normalize(url.replace(/^https?:\/\//, "").replace(/\/+$/, ""));
   if (adressprobe && !text.includes(adressprobe)) {
     ablehnen(
-      t(
-        `The address ${url} does not stand in the text snapshot. Either the snapshot is from a ` +
-          "different page, or the recording came about elsewhere.",
-        `Im Textabbild steht nicht die Adresse ${url}. Entweder ist das Abbild von einer ` +
-          "anderen Seite, oder die Aufnahme ist woanders entstanden."
-      )
+      `The address ${url} does not stand in the text snapshot. Either the snapshot is from a ` +
+        "different page, or the recording came about elsewhere.",
+      `Im Textabbild steht nicht die Adresse ${url}. Entweder ist das Abbild von einer ` +
+        "anderen Seite, oder die Aufnahme ist woanders entstanden."
     );
   }
   if (!text.includes(normalize(marker))) {
     ablehnen(
-      t(
-        `"${marker}" does not stand on the page. The view does not show what the line ` +
-          `"${line.label}" claims, or it did not load.`,
-        `Auf der Seite steht "${marker}" nicht. Die Ansicht zeigt nicht, was die Zeile ` +
-          `"${line.label}" behauptet, oder sie hat nicht geladen.`
-      )
+      `"${marker}" does not stand on the page. The view does not show what the line ` +
+        `"${line.label}" claims, or it did not load.`,
+      `Auf der Seite steht "${marker}" nicht. Die Ansicht zeigt nicht, was die Zeile ` +
+        `"${line.label}" behauptet, oder sie hat nicht geladen.`
     );
   }
 
@@ -905,7 +921,6 @@ function commandSet(place, lines, ledger) {
 function commandRender(place, lines, ledger) {
   const { fields } = readFrontmatter(join(place.path, "device.md"));
   const kunde = readFrontmatter(join(customerPath(place.customer), "customer.md"));
-  const version = mirrorVersion();
   const platforms = mirrorPlatforms();
   const offen = [];
 
@@ -929,10 +944,10 @@ function commandRender(place, lines, ledger) {
     [fields.model, fields.serial].filter(Boolean).join(", "),
     "Modell und Seriennummer, aus device.md"
   );
-  ersetze("{Fassung aus `VERSION`}", version, "Softwarestand, aus dem Spiegel");
+  offen.push("Softwarestand und Kontraktfassung: vom Gerät, mit service-description.mjs");
   text = text.split("{JJJJ-MM-TT}").join(today());
   text = text
-    .split("{das gelieferte Gerät}")
+    .split("{den Spiegelstand oder das gelieferte Gerät}")
     .join(`${place.customer}/${place.device}${fields.address ? `, ${fields.address}` : ""}`);
   if (typeof arg.model === "string" && arg.model.trim()) {
     text = text.split("{Kennung und Fassung}").join(arg.model.trim());
@@ -944,14 +959,14 @@ function commandRender(place, lines, ledger) {
   if (platforms.rows) {
     const alt = text.match(/\| Plattform \| Stand der Erprobung \| Bedeutung \|[\s\S]*?\n\n/);
     if (alt) {
-      const kopf = ["| Plattform | Stand der Erprobung | Quelle |", "| --- | --- | --- |"];
+      const kopf = ["| Plattform | Stand der Erprobung | Bedeutung |", "| --- | --- | --- |"];
       const zeilen = platforms.rows.map(
-        (row) => `| ${row.name} | ${row.verification} | Spiegel, config/platforms/${row.id}.json |`
+        (row) => `| ${row.name} | ${row.verification} | ${ERPROBUNG[row.verification] ?? "vom Hersteller nicht erläutert"} |`
       );
       text = text.replace(alt[0], [...kopf, ...zeilen].join("\n") + "\n\n");
       text = text.replace(
-        /Die Tabelle unten ist\nder Stand vom [0-9.]+ und dient nur als Muster\. \*\*Vor jedem Angebot neu holen\.\*\*/,
-        `Die Tabelle unten ist der Stand des Spiegels vom ${today()}.`
+        /Die Tabelle zeigt den Stand vom [0-9.]+ aus dem Plattformkatalog des Herstellers\.\n\n<!--[\s\S]*?-->/,
+        `Die Tabelle zeigt den Stand vom ${today()} aus dem Plattformkatalog des Herstellers.`
       );
     }
   } else {
@@ -961,7 +976,7 @@ function commandRender(place, lines, ledger) {
   const profil = fields.profile;
   if (profil) {
     const row = platforms.rows?.find((entry) => entry.id === profil || entry.name === profil);
-    text = text.split("{Plattform}").join(profil);
+    text = text.split("{Plattform}").join(row?.name ?? profil);
     if (row) {
       text = text.split("{live | emulation | follow-up}").join(row.verification);
     } else {
@@ -971,7 +986,12 @@ function commandRender(place, lines, ledger) {
     offen.push("Abschnitt 2: Plattformprofil fehlt in device.md, es wird nur vom Gerät bestätigt");
   }
 
-  // Abschnitt 3: die Stufen und die Bildnachweise aus dem Beleg-Stand.
+  // Abschnitt 3: die Stufen und die Bildnachweise aus dem Beleg-Stand. Die Tabelle bekommt dafür
+  // eine Spalte mehr, und ihr Kopf muss sie mitzählen.
+  text = text.replace(
+    "| Funktionsbereich | Reifegrad | Anmerkung |\n| --- | --- | --- |",
+    "| Funktionsbereich | Reifegrad | Nachweis | Anmerkung |\n| --- | --- | --- | --- |"
+  );
   const belege = [];
   for (const line of lines) {
     const entry = ledger.lines[line.slug];
@@ -1038,16 +1058,16 @@ function commandRender(place, lines, ledger) {
     );
   }
 
-  const ankerIndex = text.indexOf("## 4 Was ausdruecklich nicht Vertragsgegenstand ist");
+  const ankerIndex = text.indexOf("## 4 Was ausdrücklich nicht Vertragsgegenstand ist");
   if (ankerIndex === -1) {
     offen.push("Abschnitt 3a konnte nicht eingefügt werden, Abschnitt 4 nicht gefunden");
   } else {
     text = text.slice(0, ankerIndex) + abschnitt.join("\n") + "\n" + text.slice(ankerIndex);
   }
 
-  // Was noch offen ist, steht im Dokument, nicht nur auf dem Bildschirm. Der Kommentar
-  // am Ende der Vorlage nennt selbst einen {Platzhalter} und wird deshalb ausgenommen.
-  const koerper = text.split("\n<!--")[0];
+  // Was noch offen ist, steht im Dokument, nicht nur auf dem Bildschirm. Kommentare stehen
+  // auch zwischen den Abschnitten und nennen selbst Platzhalter, darum zählen sie nicht.
+  const koerper = text.replace(/<!--[\s\S]*?-->/g, "");
   const reste = [...new Set((koerper.match(/\{[^}\n]{2,60}\}/g) ?? []))];
   const fussnote = [
     "",
