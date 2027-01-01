@@ -1129,7 +1129,7 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
       .replace(/^name:\s*\S+/m, `name: ${name}`)
       .replace(/^# (?:Bedingung|Zeitpunkt|Zweig|Ausgang): .*\n/gm, "")
       .replace(/^---\n/, `---\n# Eilig: ${eil.wort}. Zwilling von ${flow} mit der Frist ${eil.minuten} Minuten: die App startet ihn statt ${flow}, wenn eine Angabe des Falls „${eil.wort}“ ist (EILIG in backend/kern/weiter.mjs).\n`)
-      .replace(/^beschreibung: (.*)$/m, (_, b) => `beschreibung: ${JSON.stringify(`${b.replace(/^"|"$/g, "").replace(/[.\s]+$/, "")}, bei ${eil.wort} mit kürzerer Frist.`)}`);
+      .replace(/^beschreibung: (.*)$/m, (_, b) => `beschreibung: ${JSON.stringify(`${b.replace(/^"|"$/g, "").replace(/[.\s]+$/, "")}. Eilig („${eil.wort}“): mit kürzerer Frist.`)}`);
     writeFileSync(join(dir, "flows", `${name}.md`), text);
     eilZeilen.push(`  ${flow}: { flow: ${JSON.stringify(name)}, wort: ${JSON.stringify(eil.wort)} },`);
     zwillinge.push(name);
@@ -1549,7 +1549,7 @@ function readmeSichtSchreiben(app) {
     const alle = (sicht?.alleAkten ?? []).map(konten);
     zeilen.push(
       `- **Welche Vorgänge**: jede Person sieht die ${wort.mehrzahl}, denen sie zugeordnet ist, und deren Vorgänge; die Verwaltung ordnet unter „${wort.mehrzahl}“ zu.` +
-        (/alleSehen:\s*true/.test(server) ? " Die Verwaltung (wer die Rolle des Administrators hat) sieht alle." : "") +
+        (/^\s*alleSehen:\s*true\b/m.test(server) || /"?rolle"?:\s*"admin"/.test(JSON.stringify(Object.values(entscheider))) ? " Die Verwaltung (wer die Rolle des Administrators hat) sieht alle." : "") +
         (stufenKonten.length ? ` Wer laut Plan eine Stufe entscheidet (${stufenKonten.join(", ")}), sieht jede.` : "") +
         (alle.length ? ` Ebenso sehen jede, ohne zugeordnet zu sein: ${alle.join("; ")}.` : "")
     );
@@ -1559,7 +1559,7 @@ function readmeSichtSchreiben(app) {
   const regeln = Object.entries(sicht?.sicht ?? {});
   if (regeln.length) {
     for (const [name, r] of regeln) {
-      const bez = formular?.felder?.find((f) => f.name === name)?.bezeichnung ?? name;
+      const bez = formular?.felder?.find((f) => f.name === name)?.bezeichnung ?? formular?.anhaenge?.find((a) => a.name === name)?.bezeichnung ?? name;
       const aendern = r.aendern?.length ? r.aendern : r.sehen;
       zeilen.push(`- **${bez}** sehen nur: ${r.sehen.map(konten).join("; ") || "niemand"}. Eintragen: ${aendern.map(konten).join("; ") || "niemand"}. Wer es nicht sieht, bekommt es vom Backend gar nicht erst.`);
     }
@@ -1582,7 +1582,7 @@ function readmeSichtSchreiben(app) {
       if (s.ziehenBei && Object.keys(s.ziehenBei).length) {
         teile.push(`dorthin zieht ${Object.entries(s.ziehenBei).map(([weg, rollen]) => `bei „${weg}“ nur ${rollen.map(konten).join("; ")}`).join(", ")}${s.ziehen?.some((r) => !Object.values(s.ziehenBei).flat().includes(r)) ? `, sonst ${s.ziehen.filter((r) => !Object.values(s.ziehenBei).flat().includes(r)).map(konten).join("; ")}` : ""}`);
       } else if (s.ziehen?.length) teile.push(`dorthin zieht nur ${s.ziehen.map(konten).join("; ")}`);
-      if (s.erstWenn?.length) teile.push(`erst, wenn eingetragen ist: ${s.erstWenn.map((n) => formular?.felder?.find((f) => f.name === n)?.bezeichnung ?? n).join(", ")}`);
+      if (s.erstWenn?.length) teile.push(`erst, wenn eingetragen ist: ${s.erstWenn.map((n) => `${formular?.felder?.find((f) => f.name === n)?.bezeichnung ?? n}${formular?.felder?.find((f) => f.name === n)?.nurWeg ? ` (nur bei „${formular.felder.find((f) => f.name === n).nurWeg}“)` : ""}`).join(", ")}`);
       if (s.klaerung) teile.push("dort steht ein Fall nach einem Nein, mit dem Satz dazu, auch während die frühere Stufe noch einmal entscheidet");
       // Ein abgelehnter Fall lässt sich abschließen; das sagt die README, sonst sucht man den Schritt (Fremdtest 13 nach K36).
       if (s.abgelehnt && staende.ablauf.length) teile.push(`von dort zieht man einen Fall nach „${staende.ablauf.at(-1).name}“, wenn getan ist, was nach der Ablehnung noch zu tun ist`);
@@ -1595,7 +1595,7 @@ function readmeSichtSchreiben(app) {
   zeilen.push("- **Begründung**: was jemand zu seiner Entscheidung schreibt, steht danach am Vorgang unter „Notizen“; dort liest es, wer als Nächstes entscheidet.");
   // K37: die App schützt Begründung, Notiz und Anhang selbst, statt nur zu warnen (Fremdtests 11, 12 und 14 nach K36, Runde 4).
   if (regeln.length) {
-    zeilen.push("  Eine Begründung, eine Notiz oder ein Anhang, der sich auf ein eingeschränktes Feld bezieht, ist nur für, wer das Feld sieht, und für den, der ihn schrieb: das Backend lässt ihn für alle anderen weg. Dazu bezieht er sich, wenn er das Feld beim Namen oder seinen Betrag nennt, wenn er in einer Stufe entsteht, die über das Feld entscheidet, oder wenn man ihn ausdrücklich so anlegt. Am Eintrag steht dann „nur für, wer … sieht“, und der Grund an der Karte verweist auf die Notiz, statt die Begründung zu nennen.");
+    zeilen.push("  Eine Begründung, eine Notiz oder ein Anhang, der sich auf ein eingeschränktes Feld bezieht, ist nur für, wer das Feld sieht, und für den, der ihn schrieb: das Backend lässt ihn für alle anderen weg. Dazu bezieht er sich, wenn er das Feld beim Namen oder seinen Betrag nennt, wenn er in einer Stufe entsteht, die über das Feld entscheidet, und von Geld spricht (ein Anhang dort immer), oder wenn man ihn ausdrücklich so anlegt. Am Eintrag steht dann „nur für, wer … sieht“, und der Grund an der Karte verweist auf die Notiz, statt die Begründung zu nennen.");
     zeilen.push("- **Klärung nach einem Nein**: ein eingeschränktes Feld trägt dort nur ein, wer es sieht und ändern darf. Gibt es einen Wert nach dem Nein, ändert sich nur er, und neu eingereicht kommt die Stufe wieder, sobald er über ihrer Schwelle liegt; sonst ändert sich kein Betrag, über den entschieden wurde, und die Stufe entscheidet auf demselben Weg noch einmal. Was erst nach der Freigabe eingetragen wird, geht in der Klärung nicht und danach nicht über den entschiedenen Betrag. Wer an einem Vorgang eine Stufe entschieden hat, entscheidet keine andere (vier Augen).");
   }
   const abschnitt = `## Wer was sieht\n\n${zeilen.join("\n")}\n`;
@@ -1698,7 +1698,7 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   const ausPlan = formularAusPlan(planText).felder ?? [];
   const felderDesPlans = ausPlan.length ? [...ausPlan, ...(formular?.felder ?? []).filter((f) => !ausPlan.some((p) => p.name === f.name))] : formular?.felder ?? [];
   const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir), felder: felderDesPlans });
-  const sicht = sichtAusPlan(planText, felderDesPlans);
+  const sicht = sichtAusPlan(planText, felderDesPlans, formularAusPlan(planText).anhaenge ?? formular?.anhaenge ?? []);
   const fehler = [...staende.fehler.map((f) => `${t(STAENDE_KOPF.en, STAENDE_KOPF.de)}: ${f}`), ...(sicht?.fehler ?? []).map((f) => `${t(SICHT_KOPF.en, SICHT_KOPF.de)}: ${f}`)];
   // Ein Pflichtfeld in „Neu“, das nur Rollen ohne Konten eintragen: dann legt niemand einen Vorgang an (Fremdtest 13 nach K36).
   // „nachtragen bei <Ausgang>“ nennt einen Ausgang einer Weiche; sonst nähme die App das Feld nie an.
@@ -2386,7 +2386,7 @@ function planteileVomPlan(app) {
   const planText = readFileSync(join(app.dir, "plans", "aktiv", aktiv.file), "utf8");
   const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir), felder: appFormular(app.dir)?.felder ?? null });
   const funde = staende.fehler.length ? staende.fehler : staendeAbweichungen(staende.staende, appStaende(app.dir));
-  const sicht = sichtAusPlan(planText, appFormular(app.dir)?.felder ?? []);
+  const sicht = sichtAusPlan(planText, appFormular(app.dir)?.felder ?? [], appFormular(app.dir)?.anhaenge ?? []);
   if (sicht && existsSync(join(app.dir, SICHT_DATEI))) funde.push(...(sicht.fehler.length ? sicht.fehler : sichtAbweichungen(sicht, appSicht(app.dir))));
   // Nennt der Plan ein Wort für die Akte, sieht nicht jeder alles: ohne Muster 7 sähe jeder jede (Fremdtest 12 nach K35).
   const wort = akteAusText(planText);

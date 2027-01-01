@@ -69,6 +69,8 @@ export interface PlanAnhang {
   bezeichnung: string;
   pflicht?: boolean;
   beispiel?: string;
+  /** Ob die Person ihn dazulegen darf (`SICHT` in kern/sicht.mjs); ohne Angabe darf es jeder. */
+  aendert?: boolean;
 }
 
 export interface Formular {

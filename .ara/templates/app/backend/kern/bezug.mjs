@@ -111,6 +111,8 @@ export function stufenBezug({ weiter = null, wartetAuf = {}, beiNein = {}, felde
   const eingeschraenkt = new Set(Object.keys(sicht ?? {}));
   const je = new Map();
   const bedingung = new Set();
+  const jeBedingung = new Map();
+  const merke = (flow, namen) => jeBedingung.set(flow, new Set([...(jeBedingung.get(flow) ?? []), ...namen]));
   // Nach welcher Stufe eine Stufe kommt (`null`: beim Einreichen), wie der Code es sagt, unabhängig von den Werten eines Falls.
   const stellen = new Map();
   const dazu = (flow, namen) => {
@@ -125,6 +127,7 @@ export function stufenBezug({ weiter = null, wartetAuf = {}, beiNein = {}, felde
     if (!stellen.has(flow)) stellen.set(flow, new Set());
     stellen.get(flow).add(nach);
     for (const name of gelesen) bedingung.add(name);
+    merke(flow, gelesen);
     dazu(flow, gelesen);
   }
   // Was `weiter` sonst liest, bleibt ebenso stehen, auch wenn der Code es keiner Stufe zuordnet.
@@ -144,9 +147,19 @@ export function stufenBezug({ weiter = null, wartetAuf = {}, beiNein = {}, felde
     const name = String(flow ?? "").replace(/^weiter:/, "");
     return stamm[name] ?? name;
   };
+  const felderDerStufe = (flow) => (flow ? [...(je.get(stammVon(flow)) ?? [])] : []);
+  const istZahl = (name) => ["betrag", "zahl"].includes((felder ?? []).find((f) => f.name === name)?.typ);
   return {
+    /**
+     * Die eingeschränkten Felder, auf die sich ein Text bezieht, der in der Stufe `flow` entsteht (Begründung, Notiz). Geht es
+     * der Stufe um Beträge, zählt das nur, wenn der Text von Geld spricht (`sprichtVonGeld`): „Nur die Dichtung wechseln, Wasser
+     * vorher abstellen“ liest auch der Hausmeister, der danach arbeitet (Fremdtests 11, 12 und 14 nach K38, Runde 1).
+     */
+    felderDesTextes: (flow, text) => felderDerStufe(flow).filter((name) => !istZahl(name) || sprichtVonGeld(text)),
+    /** Die Felder, an denen die Bedingung der Stufe `flow` hängt, eingeschränkt oder nicht. */
+    bedingungDerStufe: (flow) => [...(jeBedingung.get(stammVon(flow)) ?? [])],
     /** Die eingeschränkten Felder, auf die sich die Stufe `flow` bezieht; leer, wenn sie jeder sehen darf. */
-    felderDerStufe: (flow) => (flow ? [...(je.get(stammVon(flow)) ?? [])] : []),
+    felderDerStufe,
     /** Ob in dieser Stufe entsteht, was nicht jeder sieht. */
     eingeschraenkt: (flow) => Boolean(flow) && (je.get(stammVon(flow))?.size ?? 0) > 0,
     /**
@@ -165,9 +178,16 @@ export function stufenBezug({ weiter = null, wartetAuf = {}, beiNein = {}, felde
   };
 }
 
+const GELDBETRAG = /\d\s*(?:€|euro?\b)|(?:€|\beuro?)\s*\d/i;
+const GELD = /€|(?<!\p{L})(?:euro?|cent|geld\p{L}*|teuer\p{L}*|teur\p{L}*|billig\p{L}*|lohn(?:t|en)?|prozent|hälfte|zu\s+(?:viel|hoch|wenig)|höher\p{L}*|niedrig\p{L}*|weniger)(?!\p{L})|%|kost|preis|betrag|beträg|summe|anteil|rabatt|nachlass|günstig|budget|gutschr|erstatt|rechnung|angebot|voranschlag|tausend|hundert|(?<![\d.,])\d{1,3}(?:\.\d{3})+|(?<![\d.:]|(?:zimmer|raum|station|haus|wohnung|nummer|nr\.?|auftrag|vorgang|tour|telefon|durchwahl)\s*)\d{3,}(?!\d)|\d,\d{2}(?!\d)/iu;
+
+/** Spricht ein Text von Geld? Eher einmal zu viel: eine Zahl ab 100, ein Wort wie „teuer“ oder „zu viel“ genügt. */
+export const sprichtVonGeld = (text) => GELD.test(String(text ?? ""));
+
 /**
  * Erwähnt ein Text ein eingeschränktes Feld? Seine Bezeichnung („Schadenswert“) oder seinen Wert an diesem Vorgang
- * („800 Euro“ bei 80000 Cent). Zurück kommen die Namen der erwähnten Felder.
+ * („800 Euro“ bei 80000 Cent). Ein Geldbetrag („wir übernehmen 750 Euro“) erwähnt jeden eingeschränkten Betrag, auch wenn er
+ * an diesem Vorgang nicht steht (Fremdtest 15 nach K38, Runde 1). Zurück kommen die Namen der erwähnten Felder.
  */
 export function erwaehnteFelder(text, { felder = [], sicht = {}, angaben = {} } = {}) {
   const satz = ` ${String(text ?? "").toLowerCase()} `;
@@ -198,5 +218,7 @@ export function erwaehnteFelder(text, { felder = [], sicht = {}, angaben = {} } 
     // Eine Zahl zählt nur als ganze Zahl im Satz, nicht als Teil einer längeren („800“ nicht in „18000“).
     if (formen.some((form) => new RegExp(`(^|[^0-9.,])${form.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^0-9])`).test(satz))) treffer.push(name);
   }
+  // Ein Geldbetrag, der an keinem dieser Felder steht: dann kann er jedes von ihnen meinen.
+  if (!treffer.length && GELDBETRAG.test(satz)) return Object.keys(sicht ?? {}).filter((name) => (felder ?? []).find((f) => f.name === name)?.typ === "betrag");
   return treffer;
 }

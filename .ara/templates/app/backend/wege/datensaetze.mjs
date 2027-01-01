@@ -125,7 +125,7 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
     }
     if (pfad === "/formular" && methode === "GET") {
       const formular = kern.formular ?? { titel: "Neuer Vorgang", felder: [] };
-      json(antwort, 200, { ...formular, felder: (formular.felder ?? []).map((f) => ({ ...f, sieht: seine.sieht(f.name), aendert: seine.aendert(f.name) })) });
+      json(antwort, 200, { ...formular, felder: (formular.felder ?? []).map((f) => ({ ...f, sieht: seine.sieht(f.name), aendert: seine.aendert(f.name) })), anhaenge: (formular.anhaenge ?? []).map((a) => ({ ...a, sieht: seine.sieht(a.name), aendert: seine.aendert(a.name) })) });
       return true;
     }
     if (teile[0] !== "datensaetze") return false;
@@ -244,7 +244,7 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
         return true;
       }
       const felderDazu = String(anfrage.headers["x-nur-fuer"] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-      const { status, anhang, fehler } = await kern.anhaengen(vorgang, { name: dateiname(anfrage), typ: typ(anfrage), inhalt, art: anfrage.headers["x-anhang-art"] ? String(anfrage.headers["x-anhang-art"]) : null, felder: felderDazu }, wer, { sieht: seine.sieht });
+      const { status, anhang, fehler } = await kern.anhaengen(vorgang, { name: dateiname(anfrage), typ: typ(anfrage), inhalt, art: anfrage.headers["x-anhang-art"] ? String(anfrage.headers["x-anhang-art"]) : null, felder: felderDazu }, wer, { sieht: seine.sieht, aendert: seine.aendert });
       json(antwort, status, fehler ? { fehler } : { anhang });
       return true;
     }

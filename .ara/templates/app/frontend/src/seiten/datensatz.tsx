@@ -377,7 +377,7 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
   const formularFelder = formularDaten?.felder;
   // Die Anhänge, die der Plan nennt (Fotos, Frachtbrief): je einer mit eigenem Feld, und sie kommen auch dazu, während
   // entschieden wird (Fremdtests 13 und 14 nach K35).
-  const planAnhaenge = formularDaten?.anhaenge ?? [];
+  const planAnhaenge = (formularDaten?.anhaenge ?? []).filter((a) => a.aendert !== false);
 
   const x = letzter.current;
   if (!x) return null;

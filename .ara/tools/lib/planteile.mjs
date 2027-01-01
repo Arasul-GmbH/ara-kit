@@ -346,7 +346,7 @@ function kontenWert(antwort) {
  * Feldname `{ sehen, aendern }` (Rollen), `rollen` je Rolle ihr Wert, `offen` die Rollen ohne Konten. Ein Feld der
  * Tabelle, das nicht im Formular steht, ist ein Hinweis, kein Fehler: dann ist nichts zu verbergen. `null` ohne Tabelle.
  */
-export function sichtAusPlan(planText, felder = []) {
+export function sichtAusPlan(planText, felder = [], anhaenge = []) {
   const teil = abschnitt(planText, [SICHT_KOPF.de, SICHT_KOPF.en]);
   // „- Alle Akten sehen: Sachbearbeitung“: Rollen, die in Muster 7 jede Akte sehen, ohne zugeordnet zu sein und ohne eine
   // Stufe zu entscheiden (Fremdtest 12 nach K35: „Technik und Sachbearbeitung sehen alles“, Herr Vogt sah kein Haus).
@@ -368,6 +368,12 @@ export function sichtAusPlan(planText, felder = []) {
     // Erst genau, dann enthalten: „Schadenswert“ trifft „Geschätzter Schadenswert“, „Kosten“ jedes Feld mit Kosten.
     let treffer = felder.filter((x) => flach(x.bezeichnung) === f || flach(x.name) === f);
     if (!treffer.length) treffer = felder.filter((x) => flach(x.bezeichnung).includes(f) || (f.length >= 5 && f.includes(flach(x.bezeichnung))));
+    // Ein Anhang des Plans („Kostenvoranschlag“ als PDF) steht in derselben Tabelle: ihn liest und legt dazu, wer dort steht, egal
+    // wann er hochgeladen wird (Fremdtest 15 nach K38, Runde 1: ohne Feld dieses Namens galt die Zeile nicht, und jeder las ihn).
+    if (!treffer.some((x) => flach(x.bezeichnung) === f || flach(x.name) === f)) {
+      const dateien = anhaenge.filter((x) => flach(x.bezeichnung) === f || flach(x.name) === f || (f.length >= 5 && (flach(x.bezeichnung).includes(f) || f.includes(flach(x.bezeichnung)))));
+      treffer = [...treffer, ...dateien.filter((x) => !treffer.some((y) => y.name === x.name))];
+    }
     if (!treffer.length) {
       hinweise.push(
         t(

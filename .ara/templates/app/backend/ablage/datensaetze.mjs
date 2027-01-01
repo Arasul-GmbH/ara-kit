@@ -11,8 +11,12 @@
  * Positionen kommen als Liste herein und gehen als Liste hinaus, die Angaben
  * aus dem Formular als Objekt; dass beide als JSON-Text in einer Spalte
  * liegen, sieht nur diese Datei.
+ *
+ * Im Text der Angaben liegt neben den Feldern, was beim letzten Nein galt (`nein`, kern/nachdemnein.mjs), unter einem
+ * Schlüssel, den kein Feld tragen kann: nach draußen geht es als eigene Eigenschaft, nie als Angabe.
  */
 
+const NEIN = "#nein";
 const FELDER = "vorgang, stufe, grund, auswahl, zustaendig, faellig, positionen, angaben, geaendert";
 
 function alsListe(text) {
@@ -35,7 +39,9 @@ function alsAngaben(text) {
 }
 
 function alsDatensatz(zeile) {
-  return zeile ? { ...zeile, vorgang: Number(zeile.vorgang), positionen: alsListe(zeile.positionen), angaben: alsAngaben(zeile.angaben) } : null;
+  if (!zeile) return null;
+  const { [NEIN]: nein = null, ...angaben } = alsAngaben(zeile.angaben);
+  return { ...zeile, vorgang: Number(zeile.vorgang), positionen: alsListe(zeile.positionen), angaben, nein };
 }
 
 function alsNotiz(zeile) {
@@ -81,7 +87,7 @@ export function datensatzAblage(db) {
         JSON.stringify(datensatz.positionen ?? []),
         new Date().toISOString(),
         datensatz.vorgang,
-        JSON.stringify(datensatz.angaben ?? {}),
+        JSON.stringify({ ...(datensatz.angaben ?? {}), ...(datensatz.nein ? { [NEIN]: datensatz.nein } : {}) }),
       ];
       const geaendert = await db.ausfuehren(
         `UPDATE datensaetze
@@ -97,6 +103,12 @@ export function datensatzAblage(db) {
         );
       }
       return ablage.eines(datensatz.vorgang);
+    },
+
+    /** Was beim Nein einer Stufe galt (`{ flow, werte }`, kern/nachdemnein.mjs). Ohne Datensatz gibt es nichts zu merken. */
+    async neinMerken(vorgang, nein) {
+      const da = await ablage.eines(vorgang);
+      return da ? ablage.schreiben({ ...da, nein }) : null;
     },
 
     /** Die Notizen eines Vorgangs, die älteste oben. */

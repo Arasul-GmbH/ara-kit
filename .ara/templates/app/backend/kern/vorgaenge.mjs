@@ -717,6 +717,9 @@ export function vorgaenge({
       };
       await melde(vorgang, stand, freigabe.entschieden_von, Object.keys(angaben).length ? angaben : null);
     }
+    // Sie wartet noch, und am Vorgang steht, warum sie neu angefragt ist: der Satz bleibt, bis entschieden ist, sonst sah ihn nur,
+    // wer als Erster nachsah (Fremdtest 14 nach K38, Runde 1).
+    if (stand === "wartet" && vorgang.status === "wartet" && /neu angefragt|zur Klärung wieder bei/.test(vorgang.hinweis ?? "")) return vorgang;
     return await ablage.fortschreiben(vorgang.id, {
       status: stand,
       entschieden_von: freigabe.entschieden_von || null,
@@ -840,7 +843,8 @@ export function vorgaenge({
     const fertig = ausgefuellt === true ? await bereit(vorgang) : ausgefuellt;
     if (fertig !== true) {
       const satz = typeof fertig === "string" && fertig ? fertig : `Vorgang ${id} ist noch nicht vollständig.`;
-      return { status: 409, vorgang: await ablage.fortschreiben(id, { ...vorgang, hinweis: satz }), fehler: satz };
+      // In der Klärung bleibt der Satz des Neins am Vorgang stehen: wer Nein sagte und warum, sucht der Nächste dort.
+      return { status: 409, vorgang: vorgang.flow && vorgang.hinweis ? vorgang : await ablage.fortschreiben(id, { ...vorgang, hinweis: satz }), fehler: satz };
     }
 
     // Ohne Rahmen gibt es keinen Lauf und damit keine Freigabe. Der Vorgang

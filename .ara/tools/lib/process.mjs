@@ -641,25 +641,32 @@ export function describeApp(sheet) {
     return kurz && lower(kurz) !== lower(r.stage) ? kurz : "";
   };
   // Die Bedingung bis zum ersten Komma: „nur wenn ein Rezept abgesetzt wurde, etwa zweimal im Quartal“ zu „nur, wenn ein Rezept abgesetzt wurde“.
-  const when = (r) => onlyWhen(firstClause(r.cases));
+  // Folgt danach das „wenn“ mit der Schwelle („nur bei Kulanz, wenn der Schadenswert über 500 Euro liegt“), gehört es dazu, solange
+  // der Satz passt: ohne sie las der Administrator, bei Kulanz stimme immer jemand zu (Fremdtests 11 bis 13 nach K38, Runde 1).
+  const when = (r, ganz) => {
+    const kurz = firstClause(r.cases);
+    const danach = String(r.cases ?? "").trim().slice(kurz.length).replace(/^[,;]\s*/, "");
+    const schwelle = ganz && /^(?:wenn|falls|sofern|if|when)\b/i.test(danach) ? firstClause(danach).replace(/[.\s]+$/, "") : "";
+    return onlyWhen(schwelle ? `${kurz}, ${schwelle}` : kurz);
+  };
   // Eine Klammer im Namen dessen, der entscheidet, wird ein Komma: sonst stünde „Qualitätsleitung (Frau Nowak oder Herr Demir, …)“
   // in einer zweiten Klammer (Fremdtest 14 nach K35).
   const flachWer = (x) => x.replace(/\s*\(([^)]*)\)/g, ", $1").replace(/\s+/g, " ").trim();
-  const part = (r, mitWer) => `${r.stage}${mitWer && who(r) ? ` (${flachWer(who(r))})` : ""}${isSometimes(r.cases) ? ` ${when(r)}` : ""}`;
+  const part = (r, mitWer, ganz) => `${r.stage}${mitWer && who(r) ? ` (${flachWer(who(r))})` : ""}${isSometimes(r.cases) ? ` ${when(r, ganz)}` : ""}`;
   const people = [...new Set(sheet.steps.rows.map((r) => (isNothing(r.who) ? "" : r.who.trim())).filter(Boolean))];
-  const rest = (mitWer) =>
+  const rest = (mitWer, ganz) =>
     rows.length
-      ? t(`collects the decisions: ${rows.map((r) => part(r, mitWer)).join("; ")}`, `holt die Entscheidungen ein: ${rows.map((r) => part(r, mitWer)).join("; ")}`)
+      ? t(`collects the decisions: ${rows.map((r) => part(r, mitWer, ganz)).join("; ")}`, `holt die Entscheidungen ein: ${rows.map((r) => part(r, mitWer, ganz)).join("; ")}`)
       : t(`takes it through the steps: ${people.join("; ")}`, `führt ihn durch die Schritte: ${people.join("; ")}`);
-  const mit = (anstoss, mitWer) => t(`Records each case as soon as it starts (${anstoss}) and ${rest(mitWer)}.`, `Hält jeden Fall fest, sobald er beginnt (${anstoss}), und ${rest(mitWer)}.`);
-  const ohne = (mitWer) => t(`Records each case and ${rest(mitWer)}.`, `Hält jeden Fall fest und ${rest(mitWer)}.`);
+  const mit = (anstoss, mitWer, ganz) => t(`Records each case as soon as it starts (${anstoss}) and ${rest(mitWer, ganz)}.`, `Hält jeden Fall fest, sobald er beginnt (${anstoss}), und ${rest(mitWer, ganz)}.`);
+  const ohne = (mitWer, ganz) => t(`Records each case and ${rest(mitWer, ganz)}.`, `Hält jeden Fall fest und ${rest(mitWer, ganz)}.`);
   // Der längste Satz, der in 200 Zeichen passt: mit dem Anstoß, dann ohne, dann ohne die Entscheider. Nie mitten im Satz abgeschnitten, solange ein ganzer passt.
   // Der Anstoß bis zum ersten Komma, aber nicht, wenn danach erst kommt, worum es geht („Der Monteur sieht auf der Baustelle, dass
   // mehr zu tun ist“: ohne den Nebensatz sagt er nichts, Fremdtest 8 nach PR 141). Ein Artikel am Anfang wird klein, er steht mitten im Satz.
   const nebensatz = /^[,;]\s*(?:dass|daß|ob|wie|was|wo|wann|weil|damit|that|whether|what|how)\b/i.test(what.slice(firstClause(what).length));
   const klein = (x) => x.replace(/^(Der|Die|Das|Ein|Eine|Einer|Jemand|Ein|The|A|An)\b/, (w) => w.toLowerCase());
   const kurzWas = nebensatz ? "" : klein(firstClause(what));
-  const kandidaten = [...(what ? [mit(klein(what), true)] : []), ...(kurzWas ? [mit(kurzWas, true)] : []), ohne(true), ...(what ? [mit(klein(what), false)] : []), ...(kurzWas ? [mit(kurzWas, false)] : []), ohne(false)];
+  const kandidaten = [true, false].flatMap((ganz) => [...(what ? [mit(klein(what), true, ganz)] : []), ...(kurzWas ? [mit(kurzWas, true, ganz)] : []), ohne(true, ganz), ...(what ? [mit(klein(what), false, ganz)] : []), ...(kurzWas ? [mit(kurzWas, false, ganz)] : []), ohne(false, ganz)]);
   const satz = kandidaten.find((x) => x.length <= 200) ?? kandidaten.at(-1);
   // Passt keiner: am letzten Wortende vor 200 Zeichen kürzen, mit Auslassungspunkten, nicht mitten im Wort.
   return satz.length <= 200 ? satz : `${satz.slice(0, 199).replace(/[\s,;:]+\S*$/, "")}…`;
@@ -930,7 +937,7 @@ export function klaerungsAusgaenge(sheet, rows = sheet.decisions.rows.filter((r)
     const nachOb = String(r.no ?? "").split(/\bob\b|\bwhether\b/i).slice(1).join(" ");
     const wort = nachOb.match(/(?<![\p{L}])(?!(?:Ein|Eine|Einen|Der|Die|Das)\b)([A-ZÄÖÜ][\p{L}-]{2,})/u)?.[1];
     if (!wort || parseAusgaenge(w.outcomes).some((a) => flach(a.wort) === flach(wort))) continue;
-    ergaenzt.set(w, { wort, kennung: slugAusgang(wort), schritt: "ende", ergaenzt: true, weiter: `der Fall ist nach dem Nein von „${r.stage.trim()}“ so geklärt, ohne weitere Stufe; es geht am Board weiter; diesen Knopf gibt es nur in dieser Klärung` });
+    ergaenzt.set(w, { wort, kennung: slugAusgang(wort), schritt: "ende", ergaenzt: true, weiter: `der Fall ist nach dem Nein von „${r.stage.trim()}“ so geklärt, ohne weitere Stufe; es geht am Board weiter` });
   }
   return ergaenzt;
 }
@@ -1023,7 +1030,14 @@ export function sheetDecisions(sheet) {
             const x = a.schritt === "ende" ? null : schritt(a.schritt);
             // Deutsch wie Flow, README und App: der Satz steht dort, nicht im Gespräch.
             const weiter = a.schritt === "ende" ? "der Fall ist erledigt" : x ? `Schritt ${a.schritt}, ${firstClause(x.who)} ${String(x.does).replace(/\s+/g, " ").trim()}` : `Schritt ${a.schritt}`;
-            return { ...a, weiter };
+            // Hängt an diesem Ausgang eine spätere Stufe, kommt sie vor dem Schritt: ohne sie las der Entscheidende „Kulanz (danach:
+            // Schritt 4 …)“, und die Zustimmung über 1.000 Euro fehlte im Satz (Fremdtest 15 nach K38, Runde 1).
+            const davor = geordnet.filter((s) => s !== r && isSometimes(s.cases)).filter((s) => {
+              const z = zweigVon(sheet, s);
+              return z && !z.mehrdeutig && z.stufe === r.stage.trim() && z.ausgang.wort === a.wort;
+            });
+            const zuerst = davor.map((s) => `„${s.stage.trim()}“, ${onlyWhen(s.cases, { de: true })}`).join("; ");
+            return { ...a, weiter: zuerst ? `zuerst die Stufe ${zuerst}; dann ${weiter}` : weiter };
           }).concat(ergaenzt.has(r) ? [ergaenzt.get(r)] : [])
         : null,
       zweig: ((z) => (z && !z.mehrdeutig ? z : null))(zweigVon(sheet, r)),
