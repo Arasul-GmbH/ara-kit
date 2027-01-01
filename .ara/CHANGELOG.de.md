@@ -23,7 +23,7 @@ Kontrakt: bis 17
 - **`--new --prozess --device` setzt das Konto von selbst**, wenn genau ein Konto am Gerät den Namen aus dem Blatt trägt. Sonst bleibt die Frage im Interview. `app.mjs --device <gerät> --konten` zeigt die Namen der Konten und sonst nichts.
 - **Nur die Konten aus `ENTSCHEIDER` zählen.** Lässt das Gerät jemand anderen entscheiden, zählt es nicht, und die Stufe wird neu angefragt, auch unter dem Muster „clients“ und im Zwilling nach einer Klärung.
 - **Ein Eilfall folgt dem Feld des Formulars.** „Bei einem Auto, das nicht mehr fährt“ fragt das Ja/Nein-Feld oder die Auswahl dazu, auch wenn das Feld umgekehrt fragt. Ein Text, der zufällig gleich lautet, macht keinen Fall mehr eilig. Passt kein Feld, sagen es `--build` und `--check`.
-- **Eine Bedingung wartet auf ihren Wert.** Eine Stufe „über 500 Euro“ entfällt nicht mehr, weil der Betrag noch fehlt, und nach einem Nein liest sie den Betrag, der nach dem Nein eingetragen wird. Geprüft wird das auch an Bedingungen, die von Hand geschrieben sind.
+- **Eine Bedingung wartet auf ihren Wert.** Eine Stufe „über 500 Euro“ entfällt nicht mehr, weil der Betrag noch fehlt, und nach einem Nein liest sie den neuen Betrag, wenn er dasselbe meint oder das Blatt sagt, dass er stattdessen zählt. Sonst wird die Stufe wieder gefragt: eine kleinere Gutschrift ersetzt keinen Schadenswert. Geprüft wird das auch an Bedingungen, die von Hand geschrieben sind.
 - **Passen zwei Beträge, nennst du das Feld:** `app.mjs --app <app> --formular --bedingung <flow>=<feld>`. Bedingung, Warten und Test schreibt das Kit dann selbst.
 - **Was genehmigt ist, bleibt, wie es genehmigt wurde.** In der Klärung nach dem Nein einer späteren Stufe sind Titel, Text, Auswahl, Positionen, Anhänge und die Felder der Stufe davor gesperrt, nur der Wert nach dem Nein ändert sich. Solange die erste Stufe entscheidet, lässt keine Berichtigung eine spätere Stufe wegfallen.
 - **Nach einem Nein muss der Wert ein neuer sein.** „Kleinere Gutschrift“ liegt unter dem abgelehnten Betrag, und ohne neuen Wert geht derselbe Fall nicht noch einmal an die Stufe, die Nein sagte.
@@ -35,7 +35,7 @@ Kontrakt: bis 17
 - **Ein abgelehnter Fall kommt nach „Erledigt“**, sobald eingetragen ist, was zur Ablehnung gehört, etwa der Brief an den Kunden.
 - **Eine unklare Kontozeile hält an.** „kowalczyk, nicht alle“ gab die Stufe allen. Tragen zwei Menschen im Blatt denselben Nachnamen, schlägt das Kit kein Konto vor, es fragt.
 - **Öffnen zwei Menschen die Liste im selben Moment, fällt keine Stufe mehr aus.** Je Vorgang ändert sich der Stand Schritt für Schritt; bisher konnte er als genehmigt gelten, während die nächste Stufe gerade erst angefragt wurde. Ein Doppelklick reicht einmal ein.
-- **Kein Vorgang hängt mehr zwischen zwei Stufen.** War das Gerät kurz nicht erreichbar, fragt die App die Stufe von selbst noch einmal an, höchstens einmal in der Minute.
+- **Kein Vorgang hängt mehr zwischen zwei Stufen.** War das Gerät kurz nicht erreichbar, fragt die App die Stufe von selbst noch einmal an, höchstens einmal in der Minute, auch die Klärung nach einem Nein.
 - **Übergabeprotokoll:** Es hat jetzt eine Zeile für die Fernwartung und eine für Firewall und Aktualisierungen, und der Partner unterschreibt mit eigenem Namen. Die Leistungsbeschreibung nennt dieselbe Schutzmaßnahme in Abschnitt 8.
 - **Apps, die es schon gibt, laufen unverändert weiter.** Die neuen Regeln bekommen sie mit dem neuen Gerüst; `--check` nennt, was fehlt.
 

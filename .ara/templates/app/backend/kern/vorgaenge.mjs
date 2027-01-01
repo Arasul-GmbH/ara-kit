@@ -667,9 +667,11 @@ export function vorgaenge({
       // Klärt der Entscheider einer früheren Stufe („Frau Brückner prüft noch einmal mit der Praxis“), muss niemand
       // etwas ändern: der Fall geht gleich an seine Stufe, statt in Arbeit zu liegen, bis ihn jemand neu einreicht
       // (Fremdtest 11 nach K34, Runde 3).
+      let klaertSelbst = false;
       if (ziel !== "weiter" && ziel !== stammVon(jetzt) && typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
         unterwegs.add(vorgang.id);
         try {
+          klaertSelbst = true;
           const { lauf, flow: gestartet } = await starten({ ...vorgang, flow: ziel }, ziel, { ausKlaerung: true });
           if (lauf !== null) {
             await melde(vorgang, "eingereicht", freigabe.entschieden_von, { lauf, flow: gestartet ?? ziel, nach_nein: jetzt });
@@ -694,7 +696,7 @@ export function vorgaenge({
         // startet er ihn, mit dem Ausgang, den erst die Klärung bringt, und nicht die erste Prüfung, an deren Ende die Stufe, die
         // Nein sagte, ausbliebe (Fremdtest 11 nach K37, Runde 1).
         flow: neu ? `weiter:${davor ?? ""}` : ziel !== stammVon(jetzt) && klaerung[ziel] ? klaerung[ziel] : ziel,
-        hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${grundTeil(jetzt, ": ")}. Der Vorgang ist zurück in Arbeit: klären, ändern und neu einreichen, ${wohin}${davor ? `; was davor genehmigt war, bleibt genehmigt` : ""}.`,
+        hinweis: `Die Stufe „${nameVon(jetzt)}“ hat abgelehnt${freigabe.entschieden_von ? ` (${freigabe.entschieden_von})` : ""}${grundTeil(jetzt, ": ")}. Der Vorgang ist zurück in Arbeit: klären, ändern und neu einreichen, ${wohin}${davor ? `; was davor genehmigt war, bleibt genehmigt` : ""}.${klaertSelbst ? ` „${nameVon(ziel)}“ ${KLAERUNG_HAENGT}. ${VONSELBST}` : ""}`,
       });
     }
 
@@ -754,21 +756,26 @@ export function vorgaenge({
   /**
    * Ein Vorgang, der zwischen zwei Stufen hängt: die nächste ist fällig, und ihr Lauf kam nicht zustande (das Gerät war kurz nicht
    * erreichbar, es war noch kein Entscheider zugelassen). Niemand kann ihn einreichen, denn eingereicht ist er. Also fragt die App
-   * selbst noch einmal, bei jeder Auskunft, höchstens einmal in der Minute. Drei Stände:
+   * selbst noch einmal, bei jeder Auskunft, höchstens einmal in der Minute. Vier Stände:
    *   „ohne lauf“ nach einem Ja: die Stufe danach; „ohne entscheidung“ nach einer Entscheidung, die nicht zählt: dieselbe Stufe;
-   *   „angabe fehlt“ oder „genehmigt“, wenn der Nachtrag eine Stufe fällig machte und sie nicht kam.
+   *   „angabe fehlt“ oder „genehmigt“, wenn der Nachtrag eine Stufe fällig machte und sie nicht kam;
+   *   „in arbeit“ nach einem Nein, das eine frühere Stufe klärt, und ihr Lauf kam nicht (Fremdtest 11 nach K38, Runde 3).
    */
   const VONSELBST = "Die App fragt von selbst noch einmal an.";
   /** „Bitte erneut einreichen“ stimmt hier nicht: eingereicht ist der Vorgang schon. */
   const ohneBitte = (fehler) => String(fehler ?? "").replace(/\s*Bitte erneut einreichen\./, "");
-  const kannHaengen = (vorgang) => ["ohne lauf", "ohne entscheidung", ANGABE_FEHLT].includes(vorgang.status) || (vorgang.status === "genehmigt" && String(vorgang.hinweis ?? "").includes(HAENGT));
+  /** Die Stufe, die nach einem Nein klärt, war nicht anzufragen (das Gerät war kurz weg): der Fall liegt in Arbeit, und niemand hat ihn. */
+  const KLAERUNG_HAENGT = "ließ sich zur Klärung noch nicht anfragen";
+  const klaerungHaengt = (vorgang) => vorgang.status === "in arbeit" && Boolean(vorgang.flow) && String(vorgang.hinweis ?? "").includes(KLAERUNG_HAENGT);
+  const kannHaengen = (vorgang) => klaerungHaengt(vorgang) || ["ohne lauf", "ohne entscheidung", ANGABE_FEHLT].includes(vorgang.status) || (vorgang.status === "genehmigt" && String(vorgang.hinweis ?? "").includes(HAENGT));
   const HAENGT = "und die Stufe kam nicht zustande";
   async function nocheinmal(vorgang) {
     const nachJa = vorgang.status === "ohne lauf" && vorgang.lauf && /die nächste Stufe .* kam nicht zustande/.test(vorgang.hinweis ?? "");
     const nichtGezaehlt = vorgang.status === "ohne entscheidung" && vorgang.lauf && /Entscheidung zählt nicht/.test(vorgang.hinweis ?? "");
     const nachNachtrag = ["genehmigt", ANGABE_FEHLT].includes(vorgang.status) && String(vorgang.hinweis ?? "").includes(HAENGT)
       || (vorgang.status === ANGABE_FEHLT && !(await wartetAuf(vorgang, vorgang.flow ? stammVon(vorgang.flow) : null)).length);
-    if (!(nachJa || nichtGezaehlt || nachNachtrag) || unterwegs.has(vorgang.id) || typeof ablage.weiterLaufen !== "function") return vorgang;
+    const zurKlaerung = klaerungHaengt(vorgang);
+    if (!(nachJa || nichtGezaehlt || nachNachtrag || zurKlaerung) || unterwegs.has(vorgang.id) || typeof ablage.weiterLaufen !== "function") return vorgang;
     const uhr = new Date(jetzt()).getTime();
     if (uhr - (zuletztVersucht.get(vorgang.id) ?? 0) < 60_000) return vorgang;
     zuletztVersucht.set(vorgang.id, uhr);
@@ -776,14 +783,15 @@ export function vorgaenge({
     unterwegs.add(vorgang.id);
     try {
       const stand = vorgang.flow || flow;
-      const ziel = nichtGezaehlt ? stammVon(stand) : await weiterNach(vorgang, stand);
+      const ziel = nichtGezaehlt || zurKlaerung ? stammVon(stand) : await weiterNach(vorgang, stand);
       if (!ziel || (nachJa && ziel === stammVon(stand))) return vorgang;
-      const { lauf, flow: gestartet } = await starten({ ...vorgang, flow: ziel }, ziel, { ausKlaerung: nichtGezaehlt && imKlaerungsZwilling(vorgang) });
+      const { lauf, flow: gestartet } = await starten({ ...vorgang, flow: ziel }, ziel, { ausKlaerung: zurKlaerung || (nichtGezaehlt && imKlaerungsZwilling(vorgang)) });
       if (lauf === null) return vorgang;
       zuletztVersucht.delete(vorgang.id);
       await melde(vorgang, "eingereicht", vorgang.von, { lauf, flow: gestartet ?? ziel });
       const neu = await mitFrist(await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? ziel }), gestartet ?? ziel);
       // Warum die Stufe noch einmal fragt, bleibt am Vorgang stehen.
+      if (zurKlaerung) return await ablage.fortschreiben(vorgang.id, { ...neu, hinweis: `${String(vorgang.hinweis).replace(/ Der Vorgang ist zurück in Arbeit: .*$/s, "")} Der Vorgang liegt zur Klärung wieder bei „${nameVon(ziel)}“.` });
       return nichtGezaehlt ? await ablage.fortschreiben(vorgang.id, { ...neu, hinweis: `${String(vorgang.hinweis).replace(/; die Stufe wird neu angefragt.*$/, "")}; die Stufe ist neu angefragt.` }) : neu;
     } finally {
       unterwegs.delete(vorgang.id);

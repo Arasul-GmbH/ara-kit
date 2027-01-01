@@ -234,8 +234,16 @@ export function bedingungImCode(weiterText, flow) {
   return new RegExp(`return\\s*(["'\`])${flow}\\1`).test(ohne);
 }
 
-/** Der zweite Wert nach einem Nein („Kleinere Gutschrift“), an dem die Schwelle neu eingereicht gilt, oder `null`. */
-const zweitesFeld = (felder, typ) => (felder ?? []).find((f) => f.nachNein && f.typ === typ) ?? null;
+/**
+ * Der zweite Wert nach einem Nein („Kleinere Gutschrift“), an dem die Schwelle neu eingereicht gilt, oder `null`. Er tritt nur an
+ * die Stelle von `erst`, wenn beide dasselbe meinen („Gutschriftbetrag“ und „Kleinere Gutschrift“) oder das Blatt sagt, dass er
+ * statt des ersten zählt (`zaehltStatt`, „der zählt dann statt der Reparaturkosten“). Sonst bleibt die Schwelle, wo das Blatt sie
+ * nennt: bei 800 Euro Schadenswert gingen nach dem Nein 450 Euro Gutschrift ohne den Geschäftsführer durch, obwohl er über 500 Euro
+ * Schadenswert zustimmen muss (Fremdtest 13 nach K38, Runde 3). Im Zweifel fragt die App die Stufe noch einmal.
+ */
+const sinnWorte = (f) => String(f?.bezeichnung || f?.name || "").toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length >= 5 && !/^(?:kleiner|geringer|niedrig|günstig|zweite|neuer|neues|neue[nm]|smaller|lower|second)/.test(w));
+const gleicherSinn = (a, b) => sinnWorte(a).some((x) => sinnWorte(b).some((y) => x.includes(y) || y.includes(x)));
+const zweitesFeld = (felder, typ, erst) => (felder ?? []).find((f) => f.nachNein && f.typ === typ && (f.zaehltStatt || gleicherSinn(erst, f))) ?? null;
 
 /** Muss der Vorgang auf dieses Feld warten, weil es beim Einreichen leer sein darf? */
 const wartetAufFeld = (feld) => Boolean(feld && (feld.nachher || feld.nurWeg || !feld.pflicht));
@@ -291,7 +299,7 @@ export function bedingungFunde({ weiterText, flows, felder, wartetAuf = {}, beiN
     if ((beiNein[flow] ?? "abgelehnt") !== "klaeren") continue;
     for (const typ of ["betrag", "zahl"]) {
       const erst = bekannt.find((f) => f.typ === typ && !f.nachNein);
-      const zweit = zweitesFeld(felder, typ);
+      const zweit = erst ? zweitesFeld(felder, typ, erst) : null;
       if (!erst || !zweit || gelesen.includes(zweit.name)) continue;
       const neu = `(typeof angaben.${zweit.name} === "number" ? angaben.${zweit.name} : angaben.${erst.name})`;
       funde.push(
@@ -365,10 +373,10 @@ export function bedingungPlanen({ flow, flowText, felder, spaet = [], gewaehlt =
       fehlt:
         gefunden.grund === "kein-feld"
           ? `das Formular hat kein Feld vom Typ ${typWort}, an dem „${schwelle.text}“ hängt. Nimm es in den Plan unter „Felder je Formular“ (Typ ${typWort}; entsteht der Wert erst später: Pflicht „nachtragen“), dann --plan-aktiv oder --formular; das Kit schreibt die Bedingung dann selbst.`
-          : mehrdeutigSatz({ flow, nach, ausgang, schwelle, typWort, welche, kandidaten: gefunden.kandidaten, zweit: zweitesFeld(felder, gefunden.typ) }),
+          : mehrdeutigSatz({ flow, nach, ausgang, schwelle, typWort, welche, kandidaten: gefunden.kandidaten, zweit: zweitesFeld(felder, gefunden.typ, gefunden.kandidaten[0]) }),
     };
   }
-  const zweit = zweitesFeld(felder, gefunden.typ);
+  const zweit = zweitesFeld(felder, gefunden.typ, gefunden.feld);
   return {
     bedingung,
     nach,

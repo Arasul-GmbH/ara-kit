@@ -21298,6 +21298,26 @@ Das Ausfüllen und Versenden der Mail an die Versicherung, die Buchung der Gutsc
 - Ob die Grenze von 500 Euro beim Schadenswert netto oder brutto gilt: nicht gesagt.
 `;
 
+await checkAsync("K38: Nach dem Nein misst die Schwelle den neuen Betrag nur, wenn er dasselbe meint oder das Blatt sagt, dass er stattdessen zählt", async () => {
+  const bed = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "bedingung.mjs")).href);
+  const form = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "formular.mjs")).href);
+  const plan = (erst, zweit, satz = "") => `## Felder je Formular\n\n| Formular | Feld | Typ | Pflicht | Beispielwert | Prüfregel |\n| --- | --- | --- | --- | --- | --- |\n| Fall | ${erst} | Betrag | ja | 800 | - |\n| Fall | ${zweit} | Betrag | nach einem Nein | 400 | - |\n\n## Freigaben\n\n${satz}\n`;
+  const flowText = (erst) => `# Bedingung: nur bei Kulanz, wenn ${erst} über 500 Euro liegt. Diesen Flow startet die App nur dann, im Backend.\n`;
+  const zeile = (erst, zweit, satz) => {
+    const felder = form.formularAusPlan(plan(erst, zweit, satz)).felder;
+    const p = bed.bedingungPlanen({ flow: "freigabe_zustimmung", flowText: flowText(erst), felder });
+    assert(p?.zeile, `keine Bedingung für „${erst}“: ${JSON.stringify(p)}`);
+    return { felder, zeile: p.zeile, liestZweit: Boolean(p.zweit) && p.zeile.includes(`angaben.${felder[1].name}`) };
+  };
+  // 800 Euro Schadenswert, Nein, dann 450 Euro Gutschrift: der Geschäftsführer stimmt über 500 Euro Schadenswert zu, also wieder er.
+  const schaden = zeile("Schadenswert", "Kleinere Gutschrift");
+  assert(!schaden.liestZweit, `die Gutschrift ersetzt den Schadenswert: ${schaden.zeile}`);
+  assert(!bed.bedingungFunde({ weiterText: `export async function weiter({ nach, angaben }) {\n${schaden.zeile}\n  return null;\n}`, flows: ["freigabe_zustimmung"], felder: schaden.felder, beiNein: { freigabe_zustimmung: "klaeren" } }).length, "--build verlangt den Ersatz trotzdem");
+  for (const [erst, zweit, satz] of [["Gutschriftbetrag", "Kleinere Gutschrift", ""], ["Kostenvoranschlag", "Zweiter Kostenvoranschlag", ""], ["Reparaturkosten", "Anteil des Autohauses", "Frau Kaya trägt den Anteil neu ein, der zählt dann statt der Reparaturkosten."]]) assert(zeile(erst, zweit, satz).liestZweit, `„${zweit}“ zählt nicht statt „${erst}“`);
+  for (const satz of ["", "Der Anteil zählt nicht statt der Reparaturkosten."]) assert(!zeile("Reparaturkosten", "Anteil des Autohauses", satz).liestZweit, `ohne Wort im Blatt ersetzt der Anteil die Reparaturkosten: „${satz}“`);
+  return "Gutschrift ersetzt den Schadenswert nicht, die kleinere Gutschrift den Gutschriftbetrag schon, ein Anteil nur mit dem Satz im Blatt";
+});
+
 await checkAsync("K38: Eine unklare Kontozeile, zwei Menschen gleichen Namens und ein Nein, das eine Klärung meint, gehen nicht still durch", async () => {
   const work = mkdtempSync(join(tmpdir(), "ara-k38-konten-"));
   try {

@@ -1647,6 +1647,28 @@ test("K38: ist das Gerät zwischen zwei Stufen kurz nicht erreichbar, fragt die 
   assert.equal((await kern.auflisten())[0].status, "wartet");
 });
 
+test("K38: ist das Gerät beim Nein kurz weg, fragt die App die klärende Stufe selbst noch einmal an", async () => {
+  const { kern, lage, stand, gestartet } = mitBetrag({ klaerenAn: { freigabe_inhaber: "freigabe" } });
+  await kern.anlegen({ titel: "Krone", text: "", von: "anna" });
+  await kern.einreichen(1);
+  stand.set("1", "genehmigt");
+  await kern.auflisten();
+  lage.aus = true;
+  stand.set("2", "abgelehnt");
+  let [v] = await kern.auflisten();
+  assert.equal(v.status, "in arbeit");
+  assert.match(v.hinweis, /ließ sich zur Klärung noch nicht anfragen\. Die App fragt von selbst noch einmal an\./);
+  lage.aus = false;
+  assert.equal((await kern.auflisten())[0].status, "in arbeit", "in derselben Minute nicht");
+  lage.zeit = new Date(lage.zeit.getTime() + 61_000);
+  [[v]] = await Promise.all([kern.auflisten(), kern.auflisten(), kern.auflisten()]);
+  assert.equal(v.status, "wartet");
+  assert.equal(v.flow, "freigabe");
+  assert.match(v.hinweis, /hat abgelehnt.*liegt zur Klärung wieder bei/);
+  assert.doesNotMatch(v.hinweis, /zurück in Arbeit|von selbst/);
+  assert.deepEqual(gestartet, ["freigabe", "freigabe_inhaber", "freigabe"], "genau einmal");
+});
+
 test("K38: kommt beim neuen Einreichen nach der Klärung kein Lauf zustande, geht der Fall danach wieder denselben Weg", async () => {
   for (const klaerenAn of [{}, { freigabe_inhaber: "weiter" }]) {
     const { kern, lage, stand, ablage } = mitBetrag({ klaerenAn });

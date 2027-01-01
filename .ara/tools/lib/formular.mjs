@@ -130,6 +130,9 @@ function tabelle(planText) {
   return reihen.filter((r, i) => i > 0 && !r.every((c) => /^:?-{2,}:?$/.test(c)));
 }
 
+/** Das Blatt sagt, dass der Wert nach dem Nein an die Stelle des ersten tritt. */
+const ZAEHLT_STATT = /(?<!\p{L})(?:zählt|zählen|gilt|gelten|counts?|applies)(?!\p{L})(?![^.;|\n]*(?<!\p{L})(?:nicht|not)(?!\p{L}))[^.;|\n]{0,40}(?<!\p{L})(?:statt|anstelle|anstatt|instead)(?!\p{L})/iu;
+
 /**
  * Das Formular aus dem Plan. Zurück kommt `{ felder, titel, weitere, fehler, hinweise }`:
  * `felder` im Format von `formular.json`, `titel` der Name des Formulars, `weitere` die anderen
@@ -187,6 +190,8 @@ export function formularAusPlan(planText) {
     const pflichtInRegel = String(regel ?? "").match(/\b(?:pflicht|required)\b[^.;]*/i)?.[0] ?? null;
     const nachNein = NACH_NEIN.test(String(pflicht ?? ""));
     if (nachNein) eintrag.nachNein = true;
+    // „Der Anteil zählt dann statt der Reparaturkosten“: nur dann misst die Schwelle der Stufe diesen Wert (lib/bedingung.mjs).
+    if (nachNein && ZAEHLT_STATT.test(String(planText))) eintrag.zaehltStatt = true;
     const wenn = NACHHER.test(String(pflicht ?? "")) || nachNein ? null : (bedingtePflicht(pflicht) ?? (pflichtInRegel ? bedingtePflicht(pflichtInRegel) : null));
     // Ein Feld, das erst nach der Freigabe entsteht (der neue Voranschlag, ob das Budget reicht), steht nicht im Formular „Neu“:
     // wer einreicht, könnte sonst selbst die Bedingung einer Stufe setzen (Fremdtest D nach PR 140).
