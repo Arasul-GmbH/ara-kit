@@ -365,7 +365,7 @@ test("ein Nein mit „klaeren“ in der zweiten Stufe: neu eingereicht, geht er 
   let [v] = await kern.auflisten();
   assert.equal(v.status, "in arbeit");
   assert.equal(v.flow, "freigabe_geschaeftsfuehrung", "der Vorgang merkt sich, welche Stufe ihn zur Klärung schickte");
-  assert.match(v.hinweis, /dann geht er wieder an „freigabe_geschaeftsfuehrung“; was davor genehmigt war, bleibt genehmigt/);
+  assert.match(v.hinweis, /Dann geht er wieder an „freigabe_geschaeftsfuehrung“; das Ja von „freigabe“ bleibt/);
   v = (await kern.einreichen(1)).vorgang;
   assert.equal(v.status, "wartet");
   assert.equal(v.flow, "freigabe_geschaeftsfuehrung", "neu eingereicht geht er wieder an die Stufe, die Nein sagte");

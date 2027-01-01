@@ -10,7 +10,8 @@
  * `aendern` ändern, die es sehen. Ein Feld, das hier fehlt, sieht und ändert jeder, dem die App freigegeben ist.
  * `ROLLEN` sagt je Rolle, wer dazugehört: `{ konten: ["name"] }` (die Namen der Konten am Gerät), `{ rolle: "admin" }`
  * (die Rolle aus der Anmeldung des Geräts), `{ alle: true }`, `{ stufe: "<flow>" }` (wer diese Stufe entscheidet, aus
- * `ENTSCHEIDER` in kern/weiter.mjs), oder `null`: noch offen, dann gehört niemand dazu.
+ * `ENTSCHEIDER` in kern/weiter.mjs), `{ zugeordnet: true }` (mit Muster 7: wer diese Akte sieht, weil sie ihm zugeordnet ist, „die
+ * Objektleitung des Objekts“, nicht wer alle sieht), oder `null`: noch offen, dann gehört niemand dazu.
  *
  * Wer jemand ist, kommt aus den Kopfzeilen, die das Gerät vor den Container setzt (`geraet.angemeldet`), nie aus der
  * Anfrage selbst. Kommt kein Name an (der Kontrakt nennt die Kopfzeile nicht, oder ohne Gerät), sieht die Person nur
@@ -46,12 +47,13 @@ export function alleAktenKonten(entscheider = {}, { alleAkten = ALLE_AKTEN, roll
  * Die Sicht eines Menschen (`{ benutzer, rolle }` aus der Anmeldung) auf die Felder. `entscheider` ist `ENTSCHEIDER`
  * aus kern/weiter.mjs, für Rollen, die eine Stufe meinen.
  */
-export function feldSicht(wer, { entscheider = {}, sicht = SICHT, rollen = ROLLEN } = {}) {
+export function feldSicht(wer, { entscheider = {}, sicht = SICHT, rollen = ROLLEN, zugeordnet = false } = {}) {
   const name = wer?.benutzer || null;
   const inRolle = (rolle) => {
     const r = rollen[rolle];
     if (!r || !name) return false;
     if (r.alle) return true;
+    if (r.zugeordnet) return Boolean(zugeordnet);
     if (r.rolle) return Boolean(wer?.rolle) && wer.rolle === r.rolle;
     if (r.stufe) {
       const e = entscheider[r.stufe];
@@ -72,6 +74,11 @@ export function feldSicht(wer, { entscheider = {}, sicht = SICHT, rollen = ROLLE
     eingeschraenkt: (feld) => Boolean(sicht[feld]),
     /** Gehört diese Person zu einer der Rollen? Für „Wer zieht hierher“ am Board (`ziehen` in kern/stufen.mjs). */
     inRolle: (liste) => (liste ?? []).some(inRolle),
+    /** Entscheidet diese Person irgendeine Stufe? Nennt der Plan für eine Stufe niemanden, entscheidet dort jeder mit Zugang. */
+    entscheidet: () => {
+      const je = Object.values(entscheider ?? {});
+      return Boolean(name) && (!je.length || je.some((e) => !e || (e.konten ? e.konten.includes(name) : e.rolle ? wer?.rolle === e.rolle : false)));
+    },
     /** Die Angaben ohne die Felder, die diese Person nicht sieht. */
     angaben: (angaben) => Object.fromEntries(Object.entries(angaben ?? {}).filter(([feld]) => sieht(feld))),
     /** Die Felder, die sie in `angaben` eintragen will und nicht ändern darf, mit ihrem Satz. */

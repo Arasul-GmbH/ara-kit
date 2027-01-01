@@ -23,7 +23,7 @@
  * in `server.mjs`.
  *
  * Eine Quelle ist eine Funktion `(wer, begriff, grenze) => Promise<Treffer[]>`. Die Vorlage hat
- * eine, die Vorgänge; ein Muster mit eigener Liste hängt seine an (`suchquellen.push`). Der Kern
+ * zwei, die Vorgänge (Titel und Text) und ihre Angaben aus dem Formular; ein Muster mit eigener Liste hängt seine an (`suchquellen.push`). Der Kern
  * hier kennt weder HTTP noch SQL.
  */
 
@@ -72,6 +72,36 @@ export function vorgangsQuelle(ablageFuer) {
   return async (wer, begriff, anzahl) => (await ablageFuer(wer).suchen(begriff, anzahl)).map(vorgangAlsTreffer);
 }
 
+/** Was in einem Feld als Text zu finden ist; ein Betrag nicht, seine Zahl sagt niemandem, welcher Fall es ist. */
+function feldText(feld, wert) {
+  if (wert === undefined || wert === null || ["betrag", "positionen", "janein"].includes(feld.typ)) return "";
+  return Array.isArray(wert) ? wert.join(", ") : String(wert);
+}
+
+/**
+ * Eine Quelle über die Angaben aus dem Formular: die Wohnung, die Patientennummer, „Notfall“ (Fremdtests 11 und 12 nach K38: die
+ * Suche fand nur Titel und Text). `vorgaenge(wer)` gibt die Ablage der Liste in der Sicht des Suchenden, `sichtVon(wer)` seine
+ * Sicht je Feld: in einem Feld, das er nicht sieht, findet er nichts, auch keinen Treffer ohne Text.
+ */
+export function angabenQuelle({ vorgaenge, datensaetze, felder = [], sichtVon }) {
+  return async (wer, begriff, anzahl) => {
+    const sicht = sichtVon(wer);
+    const seine = felder.filter((f) => !["titel", "text"].includes(f.name) && sicht.sieht(f.name));
+    if (!seine.length) return [];
+    const je = new Map((await datensaetze().alle()).map((d) => [d.vorgang, d.angaben ?? {}]));
+    const gesucht = begriff.toLowerCase();
+    const aus = [];
+    for (const vorgang of await vorgaenge(wer).alle()) {
+      const feld = seine.find((f) => feldText(f, je.get(vorgang.id)?.[f.name]).toLowerCase().includes(gesucht));
+      if (!feld) continue;
+      const treffer = vorgangAlsTreffer(vorgang);
+      aus.push({ ...treffer, unterzeile: `${feld.bezeichnung || feld.name}: ${feldText(feld, je.get(vorgang.id)[feld.name]).slice(0, 80)} · ${treffer.unterzeile}` });
+      if (aus.length >= anzahl) break;
+    }
+    return aus;
+  };
+}
+
 /**
  * Die Suche: alle Quellen, in ihrer Reihenfolge, bis die Grenze voll ist. Zurück kommt die Antwort,
  * wie die Route sie gibt.
@@ -81,15 +111,21 @@ export async function suchen({ quellen, wer, q, limit }) {
   const anzahl = grenze(limit);
   if (!begriff) return { data: [] };
   const treffer = [];
+  // Findet eine zweite Quelle denselben Datensatz noch einmal, steht er einmal da.
+  const schon = new Set();
   for (const quelle of quellen) {
     if (treffer.length >= anzahl) break;
-    for (const eintrag of await quelle(wer, begriff, anzahl - treffer.length)) {
+    for (const eintrag of await quelle(wer, begriff, anzahl)) {
       if (treffer.length >= anzahl) break;
+      const pfad = String(eintrag.pfad ?? "/");
+      const schluessel = `${eintrag.art ?? ""} ${pfad}`;
+      if (schon.has(schluessel)) continue;
+      schon.add(schluessel);
       treffer.push({
         titel: String(eintrag.titel ?? "").slice(0, 200),
         unterzeile: String(eintrag.unterzeile ?? "").slice(0, 200),
         art: String(eintrag.art ?? ""),
-        pfad: String(eintrag.pfad ?? "/"),
+        pfad,
       });
     }
   }

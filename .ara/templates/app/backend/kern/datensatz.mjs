@@ -35,6 +35,9 @@ import { darfAendern } from "./vorgaenge.mjs";
 import { erwaehnteFelder, sprichtVonGeld } from "./bezug.mjs";
 import { EILIG, ERSTER_FLOW } from "./weiter.mjs";
 import { wegeAus } from "./formular.mjs";
+import { istEilig } from "./eilfall.mjs";
+import { bisWann } from "./frist.mjs";
+import { nachEinemNein } from "./vorgaenge.mjs";
 
 /** So groß darf ein Anhang sein. Ein Foto vom Handy passt, ein Film nicht. */
 export const ANHANG_GRENZE_BYTES = 2_000_000;
@@ -74,10 +77,12 @@ export function positionenLesen(roh) {
 /** Ohne Formular (eine App von vor 0.104.0): keine Angaben, und vollständig ist jeder Vorgang. */
 const OHNE_FORMULAR = { titel: "Neuer Vorgang", felder: [], angabenLesen: () => ({ angaben: {} }), vollstaendig: () => true };
 
-export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {}, klaerungsFlows = [], wartetAuf = null, ausgaenge = {}, sicht = null, bezug = null, eingeschraenkt = {}, stufenBei = null, nachNein: regelNachNein = null, ersterFlow = ERSTER_FLOW, eilig = EILIG }) {
+export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {}, klaerungsFlows = [], wartetAuf = null, ausgaenge = {}, sicht = null, bezug = null, eingeschraenkt = {}, stufenBei = null, nachNein: regelNachNein = null, ersterFlow = ERSTER_FLOW, eilig = EILIG, klaerungAblehnbar = false, jetzt = () => new Date() }) {
   /** Entscheidet gerade die erste Stufe (oder ihr Zwilling für eilige Fälle)? Dann ist über die Angaben noch nichts entschieden. */
   const ersteStufeEntscheidet = (vorgang) => Boolean(vorgang.flow && ersterFlow) && (vorgang.flow === ersterFlow || eilig?.[ersterFlow]?.flow === vorgang.flow);
   const ablauf = stufen.ablauf;
+  /** Der Flow, dessen Zwilling (eilig, nach der Klärung) `flow` ist. */
+  const stammFlow = (flow) => Object.entries(eilig ?? {}).find(([, z]) => z?.flow === flow)?.[0] ?? (klaerungsFlows.includes(flow) ? ersterFlow ?? flow : flow);
   const freigabeIndex = ablauf.findIndex((stufe) => stufe.freigabe);
   const freigabe = ablauf[freigabeIndex];
   // Hinter der Freigabe die Spalten der Stufen, die danach entscheiden (`wartet`, aus `jeStufe` in kern/stufen.mjs): wie die
@@ -94,7 +99,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
   const fehltFuer = (stufe, gespeichert, vorgang = null) => (stufe?.erstWenn ?? []).filter((name) => (leerWert(gespeichert?.angaben?.[name]) || nochNicht(name, gespeichert.angaben[name])) && (!vorgang || (vorgang.status === "abgelehnt" ? gehoertZurAblehnung(name, vorgang) : aufWeg(name, vorgang))));
   // Ein Feld, auf das eine Entscheidung wartet (`WARTET_AUF` in kern/weiter.mjs), gehört nicht dazu: es wird gerade für die
   // Entscheidung nachgetragen, sonst hinge der Fall auf „Angabe fehlt“ für immer (Fremdtest 11 nach K36).
-  const fuerEntscheidung = new Set(wartetAuf ?? []);
+  // Ebenso, was der Plan vor der Entscheidung verlangt (`vorEntscheidung`, Pflicht „vor der Entscheidung“).
+  const fuerEntscheidung = new Set([...(wartetAuf ?? []), ...(formular.felder ?? []).filter((f) => f.vorEntscheidung).map((f) => f.name)]);
   const erstNachEntscheidung = new Set(ablauf.slice(letzteFreigabe + 1).flatMap((s) => s.erstWenn ?? []).filter((name) => !fuerEntscheidung.has(name)));
   // Eine Spalte, deren Name den Ausgang einer Weiche nennt („Bei der Versicherung“ zum Ausgang „Versicherung“), nimmt nur Fälle
   // mit diesem Ausgang (Fremdtest 13 nach K36: ein Kulanzfall ließ sich nach „Bei der Versicherung“ ziehen). `{ flow, kennungen, worte }` oder null.
@@ -111,7 +117,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
   // „Erst wenn eingetragen“ verlangt es dort nicht (Fremdtest 13 nach K36: die Gutschrift bei „Versicherung“, Kulanz ohne Gutschrift erledigt).
   // „nachtragen bei Garantie oder Kulanz“ nennt zwei Wege.
   const istWeg = (nurWeg, wort) => [nurWeg, ...wegeAus(nurWeg)].some((w) => flachWort(w) === flachWort(wort));
-  const wegeVon = (vorgang) => Object.entries(vorgang?.ausgaenge ?? {}).map(([flow, kennung]) => ausgaenge?.[flow]?.[kennung]?.wort ?? kennung);
+  const wegeVon = (vorgang) => Object.entries(vorgang?.ausgaenge ?? {}).filter(([, kennung]) => kennung).map(([flow, kennung]) => ausgaenge?.[flow]?.[kennung]?.wort ?? kennung);
   const aufWeg = (name, vorgang) => {
     const feld = (formular.felder ?? []).find((f) => f.name === name);
     if (!feld?.nurWeg) return true;
@@ -182,10 +188,24 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         if (vorgang.status === "wartet" && klaerung && jetzt && (klaerungsFlows.includes(jetzt) || /zur Klärung wieder bei/.test(vorgang.hinweis ?? ""))) {
           return { stufe: klaerung.id, grund: vorgang.hinweis ?? null };
         }
+        // Die Stufe hat entschieden, und es fehlt eine Angabe: in der Spalte „Wartet auf …“, nicht mehr bei ihr.
+        const nachtrag = vorgang.status === "angabe fehlt" ? ablauf.find((s) => s.nachtrag) : null;
+        if (nachtrag) return { stufe: nachtrag.id, grund: null };
         const spalte = jetzt ? ablauf.find((s) => Array.isArray(s.wartet) && s.wartet.includes(jetzt)) : null;
         return { stufe: (spalte ?? freigabe).id, grund: null };
       }
     }
+  }
+
+  /** Die nächste Spalte nach der Entscheidung auf dem Weg dieses Falls; eine Spalte eines anderen Ausgangs zählt nicht. */
+  function naechsteSpalte(vorgang, aktuell) {
+    const anders = (stufe) => {
+      const gebunden = ausgangDerSpalte(stufe);
+      const gewaehlt = gebunden ? vorgang.ausgaenge?.[gebunden.flow] : null;
+      return Boolean(gebunden && gewaehlt && !gebunden.kennungen.includes(gewaehlt));
+    };
+    const hier = Math.max(index(aktuell), letzteFreigabe);
+    return ablauf.find((stufe) => index(stufe.id) > hier && !anders(stufe));
   }
 
   /** Wohin dieser Vorgang gezogen werden darf. Dieselbe Regel wie in `verschieben`, ohne Grund. */
@@ -194,13 +214,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
     // Nach der Entscheidung geht es Spalte für Spalte: vorwärts nur in die nächste Spalte auf dem Weg des Falls (eine Spalte eines
     // anderen Ausgangs zählt nicht), zurück in jede frühere. Sonst käme ein Fall von „Entschieden“ gleich nach „Erledigt“, ohne
     // „Geliefert“ (Fremdtest 11 nach K36, Runde 3).
-    const anders = (stufe) => {
-      const gebunden = ausgangDerSpalte(stufe);
-      const gewaehlt = gebunden ? vorgang.ausgaenge?.[gebunden.flow] : null;
-      return Boolean(gebunden && gewaehlt && !gebunden.kennungen.includes(gewaehlt));
-    };
     const hier = Math.max(index(aktuell), letzteFreigabe);
-    const naechste = ablauf.find((stufe) => index(stufe.id) > Math.max(hier, letzteFreigabe) && !anders(stufe));
+    const naechste = naechsteSpalte(vorgang, aktuell);
     for (const stufe of ablauf) {
       const i = index(stufe.id);
       if (stufe.id === aktuell) continue;
@@ -221,6 +236,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       // In die Klärung kommt ein Fall nur durch ein Nein, nicht von Hand (Fremdtest 13 und 14 nach K35, Runde 3).
       for (const stufe of stufen.aus) if (!stufe.abgelehnt && !stufe.klaerung && stufe.id !== aktuell) ziele.push(stufe.id);
     }
+    // Aus der Klärung nach einem Nein führt ein Weg zu „Abgelehnt“, mit Grund (Fremdtests 13 und 15 nach K38): der Kunde will nicht.
+    if (klaerungAblehnbar && abgelehnt && nachEinemNein(vorgang, stammFlow)) ziele.push(abgelehnt.id);
     // Eine Spalte, die zu einem anderen Ausgang gehört, bietet das Board gar nicht erst an (Fremdtest 13 nach K36).
     const passend = ziele.filter((id) => {
       const gebunden = ausgangDerSpalte([...ablauf, ...stufen.aus].find((s) => s.id === id && !s.freigabe && !s.abgelehnt && !s.klaerung));
@@ -247,8 +264,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
     // Nur was noch leer ist oder sich berichtigen lässt: gefüllte Felder, die das Backend abwiese, bietet die App nicht an.
     const leer = (f) => leerWert(gespeichert?.angaben?.[f.name]) || nochNicht(f.name, gespeichert.angaben[f.name]);
     if (vorgang.status === "angabe fehlt") return felder.filter((f) => !f.nachNein && !erstNachEntscheidung.has(f.name) && leer(f)).map((f) => f.name);
-    if (vorgang.status === "genehmigt") return felder.filter((f) => (!f.nachNein && leer(f)) || nachObenOffen(f.name, vorgang, gespeichert)).map((f) => f.name);
-    if (vorgang.status === "abgelehnt") return felder.filter((f) => gehoertZurAblehnung(f.name, vorgang) && leer(f)).map((f) => f.name);
+    if (vorgang.status === "genehmigt") return felder.filter((f) => (!f.nachNein && leer(f)) || nachObenOffen(f.name, vorgang, gespeichert) || zuruecknehmbar(f.name, vorgang, gespeichert)).map((f) => f.name);
+    if (vorgang.status === "abgelehnt") return felder.filter((f) => gehoertZurAblehnung(f.name, vorgang) && (leer(f) || zuruecknehmbar(f.name, vorgang, gespeichert))).map((f) => f.name);
     if (vorgang.status === "in arbeit" && vorgang.flow) return klaerbar(vorgang);
     return [];
   }
@@ -276,6 +293,31 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
     // Gibt es einen Wert nach dem Nein, zählt er; der Betrag davor bleibt, wie er entschieden ist.
     if (!feld.nachNein && (formular.felder ?? []).some((f) => f.nachNein && typeof gespeichert.angaben[f.name] === "number")) return false;
     return (bezug?.stufenMit?.(name) ?? []).some((flow) => bezug.kommtNach(flow, vorgang.flow ?? null));
+  }
+
+  /**
+   * Was nach der Entscheidung eingetragen wurde („Gutschrift gebucht“, „Brief raus“), lässt sich ändern und zurücknehmen, solange der
+   * Fall nicht in der Spalte steht, die es verlangt, oder dahinter: ein Haken am falschen Fall blieb sonst für immer (Fremdtests 13
+   * bis 15 nach K38). Steht er dort, geht er erst zurück. Kein Feld, über das entschieden wurde.
+   */
+  function zuruecknehmbar(name, vorgang, gespeichert) {
+    if (!erstNachEntscheidung.has(name) || !["genehmigt", "abgelehnt"].includes(vorgang?.status) || leerWert(gespeichert?.angaben?.[name])) return false;
+    const feld = (formular.felder ?? []).find((f) => f.name === name);
+    if (!feld || feld.nachNein || (bezug?.bedingungsFelder ?? []).includes(name)) return false;
+    const hier = index(stufeVon(vorgang, gespeichert).stufe);
+    return !ablauf.some((s, i) => i <= hier && (s.erstWenn ?? []).includes(name));
+  }
+
+  /**
+   * Was an diesem Fall als Nächstes fehlt, in Worten, für die Karte: nach der Entscheidung, was die nächste Spalte verlangt
+   * („Brief raus“), auch nach einer Ablehnung; davor, was der Plan vor der Entscheidung verlangt. Daran zählt die Übersicht eine
+   * Zurückweisung, deren Brief noch nicht raus ist, als offen (Fremdtest 14 nach K38).
+   */
+  function offenVon(vorgang, gespeichert, stufe, dateien = null) {
+    if (["wartet", "angabe fehlt"].includes(vorgang.status)) return formular.vorEntscheidungFehlt?.(gespeichert ?? {}, dateien ?? [], (f) => aufWeg(f.name, vorgang)).filter((x) => dateien || !/ \(Anhang\)$/.test(x)) ?? [];
+    if (!["genehmigt", "abgelehnt"].includes(vorgang.status)) return [];
+    const weiter = vorgang.status === "abgelehnt" ? (stufe === ablauf.at(-1)?.id ? null : ablauf.at(-1)) : naechsteSpalte(vorgang, stufe);
+    return fehltFuer(weiter, gespeichert, vorgang).map(bezeichnungVon);
   }
 
   /** Klärt eine frühere Stufe gerade selbst (ihr Zwilling, `KLAERUNG`), trägt sie den Wert nach dem Nein dort ein. */
@@ -368,21 +410,33 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
    * Bis K38 zählte nur die Stufe: Fotos der Werkstatt aus der Prüfung sah die Beratung nicht, und „KV Meier.pdf“ aus dem Entwurf
    * las der Hausmeister (Fremdtests 11, 12 und 15 nach K38, Runde 2).
    */
-  function anhangBezug(name, typ, { art = null, felder = [], sieht = () => true } = {}) {
+  function anhangBezug(name, typ, { art = null, felder = [], sieht = () => true, fuerAlle = false } = {}) {
     const genannt = bezugVon(null, { text: `${art?.bezeichnung ?? ""} ${name}`, ausdruecklich: art && eingeschraenkt?.[art.name] ? [...felder, art.name] : felder, sieht, datei: true });
     if (genannt.length || art) return genannt;
     const betraege = (formular.felder ?? []).filter((f) => f.typ === "betrag" && eingeschraenkt?.[f.name]).map((f) => f.name);
     const dateien = (formular.anhaenge ?? []).filter((a) => eingeschraenkt?.[a.name]).map((a) => a.name);
     const papier = /(?:^|[^\p{L}])(?:kv|kva|angebot|offerte|rechnung|gutachten|quote|invoice)(?:[^\p{L}]|$)|voranschlag/iu.test(name.replace(/_/g, " "));
     if (papier) return [...dateien, ...betraege];
+    // Wer die Beträge sieht, kann beim Anhängen sagen, dass keine darin stehen: dann liest auch der Hausmeister die Anleitung
+    // (Fremdtest 11 nach K38). Ein Name, der nach Angebot oder Rechnung klingt, bleibt geschützt.
+    if (fuerAlle) return [];
     return typ === "application/pdf" ? [...dateien, ...betraege].filter(sieht) : [];
   }
   /** Ob jemand eine Notiz oder einen Anhang mit diesen Feldern sehen darf: wer jedes Feld sieht, und wer es selbst schrieb. */
   const darfSehen = (eintrag, wer, sieht) => !(eintrag?.nur_fuer ?? []).length || (wer && eintrag.von === wer) || eintrag.nur_fuer.every((name) => sieht(name));
   const bezeichnungen = (namen) => (namen ?? []).map((name) => bezeichnungVon(name));
 
+  /** Wer in der Klärung den Wert nach dem Nein einträgt: die Rollen aus dem Plan („Sicht je Feld“), sonst niemand mit Namen. */
+  const klaerende = (vorgang) => [...new Set(klaerbar(vorgang).flatMap((name) => (eingeschraenkt?.[name]?.aendern?.length ? eingeschraenkt[name].aendern : eingeschraenkt?.[name]?.sehen ?? [])))];
+
+  /** Ein Datensatz in seiner Stufe: kommt er eben hinein, mit dem Zeitpunkt, ab dem ihre Frist zählt. */
+  const inStufe = (da, neu) => ({ ...neu, seit: da?.seit && da.stufe === neu.stufe ? da.seit : new Date(jetzt()).toISOString() });
+  const hatFrist = [...ablauf, ...stufen.aus].some((s) => s.frist);
+
   /** Ein Datensatz, wie die Oberfläche ihn liest. */
   function zeigen(vorgang, gespeichert, zahlen, fuer = null) {
+    // Ohne Eintrag in den Zahlen hat der Vorgang keinen Anhang; eine ältere Ablage nennt keine Namen, dann fehlt auch keiner.
+    const dateien = !zahlen ? [] : Array.isArray(zahlen.namen) ? zahlen.namen.map((name) => ({ name })) : null;
     // Gezählt wird, was der Fragende sehen darf; eine Zahl (eine ältere Ablage) bleibt, wie sie ist.
     const zaehle = (je) => (Array.isArray(je) ? je.filter((g) => !fuer || darfSehen(g, fuer.wer, fuer.sieht ?? (() => true))).reduce((n, g) => n + g.anzahl, 0) : je ?? 0);
     const { stufe, grund } = stufeVon(vorgang, gespeichert);
@@ -392,21 +446,34 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       stufe,
       grund,
       // Was die Weichen gewählt haben, in Worten: danach richtet sich, wer je Weg zieht (`ziehenBei`, Fremdtest 14 nach K36).
-      wege: Object.entries(vorgang.ausgaenge ?? {}).map(([flow, kennung]) => ausgaenge?.[flow]?.[kennung]?.wort ?? kennung),
+      wege: wegeVon(vorgang),
       auswahl: gespeichert?.auswahl ?? null,
       auswahl_name: auswahlName(gespeichert?.auswahl),
       zustaendig: gespeichert?.zustaendig ?? null,
       faellig: gespeichert?.faellig ?? null,
       // Bis wann die Stufe entscheiden soll (`FRIST` in kern/weiter.mjs): solange der Vorgang wartet, und nach einer
       // abgelaufenen Frist (neu angefragt, oder ohne neuen Lauf zurück in Arbeit). Danach trägt die Karte „überfällig“.
-      frist_bis: ["wartet", "in arbeit"].includes(vorgang.status) ? vorgang.frist_bis ?? null : null,
+      // Auch, solange nach ihrem Ja eine Angabe fehlt: der Notfall ohne Kostenvoranschlag bleibt eilig (Fremdtest 12 nach K38). Nach
+      // der Entscheidung gilt die Frist der Spalte aus dem Plan, ab dem Tag, an dem der Fall hineinkam.
+      frist_bis: ["wartet", "in arbeit", "angabe fehlt"].includes(vorgang.status) ? vorgang.frist_bis ?? null : bisWann([...ablauf, ...stufen.aus].find((s) => s.id === stufe)?.frist, gespeichert?.seit),
+      offen: offenVon(vorgang, gespeichert, stufe, dateien),
+      // Das Wort, an dem der Fall eilig ist („Notfall“), und wer in der Klärung einträgt (die Rollen aus dem Plan), für die Karte.
+      eilig: Object.values(eilig ?? {}).map((z) => z?.wort).find((wort) => wort && istEilig(wort, { felder: formular.felder ?? [], angaben: gespeichert?.angaben ?? {} })) ?? null,
+      klaert: vorgang.status === "in arbeit" && vorgang.flow ? klaerende(vorgang) : [],
       positionen,
       summe_cent: summeCent(positionen),
       // Was im Formular „Neu“ eingetragen wurde, je Feld aus `kern/formular.json`.
       angaben: gespeichert?.angaben ?? {},
       notizen: zaehle(zahlen?.notizen),
       anhaenge: zaehle(zahlen?.anhaenge),
-      darf: { aendern: darfAendern(vorgang), nach: erlaubteZiele(vorgang, stufe, gespeichert), nachtragen: nachtragbar(vorgang, gespeichert) },
+      darf: {
+        aendern: darfAendern(vorgang),
+        nach: erlaubteZiele(vorgang, stufe, gespeichert),
+        nachtragen: nachtragbar(vorgang, gespeichert),
+        // Was sich davon berichtigen lässt, auch von dem, der die Stufe entscheidet (wege/datensaetze.mjs), und was zurücknehmen.
+        berichtigen: (formular.felder ?? []).filter((f) => vorErsterEntscheidung(f.name, vorgang) || nachObenOffen(f.name, vorgang, gespeichert)).map((f) => f.name),
+        zuruecknehmen: (formular.felder ?? []).filter((f) => zuruecknehmbar(f.name, vorgang, gespeichert)).map((f) => f.name),
+      },
     };
   }
 
@@ -422,6 +489,11 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
     grenzeBytes: ANHANG_GRENZE_BYTES,
     // Die Felder, an denen die Bedingung einer späteren Stufe hängt (kern/bezug.mjs): vor dem Ändern holt der Weg den Stand vom Gerät.
     bezug: { bedingungsFelder: [...(bezug?.bedingungsFelder ?? [])] },
+    // Was erst nach der Entscheidung eingetragen wird, weil eine Spalte es verlangt („Erst wenn eingetragen“).
+    erstNachEntscheidung: [...erstNachEntscheidung],
+    /** Was der Plan vor der Entscheidung verlangt und hier fehlt, in Worten, und die Felder nach einem Nein: für `kern/vorgaenge.mjs`. */
+    vorEntscheidungFehlt: async (vorgang) => formular.vorEntscheidungFehlt?.((await ablage.eines(vorgang.id)) ?? {}, await ablage.anhaenge(vorgang.id), (f) => aufWeg(f.name, vorgang)) ?? [],
+    nachNeinFelder: (vorgang) => klaerbar(vorgang).map(bezeichnungVon),
 
     /**
      * Die Datensätze zu den Vorgängen, die der Fragende sieht. Die Liste der Vorgänge kommt herein,
@@ -436,7 +508,10 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         const da = gespeichert.get(vorgang.id);
         const { stufe, grund } = stufeVon(vorgang, da);
         if (da && (da.stufe !== stufe || (da.grund ?? null) !== (grund ?? null))) {
-          gespeichert.set(vorgang.id, await ablage.schreiben({ ...da, stufe, grund }));
+          gespeichert.set(vorgang.id, await ablage.schreiben(inStufe(da, { ...da, stufe, grund })));
+        } else if (hatFrist && !da?.seit) {
+          // Ein Fall ohne Zeitpunkt (von vor dieser Fassung, oder nie geändert): seine Frist zählt ab jetzt.
+          gespeichert.set(vorgang.id, await ablage.schreiben(inStufe(null, { ...(da ?? { vorgang: vorgang.id, positionen: [], angaben: {} }), stufe, grund })));
         }
         aus.push(zeigen(vorgang, gespeichert.get(vorgang.id), zahlen.get(vorgang.id), fuer));
       }
@@ -498,11 +573,11 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         // nach K35, Runde 2); nach der Entscheidung bleibt, was entschieden wurde.
         // Nur solange die erste Stufe entscheidet: hat sie entschieden und fragt eine spätere, gilt der Betrag, über den sie
         // entschied (Fremdtest 14 nach K35, Runde 3: der Betrag ging von 450 auf 200, während die Geschäftsführerin entschied).
-        const berichtigen = (name) => (vorgang.status === "wartet" && ersteStufeEntscheidet(vorgang) && (formular.felder ?? []).some((f) => f.name === name && f.nachher)) || vorErsterEntscheidung(name, vorgang) || nachObenOffen(name, vorgang, da) || (klaertGerade(vorgang) && istNachNein(name));
+        const berichtigen = (name) => (vorgang.status === "wartet" && ersteStufeEntscheidet(vorgang) && (formular.felder ?? []).some((f) => f.name === name && f.nachher)) || vorErsterEntscheidung(name, vorgang) || nachObenOffen(name, vorgang, da) || (klaertGerade(vorgang) && istNachNein(name)) || zuruecknehmbar(name, vorgang, da);
         const belegt = Object.keys(rumpf.angaben).filter((name) => !berichtigen(name) && !(vorgang.status === "genehmigt" && nochNicht(name, da.angaben?.[name])) && da.angaben?.[name] !== undefined && da.angaben?.[name] !== null && da.angaben?.[name] !== "");
         if (belegt.length) {
           const wie = vorgang.status === "wartet" ? "eingereicht" : vorgang.status === "genehmigt" ? "genehmigt" : "in der Freigabe";
-          return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist ${wie}; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.join(", ")}). Nachtragen geht nur in leere Felder.` };
+          return { status: 409, datensatz: null, fehler: `Vorgang ${vorgang.id} ist ${wie}; was dabei schon angegeben war, ändert sich nicht mehr (${belegt.map(bezeichnungVon).join(", ")}). Nachtragen geht nur in leere Felder${belegt.some((name) => erstNachEntscheidung.has(name)) ? "; was nach der Entscheidung eingetragen wurde, lässt sich zurücknehmen, sobald der Fall wieder vor der Spalte steht, die es verlangt" : ""}.` };
         }
       }
       // Berichtigen, solange die erste Stufe entscheidet, geht bei einem Betrag, an dem eine spätere Stufe hängt, nur nach oben
@@ -623,6 +698,10 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         neu.auswahl = wert;
       }
       if ("positionen" in rumpf) {
+        // Fragt das Formular keine Positionen, gibt es an diesem Vorgang keine: sie stünden an der Sicht je Feld vorbei (Fremdtest 15 nach K38).
+        if ((formular.felder ?? []).length && !formular.felder.some((f) => f.typ === "positionen") && positionenLesen(rumpf.positionen).positionen?.length) {
+          return { status: 400, datensatz: null, fehler: "Positionen fragt das Formular dieser App nicht." };
+        }
         const { positionen, fehler } = positionenLesen(rumpf.positionen);
         if (fehler) return { status: 400, datensatz: null, fehler };
         neu.positionen = positionen;
@@ -637,7 +716,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       }
       // Mit dem Grund: wer in der Klärung den neuen Wert einträgt, nimmt der Karte nicht den Satz des Neins.
       Object.assign(neu, stufeVon(vorgang, neu));
-      await ablage.schreiben(neu);
+      await ablage.schreiben(inStufe(da, neu));
       if (nachtrag) {
         await melde(vorgang, "nachgetragen", null, { felder: Object.keys(rumpf.angaben) });
         // Kommt mit dem Nachtrag eine Stufe (kern/weiter.mjs), wartet der Vorgang wieder.
@@ -652,7 +731,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
      * Freigabe ist, `zuruecknehmen(id, satz)` setzt ihn in Arbeit zurück, wenn dabei kein Lauf entstand. Zurück kommt `{ status, datensatz, vorgang, fehler }`;
      * 409 heißt, die Regel lässt es nicht zu, und der Satz sagt, warum.
      */
-    async verschieben(vorgang, { stufe: ziel, grund }, wer, einreichen, zuruecknehmen = async () => {}) {
+    async verschieben(vorgang, { stufe: ziel, grund }, wer, einreichen, zuruecknehmen = async () => {}, ablehnen = null) {
       const da = await gespeichertOderLeer(vorgang);
       const { stufe: aktuell } = stufeVon(vorgang, da);
       if (ziel === aktuell) return { status: 200, datensatz: await kern.holen(vorgang), vorgang, fehler: null };
@@ -691,13 +770,24 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         if (eingereicht.status !== 200 || eingereicht.vorgang?.status === "in arbeit") {
           return { status: eingereicht.status === 200 ? 409 : eingereicht.status, datensatz: null, vorgang: eingereicht.vorgang, fehler: eingereicht.fehler || eingereicht.vorgang?.hinweis };
         }
-        await ablage.schreiben({ ...da, stufe: freigabe.id, grund: null });
+        await ablage.schreiben(inStufe(da, { ...da, stufe: freigabe.id, grund: null }));
         return { status: 200, datensatz: await kern.holen(eingereicht.vorgang), vorgang: eingereicht.vorgang, fehler: null };
       }
 
       const satz = String(grund ?? "").trim().slice(0, 500);
+      // Aus der Klärung abgelehnt: den Stand des Vorgangs ändert sein Kern, mit dem Grund (kern/vorgaenge.mjs, `klaerungAblehnen`).
+      if (ziel === abgelehnt?.id && vorgang.status === "in arbeit") {
+        if (!satz) return { status: 400, datensatz: null, vorgang, fehler: `Für „${nameVon(ziel)}“ fehlt der Grund.` };
+        if (typeof ablehnen !== "function") return { status: 409, datensatz: null, vorgang, fehler: `Unter „${abgelehnt.name}“ steht ein Vorgang, wenn die Freigabe abgelehnt wurde.` };
+        const danach = await ablehnen(vorgang.id, wer, satz);
+        if (danach.status !== 200) return { status: danach.status, datensatz: null, vorgang: danach.vorgang ?? vorgang, fehler: danach.fehler };
+        // Nennt der Grund einen eingeschränkten Betrag, steht er nur in der Notiz, nicht an der Karte.
+        await ablage.schreiben(inStufe(da, { ...da, stufe: ziel, grund: danach.vorgang.begruendung ?? danach.vorgang.bemerkung ?? null }));
+        await melde(vorgang, "verschoben", wer, { von: aktuell, nach: ziel });
+        return { status: 200, datensatz: await kern.holen(danach.vorgang), vorgang: danach.vorgang, fehler: null };
+      }
       if (nebenAblauf.has(ziel) && ziel !== abgelehnt?.id && !satz) return { status: 400, datensatz: null, vorgang, fehler: `Für „${nameVon(ziel)}“ fehlt der Grund.` };
-      await ablage.schreiben({ ...da, stufe: ziel, grund: nebenAblauf.has(ziel) ? satz : null });
+      await ablage.schreiben(inStufe(da, { ...da, stufe: ziel, grund: nebenAblauf.has(ziel) ? satz : null }));
       await melde(vorgang, "verschoben", wer, { von: aktuell, nach: ziel, ...(satz ? { grund: satz } : {}) });
       return { status: 200, datensatz: await kern.holen(vorgang), vorgang, fehler: null };
     },
@@ -736,7 +826,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       return anhang;
     },
 
-    async anhaengen(vorgang, { name, typ, inhalt, art = null, felder = [] }, von, { sieht = () => true, aendert = () => true } = {}) {
+    async anhaengen(vorgang, { name, typ, inhalt, art = null, felder = [], fuerAlle = false }, von, { sieht = () => true, aendert = () => true } = {}) {
       // Nennt der Plan Anhänge (Fotos, Frachtbrief), kommen sie auch dazu, während entschieden wird: wer entscheidet, stützt
       // sich darauf, und eine Datei, die erst später kommt, hält niemand an (Fremdtests 13 und 14 nach K35). Sonst nicht.
       const planAnhaenge = formular.anhaenge ?? [];
@@ -751,8 +841,10 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       const sauber = (gewollt && !roh.toLowerCase().startsWith(`${gewollt.bezeichnung.toLowerCase()}:`) ? `${gewollt.bezeichnung}: ${roh}` : roh).slice(0, 200);
       // Ein Anhang, dessen Art oder Name ein eingeschränktes Feld nennt („Kostenvoranschlag“), oder der in einer Stufe mit
       // eingeschränkter Sicht dazukommt, ist nur für den, der das Feld sieht (K37, Fremdtest 12 nach K36, Runde 4).
-      const nur_fuer = anhangBezug(roh, typ, { art: gewollt, felder, sieht });
+      const nur_fuer = anhangBezug(roh, typ, { art: gewollt, felder, sieht, fuerAlle });
       const anhang = await ablage.anhaengen({ vorgang: vorgang.id, name: sauber, typ, inhalt, von: von || "unbekannt", nur_fuer });
+      // Fehlte nach dem Ja nur noch dieser Anhang (Pflicht „vor der Entscheidung“), geht der Vorgang jetzt weiter.
+      if (vorgang.status === "angabe fehlt") await nachgetragen(vorgang);
       return { status: 201, anhang: { ...anhang, nur_fuer: bezeichnungen(anhang.nur_fuer) }, fehler: null };
     },
 

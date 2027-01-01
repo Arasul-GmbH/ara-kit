@@ -70,7 +70,7 @@ import { datensatz as datensatzKern } from "./kern/datensatz.mjs";
 import { blatt } from "./kern/blatt.mjs";
 import { FELDLISTEN } from "./kern/feldlisten.mjs";
 import { STUFEN, jeStufe } from "./kern/stufen.mjs";
-import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
+import { angabenQuelle, suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern, vorgangsMerker } from "./kern/vorgaenge.mjs";
 import { istEilig } from "./kern/eilfall.mjs";
 import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, ERSTER_FLOW, FRIST, KLAEREN_AN, KLAERUNG, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
@@ -123,13 +123,25 @@ const { db, angewandt, stand } = await oeffnen({ adresse, datei: join(DATEN, "{{
 // seine Liste. Die Vorlage sieht alle Vorgänge, also findet jeder alle. Ein Muster mit eigener Liste
 // hängt seine Quelle an (`suchquellen.push`); eines, das die Liste enger zieht, ersetzt diese Zeile.
 const suchquellen = [vorgangsQuelle(() => vorgangsAblage(db))];
+// Wer welches Feld sieht (kern/sicht.mjs, aus dem Plan); Muster 7 sagt dazu, wer seine Akte über die Zuordnung sieht.
+const sichtVon = (wer) => feldSicht(wer, { entscheider: ENTSCHEIDER });
+// Dazu die Angaben aus dem Formular: „3. OG links“, „Notfall“, eine Patientennummer. Nur Felder, die der Suchende sieht.
+suchquellen.push(angabenQuelle({
+  vorgaenge: () => vorgangsAblage(db),
+  datensaetze: () => datensatzAblage(db),
+  felder: FORMULAR.felder,
+  sichtVon: (wer) => sichtVon(wer),
+}));
 // Das Board: die Stände aus dem Plan (kern/stufen.mjs), und je Stufe, die nach der ersten entscheidet, eine Spalte gleich
 // hinter der Freigabe. Ein Zwilling (eilig, nach der Klärung) steht in der Spalte seines Flows.
 const ZWILLINGE = Object.fromEntries([
   ...Object.entries(EILIG ?? {}).map(([flow, e]) => [e.flow, flow]),
   ...Object.entries(KLAERUNG ?? {}).map(([flow, zwilling]) => [zwilling, flow]),
 ]);
-const BOARD = jeStufe(STUFEN, { namen: NAMEN, erster: ERSTER_FLOW, zwillinge: ZWILLINGE });
+// Worauf eine Entscheidung wartet, wenn es beim Einreichen noch fehlen darf: dafür gibt es die Spalte „Wartet auf …“.
+const aufEntscheidung = new Set(Object.values(WARTET_AUF ?? {}).flat());
+const NACHTRAG = [...FORMULAR.felder.filter((f) => !f.nachNein && (f.vorEntscheidung || (aufEntscheidung.has(f.name) && !f.pflicht))), ...(FORMULAR.anhaenge ?? []).filter((a) => a.vorEntscheidung)].map((f) => f.bezeichnung || f.name);
+const BOARD = jeStufe(STUFEN, { namen: NAMEN, erster: ERSTER_FLOW, zwillinge: ZWILLINGE, nachtrag: NACHTRAG });
 // Die Begründung zu einem Ausgang (Kontrakt 17) steht danach am Vorgang, als Notiz dessen, der entschieden hat: dort liest
 // sie, wer in der nächsten Stufe entscheidet (Fremdtest 11 nach K35: „Worauf es sich stützt: die Begründung von Frau Brückner“).
 // Ebenso die Begründung eines Neins, an jeder Stufe: wer klärt oder nachverhandelt, liest sie unter „Notizen“ (Fremdtests
@@ -157,7 +169,8 @@ mitschreiber.push(async ({ vorgang, was, wer, angaben }) => {
     if (letzte && letzte.von === (wer || "unbekannt") && String(letzte.text ?? "").endsWith(`Begründung: ${angaben.begruendung}`.slice(0, 2000)) && /^(.*: )?„/.test(String(letzte.text ?? ""))) return;
   }
   const gespeichert = (await datensatzAblage(db).eines(vorgang.id))?.angaben ?? {};
-  const nur_fuer = [...new Set([...BEZUG.felderDesTextes(angaben.flow ?? vorgang.flow, angaben.begruendung), ...erwaehnteFelder(text, { felder: FORMULAR.felder, sicht: SICHT, angaben: gespeichert })])];
+  // Nur, was der Mensch schrieb: der Name des Ausgangs („Gutschrift“) verbirgt keine Begründung (Fremdtests 11, 14 und 15 nach K38).
+  const nur_fuer = [...new Set([...BEZUG.felderDesTextes(angaben.flow ?? vorgang.flow, angaben.begruendung), ...erwaehnteFelder(angaben.begruendung, { felder: FORMULAR.felder, sicht: SICHT, angaben: gespeichert })])];
   await datensatzAblage(db).notieren({ vorgang: vorgang.id, von: wer || "unbekannt", text, nur_fuer });
 });
 // Was nach dem Ja einer Stufe kommt (kern/weiter.mjs), mit den Angaben aus dem Formular „Neu“, und
@@ -194,6 +207,8 @@ const wartetAufAngaben = async (vorgang, nach) => {
   const ausgang = nach ? vorgang?.ausgaenge?.[nach] : null;
   return [...new Set([...(WARTET_AUF[stelle] ?? []), ...(ausgang ? WARTET_AUF[`${stelle}:${ausgang}`] ?? [] : [])])].filter((name) => leer(angaben[name])).map((name) => FORMULAR.felder.find((f) => f.name === name)?.bezeichnung ?? name);
 };
+const vorEntscheidungFehlt = (vorgang) => datensatzFall.vorEntscheidungFehlt(vorgang);
+const nachNeinFelder = (vorgang) => datensatzFall.nachNeinFelder(vorgang);
 // Ein Merker für jeden Kern dieser App, auch wenn ein Muster ihn je Anfrage baut.
 const merker = vorgangsMerker();
 const vorgangsKern = kern({
@@ -207,6 +222,9 @@ const vorgangsKern = kern({
   beiNein: BEI_NEIN,
   vollstaendig: pflichtfelderDa,
   wartetAuf: wartetAufAngaben,
+  // Was der Plan vor der Entscheidung verlangt, und was nach einem Nein einzutragen ist, in Worten (kern/datensatz.mjs).
+  vorEntscheidung: vorEntscheidungFehlt,
+  nachNeinFelder,
   namen: NAMEN,
   // Kontrakt 16: die Ausgänge der Weichen, wer je Stufe entscheidet, und der Zwilling für eilige Fälle.
   ausgaenge: AUSGAENGE,
@@ -231,13 +249,16 @@ const vorgangsKern = kern({
 // Die Fach-App: Stufen, Auswahl, Positionen, Fälligkeit, Notizen und Anhänge je Vorgang. In die
 // Freigabe ziehen heißt einreichen, über den Kern der Vorgänge. `sicht` gibt die Vorgänge, die der
 // Fragende sieht; die Vorlage sieht alle, ein Muster mit eigener Sicht setzt sie hier ein.
+const datensatzFall = datensatzKern({ ablage: datensatzAblage(db), stufen: BOARD, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id), klaerungsFlows: Object.values(KLAERUNG ?? {}), wartetAuf: Object.values(WARTET_AUF ?? {}).flat(), ausgaenge: AUSGAENGE, bezug: BEZUG, eingeschraenkt: SICHT, stufenBei, nachNein: NACH_NEIN, klaerungAblehnbar: true });
 const datensaetze = datensatzWege({
-  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: BOARD, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id), klaerungsFlows: Object.values(KLAERUNG ?? {}), wartetAuf: Object.values(WARTET_AUF ?? {}).flat(), ausgaenge: AUSGAENGE, bezug: BEZUG, eingeschraenkt: SICHT, stufenBei, nachNein: NACH_NEIN }),
+  kern: datensatzFall,
   sicht: () => vorgangsAblage(db),
   einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),
+  // Aus der Klärung nach einem Nein nach „Abgelehnt“, mit Grund.
+  ablehnen: (anfrage, id, wer, grund) => vorgangsKern.klaerungAblehnen(id, { wer, grund }),
   von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,
   // Wer welches Feld sieht und ändert (kern/sicht.mjs, aus dem Plan): wer es ist, sagen die Kopfzeilen des Geräts.
-  felder: (anfrage) => feldSicht(geraet.angemeldet(anfrage.headers), { entscheider: ENTSCHEIDER }),
+  felder: (anfrage) => sichtVon(geraet.angemeldet(anfrage.headers)),
   // Bevor jemand an einem wartenden Vorgang etwas ändert, der Stand vom Gerät (Fremdtest 11 nach K37, Runde 3).
   aktuell: (id) => vorgangsKern.aktuell(id),
 });
