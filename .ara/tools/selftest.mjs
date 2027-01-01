@@ -18941,8 +18941,10 @@ const FACH_APP_LADESATZ = {
  * fragt; ohne den Satz dazu ging die Sicht je Feld in allen drei Fremdtests nach K34 verloren.
  * Seit 0.115.0 20.400: die Frage, ob Inhalte an einen KI-Anbieter gehen dürfen, und was ohne KI gilt, kosten
  * rund 380 Tokens, und der Satz stand schon bei 19.996. Ohne sie gehen Inhalte hinaus, die niemand freigab.
+ * Seit 0.125.0 20.600: „vor der Entscheidung“, die Frist je Spalte und „die Zugeordneten“ (K52) kosten rund 120 Tokens, und der
+ * englische Satz stand bei 20.398. Ohne sie fehlt der Kostenvoranschlag wieder, und nach der Entscheidung hat kein Fall eine Frist.
  */
-const FACH_APP_GRENZE = 20400;
+const FACH_APP_GRENZE = 20600;
 
 check("Der Ladesatz von /app fuer eine Fach-App bleibt unter 19.000 Tokens, in beiden Sprachen", () => {
   // Bis 0.36.0 las /app fuer eine Fach-App rund 31.000 Tokens, davon ein

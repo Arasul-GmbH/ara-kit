@@ -47,7 +47,7 @@ One row per page. Nothing here is guessed: what was not answered stands under As
 
 ## Fields per form
 
-One row per field. Required: yes, no, "bei <value>", "nach Nein" (a second amount after a no) or "nachtragen" (only arises after the
+One row per field. Required: yes, no, "bei <value>", "nach Nein" (a second amount after a no), "vor der Entscheidung" (submitted without it, after the yes it goes on only with it) or "nachtragen" (only arises after the
 approval, say a new estimate); "nachtragen bei <outcome>" when the field exists on one way only (say the credit note bei Kulanz). Check rule: "höchstens 12 Zeichen", "zwischen 1 und 100",
 "nicht negativ", "größer als 0"; a choice: "eins aus: A, B, C".
 
@@ -56,12 +56,12 @@ approval, say a new estimate); "nachtragen bei <outcome>" when the field exists 
 
 ## States on the board
 
-One row per column of the board, in the order of the process: state, kind, what happens there.
+One row per column of the board, in the order of the process. "Deadline": by when a case should have left the column.
 Kind: "start", "approval" (exactly one), "after", "aside" or "rejected" (exactly one). The kit
 writes the board from it.
 
-| State | Kind | What happens there |
-| --- | --- | --- |
+| State | Kind | What happens there | Who drags here | Only when entered | Deadline |
+| --- | --- | --- | --- | --- | --- |
 
 ## Buttons per role
 

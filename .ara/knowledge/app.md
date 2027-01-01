@@ -88,7 +88,7 @@ was guessed.
    where the sidebar leads.
 2. **Fields per form.** Per form, per field: the label as the human knows it, the type (text,
    long text, number, amount, date, yes/no, choice, e-mail, phone; a file is an attachment, type "Anhang", required if nobody decides without it), required or optional, an example value, the check rule
-   (range, format, "end not before start"; quote a choice value containing "or"). A second amount after a no: requirement "nach Nein". A field on one way only: "nachtragen bei <outcome>"; pulling per way: "Objektleitung bei Nachreinigung; Buchhaltung bei Gutschrift". Which fields the approver sees, and which the
+   (range, format, "end not before start"; quote a choice value containing "or"). A second amount after a no: requirement "nach Nein". What must be there before it goes on after the yes (estimate, quote), attachments too: "vor der Entscheidung". A field on one way only: "nachtragen bei <outcome>"; pulling per way: "Objektleitung bei Nachreinigung; Buchhaltung bei Gutschrift". Which fields the approver sees, and which the
    submitter may no longer change after sending. The first form becomes the app's form "Neu" at
    `--plan-aktiv`; `--build` holds both together.
 3. **Buttons per role.** A grid of role by page: which button is there, what it does, what state
@@ -102,8 +102,8 @@ was guessed.
 
 Also from the sheet: **States on the board** (one row per column; `--plan-aktiv` writes
 `kern/stufen.mjs`; per column after the decision ask **who drags a case there** and **what must be
-entered first**) and **Visibility per field** (who sees and enters which field, accounts per
-role; the backend filters, `kern/sicht.mjs`, reasons, notes and attachments about such a field too,
+entered first** and **by when it should move on**, column "Deadline") and **Visibility per field** (who sees and enters which field, accounts per
+role, with files per house also "die Zugeordneten"; the backend filters, `kern/sicht.mjs`, reasons, notes and attachments about such a field too,
 `kern/bezug.mjs`). Ask it when an amount or a health detail is in the form.
 
 ### Three questions every app gets
