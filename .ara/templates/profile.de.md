@@ -22,6 +22,7 @@ first_device:             # Modell des ersten Geräts, leer wenn keins ansteht
 first_device_state:       # present | ordered | none
 users:                    # wie viele Menschen mit Arasul arbeiten werden, dich mitgezählt; entscheidet die Stufe des Abos
 first_app:                # ein Satz: was die erste App tun soll
+defaults:                 # Vorgaben, die niemand gewählt hat, kommagetrennt; /init fragt nach ihnen
 created:
 ---
 

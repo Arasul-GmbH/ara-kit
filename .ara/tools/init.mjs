@@ -215,7 +215,7 @@ function fillFrontmatter(template, values) {
 }
 
 /** Ersetzt je Abschnitt den Hinweiskommentar der Vorlage durch die Prosa. */
-function fillSections(body, prose) {
+function fillSections(body, prose, lang) {
   const parts = body.split(/^(?=## )/m);
   const out = [];
   for (const part of parts) {
@@ -227,7 +227,7 @@ function fillSections(body, prose) {
       continue;
     }
     const text = (prose[section[1]] || "").trim();
-    out.push(`## ${heading}\n\n${text || t("Still open.", "Noch offen.")}`);
+    out.push(`## ${heading}\n\n${text || t("Still open.", "Noch offen.", lang)}`);
   }
   return out.join("\n\n") + "\n";
 }
@@ -264,6 +264,9 @@ function readAnswers(path) {
   return answers;
 }
 
+/** Die Vorgaben für ein Feld, das die Antwortdatei leer lässt. */
+const DEFAULTS = Object.freeze({ detail_level: "medium", security_level: "standard", secrets_store: "env", browser: "yes" });
+
 function apply(answers) {
   if (existsSync(PROFILE) && !arg.force) {
     fail(
@@ -278,15 +281,17 @@ function apply(answers) {
   mkdirSync(BUSINESS, { recursive: true });
   const probe = environment(answers.language || language());
 
+  // Was die Antwortdatei leer lässt und ein Befehl trotzdem braucht, bekommt eine Vorgabe. Sie steht im Profil unter `defaults`, zählt
+  // nicht als gesetzt, und der Abschluss nennt sie (fünf Protokolle der Fremdtests nach K38: „still gefüllt“). Ob schon ein Gerät da
+  // ist, hat ohne Antwort niemand gesagt: das Feld bleibt leer.
+  const defaults = Object.entries(DEFAULTS).filter(([key]) => !answers[key]);
+
   const values = {
     ...answers,
+    ...Object.fromEntries(defaults),
     flash_host: probe.flash,
     language: answers.language || language(),
-    detail_level: answers.detail_level || "medium",
-    security_level: answers.security_level || "standard",
-    secrets_store: answers.secrets_store || "env",
-    browser: answers.browser || "yes",
-    first_device_state: answers.first_device_state || (answers.first_device ? "present" : "none"),
+    defaults: defaults.map(([key]) => key).join(", "),
     created: today(),
   };
   if (answers.role === "company") {
@@ -306,7 +311,7 @@ function apply(answers) {
     );
   writeFileSync(
     PROFILE,
-    profile.head + fillSections(profile.body, { ...answers, deviations, environment: probe.text })
+    profile.head + fillSections(profile.body, { ...answers, deviations, environment: probe.text }, values.language)
   );
 
   const written = ["business/profile.md"];
@@ -353,14 +358,15 @@ const OTHER_BRANCH = Object.freeze({ company: ["invoice", "invoice_tool"] });
  *
  * `versioned` sagt, welche der vier eigenen Ordner dieser Klon mit Absicht
  * verfolgt. Leer heisst: keinen, und das ist der Normalfall. Wer es als Luecke
- * zaehlt, meldet jedem Partner dauerhaft eine, die keine ist.
+ * zaehlt, meldet jedem Partner dauerhaft eine, die keine ist. `defaults` nennt die
+ * Vorgaben, die niemand gewählt hat; leer heisst, es gibt keine.
  */
-const NOT_A_GAP = Object.freeze(["versioned"]);
+const NOT_A_GAP = Object.freeze(["versioned", "defaults"]);
 
 function status() {
   const profile = readFrontmatter(PROFILE);
   if (!profile.exists) {
-    return { exists: false, role: null, set: [], missing: [], consequences: [] };
+    return { exists: false, role: null, set: [], missing: [], defaults: [], consequences: [] };
   }
   const company = readFrontmatter(COMPANY);
   const role = profile.fields.role;
@@ -369,7 +375,8 @@ function status() {
   // unter.
   const foreign = OTHER_BRANCH[role] || [];
   const own = Object.entries(profile.fields).filter(([k]) => !foreign.includes(k));
-  const set = own.filter(([, v]) => v).map(([k]) => k);
+  const defaults = String(profile.fields.defaults ?? "").split(",").map((k) => k.trim()).filter((k) => profile.fields[k]);
+  const set = own.filter(([k, v]) => v && k !== "defaults" && !defaults.includes(k)).map(([k]) => k);
   const missing = own.filter(([k, v]) => !v && !NOT_A_GAP.includes(k)).map(([k]) => k);
   const consequences = (CONSEQUENCES[role] || [])
     .filter(([key, where]) => !(where === "company" ? company.fields : profile.fields)[key])
@@ -384,7 +391,7 @@ function status() {
       ),
     });
   }
-  return { exists: true, role, name: profile.fields.name, set, missing, consequences, company: company.exists };
+  return { exists: true, role, name: profile.fields.name, set, missing, defaults: defaults.map((k) => ({ key: k, value: profile.fields[k] })), consequences, company: company.exists };
 }
 
 /**
@@ -597,6 +604,12 @@ function printGaps(lage) {
         `${lage.set.length} Felder gesetzt, ${lage.missing.length} leer`
     ) +
       (lage.missing.length ? ` (${lage.missing.join(", ")})` : "") +
+      (lage.defaults.length
+        ? t(
+            `, ${lage.defaults.length} on a default nobody chose: ${lage.defaults.map((d) => `${d.key} ${d.value}`).join(", ")}. Say what should hold, then take the field out of "defaults" in business/profile.md`,
+            `, ${lage.defaults.length} mit einer Vorgabe, die niemand gewählt hat: ${lage.defaults.map((d) => `${d.key} ${d.value}`).join(", ")}. Sag, was gelten soll, dann nimm das Feld in business/profile.md aus „defaults“`
+          )
+        : "") +
       "."
   );
 }

@@ -215,7 +215,7 @@ import { contractRows, fillPath, listOf, routeRows, shareWays } from "./lib/admi
 import { kontenMitZugang, kreisHinweis, nutztFreigaben } from "./lib/kreis.mjs";
 import { addPatterns, wirablePatterns, wiringLines } from "./lib/wiring.mjs";
 import { AKTE_DATEIEN, akteAusText, akteSchreiben, nenne, parseAkte } from "./lib/akte.mjs";
-import { appSicht, appStaende, SICHT_DATEI, SICHT_KOPF, sichtAbweichungen, sichtAusPlan, sichtSchreiben, STAENDE_KOPF, staendeAbweichungen, staendeAusPlan, staendeSchreiben, STUFEN_DATEI, neinWege } from "./lib/planteile.mjs";
+import { appSicht, appStaende, SICHT_DATEI, SICHT_KOPF, sichtAbweichungen, sichtAusPlan, sichtSchreiben, STAENDE_KOPF, staendeAbweichungen, staendeAusPlan, staendeSchreiben, STUFEN_DATEI, neinWege, ohneZugangAusText } from "./lib/planteile.mjs";
 import { appFormular, AUSWAHL_DATEI, auswahlIstBeispiel, auswahlSchreiben, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI, parseAuswahl } from "./lib/formular.mjs";
 import { beiNeinArt, checkSheet, deriveApp, findSheet, firstClause, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
 import { entscheiderFunde, flowDerStufeIn, kontenInPlan, kontenZuordnen, planEntscheider } from "./lib/entscheider.mjs";
@@ -1129,7 +1129,7 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
       .replace(/^name:\s*\S+/m, `name: ${name}`)
       .replace(/^# (?:Bedingung|Zeitpunkt|Zweig|Ausgang): .*\n/gm, "")
       .replace(/^---\n/, `---\n# Eilig: ${eil.wort}. Zwilling von ${flow} mit der Frist ${eil.minuten} Minuten: die App startet ihn statt ${flow}, wenn eine Angabe des Falls „${eil.wort}“ ist (EILIG in backend/kern/weiter.mjs).\n`)
-      .replace(/^beschreibung: (.*)$/m, (_, b) => `beschreibung: ${JSON.stringify(`${b.replace(/^"|"$/g, "").replace(/[.\s]+$/, "")}. Eilig („${eil.wort}“): mit kürzerer Frist.`)}`);
+      .replace(/^beschreibung: (.*)$/m, (_, b) => `beschreibung: ${JSON.stringify(`${b.replace(/^"|"$/g, "").replace(/[.\s]+$/, "")}. Für eilige Fälle (${eil.wort}), mit kürzerer Frist.`)}`);
     writeFileSync(join(dir, "flows", `${name}.md`), text);
     eilZeilen.push(`  ${flow}: { flow: ${JSON.stringify(name)}, wort: ${JSON.stringify(eil.wort)} },`);
     zwillinge.push(name);
@@ -1228,7 +1228,7 @@ function readmeAusprobieren(name, fields, blatt = null) {
         `${7 + i}. Die Stufe „${e.stufe}“ kommt ${onlyWhen(e.bedingung, { de: true })}. Einen solchen Fall anlegen und sehen, dass sie danach kommt (die Karte rückt in die Spalte „${e.stufe}“), und einen anderen, bei dem sie nicht kommt. Entsteht der Wert erst später, ihn am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird.`
     ),
     "",
-    "Ohne Gerät, nur Formular und Board: in `backend/` `PORT=8080 node server.mjs`, in `frontend/` `npm install` und `npm run dev`. Ohne Gerät gibt es keine Anmeldung und keine Freigabe: ein Vorgang, den man in die Freigabe zieht, bleibt im Entwurf, und der Satz daran sagt warum. Mit Muster 7 legt ohne Gerät niemand eine Akte an, also auch keinen Vorgang.",
+    "Ohne Gerät, nur Formular und Board: in `backend/` `PORT=8080 node server.mjs`, in `frontend/` `npm install` und `npm run dev`. Ohne Gerät gibt es keine Anmeldung und keine Freigabe: ein Vorgang, den man in die Freigabe zieht, bleibt im Entwurf, und der Satz daran sagt warum.",
   ].join("\n");
 }
 
@@ -1523,6 +1523,7 @@ function readmeSichtSchreiben(app) {
     const w = sicht?.rollen?.[rolle];
     if (!w) return `${rolle} (Konten noch offen: bis der Plan sie nennt, gehört niemand dazu)`;
     if (w.alle) return `${rolle} (jeder mit Zugang)`;
+    if (w.zugeordnet) return `${rolle} (wer den Fall sieht, weil er unter „${wort.mehrzahl}“ zugeordnet ist)`;
     if (w.rolle) return `${rolle} (die Administratoren)`;
     if (w.stufe) return `${rolle} (wer „${namen[w.stufe] ?? w.stufe}“ entscheidet${entscheider[w.stufe]?.konten ? `: ${entscheider[w.stufe].konten.join(", ")}` : ""})`;
     return `${rolle} (${(w.konten ?? []).join(", ")})`;
@@ -1545,6 +1546,15 @@ function readmeSichtSchreiben(app) {
   })();
   const stufenKonten = [...new Set(Object.values(entscheider).flatMap((e) => e?.konten ?? []))];
   const zeilen = [];
+  // Wer laut Plan nichts in der App sieht, bekommt sie nicht: das hält allein die Freigabe am Gerät (Fremdtests 13 und 15 nach K38).
+  const ordner = join(app.dir, "plans", "aktiv");
+  const plan = existsSync(ordner) ? readdirSync(ordner).filter((f) => f.endsWith(".md")).sort().map((f) => readFileSync(join(ordner, f), "utf8")).join("\n") : "";
+  const ohne = ohneZugangAusText(plan);
+  zeilen.push(
+    ohne.length
+      ? `- **Wer die App nicht bekommt**: ${ohne.join(", ")}. Der Plan sagt, dass sie darin nichts sehen. Das hält allein die Freigabe am Gerät: gibt der Administrator ihnen die App trotzdem frei, sehen sie jeden Vorgang und jedes nicht eingeschränkte Feld.`
+      : "- **Wer die App nicht bekommt**: jeder, der keinen Vorgang sehen soll. Das hält allein die Freigabe am Gerät: wem der Administrator die App freigibt, der sieht, was hier darunter steht."
+  );
   if (mitAkten) {
     const alle = (sicht?.alleAkten ?? []).map(konten);
     zeilen.push(
@@ -1575,27 +1585,38 @@ function readmeSichtSchreiben(app) {
     const erste = staende.ablauf[freigabeIndex]?.name;
     const spaeter = Object.entries(namen).filter(([flow, n]) => n !== erste && !/_eilig$|_klaerung$/.test(flow)).map(([, n]) => n);
     if (spaeter.length && freigabeIndex >= 0) spalten.splice(freigabeIndex + 1, 0, ...spaeter);
+    // Die Spalte „Wartet auf …“, die die App selbst setzt (`jeStufe` in kern/stufen.mjs, `NACHTRAG` in server.mjs).
+    const aufEntscheidung = new Set(Object.values(weiterBlock(app.dir, "WARTET_AUF")).flat());
+    const wartet = /\bnachtrag: NACHTRAG\b/.test(server)
+      ? [...(formular?.felder ?? []).filter((f) => !f.nachNein && (f.vorEntscheidung || (aufEntscheidung.has(f.name) && !f.pflicht))), ...(formular?.anhaenge ?? []).filter((a) => a.vorEntscheidung)].map((f) => f.bezeichnung || f.name)
+      : [];
+    const wartetSpalte = wartet.length === 1 ? `Wartet auf ${wartet[0]}` : "Wartet auf Nachtrag";
+    if (wartet.length && freigabeIndex >= 0) spalten.splice(freigabeIndex + 1, 0, wartetSpalte);
     // Nach der Entscheidung geht eine Karte Spalte für Spalte vorwärts, eine Spalte eines anderen Ausgangs lässt sie aus.
-    zeilen.push(`- **Board**: ${spalten.map((s) => `„${s}“`).join(", ")}${staende.aus.length ? `, daneben ${staende.aus.map((s) => `„${s.name}“`).join(", ")}` : ""}.${spaeter.length ? ` Entscheidet nach „${erste}“ noch ${spaeter.map((s) => `„${s}“`).join(" oder ")}, steht die Karte in deren Spalte, solange dort entschieden wird.` : ""} Nach der Entscheidung zieht man eine Karte Spalte für Spalte weiter (zurück in jede frühere); eine Spalte, die einen anderen Ausgang nennt, lässt sie aus.`);
+    zeilen.push(`- **Board**: ${spalten.map((s) => `„${s}“`).join(", ")}${staende.aus.length ? `, daneben ${staende.aus.map((s) => `„${s.name}“`).join(", ")}` : ""}.${spaeter.length ? ` Entscheidet nach „${erste}“ noch ${spaeter.map((s) => `„${s}“`).join(" oder ")}, steht die Karte in deren Spalte, solange dort entschieden wird.` : ""}${wartet.length ? ` Hat „${erste}“ entschieden und fehlt noch ${wartet.map((x) => `„${x}“`).join(" oder ")}, steht sie unter „${wartetSpalte}“, bis es nachgetragen ist.` : ""} Nach der Entscheidung zieht man eine Karte Spalte für Spalte weiter (zurück in jede frühere); eine Spalte, die einen anderen Ausgang nennt, lässt sie aus.`);
     for (const s of [...staende.ablauf, ...staende.aus]) {
       const teile = [];
       if (s.ziehenBei && Object.keys(s.ziehenBei).length) {
         teile.push(`dorthin zieht ${Object.entries(s.ziehenBei).map(([weg, rollen]) => `bei „${weg}“ nur ${rollen.map(konten).join("; ")}`).join(", ")}${s.ziehen?.some((r) => !Object.values(s.ziehenBei).flat().includes(r)) ? `, sonst ${s.ziehen.filter((r) => !Object.values(s.ziehenBei).flat().includes(r)).map(konten).join("; ")}` : ""}`);
       } else if (s.ziehen?.length) teile.push(`dorthin zieht nur ${s.ziehen.map(konten).join("; ")}`);
       if (s.erstWenn?.length) teile.push(`erst, wenn eingetragen ist: ${s.erstWenn.map((n) => `${formular?.felder?.find((f) => f.name === n)?.bezeichnung ?? n}${formular?.felder?.find((f) => f.name === n)?.nurWeg ? ` (nur bei „${formular.felder.find((f) => f.name === n).nurWeg}“)` : ""}`).join(", ")}`);
-      if (s.klaerung) teile.push("dort steht ein Fall nach einem Nein, mit dem Satz dazu, auch während die frühere Stufe noch einmal entscheidet");
+      if (s.frist) teile.push(`von dort soll ein Fall ${s.frist.arbeitstage === 0 ? "am selben Arbeitstag" : s.frist.arbeitstage ? `nach ${s.frist.arbeitstage} ${s.frist.arbeitstage === 1 ? "Arbeitstag" : "Arbeitstagen"}` : `nach ${s.frist.minuten % 1440 === 0 ? `${s.frist.minuten / 1440} ${s.frist.minuten === 1440 ? "Tag" : "Tagen"}` : s.frist.minuten % 60 === 0 ? `${s.frist.minuten / 60} ${s.frist.minuten === 60 ? "Stunde" : "Stunden"}` : `${s.frist.minuten} Minuten`}`} weiter sein, sonst steht „überfällig“ an der Karte`);
+      if (s.klaerung) teile.push(`dort steht ein Fall nach einem Nein, mit dem Satz dazu, auch während die frühere Stufe noch einmal entscheidet${/klaerungAblehnbar:\s*true/.test(server) && staende.aus.some((x) => x.abgelehnt) ? `; geht es nicht weiter, zieht ihn mit einem Grund nach „${staende.aus.find((x) => x.abgelehnt).name}“, wer den Wert nach dem Nein einträgt (gibt es keinen: wer einreichte) oder eine Stufe entscheidet` : ""}`);
       // Ein abgelehnter Fall lässt sich abschließen; das sagt die README, sonst sucht man den Schritt (Fremdtest 13 nach K36).
       if (s.abgelehnt && staende.ablauf.length) teile.push(`von dort zieht man einen Fall nach „${staende.ablauf.at(-1).name}“, wenn getan ist, was nach der Ablehnung noch zu tun ist`);
       if (teile.length) zeilen.push(`  - „${s.name}“: ${teile.join("; ")}.`);
     }
   }
+  if (staende && [...staende.ablauf, ...staende.aus].some((s) => s.erstWenn?.length)) {
+    zeilen.push("- **Nach der Entscheidung eingetragen** (was eine Spalte verlangt): das trägt ein, wer den Fall dorthin zieht, und solange der Fall davor steht, nimmt es derselbe wieder zurück.");
+  }
   if ((formular?.anhaenge ?? []).length) {
-    zeilen.push(`- **Anhänge**: ${formular.anhaenge.map((a) => `${a.bezeichnung}${a.pflicht ? " (Pflicht, bevor der Vorgang weitergeht)" : ""}`).join(", ")}. „Neu“ fragt danach, im Datensatz kommen sie unter „Anhänge“ dazu, auch während entschieden wird.`);
+    zeilen.push(`- **Anhänge**: ${formular.anhaenge.map((a) => `${a.bezeichnung}${a.pflicht ? " (Pflicht, bevor der Vorgang weitergeht)" : a.vorEntscheidung ? " (nötig vor der Entscheidung: ohne ihn geht es nach dem Ja nicht weiter)" : ""}`).join(", ")}. „Neu“ fragt danach, im Datensatz kommen sie unter „Anhänge“ dazu, auch während entschieden wird.`);
   }
   zeilen.push("- **Begründung**: was jemand zu seiner Entscheidung schreibt, steht danach am Vorgang unter „Notizen“; dort liest es, wer als Nächstes entscheidet.");
   // K37: die App schützt Begründung, Notiz und Anhang selbst, statt nur zu warnen (Fremdtests 11, 12 und 14 nach K36, Runde 4).
   if (regeln.length) {
-    zeilen.push("  Eine Begründung, eine Notiz oder ein Anhang, der sich auf ein eingeschränktes Feld bezieht, ist nur für, wer das Feld sieht, und für den, der ihn schrieb: das Backend lässt ihn für alle anderen weg. Dazu bezieht er sich, wenn er das Feld beim Namen oder seinen Betrag nennt, wenn er in einer Stufe entsteht, die über das Feld entscheidet, und von Geld spricht, oder wenn man ihn ausdrücklich so anlegt. Am Eintrag steht dann „nur für, wer … sieht“, und der Grund an der Karte verweist auf die Notiz, statt die Begründung zu nennen.");
+    zeilen.push("  Eine Begründung, eine Notiz oder ein Anhang, der sich auf ein eingeschränktes Feld bezieht, ist nur für, wer das Feld sieht, und für den, der ihn schrieb: das Backend lässt ihn für alle anderen weg. Dazu bezieht er sich, wenn er das Feld beim Namen oder seinen Betrag nennt, wenn er in einer Stufe entsteht, die über das Feld entscheidet, und von Geld spricht, oder wenn man ihn ausdrücklich so anlegt. Am Eintrag steht dann „nur für, wer … sieht“, und der Grund an der Karte verweist auf die Notiz, statt die Begründung zu nennen. Ein PDF ohne Art, das jemand anhängt, der die Beträge sieht, gilt als eines mit Beträgen; die App fragt dabei, ob es für alle ist.");
     zeilen.push("- **Klärung nach einem Nein**: ein eingeschränktes Feld trägt dort nur ein, wer es sieht und ändern darf. Gibt es einen Wert nach dem Nein, ändert sich nur er, und neu eingereicht kommt die Stufe wieder, sobald er über ihrer Schwelle liegt; sonst ändert sich kein Betrag, über den entschieden wurde, und die Stufe entscheidet auf demselben Weg noch einmal. Was erst nach der Freigabe eingetragen wird, geht in der Klärung nicht und danach nicht über den entschiedenen Betrag. Wer an einem Vorgang eine Stufe entschieden hat, entscheidet keine andere (vier Augen).");
   }
   const abschnitt = `## Wer was sieht\n\n${zeilen.join("\n")}\n`;
@@ -1641,6 +1662,9 @@ function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen
     ? ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn den Konten zuordnen, die nur ihre eigenen sehen: ohne Zuordnung legen sie keinen Vorgang an (${alleSehen.join(", ")} sehen jede, ohne zugeordnet zu sein).`
     : ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn dem Konto zuordnen, das den Fall anlegt: ohne Zuordnung legt es keinen Vorgang an.`;
   if (mitAkten) teil = teil.replace(/^(1\. .*?)$/m, (z) => `${z}${zuordnen}`);
+  // Ohne Gerät gibt es keine Anmeldung und mit Muster 7 damit keine Akte; in einer App ohne das Muster verwirrt der Satz (Fremdtest 11 nach K38).
+  teil = teil.replace(/ Mit Muster 7 legt ohne Gerät niemand eine Akte an, also auch keinen Vorgang\.| Ohne Anmeldung legt dort niemand etwas unter „[^“]+“ an, also auch keinen Vorgang\./g, "");
+  if (mitAkten) teil = teil.replace(/^(Ohne Gerät, nur Formular und Board: [^\n]*)$/m, (z) => `${z} Ohne Anmeldung legt dort niemand etwas unter „${wort.mehrzahl}“ an, also auch keinen Vorgang.`);
   // Nur was eine Entscheidung braucht (WARTET_AUF), nicht was erst zum Erledigen gehört („Erst wenn eingetragen“).
   const danach = new Set([...(staende?.ablauf ?? []), ...(staende?.aus ?? [])].flatMap((s) => s.erstWenn ?? []));
   const gewartet = new Set(Object.values(wartetAuf ?? {}).flat());
@@ -1738,8 +1762,8 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
     if (wer.length && wer.every(nurErste)) {
       fehler.push(
         t(
-          `${SICHT_KOPF.en}: "${feld.bezeichnung || name}" is required in "New", but only ${wer.join(", ")} may enter it, and they decide the first stage: they would have to submit themselves, and whoever submits never decides on the device; the deadline would only start once they had already looked at the case. If the value arises in their decision, write "nachtragen" in its "required" column; otherwise let whoever takes the case in enter it.`,
-          `${SICHT_KOPF.de}: „${feld.bezeichnung || name}“ ist in „Neu“ Pflicht, eintragen dürfen es aber nur ${wer.join(", ")}, und sie entscheiden die erste Stufe: sie müssten selbst einreichen, und wer einreicht, entscheidet am Gerät nie; die Frist begänne erst, wenn sie den Fall schon angesehen haben. Entsteht der Wert in ihrer Entscheidung, schreib in seiner Spalte „Pflicht“ „nachtragen“; sonst trägt ihn ein, wer den Fall annimmt.`
+          `${SICHT_KOPF.en}: "${feld.bezeichnung || name}" is required in "New", but only ${wer.join(", ")} may enter it, and they decide the first stage: they would have to submit themselves, and whoever submits never decides on the device; the deadline would only start once they had already looked at the case. If the value arises in their decision, write "nachtragen" in its "required" column, or "vor der Entscheidung" if nothing should be decided without it; otherwise let whoever takes the case in enter it.`,
+          `${SICHT_KOPF.de}: „${feld.bezeichnung || name}“ ist in „Neu“ Pflicht, eintragen dürfen es aber nur ${wer.join(", ")}, und sie entscheiden die erste Stufe: sie müssten selbst einreichen, und wer einreicht, entscheidet am Gerät nie; die Frist begänne erst, wenn sie den Fall schon angesehen haben. Entsteht der Wert in ihrer Entscheidung, schreib in seiner Spalte „Pflicht“ „nachtragen“, oder „vor der Entscheidung“, wenn ohne ihn nicht entschieden sein soll; sonst trägt ihn ein, wer den Fall annimmt.`
         )
       );
     }
@@ -1852,6 +1876,7 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
         );
       }
     }
+    zeilen.push(...sichtHinweise(app, { sicht, felder: felderDesPlans, server, planText }));
     const titelFeld = (formular?.felder ?? []).find((f) => f.titel || f.name === "titel");
     if (titelFeld && sicht.regeln[titelFeld.name]) {
       zeilen.push(
@@ -1866,6 +1891,65 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   }
   // Die README sagt danach, wer was sieht, aus dem, was gerade geschrieben ist (Fremdtest 12 nach K35).
   readmeSichtSchreiben(app);
+  return zeilen;
+}
+
+/**
+ * Was der Plan zulässt und einen Fall trotzdem hängen lässt oder etwas zeigt, was er verbergen will (Fremdtests 12 bis 15 nach K38):
+ * ein Betrag, an dem eine Stufe hängt und den niemand zugleich sieht und ändert; Positionen für alle neben verborgenen Beträgen;
+ * „die Zugeordneten“ ohne Muster 7; eine Adresse im Formular neben der Akte, die schon so heißt.
+ */
+function sichtHinweise(app, { sicht, felder, server, planText = "" }) {
+  const zeilen = [];
+  const ab = (r) => (r.aendern?.length ? r.aendern : r.sehen ?? []);
+  const weiterDatei = join(app.dir, "backend", "kern", "weiter.mjs");
+  const weiterText = existsSync(weiterDatei) ? readFileSync(weiterDatei, "utf8").replace(/^\s*(?:\*|\/\/).*$/gm, "") : "";
+  const flowTexte = Object.entries(sicht.regeln ?? {}).filter(([name]) => new RegExp(`\\bangaben\\.${name}\\b`).test(weiterText) || Object.values(weiterBlock(app.dir, "WARTET_AUF")).flat().includes(name));
+  for (const [name, r] of flowTexte) {
+    const feld = felder.find((f) => f.name === name);
+    if (!feld || feld.nachNein) continue;
+    const beide = ab(r).filter((rolle) => (r.sehen ?? []).includes(rolle));
+    if (beide.length) continue;
+    zeilen.push(
+      t(
+        `"${feld.bezeichnung}" decides whether a stage comes, and nobody both sees and enters it: after submitting only whoever sees it and decides a stage corrects a wrong amount, and only upwards. If ${ab(r).join(", ")} should correct it, let them see it ("${SICHT_KOPF.en}"); ask.`,
+        `An „${feld.bezeichnung}“ hängt, ob eine Stufe kommt, und niemand sieht es und trägt es ein: nach dem Einreichen berichtigt einen falschen Betrag nur, wer ihn sieht und eine Stufe entscheidet, und nur nach oben. Soll ${ab(r).join(", ")} ihn berichtigen, muss die Rolle ihn sehen („${SICHT_KOPF.de}“); frag nach.`
+      )
+    );
+  }
+  const geheim = felder.filter((f) => f.typ === "betrag" && sicht.regeln?.[f.name]);
+  const posten = felder.find((f) => f.typ === "positionen");
+  if (posten && geheim.length && !sicht.regeln?.positionen) {
+    zeilen.push(
+      t(
+        `"${posten.bezeichnung}" carries prices and a sum everybody with access reads, while ${geheim.map((f) => `"${f.bezeichnung}"`).join(", ")} is hidden. If the prices should be hidden too, "${posten.bezeichnung}" needs its row under "${SICHT_KOPF.en}".`,
+        `„${posten.bezeichnung}“ trägt Preise und eine Summe, die jeder mit Zugang liest, während ${geheim.map((f) => `„${f.bezeichnung}“`).join(", ")} verborgen ist. Sollen auch die Preise verborgen sein, braucht „${posten.bezeichnung}“ seine Zeile unter „${SICHT_KOPF.de}“.`
+      )
+    );
+  }
+  const mitAkten = /mandantenFall/.test(server);
+  // Das Haus steht als Akte am Vorgang und noch einmal als „Adresse“ im Formular (Fremdtest 12 nach K38): zweimal dasselbe tippen.
+  const roh = mitAkten ? akteAusText(planText) : null;
+  const wort = roh && roh !== "-" ? parseAkte(roh)?.wort : null;
+  const ortsAkte = wort && /haus|häus|objekt|gebäude|liegenschaft|immobilie|filiale|standort|anlage/i.test(`${wort.einzahl} ${wort.mehrzahl}`);
+  const doppelt = wort ? felder.filter((f) => f.typ === "text" && !f.nachher && (f.bezeichnung.toLowerCase() === String(wort.einzahl).toLowerCase() || (ortsAkte && /^(?:adresse|anschrift|stra(?:ß|ss)e(?: und hausnummer)?|haus|objekt|address)$/i.test(f.bezeichnung.trim())))) : [];
+  if (doppelt.length) {
+    zeilen.push(
+      t(
+        `${doppelt.map((f) => `"${f.bezeichnung}"`).join(", ")} asks what "${wort.einzahl}" already says at every case: people would type it twice. Take the field out of the plan, unless it means something else; ask.`,
+        `${doppelt.map((f) => `„${f.bezeichnung}“`).join(", ")} fragt, was „${wort.einzahl}“ an jedem Vorgang schon sagt: die Leute tippten es zweimal. Nimm das Feld aus dem Plan, außer es meint etwas anderes; frag nach.`
+      )
+    );
+  }
+  const zugeordnet = Object.entries(sicht.rollen ?? {}).filter(([, w]) => w?.zugeordnet).map(([rolle]) => rolle);
+  if (zugeordnet.length && !mitAkten) {
+    zeilen.push(
+      t(
+        `${zugeordnet.join(", ")} is "die Zugeordneten", and this app has no files with assignments (pattern 7): nobody belongs to the role until node .ara/tools/app.mjs --app ${app.name} --add-pattern clients, or accounts stand there.`,
+        `${zugeordnet.join(", ")} sind „die Zugeordneten“, und diese App kennt keine Akten mit Zuordnung (Muster 7): niemand gehört zu der Rolle, bis node .ara/tools/app.mjs --app ${app.name} --add-pattern clients gelaufen ist oder dort Konten stehen.`
+      )
+    );
+  }
   return zeilen;
 }
 

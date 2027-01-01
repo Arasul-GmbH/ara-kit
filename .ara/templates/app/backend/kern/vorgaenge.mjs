@@ -280,7 +280,7 @@ export function vorgaenge({
    * Einen Flow für einen Vorgang starten. Zurück kommt `{ lauf, fehler }` wie von `flowStarten`, oder
    * ein Satz, warum keiner startete: kein Anschluss für den Flow, oder die Regel lässt niemanden zu.
    */
-  async function starten(vorgang, gewuenscht, { ausKlaerung = false } = {}) {
+  async function starten(vorgang, gewuenscht, { ausKlaerung = false, zusatz = "" } = {}) {
     // Ein eiliger Fall läuft im Zwilling mit der kürzeren Frist, wenn es einen gibt; ein Fall zurück aus der Klärung einer
     // späteren Stufe im Zwilling mit dem Ausgang, den erst die Klärung bringt (`KLAERUNG`, Fremdtest 11 nach K35, Runde 3).
     const zwilling = eilig[gewuenscht];
@@ -295,7 +295,7 @@ export function vorgaenge({
     // wie die Anfrage selbst nennt er einen Verweis (Nummer, Einreicher), nie Titel oder Text des Vorgangs.
     const gestartet = await ziel.flowStarten(
       { ...(await argumente(vorgang)), vorgang: String(vorgang.id), von: vorgang.von },
-      { einreicher: vorgang.von === "unbekannt" ? null : vorgang.von, freigabe, titel: `${zwilling && welcher === zwilling.flow ? "Eilig: " : ""}Vorgang ${vorgang.id} von ${vorgang.von}` }
+      { einreicher: vorgang.von === "unbekannt" ? null : vorgang.von, freigabe, titel: `${zwilling && welcher === zwilling.flow ? "Eilig: " : ""}Vorgang ${vorgang.id} von ${vorgang.von}${zusatz}` }
     );
     return { ...gestartet, flow: welcher };
   }
@@ -920,6 +920,10 @@ export function vorgaenge({
       return { status: 200, vorgang: await ablage.fortschreiben(id, { ...vorgang, status: "ohne entscheidung", hinweis: fehlt }), fehler: null };
     }
 
+    // Die zweite Anfrage nach einem Nein sagt, welcher Wert jetzt zählt, beim Namen und ohne den Betrag: der Flow nennt weiter die
+    // erste Bedingung, „Reparaturkosten über 1.000 Euro“, und es geht um den Anteil (Fremdtest 15 nach K38).
+    const neue = nachEinemNein(vorgang, stammVon) ? ((await nachNeinFelder(vorgang)) ?? []) : [];
+    const zusatz = neue.length ? `, nach dem Nein: jetzt zählt ${neue.map((x) => `„${x}“`).join(" oder ")}` : "";
     // Welche Stufe zuerst entscheidet, sagt `weiter`; keine heißt: für diesen Vorgang ist keine Freigabe fällig.
     // Kommt der Vorgang aus einer Klärung (`flow` in Arbeit: die Stufe, die Nein gesagt hat), geht er wieder dorthin.
     // "weiter:<stufe>": nach einer Klärung fragt `weiter` ab der Stufe davor neu, mit den geänderten Angaben.
@@ -956,7 +960,7 @@ export function vorgaenge({
         ? await ablage.zurueckInArbeit(id, { flow: `weiter:${neuAb ?? ""}`, hinweis, fristBleibt: true })
         : await ablage.fortschreiben(id, { ...vorgang, hinweis });
     const ausKlaerung = Boolean(nachKlaerung && klaerung[nachKlaerung] && vorgang.flow === klaerung[nachKlaerung]);
-    const { lauf, fehler, regel: nachRegel, gesperrt, flow: gestartet = erster } = await starten(vorgang, erster, { ausKlaerung });
+    const { lauf, fehler, regel: nachRegel, gesperrt, flow: gestartet = erster } = await starten(vorgang, erster, { ausKlaerung, zusatz });
     if (gesperrt) {
       const satz = `${fehler} ${BLEIBT}`;
       return { status: 409, vorgang: await liegt(satz), fehler: satz };

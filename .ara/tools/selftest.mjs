@@ -21448,7 +21448,7 @@ await checkAsync("K35: Sicht je Feld und Board aus dem Plan, Nein als Ausgang an
     const als = (benutzer) => sicht.feldSicht({ benutzer }, { entscheider: ENTSCHEIDER });
     assert(JSON.stringify(als("dispo1").angaben(angaben)) === '{"kunde":"Frischmarkt"}' && als("dispo1").aendert("geschaetzter_schadenswert") && JSON.stringify(als("dispo1").verboten({ gutschrift: 1 })) === '["gutschrift"]', `die Disposition sieht den Betrag oder darf die Gutschrift eintragen: ${JSON.stringify(sicht.SICHT)}`);
     assert(JSON.stringify(als("petersen").angaben(angaben)) === JSON.stringify(angaben) && als("j.albers").aendert("gutschrift") && !als("petersen").aendert("gutschrift"), `Buchhaltung oder Prokuristin sehen und ändern nicht, was der Plan sagt: ${JSON.stringify(sicht.ROLLEN)}`);
-    assert(/felder: \(anfrage\) => feldSicht\(geraet\.angemeldet\(anfrage\.headers\)/.test(readFileSync(join(dir, "backend", "server.mjs"), "utf8")), "das Backend filtert nicht nach der Anmeldung des Geräts");
+    assert(/felder: \(anfrage\) => sichtVon\(geraet\.angemeldet\(anfrage\.headers\)\)/.test(readFileSync(join(dir, "backend", "server.mjs"), "utf8")) && /const sichtVon = \(wer\) => feldSicht\(wer, \{ entscheider: ENTSCHEIDER \}\)/.test(readFileSync(join(dir, "backend", "server.mjs"), "utf8")), "das Backend filtert nicht nach der Anmeldung des Geräts");
 
     // Der Plan ist die Quelle: eine andere Spalte im Plan hält den Bau an, bis --formular sie schreibt.
     const aktiv = join(dir, "plans", "aktiv", readdirSync(join(dir, "plans", "aktiv"))[0]);
