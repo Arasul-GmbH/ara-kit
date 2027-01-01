@@ -581,7 +581,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
         }
         neu.faellig = faellig;
       }
-      neu.stufe = stufeVon(vorgang, neu).stufe;
+      // Mit dem Grund: wer in der Klärung den neuen Wert einträgt, nimmt der Karte nicht den Satz des Neins.
+      Object.assign(neu, stufeVon(vorgang, neu));
       await ablage.schreiben(neu);
       if (nachtrag) {
         await melde(vorgang, "nachgetragen", null, { felder: Object.keys(rumpf.angaben) });

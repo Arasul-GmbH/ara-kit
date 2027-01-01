@@ -20831,7 +20831,7 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
       assert(tool("app.mjs", ["--app", labor, "--new", "--prozess", l, "--erneuern"], "", env).status === 0, "--erneuern ein zweites Mal scheitert");
     }
     plan = readFileSync(join(lDir, "plans", "offen", readdirSync(join(lDir, "plans", "offen"))[0]), "utf8");
-    assert(/Ausgänge: Labor \(Schritt 4,/.test(plan) && (plan.match(/Konten am Gerät: offen\. Frage für \/app/g) ?? []).length === 2, "der Plan nennt die Ausgänge oder die Kontofrage nicht");
+    assert(/Ausgänge: Labor \(zuerst die Stufe „[^“]+“, nur [^;]+; dann Schritt 4,/.test(plan) && (plan.match(/Konten am Gerät: offen\. Frage für \/app/g) ?? []).length === 2, "der Plan nennt die Ausgänge oder die Kontofrage nicht");
     run = planAktiv(labor, lDir, FELDER_K34_LABOR, ["brueckner", "albrecht"]);
     assert(run.status === 0 && /if \(nach === "freigabe" && ausgang === "labor" && typeof angaben\.materialkosten === "number" && angaben\.materialkosten > 40000\) return "freigabe_inhaber";/.test(run.stdout), `die Bedingung am Zweig wird nicht geschrieben: ${run.stdout}${run.stderr}`);
     assert(/Beispielfirmen der Vorlage sind aus backend\/kern\/auswahl\.mjs entfernt/.test(run.stdout), "die Beispielliste der Vorlage bleibt stehen");
@@ -21147,6 +21147,65 @@ await checkAsync("K38: Die Bedingung einer Stufe lässt sich nicht umgehen: das 
     const bezug = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "kern", "bezug.mjs")).href);
     const gelesen = bezug.bedingungenLesen('async function weiter({ nach, angaben, ausgang }) {\n  // return "nie"\n  const betrag = angaben.kleinere ?? angaben["gross"];\n  if (nach === "freigabe") {\n    if (ausgang === "gutschrift" &&\n      betrag > 3) {\n      return "freigabe_z";\n    }\n  }\n  return angaben.dach === "ja" ? "freigabe_b" : null;\n}');
     assert(JSON.stringify(gelesen) === '[{"flow":"freigabe_z","nach":"freigabe","ausgang":"gutschrift","felder":["kleinere","gross"]},{"flow":"freigabe_b","ausgang":null,"felder":["dach"]}]', `eine Bedingung von Hand wird nicht gelesen: ${JSON.stringify(gelesen)}`);
+    // (6) Dieselbe App am laufenden Backend, mit gespieltem Gerät (Fremdtest 14 nach K38, zweiter Anlauf, Runde 1): nach dem Nein zu
+    // 450 Euro geht der Fall ohne neuen Wert nicht noch einmal an die Zustimmung, und die kleinere Gutschrift ist kleiner.
+    const lauf = join(work, "lauf");
+    cpSync(join(dirVon(namen[0]), "backend"), lauf, { recursive: true });
+    cpSync(join(dirVon(namen[0]), "app.json"), join(lauf, "app.json"));
+    const laeufe = [];
+    const geraet = createServer((q, a) => {
+      q.resume().on("end", () => {
+        a.writeHead(200, { "content-type": "application/json" });
+        const flow = /^\/flows\/([^/]+)\/run/.exec(q.url)?.[1];
+        if (flow) return a.end(JSON.stringify({ run_id: laeufe.push({ run_id: laeufe.length + 1, flow, status: "wartet" }) }));
+        const nr = /^\/laeufe\/(\d+)/.exec(q.url)?.[1];
+        if (nr) return a.end(JSON.stringify({ status: laeufe[nr - 1]?.status === "wartet" ? "laeuft" : "fertig", result: "Satz." }));
+        a.end(q.url.startsWith("/freigaben") ? JSON.stringify({ freigaben: laeufe }) : "{}");
+      });
+    });
+    await new Promise((f) => geraet.listen(0, "127.0.0.1", f));
+    const frei = createServer();
+    const port = await new Promise((f) => frei.listen(0, "127.0.0.1", () => f(frei.address().port)));
+    await new Promise((f) => frei.close(f));
+    const v = JSON.parse(readFileSync(join(lauf, "arasul.json"), "utf8"));
+    Object.assign(v.umgebung, { basis: "G_BASIS", schluessel: "G_KEY" });
+    Object.assign(v, { kopf: "x-api-key", koepfe: { benutzer: "x-arasul-user", rolle: "x-arasul-role", rollen: ["admin", "user"] }, freigaben: { einreicher: true, regel: true, titel: true, rollen: ["admin"], weiche: true, stufe_entscheider: true } });
+    Object.assign(v.wege, { flow_starten: { verb: "POST", pfad: "/flows/{flow}/run" }, lauf_lesen: { verb: "GET", pfad: "/laeufe/{lauf}" }, freigaben_lesen: { verb: "GET", pfad: "/freigaben" } });
+    writeFileSync(join(lauf, "arasul.json"), JSON.stringify(v));
+    const backend = spawn(process.execPath, ["server.mjs"], { cwd: lauf, stdio: "ignore", env: { ...process.env, PORT: String(port), APP_DATEN: join(lauf, "daten"), G_BASIS: `http://127.0.0.1:${geraet.address().port}`, G_KEY: "probe" } });
+    try {
+      const als = async (wer, methode, pfad, rumpf) => {
+        const r = await fetch(`http://127.0.0.1:${port}${pfad}`, { method: methode, headers: { "x-arasul-user": wer, "x-arasul-role": "user", "content-type": "application/json" }, body: rumpf ? JSON.stringify(rumpf) : undefined });
+        return { s: r.status, j: await r.json().catch(() => null) };
+      };
+      for (let i = 0; i < 100 && !(await als("brandt", "GET", "/vorgaenge").catch(() => null)); i++) await new Promise((f) => setTimeout(f, 100));
+      const id = (await als("brandt", "POST", "/vorgaenge", { titel: "Schule Nord", text: "Flur", entwurf: true })).j.vorgang.id;
+      const einreichen = () => als("brandt", "POST", `/datensaetze/${id}/stufe`, { stufe: "freigabe" });
+      const kleinere = (wert) => als("nowak", "PUT", `/datensaetze/${id}`, { angaben: { kleinere_gutschrift: wert } });
+      const entscheide = async (x) => (Object.assign(laeufe.at(-1), x), (await als("brandt", "GET", "/vorgaenge")).j.vorgaenge.find((y) => y.id === id));
+      await als("brandt", "PUT", `/datensaetze/${id}`, { angaben: { bereich: "Flur", beanstandung: "nicht gewischt", hygienebereich: "nein" } });
+      const erst = await einreichen();
+      assert(erst.s === 200 && (await als("nowak", "PUT", `/datensaetze/${id}`, { angaben: { gutschriftbetrag: "450" } })).s === 200, `die Probe kommt nicht in die Prüfung: ${JSON.stringify(erst)}`);
+      await entscheide({ status: "genehmigt", entschieden_von: "nowak", ausgang: "gutschrift" });
+      assert(laeufe.at(-1).flow === "freigabe_zustimmung", `die Zustimmung kommt nicht: ${JSON.stringify(laeufe)}`);
+      const nein = await entscheide({ status: "abgelehnt", entschieden_von: "wolff" });
+      const ohneWert = await einreichen();
+      assert(nein.status === "in arbeit" && ohneWert.s === 409 && /Erst „Kleinere Gutschrift“/.test(ohneWert.j.fehler) && laeufe.length === 2, `nach dem Nein geht derselbe Fall noch einmal an die Zustimmung: ${JSON.stringify([nein, ohneWert])}`);
+      const staende = [(await kleinere("500")).s, (await kleinere("450")).s, (await kleinere("350")).s, (await einreichen()).s];
+      assert(JSON.stringify(staende) === "[409,409,200,200]" && laeufe.length === 3 && laeufe.at(-1).flow === "freigabe_zustimmung", `„Kleinere Gutschrift“ darf größer sein oder kommt nicht an: ${JSON.stringify(staende)}`);
+      const gelesen = (await als("brandt", "GET", `/datensaetze/${id}`)).j.datensatz.angaben;
+      assert(!Object.keys(gelesen).some((k) => k.startsWith("#")), `was beim Nein galt, steht unter den Angaben: ${JSON.stringify(gelesen)}`);
+    } finally {
+      backend.kill();
+      geraet.close();
+      geraet.closeAllConnections?.();
+    }
+    // (7) Was der Administrator liest, nennt die Schwelle, und die Zeile eines Anhangs in „Sicht je Feld“ gilt (Fremdtests 11 bis 15, Runde 1).
+    const satz = JSON.parse(readFileSync(join(dirVon(namen[0]), "app.json"), "utf8")).beschreibung;
+    assert(/bei Gutschrift, wenn die Gutschrift über 300 Euro liegt/.test(satz) && satz.length <= 200, `die Beschreibung verschweigt die Schwelle: ${satz}`);
+    const { sichtAusPlan } = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "planteile.mjs")).href);
+    const sicht = sichtAusPlan("## Sicht je Feld\n\n| Feld | Wer sieht es | Wer ändert es |\n| --- | --- | --- |\n| Kostenvoranschlag | Werkstattleitung | Werkstattleitung |\n\n- Konten der Rolle Werkstattleitung: yilmaz\n", [], [{ name: "kostenvoranschlag", bezeichnung: "Kostenvoranschlag" }]);
+    assert(JSON.stringify(sicht?.regeln?.kostenvoranschlag?.sehen) === '["Werkstattleitung"]', `der Anhang in „Sicht je Feld“ gilt nicht: ${JSON.stringify(sicht)}`);
     return "das Feld vor der Entscheidung statt des gebuchten, WARTET_AUF und Wert nach dem Nein, --build hält bei Code von Hand und beim Eilfall ohne Feld, --bedingung wählt das Feld";
   } finally {
     rmSync(work, { recursive: true, force: true });

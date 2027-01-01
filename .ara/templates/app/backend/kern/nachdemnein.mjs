@@ -1,16 +1,16 @@
 /**
  * Was nach einem Nein mit „klaeren“ gilt, wenn es einen Wert nach dem Nein gibt („Kleinere Gutschrift“, `nachNein` im
- * Formular). Die eine Stelle dafür in dieser App (K38, Fremdtest 14, dritter Anlauf der Runde 1):
+ * Formular). Die eine Stelle dafür in dieser App (K38, zweiter Anlauf, Fremdtest 14 in Runde 1):
  *
  *   - **Kleiner heißt kleiner.** Sagt die Bezeichnung des Feldes, dass der Wert kleiner ist, liegt er unter dem, zu dem die
- *     Stufe Nein sagte: nach dem Nein zu 450 Euro nahm die App „Kleinere Gutschrift: 500 Euro“ an.
+ *     Stufe Nein sagte: nach dem Nein zu 450 Euro nahm die App „Kleinere Gutschrift: 500 Euro“ an. Ein Anteil ebenso.
  *   - **Ohne neuen Wert kein neues Einreichen.** Das Blatt sagt „bei Nein verhandelt die Qualitätsleitung eine kleinere
  *     Gutschrift“: neu eingereicht ohne sie, fragte die App die Geschäftsführerin mit demselben Betrag noch einmal.
  *
  * Dafür merkt sich der Datensatz beim Nein die Stufe und die Zahlen von da an (`nein`, ablage/datensaetze.mjs).
  */
 
-const KLEINER = /(?<!\p{L})(?:kleiner|geringer|niedriger|günstiger|reduziert|gekürzt|verringert|smaller|lower|reduced)\p{L}*/iu;
+const KLEINER = /(?<!\p{L})(?:kleiner|geringer|niedriger|günstiger|reduziert|gekürzt|verringert|anteil|beteiligung|teilbetrag|smaller|lower|reduced)\p{L}*/iu;
 const ZAHLEN = new Set(["betrag", "zahl"]);
 
 export function nachDemNein({ felder = [], bezug = null, beiNein = {}, klaerung = {}, eilig = {}, ersterFlow = null, ausgaenge = {}, namen = {} } = {}) {
