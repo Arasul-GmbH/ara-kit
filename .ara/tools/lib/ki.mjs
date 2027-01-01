@@ -154,7 +154,10 @@ export function kiAnwenden(dir, planText) {
         "AI over a provider: no. If a device computes over one, the app sends it nothing, and the fields are filled in by hand.",
         "KI über einen Anbieter: nein. Rechnet ein Gerät über einen, schickt die App ihm nichts, und die Felder werden von Hand ausgefüllt."
       ),
-      "kein KI-Schritt": t("AI over a provider: the app gives no model any contents.", "KI über einen Anbieter: die App gibt keinem Modell Inhalte."),
+      "kein KI-Schritt": t(
+        "AI over a provider: no step of this app needs AI. If a device computes over one, it still writes the closing sentence of every flow.",
+        "KI über einen Anbieter: kein Schritt dieser App braucht eine KI. Rechnet ein Gerät über einen, schreibt er trotzdem den Schlusssatz jedes Flows."
+      ),
     }[plan.antwort],
   ];
 }
@@ -220,15 +223,17 @@ export function kiStellen(dir) {
 
 /**
  * Was am Paket nicht zu einem Gerät mit Anbieter passt. Lokal, ohne KI und an einem Gerät, das
- * nichts dazu sagt, hält nichts an.
+ * nichts dazu sagt, hält nichts an. „Kein KI-Schritt“ im Plan gilt nur, solange es stimmt: braucht
+ * ein Flow oder eine Quelldatei doch ein Modell, hält es an. Der Schlusssatz einer reinen Freigabe
+ * hält nicht an, `schlusssatzHinaus` nennt ihn.
  */
 export function kiFindings(contract, dir) {
   const stand = kiStand(contract);
   if (stand?.art !== "extern") return [];
-  const { flows, direkt } = kiStellen(dir);
+  const { flows, mitKi, direkt } = kiStellen(dir);
   if (!flows.length && !direkt.length) return [];
   const antwort = kiDerApp(dir);
-  if (antwort === "ja" || (antwort === "kein KI-Schritt" && !direkt.length)) return [];
+  if (antwort === "ja" || (antwort === "kein KI-Schritt" && !mitKi.length && !direkt.length)) return [];
   const wer = stand.anbieter ?? t("a provider", "einen Anbieter");
   const weg = t(
     `Ask the human, write the answer under "${KI_KOPF.en}" into the plan and run --plan-aktiv.`,
@@ -243,10 +248,12 @@ export function kiFindings(contract, dir) {
     ];
   }
   if (antwort === "kein KI-Schritt") {
+    // Die Namen stehen vorn: der kurze Bericht kürzt einen langen Befund hinten.
+    const wo = [...mitKi.map((name) => t(`flow ${name}`, `Flow ${name}`)), ...direkt].join(", ");
     return [
       t(
-        `The plan says the app gives no model any contents, but ${direkt.join(", ")} does, and this device computes over ${wer}. ${weg}`,
-        `Der Plan sagt, die App gebe keinem Modell Inhalte, aber ${direkt.join(", ")} tut es, und dieses Gerät rechnet über ${wer}. ${weg}`
+        `Needs AI, but the plan says "no AI step": ${wo}. Contents would go to ${wer}. ${weg}`,
+        `Braucht eine KI, der Plan sagt aber „kein KI-Schritt“: ${wo}. Inhalte gingen an ${wer}. ${weg}`
       ),
     ];
   }
@@ -259,6 +266,27 @@ export function kiFindings(contract, dir) {
 }
 
 /**
+ * Was an einem Gerät mit Anbieter auch ohne KI-Schritt hinausgeht, in einem Satz, oder `null`.
+ *
+ * Nachgelesen am 01.01.2027, Arasul 0.12.3: nach dem letzten Schritt schreibt das Modell den Schlusssatz
+ * jedes Flows, auch einer reinen Freigabe. Dafür bekommt es den Rumpf des Flows, die Angaben des Laufs
+ * und die Ausgaben der Schritte. Das hält nichts an, aber der Mensch soll es vorher lesen. Sagt der Plan
+ * „nein“, kommt die App gar nicht erst auf so ein Gerät.
+ */
+export function schlusssatzHinaus(contract, dir) {
+  const stand = kiStand(contract);
+  if (stand?.art !== "extern" || kiDerApp(dir) === "nein") return null;
+  const { flows, mitKi } = kiStellen(dir);
+  const ohneSchritt = flows.filter((name) => !mitKi.includes(name));
+  if (!ohneSchritt.length) return null;
+  const wer = stand.anbieter ?? t("the provider", "der Anbieter");
+  return t(
+    `Contents leave the device without an AI step too: ${ohneSchritt.join(", ")}. ${wer} writes the closing sentence from the flow's details and the results of its steps, such as who decided. Not wanted: answer "nein" in the plan.`,
+    `Auch ohne KI-Schritt geht etwas hinaus: ${ohneSchritt.join(", ")}. Den Schlusssatz schreibt ${wer} aus den Angaben und Ergebnissen des Flows, etwa wer entschieden hat. Soll das nicht sein: Antwort „nein“ im Plan.`
+  );
+}
+
+/**
  * Was man vor dem Einspielen wissen sollte und was nichts anhält. Je Satz ein Hinweis: der kurze Bericht
  * kürzt einen langen, und dann fehlte der Name des Flows.
  */
@@ -267,7 +295,7 @@ export function kiHints(contract, dir) {
   if (!stand || stand.art === "lokal") return [];
   const { flows, mitKi, direkt } = kiStellen(dir);
   if (!flows.length && !direkt.length) return [];
-  if (stand.art === "extern") return [kiSatz(stand)];
+  if (stand.art === "extern") return [kiSatz(stand), schlusssatzHinaus(contract, dir)].filter(Boolean);
   // Ein Gerät, das `flows_ohne_ki` nicht nennt, bricht ohne KI jeden Lauf ab.
   const steht = stand.flowsOhneKi ? mitKi : flows;
   const laeuft = flows.filter((name) => !steht.includes(name));

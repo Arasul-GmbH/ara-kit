@@ -55,7 +55,7 @@ import {
 import { homedir, platform, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { flowBrauchtKi, kiAnwenden, kiAusPlan, kiDerApp, kiFindings, kiHints, kiSection, kiStand, kiStellen } from "./lib/ki.mjs";
+import { flowBrauchtKi, kiAnwenden, kiAusPlan, kiDerApp, kiFindings, kiHints, kiSection, kiStand, kiStellen, schlusssatzHinaus } from "./lib/ki.mjs";
 import { kurzbericht } from "./lib/kurzbericht.mjs";
 import {
   PROBE,
@@ -108,6 +108,7 @@ import {
   hardeningPort,
   installCommand,
   COMPOSE_2,
+  needsCompose2,
   composeTooNew,
   composeTrap,
   recoveryFileFrom,
@@ -6463,6 +6464,9 @@ check("Die Antwort zum Anbieter steht im Plan, kommt in die App, und --deploy h�
     assert(/Beispiel KI.*keine Inhalte dorthin/.test(kiFindings(extern, work)[0]), "ein Nein hält das Einspielen nicht an");
     kiAnwenden(work, "## KI über einen Anbieter\n\n- Antwort: kein KI-Schritt\n");
     assert(!kiFindings(extern, work).length, "ohne KI-Schritt hält das Einspielen an");
+    // Den Schlusssatz schreibt der Anbieter auch bei einer reinen Freigabe: das hält nicht an, steht aber da.
+    assert(/hinaus: freigabe\. Den Schlusssatz schreibt Beispiel KI/.test(kiHints(extern, work)[1]), `der Schlusssatz fehlt: ${kiHints(extern, work)}`);
+    for (const art of ["lokal", "ohne", "ohneNeu"]) assert(schlusssatzHinaus(kontraktMitKi(art), work) === null, `${art}: etwas geht hinaus`);
     addPatterns(work, ["documents", "extract"], { id: "probe", name: "Probe" });
     assert(/kern\/auslesen\.mjs/.test(kiFindings(extern, work)[0]), "das Auslesen widerspricht „kein KI-Schritt“, und nichts hält an");
     // Ein Gerät von davor bricht ohne KI jeden Lauf ab, eines mit `flows_ohne_ki` nur die mit KI-Schritt.
@@ -6490,10 +6494,90 @@ check("Die Antwort zum Anbieter steht im Plan, kommt in die App, und --deploy h�
     const beide = kiHints(kontraktMitKi("ohneNeu"), work).join(" ");
     assert(/bis zum Ende laufen: freigabe\./.test(beide) && /Erst mit einer KI.*starten: lesen\./.test(beide), `beide Arten: ${beide}`);
     assert(JSON.parse(arrangementFile(appArrangement(kontraktMitKi("ohneNeu"), { kiFlows: kiStellen(work).mitKi }))).ki_flows.join() === "lesen", "die App erfährt nicht, welcher Flow eine KI braucht");
+    // „Kein KI-Schritt“, und ein Flow und eine Route brauchen doch eine: beide beim Namen, auch im kurzen Bericht.
+    const halte = kiFindings(extern, work);
+    const kurz = kurzbericht({ ergebnis: "x", halte, hinweise: kiHints(extern, work), weiter: [], ganz: "y" }).join("\n");
+    assert(halte.length === 1 && /kein KI-Schritt.*Flow lesen, backend\/kern\/auslesen\.mjs.*Beispiel KI/.test(kurz) && !/…/.test(kurz), `Plan und Flow widersprechen sich: ${kurz}`);
+    assert(/hinaus: freigabe\./.test(kurz), "ein Flow mit KI steht bei den reinen Freigaben, oder die Freigabe fehlt");
+    for (const art of ["lokal", "ohne", "ohneNeu"]) assert(!kiFindings(kontraktMitKi(art), work).length, `${art}: der Widerspruch hält an`);
+    kiAnwenden(work, "## KI über einen Anbieter\n\n- Antwort: nein\n");
+    assert(schlusssatzHinaus(extern, work) === null, "mit einem Nein geht angeblich etwas hinaus");
   } finally {
     rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
   return "ja, nein, kein KI-Schritt; unklar heißt nein; ein Gerät von davor hält nichts an";
+});
+
+await checkAsync("--deploy an einem Gerät mit Anbieter: Plan gegen Flow, der Name des Flows, und mit der passenden Antwort läuft es durch", async () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-ki-deploy-"));
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const savedState = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  const quelle = join(work, "probeapp");
+  let betrieb = "extern";
+  let pakete = 0;
+  const server = createServer((request, response) => {
+    request.resume();
+    request.on("end", () => {
+      const json = (status, body) => (response.writeHead(status, { "Content-Type": "application/json" }), response.end(JSON.stringify(body)));
+      const pfad = request.url.split("?")[0];
+      if (pfad === "/api/v1/external/contract") return json(200, { data: betrieb === "davor" ? KONTRAKT : kontraktMitKi(betrieb, KONTRAKT) });
+      if (pfad === "/api/v1/external/apps" && request.method === "POST") return (pakete += 1), json(201, { data: { app_id: "probeapp", version: "1.0.0", stand: "test" } });
+      json(404, { error: { code: "NOT_FOUND", message: "Endpoint not found" } });
+    });
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  try {
+    mkdirSync(join(quelle, "flows"), { recursive: true });
+    mkdirSync(join(quelle, "backend"));
+    writeFileSync(join(quelle, "app.json"), JSON.stringify(MANIFEST, null, 2));
+    writeFileSync(join(quelle, "index.html"), "<p>Probe</p>\n");
+    const flow = (name, schritt) => writeFileSync(join(quelle, "flows", `${name}.md`), `---\nname: ${name}\nbeschreibung: Probe\nschritte:\n  - name: a\n${schritt}\n---\n\nEin Satz.\n`);
+    flow("freigabe", "    typ: werkzeug\n    werkzeug: freigabe_anfordern");
+    flow("zusammenfassen", "    typ: subagent\n    rolle: leser");
+    const akte = join(work, "devices", "ki-probe");
+    mkdirSync(akte, { recursive: true });
+    cpSync(join(ROOT, ".ara", "templates", "device.md"), join(akte, "device.md"));
+    writeFrontmatter(join(akte, "device.md"), { name: "ki-probe", address: "127.0.0.1:1", api_base: `http://127.0.0.1:${server.address().port}`, verdict: "supported", arasul: "found", api_key_ref: "ARASUL_KEY_SELFTEST" });
+    const env = { ARASUL_KEY_SELFTEST: "aras_selbsttest", ARA_DEVICES: join(work, "devices") };
+    const plan = (antwort) => kiAnwenden(quelle, `## KI über einen Anbieter\n\n- Antwort: ${antwort}\n`);
+    const ruf = async (soll, was, ...mehr) => {
+      const vorher = pakete;
+      const run = await toolAsync("app.mjs", ["--device", "ki-probe", "--deploy", quelle, "--aenderungstext", "Probelauf.", ...mehr], env);
+      const text = run.stdout + run.stderr;
+      assert((run.status === 0) === soll && pakete - vorher === (soll ? 1 : 0), `${was}: Rückgabe ${run.status}, ${pakete - vorher} Pakete\n${text}`);
+      return text;
+    };
+
+    plan("kein KI-Schritt");
+    for (const mehr of [[], ["--verbose"]]) {
+      const text = await ruf(false, "Widerspruch", ...mehr);
+      assert(/kein KI-Schritt“: Flow zusammenfassen\./.test(text) && !/Flow freigabe/.test(text), `der Flow fehlt: ${text}`);
+    }
+    // Dasselbe Paket an jedem anderen Gerät: nichts hält an, und nichts davon steht da.
+    for (const art of ["lokal", "ohneNeu", "davor"]) {
+      betrieb = art;
+      assert(!/kein KI-Schritt|geht etwas hinaus/.test(await ruf(true, art)), `${art}: ein Satz zum Anbieter`);
+    }
+    betrieb = "extern";
+    plan("ja");
+    await ruf(true, "mit ja");
+    // Nur die Freigabe: „kein KI-Schritt“ stimmt, und was trotzdem hinausgeht, steht vor dem Paket da.
+    rmSync(join(quelle, "flows", "zusammenfassen.md"));
+    plan("kein KI-Schritt");
+    for (const mehr of [[], ["--verbose"]]) {
+      const text = await ruf(true, "reine Freigabe", ...mehr);
+      const satz = text.indexOf("geht etwas hinaus: freigabe.");
+      assert(satz >= 0 && satz < text.indexOf("Paket aus") && text.indexOf("geht etwas hinaus", satz + 1) < 0, `der Schlusssatz steht nicht genau einmal vor dem Paket: ${text}`);
+    }
+    plan("nein");
+    await ruf(false, "mit nein");
+    return "Widerspruch hält an und nennt den Flow, ja und reine Freigabe laufen durch, lokal, ohne KI und davor unverändert";
+  } finally {
+    server.close();
+    rmSync(work, { recursive: true, force: true });
+    if (savedState === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, savedState);
+  }
 });
 
 await checkAsync("Die Vorlage nennt jedem Modellaufruf seinen Menschen, wie der Kontrakt es sagt, und sonst keinem Weg", async () => {
@@ -10046,14 +10130,17 @@ await checkAsync("Docker Compose ab 5: das Kit nimmt die Fassung, mit der der In
   assert(!composeTooNew("2.40.3") && !composeTooNew("v2.40.3") && !composeTooNew("") && !composeTooNew(null), "eine passende Fassung hält an");
   assert(parseProbe("@compose=5.8.1\n@done=ja\n").compose === "5.8.1", "die Prüfung am Gerät liest die Fassung nicht");
   const work = mkdtempSync(join(tmpdir(), "ara-compose-"));
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const savedState = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
   try {
     const ordner = join(work, "scripts", "validate");
     mkdirSync(ordner, { recursive: true });
-    assert(composeTrap("5.8.1", "x", work) === null, "ein Artefakt ohne die Prüfung hält an");
+    assert(composeTrap("5.8.1", "x", work) === null && !needsCompose2(work), "ein Artefakt ohne die Prüfung hält an");
     // Die Zeile aus 0.11.0, wortgleich.
     writeFileSync(join(ordner, "validate-dependencies.sh"), `if docker compose -f "$COMPOSE_FILE" config | grep -A 30 "^  metrics-collector:" | sed -n '/depends_on:/,/^  [a-z]/p' | grep -q "postgres-db:"; then\n`);
     assert(/--install docker/.test(composeTrap("5.8.1", "x", work) || ""), "der Halt vor der Installation fehlt");
     assert(composeTrap("2.40.3", "x", work) === null, "eine passende Compose-Fassung hält an");
+    const alt = readFileSync(join(ordner, "validate-dependencies.sh"), "utf8");
     writeFileSync(join(ordner, "validate-dependencies.sh"), "docker compose config --format json\n");
     assert(composeTrap("5.8.1", "x", work) === null, "eine Fassung ohne die Stelle hält noch an");
     if (WINDOWS) return "Halt geprüft, der Befehl braucht eine POSIX-Shell";
@@ -10070,10 +10157,41 @@ await checkAsync("Docker Compose ab 5: das Kit nimmt die Fassung, mit der der In
     };
     assert(nimm("2.40.3") === 0 && !existsSync(join(work, "geholt")), "eine passende Fassung wird ersetzt");
     assert(nimm("5.8.1") === 0 && /docker-compose-plugin=2\.40\.3-1$/.test(readFileSync(join(work, "geholt"), "utf8").trim()), "die jüngste 2er-Fassung wird nicht genommen");
+    // Und der ganze Aufruf: `--install docker` setzt Compose nur zurück, wenn das geholte Artefakt es braucht.
+    for (const n of ["devices", "customers", "leer"]) mkdirSync(join(work, n));
+    writeFileSync(join(work, "env"), "");
+    // Ob Docker da ist, sagt die Datei `da`; das Skript von Docker selbst setzt sie.
+    const befunde = "@uname=Linux 6.8.0-49-generic x86_64\n@hostname=probe\n@os_release=Ubuntu 24.04.1 LTS\n@dmi_vendor=QEMU\n@dmi_model=Standard PC\n@mem_kb=8130000\n@disk_free_kb=70000000\n@cores=4\n@bits=64\n@systemd=ja\n@cgroup_memory=ja\n@uid=1000\n@net=ens3 10.0.0.9\n";
+    writeFileSync(join(work, "befunde"), befunde);
+    writeFileSync(join(work, "mit-docker"), "@docker_bin=/usr/bin/docker\n@docker_server=27.3.1\n@compose=5.8.1\n");
+    ausfuehrbar(join(bin, "curl"), `#!/bin/sh\necho 'touch "${join(work, "da")}"'\n`);
+    ausfuehrbar(join(bin, "usermod"), "#!/bin/sh\nexit 0\n");
+    ausfuehrbar(join(bin, "ssh"), `#!/bin/sh\nfor last; do :; done\nif [ "$last" = "sh -s" ]; then cat > /dev/null; cat "${join(work, "befunde")}"; [ -e "${join(work, "da")}" ] && cat "${join(work, "mit-docker")}"; echo @done=ja; exit 0; fi\nexec sh -c "$last"\n`);
+    writeFileSync(join(work, "fassung"), "5.8.1\n");
+    const neu = readFileSync(join(ordner, "validate-dependencies.sh"), "utf8");
+    for (const [was, spiegel, inhalt, dockerDa, zurueck] of [
+      ["ohne Spiegel, Docker da", join(work, "leer"), neu, true, false],
+      ["ohne Spiegel, Docker fehlt", join(work, "leer"), neu, false, false],
+      ["neues Artefakt, Docker da", work, neu, true, false],
+      ["neues Artefakt, Docker fehlt", work, neu, false, false],
+      ["altes Artefakt, Docker da", work, alt, true, true],
+      ["altes Artefakt, Docker fehlt", work, alt, false, true],
+    ]) {
+      for (const n of ["geholt", "da"]) rmSync(join(work, n), { force: true });
+      if (dockerDa) writeFileSync(join(work, "da"), "");
+      writeFileSync(join(ordner, "validate-dependencies.sh"), inhalt);
+      const run = await toolAsync("device.mjs", ["--host", "10.0.0.9", "--user", "probe", "--name", "compose-probe", "--install", "docker"], {
+        ...pfadVorn(bin), ARA_ENV_FILE: join(work, "env"), ARA_DEVICES: join(work, "devices"), ARA_CUSTOMERS: join(work, "customers"), ARA_MIRROR: spiegel,
+      });
+      assert(run.status === 0 && existsSync(join(work, "da")), `${was}: ${run.stdout}${run.stderr}`);
+      assert(existsSync(join(work, "geholt")) === zurueck, `${was}: Compose ${zurueck ? "blieb" : "ging zurück"}\n${run.stdout}${run.stderr}`);
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
+    if (savedState === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, savedState);
   }
-  return "5 und neuer erkannt, Halt nur beim betroffenen Artefakt, jüngste 2er-Fassung";
+  return "5 und neuer erkannt, Halt und Rückschritt nur beim betroffenen Artefakt, jüngste 2er-Fassung";
 });
 
 await checkAsync("Mietserver: von root und einer öffentlichen Adresse bis zur ersten Anmeldung", async () => {

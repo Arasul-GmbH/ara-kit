@@ -15,6 +15,14 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.117.0 (2027-01-01)
+
+Kontrakt: bis 17
+
+- **Plan und Flows sagen dasselbe über KI.** Steht im Plan „kein KI-Schritt“ und braucht ein Flow oder eine Route doch eine KI, hält `--deploy` an einem Gerät mit Anbieter an und nennt die Stelle. Mit „ja“ im Plan läuft es durch. An Geräten mit eigener KI und ohne KI ändert sich nichts.
+- **Das Kit sagt vorher, was auch ohne KI-Schritt hinausgeht.** Über einen Anbieter schreibt dieser den Schlusssatz jedes Flows, auch einer reinen Freigabe, aus dessen Angaben und Ergebnissen, etwa wer entschieden hat. `--check` und `--deploy` nennen die Flows vor dem Einspielen. Wer das nicht will, antwortet im Plan mit „nein“.
+- **`--install docker` setzt Docker Compose nur noch zurück, wo es nötig ist.** Arasul ab 0.12.1 läuft auch mit Compose 5. Das Kit liest im geholten Artefakt nach, ob es die ältere Fassung braucht, und lässt Compose sonst, wie Docker es liefert.
+
 ## 0.116.0 (2027-01-01)
 
 Kontrakt: bis 17

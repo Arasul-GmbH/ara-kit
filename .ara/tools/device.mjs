@@ -306,6 +306,7 @@ import {
   COMPOSE_2,
   composeTooNew,
   composeTrap,
+  needsCompose2,
   recoveryFileFrom,
   movePort,
   releaseData,
@@ -2053,9 +2054,11 @@ if (install.length) {
   };
   // Ein frisch gemieteter Server kennt oft nur root und kein sudo.
   if (site.root) steps.docker = DOCKER_AS_ROOT;
-  // Docker ist da, aber mit einem Compose, das der Installer von Arasul nicht verträgt.
-  const composeOnly = svc.docker.state !== "missing" && composeTooNew(facts.compose) && svc.arasul.state !== "running";
-  steps.docker = composeOnly ? COMPOSE_2 : `${steps.docker} && { ${COMPOSE_2}; }`;
+  // Docker ist da, aber mit einem Compose, das der Installer der geholten Fassung nicht verträgt.
+  // Nur dann geht Compose zurück: jede neuere Fassung läuft mit dem, was Docker liefert.
+  const compose2 = needsCompose2();
+  const composeOnly = compose2 && svc.docker.state !== "missing" && composeTooNew(facts.compose) && svc.arasul.state !== "running";
+  if (compose2) steps.docker = composeOnly ? COMPOSE_2 : `${steps.docker} && { ${COMPOSE_2}; }`;
   for (const what of install) {
     // Was da ist, wird nicht noch einmal aufgesetzt, und der Satz sagt, was
     // gefunden wurde: auf einem Gerät mit Arasul fährt das Modell im Container,
