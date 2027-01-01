@@ -641,25 +641,32 @@ export function describeApp(sheet) {
     return kurz && lower(kurz) !== lower(r.stage) ? kurz : "";
   };
   // Die Bedingung bis zum ersten Komma: „nur wenn ein Rezept abgesetzt wurde, etwa zweimal im Quartal“ zu „nur, wenn ein Rezept abgesetzt wurde“.
-  const when = (r) => onlyWhen(firstClause(r.cases));
+  // Folgt danach das „wenn“ mit der Schwelle („nur bei Kulanz, wenn der Schadenswert über 500 Euro liegt“), gehört es dazu, solange
+  // der Satz passt: ohne sie las der Administrator, bei Kulanz stimme immer jemand zu (Fremdtests 11 bis 13 nach K38, Runde 1).
+  const when = (r, ganz) => {
+    const kurz = firstClause(r.cases);
+    const danach = String(r.cases ?? "").trim().slice(kurz.length).replace(/^[,;]\s*/, "");
+    const schwelle = ganz && /^(?:wenn|falls|sofern|if|when)\b/i.test(danach) ? firstClause(danach).replace(/[.\s]+$/, "") : "";
+    return onlyWhen(schwelle ? `${kurz}, ${schwelle}` : kurz);
+  };
   // Eine Klammer im Namen dessen, der entscheidet, wird ein Komma: sonst stünde „Qualitätsleitung (Frau Nowak oder Herr Demir, …)“
   // in einer zweiten Klammer (Fremdtest 14 nach K35).
   const flachWer = (x) => x.replace(/\s*\(([^)]*)\)/g, ", $1").replace(/\s+/g, " ").trim();
-  const part = (r, mitWer) => `${r.stage}${mitWer && who(r) ? ` (${flachWer(who(r))})` : ""}${isSometimes(r.cases) ? ` ${when(r)}` : ""}`;
+  const part = (r, mitWer, ganz) => `${r.stage}${mitWer && who(r) ? ` (${flachWer(who(r))})` : ""}${isSometimes(r.cases) ? ` ${when(r, ganz)}` : ""}`;
   const people = [...new Set(sheet.steps.rows.map((r) => (isNothing(r.who) ? "" : r.who.trim())).filter(Boolean))];
-  const rest = (mitWer) =>
+  const rest = (mitWer, ganz) =>
     rows.length
-      ? t(`collects the decisions: ${rows.map((r) => part(r, mitWer)).join("; ")}`, `holt die Entscheidungen ein: ${rows.map((r) => part(r, mitWer)).join("; ")}`)
+      ? t(`collects the decisions: ${rows.map((r) => part(r, mitWer, ganz)).join("; ")}`, `holt die Entscheidungen ein: ${rows.map((r) => part(r, mitWer, ganz)).join("; ")}`)
       : t(`takes it through the steps: ${people.join("; ")}`, `führt ihn durch die Schritte: ${people.join("; ")}`);
-  const mit = (anstoss, mitWer) => t(`Records each case as soon as it starts (${anstoss}) and ${rest(mitWer)}.`, `Hält jeden Fall fest, sobald er beginnt (${anstoss}), und ${rest(mitWer)}.`);
-  const ohne = (mitWer) => t(`Records each case and ${rest(mitWer)}.`, `Hält jeden Fall fest und ${rest(mitWer)}.`);
+  const mit = (anstoss, mitWer, ganz) => t(`Records each case as soon as it starts (${anstoss}) and ${rest(mitWer, ganz)}.`, `Hält jeden Fall fest, sobald er beginnt (${anstoss}), und ${rest(mitWer, ganz)}.`);
+  const ohne = (mitWer, ganz) => t(`Records each case and ${rest(mitWer, ganz)}.`, `Hält jeden Fall fest und ${rest(mitWer, ganz)}.`);
   // Der längste Satz, der in 200 Zeichen passt: mit dem Anstoß, dann ohne, dann ohne die Entscheider. Nie mitten im Satz abgeschnitten, solange ein ganzer passt.
   // Der Anstoß bis zum ersten Komma, aber nicht, wenn danach erst kommt, worum es geht („Der Monteur sieht auf der Baustelle, dass
   // mehr zu tun ist“: ohne den Nebensatz sagt er nichts, Fremdtest 8 nach PR 141). Ein Artikel am Anfang wird klein, er steht mitten im Satz.
   const nebensatz = /^[,;]\s*(?:dass|daß|ob|wie|was|wo|wann|weil|damit|that|whether|what|how)\b/i.test(what.slice(firstClause(what).length));
   const klein = (x) => x.replace(/^(Der|Die|Das|Ein|Eine|Einer|Jemand|Ein|The|A|An)\b/, (w) => w.toLowerCase());
   const kurzWas = nebensatz ? "" : klein(firstClause(what));
-  const kandidaten = [...(what ? [mit(klein(what), true)] : []), ...(kurzWas ? [mit(kurzWas, true)] : []), ohne(true), ...(what ? [mit(klein(what), false)] : []), ...(kurzWas ? [mit(kurzWas, false)] : []), ohne(false)];
+  const kandidaten = [true, false].flatMap((ganz) => [...(what ? [mit(klein(what), true, ganz)] : []), ...(kurzWas ? [mit(kurzWas, true, ganz)] : []), ohne(true, ganz), ...(what ? [mit(klein(what), false, ganz)] : []), ...(kurzWas ? [mit(kurzWas, false, ganz)] : []), ohne(false, ganz)]);
   const satz = kandidaten.find((x) => x.length <= 200) ?? kandidaten.at(-1);
   // Passt keiner: am letzten Wortende vor 200 Zeichen kürzen, mit Auslassungspunkten, nicht mitten im Wort.
   return satz.length <= 200 ? satz : `${satz.slice(0, 199).replace(/[\s,;:]+\S*$/, "")}…`;
@@ -753,13 +760,22 @@ export function eilFristAusText(text, { frei = false } = {}) {
   const s = String(text ?? "").replace(/\s+/g, " ");
   const m = s.match(EIL_WORT) ?? (frei ? s.match(EIL_FREI) : null);
   if (!m) return null;
-  const rest = s.slice(m.index + m[0].length).split(/[.;]/)[0];
+  let rest = s.slice(m.index + m[0].length).split(/[.;]/)[0];
+  // „bei einem Auto, das nicht mehr fährt, am selben Tag“: der Nebensatz gehört zum Wort, sonst gälte jedes „Auto“ als eilig,
+  // auch eines, das noch fährt (Fremdtest 15 nach K38). Das Verb rückt nach vorn: „Auto fährt nicht mehr“.
+  let satz = "";
+  const neben = rest.match(/^,\s*(?:das|der|die|dem|den|welche[rsmn]?|which|that|who)\s+([^,]+?)\s*,/i);
+  if (neben && !/^(?:bei|im|in|für|am|innerhalb|bis|sofort)\b/i.test(neben[1])) {
+    const worte = neben[1].trim().split(/\s+/);
+    satz = worte.length > 1 && /^(?:das|der|die|dem|den|welche[rsmn]?)$/i.test(neben[0].match(/^,\s*(\S+)/)[1]) ? [worte[worte.length - 1], ...worte.slice(0, -1)].join(" ") : worte.join(" ");
+    rest = rest.slice(neben[0].length);
+  }
   const wort = m[1].replace(/^dringende[nm]?\s+f[aä]ll\w*$/i, "dringend").replace(/^(notf[aä]ll|eilf[aä]ll)\w*$/i, (_, w) => `${w.charAt(0).toUpperCase()}${w.slice(1)}`);
   const sofort = SOFORT.test(rest);
   const arbeitstage = sofort ? null : arbeitstageAusWann(rest);
   const minuten = sofort ? 60 : arbeitstage !== null ? geraeteMinutenFuerArbeitstage(arbeitstage) : fristAusWann(rest);
   if (!minuten) return null;
-  return { wort: /^notf/i.test(wort) ? "Notfall" : /^eilf/i.test(wort) ? "Eilfall" : wort, minuten, ...(arbeitstage !== null ? { arbeitstage } : {}), text: `${m[0]}${rest}`.trim() };
+  return { wort: /^notf/i.test(wort) ? "Notfall" : /^eilf/i.test(wort) ? "Eilfall" : satz ? `${wort} ${satz}` : wort, minuten, ...(arbeitstage !== null ? { arbeitstage } : {}), text: `${m[0]}${neben ? neben[0] : ""}${rest}`.trim() };
 }
 
 /** Die kürzere Frist einer Stufe aus dem, was das Blatt zu ihr sagt (Schritt des Entscheiders, Zeile der Entscheidung). */
@@ -795,6 +811,9 @@ export function beiNeinArt(text) {
   if (/(?:klär|klaer|rücksprache|ruecksprache|rückfrage|rueckfrage|nachbesser|überarbeit|ueberarbeit|nachfrag|fragt nach|neu (?:einreich|vorleg|angebot)|zurück an|zurueck an|zurück zu[mr]?\b|zurueck zu[mr]?\b|günstiger|guenstiger|andere lösung|andere loesung|alternative|ändert|aendert|korrigier|noch einmal|nochmal|erneut|neu an\b|spricht\b[^.;]*\bmit\b|bespricht|besprechen|verhandel|kleinere[nrs]?\b|reduzier|clarif|rework|revise|resubmit|back to|discuss)/.test(s)) return "klaeren";
   // „holt einen zweiten Kostenvoranschlag ein“ (Fremdtest 12): ein neues Angebot, dann geht der Fall wieder an dieselbe Stufe.
   if (/\b(?:zweite[nrs]?|weitere[nrs]?|neue[nrs]?|andere[nrs]?|second|another|new)\s+(?:kostenvoranschl\w*|angebot\w*|offerte\w*|kostenschätzung\w*|kostenschaetzung\w*|quote|quotation|estimate|offer)\b/.test(s)) return "klaeren";
+  // „Frau Brückner prüft mit der Praxis, ob eine Nacharbeit reicht“ (Fremdtest 11 nach K38, Runde 2): wer prüft, ob etwas anderes
+  // geht, lehnt nicht ab. Ohne diese Zeile endete der Fall still unter „Abgelehnt“.
+  if (/\b(?:prüft|prueft|schaut|sieht nach|sucht|überlegt|ueberlegt|versucht|checks?|looks? for)\b[^.;]*\b(?:mit|ob|nach|whether|with)\b|\bob\b[^.;]*\b(?:reicht|geht|genügt|genuegt|möglich|moeglich)\b|\bnacharbeit/.test(s)) return "klaeren";
   return "abgelehnt";
 }
 
@@ -860,6 +879,50 @@ function slugAusgang(wort) {
   return flach(wort).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
+/** Klein, Umlaute ausgeschrieben, andere Zeichen ohne Akzent: „Ilić“ zu „ilic“, „Brückner“ zu „brueckner“. */
+export function kontoForm(text) {
+  return String(text ?? "")
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/ł/g, "l")
+    .replace(/[^a-z0-9._@-]+/g, "");
+}
+
+/**
+ * Die Nachnamen, die das Blatt in „Wer entscheidet“ nennt: „Frau Brückner (Qualitätsbeauftragte)“ zu
+ * `["Brückner"]`, „eine Technikerin (Frau Graf oder Frau Ilić)“ zu `["Graf", "Ilić"]`, „die Leiterin Technik“
+ * zu `[]`. Ohne „Frau“ oder „Herr“ davor ist ein großes Wort ein Amt, kein Name.
+ */
+export function namenAusBlatt(wer) {
+  const text = String(wer ?? "").replace(/\bnicht\b.*$/i, "");
+  const namen = [];
+  for (const m of text.matchAll(/\b(?:Frau|Herrn?|Fr\.|Hr\.|Mrs?\.?|Ms\.?)\s+((?:Dr\.\s+)?[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}][\p{L}'-]+)?)/gu)) {
+    const name = m[1].replace(/^Dr\.\s+/, "").trim().split(/\s+/).pop();
+    if (!namen.includes(name)) namen.push(name);
+  }
+  return namen;
+}
+
+/**
+ * Heißen im Blatt zwei Personen so? „Frau Albers“ und „Herr Albers senior“ ja, „Herr Albers“ an drei Stellen nein. Dann schlägt das
+ * Kit kein Konto „albers“ vor und ordnet keines zu: es könnte das der anderen sein (Fremdtest 13 nach K38, Runde 2).
+ */
+export function nameDoppelt(sheet, name) {
+  const text = [...Object.values(sheet?.sections ?? {})].flat().join("\n");
+  const wer = new Set();
+  for (const m of text.matchAll(new RegExp(`(Frau|Herrn?|Fr\\.|Hr\\.|Mrs?\\.?|Ms\\.?)\\s+(?:Dr\\.\\s+)?(?:\\p{Lu}[\\p{L}'-]+\\s+)?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}-])(\\s+(?:senior|junior|sen\\.|jun\\.))?`, "gu"))) {
+    wer.add(`${/^(?:Frau|Fr|Mrs|Ms)/.test(m[1]) ? "w" : "m"}`);
+    if (m[2]) wer.add(`m:${m[2].trim().slice(0, 3)}`);
+  }
+  // Ein Zusatz wie „senior“ allein zählt nicht als zweite Person, zwei verschiedene Anreden oder senior und junior schon.
+  return (wer.has("w") && wer.has("m")) || (wer.has("m:sen") && wer.has("m:jun"));
+}
+
 /**
  * Wer entscheidet, eine Person oder eine Rolle: „Frau Brückner (Qualitätsbeauftragte)“ und „der Inhaber“
  * sind eine Person, „eine Technikerin (Frau Graf oder Frau Ilić)“ und „jede Teamleitung“ eine Rolle, die
@@ -892,7 +955,7 @@ export function klaerungsAusgaenge(sheet, rows = sheet.decisions.rows.filter((r)
     const nachOb = String(r.no ?? "").split(/\bob\b|\bwhether\b/i).slice(1).join(" ");
     const wort = nachOb.match(/(?<![\p{L}])(?!(?:Ein|Eine|Einen|Der|Die|Das)\b)([A-ZÄÖÜ][\p{L}-]{2,})/u)?.[1];
     if (!wort || parseAusgaenge(w.outcomes).some((a) => flach(a.wort) === flach(wort))) continue;
-    ergaenzt.set(w, { wort, kennung: slugAusgang(wort), schritt: "ende", ergaenzt: true, weiter: `der Fall ist nach dem Nein von „${r.stage.trim()}“ so geklärt, ohne weitere Stufe; es geht am Board weiter; diesen Knopf gibt es nur in dieser Klärung` });
+    ergaenzt.set(w, { wort, kennung: slugAusgang(wort), schritt: "ende", ergaenzt: true, weiter: `der Fall ist nach dem Nein von „${r.stage.trim()}“ so geklärt, ohne weitere Stufe; es geht am Board weiter` });
   }
   return ergaenzt;
 }
@@ -984,8 +1047,21 @@ export function sheetDecisions(sheet) {
         ? parseAusgaenge(r.outcomes).map((a) => {
             const x = a.schritt === "ende" ? null : schritt(a.schritt);
             // Deutsch wie Flow, README und App: der Satz steht dort, nicht im Gespräch.
-            const weiter = a.schritt === "ende" ? "der Fall ist erledigt" : x ? `Schritt ${a.schritt}, ${firstClause(x.who)} ${String(x.does).replace(/\s+/g, " ").trim()}` : `Schritt ${a.schritt}`;
-            return { ...a, weiter };
+            // Eine Klammer hinter dem Namen wird ein Komma: der Satz steht im Flow selbst in einer Klammer (Fremdtest 11 nach K38, Runde 2).
+            const wer = x ? firstClause(x.who).replace(/\s*\(([^)]*)\)/g, ", $1,").trim() : "";
+            const weiter = a.schritt === "ende" ? "der Fall ist erledigt" : x ? `Schritt ${a.schritt}, ${wer} ${String(x.does).replace(/\s+/g, " ").trim()}` : `Schritt ${a.schritt}`;
+            // Hängt an diesem Ausgang eine spätere Stufe, kommt sie vor dem Schritt: ohne sie las der Entscheidende „Kulanz (danach:
+            // Schritt 4 …)“, und die Zustimmung über 1.000 Euro fehlte im Satz (Fremdtest 15 nach K38, Runde 1).
+            const davor = geordnet.filter((s) => s !== r && isSometimes(s.cases)).filter((s) => {
+              const z = zweigVon(sheet, s);
+              return z && !z.mehrdeutig && z.stufe === r.stage.trim() && z.ausgang.wort === a.wort;
+            });
+            // „Nach Schritt 3“ kommt die Stufe nach dem Schritt des Ausgangs: erst holt er den Kostenvoranschlag ein, dann stimmt die
+            // Leiterin zu (Fremdtest 12 nach K38, Runde 2).
+            const satz = (liste) => liste.map((s) => `„${s.stage.trim()}“, ${onlyWhen(s.cases, { de: true })}`).join("; ");
+            const danach = davor.filter((s) => a.schritt !== "ende" && Number(s.after) >= Number(a.schritt));
+            const zuerst = davor.filter((s) => !danach.includes(s));
+            return { ...a, weiter: `${zuerst.length ? `zuerst die Stufe ${satz(zuerst)}; dann ` : ""}${weiter}${danach.length ? `; danach die Stufe ${satz(danach)}` : ""}` };
           }).concat(ergaenzt.has(r) ? [ergaenzt.get(r)] : [])
         : null,
       zweig: ((z) => (z && !z.mehrdeutig ? z : null))(zweigVon(sheet, r)),
@@ -1119,9 +1195,13 @@ export function planSections(sheet, sheetRef) {
     if (isOutside(r.who)) return "";
     const art = entscheiderArt(r.who);
     if (!art) return "";
+    // Nennt das Blatt eine Person oder Rolle, entscheiden nicht die Administratoren oder jeder: das Kit hält sonst an
+    // (K38). Die Namen aus dem Blatt sind der Vorschlag für die Frage, nicht schon die Antwort.
+    const vorschlag = namenAusBlatt(r.who).some((n) => nameDoppelt(sheet, n)) ? "" : namenAusBlatt(r.who).map(kontoForm).filter(Boolean).join(", ");
+    const nur = art.art === "rolle" ? t("the accounts of exactly those who have this role", "die Konten genau derer, die diese Rolle haben") : t("the account of this one person", "das Konto dieser einen Person");
     return t(
-      `. Decides: ${art.art === "rolle" ? "role" : "person"}, accounts on the device: open. Question for /app: under which account does ${firstClause(r.who)} decide on the device; several with commas, admin for the administrators, alle for everybody with access`,
-      `. Entscheidet: ${art.art === "rolle" ? "Rolle" : "Person"}, Konten am Gerät: offen. Frage für /app: unter welchem Konto entscheidet ${firstClause(r.who)} am Gerät; mehrere mit Komma, admin für die Administratoren, alle für jeden mit Zugang`
+      `. Decides: ${art.art === "rolle" ? "role" : "person"}, accounts on the device: open. Question for /app: under which account does ${firstClause(r.who)} decide on the device; ${nur}, several with commas, not admin or alle (that would be more than the sheet names)${vorschlag ? `. Proposal from the sheet: ${vorschlag}` : ""}`,
+      `. Entscheidet: ${art.art === "rolle" ? "Rolle" : "Person"}, Konten am Gerät: offen. Frage für /app: unter welchem Konto entscheidet ${firstClause(r.who)} am Gerät; ${nur}, mehrere mit Komma, nicht admin oder alle (das wären mehr, als das Blatt nennt)${vorschlag ? `. Vorschlag aus dem Blatt: ${vorschlag}` : ""}`
     );
   };
   const decisions = sheet.decisions.rows.map((r) => `- ${t("After step", "Nach Schritt")} ${r.after}, ${r.stage}: ${r.who}${isAlways(r.cases) ? "" : t(`; comes ${onlyWhen(r.cases)}`, `; kommt ${onlyWhen(r.cases)}`)}${isNothing(r.basis) ? "" : `, ${r.basis}`}${isNothing(r.no) ? "" : t(`. If no: ${r.no}`, `. Bei Nein: ${r.no}`)}${ausgaenge(r)}${konto(r)}${konten(r)}`);
@@ -1184,8 +1264,8 @@ export function planSections(sheet, sheetRef) {
           .map(
             (e) =>
               `- ${t(
-                `"${e.eilig.text}" at the stage ${e.stufe}: such cases run in a twin of its flow (\`_eilig\`) with \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " (\"immediately\" taken as one hour)" : ""}${e.eilig.arbeitstage === 0 ? " (\"the same day\": the card turns overdue at the end of that working day, the device asks again after eight hours)" : ""}. The app recognises the case by a detail of the form that reads "${e.eilig.wort}" (a choice with that value, or a yes in a field of that name).`,
-                `„${e.eilig.text}“ bei der Stufe ${e.stufe}: solche Fälle laufen in einem Zwilling ihres Flows (\`_eilig\`) mit \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " („sofort“ als eine Stunde gelesen)" : ""}${e.eilig.arbeitstage === 0 ? " („am selben Tag“: die Karte wird am Ende dieses Arbeitstags überfällig, das Gerät fragt nach acht Stunden neu an)" : ""}. Die App erkennt den Fall an einer Angabe des Formulars, die „${e.eilig.wort}“ lautet (eine Auswahl mit diesem Wert, oder ein Ja in einem Feld dieses Namens).`
+                `"${e.eilig.text}" at the stage ${e.stufe}: such cases run in a twin of its flow (\`_eilig\`) with \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " (\"immediately\" taken as one hour)" : ""}${e.eilig.arbeitstage === 0 ? " (\"the same day\": the card turns overdue at the end of that working day, the device asks again after eight hours)" : ""}. The app recognises the case by a detail of the form that reads "${e.eilig.wort}" (a choice with that value, or a yes in a field of that name${/\b(?:nicht|kein\w*|not|no)\b/i.test(e.eilig.wort) ? ", or a no in a field that asks the same without the negation" : ""}).`,
+                `„${e.eilig.text}“ bei der Stufe ${e.stufe}: solche Fälle laufen in einem Zwilling ihres Flows (\`_eilig\`) mit \`frist_minuten: ${e.eilig.minuten}\`${/sofort|umgehend|unverz/i.test(e.eilig.text) ? " („sofort“ als eine Stunde gelesen)" : ""}${e.eilig.arbeitstage === 0 ? " („am selben Tag“: die Karte wird am Ende dieses Arbeitstags überfällig, das Gerät fragt nach acht Stunden neu an)" : ""}. Die App erkennt den Fall an einer Angabe des Formulars, die „${e.eilig.wort}“ lautet (eine Auswahl mit diesem Wert, oder ein Ja in einem Feld dieses Namens${/\b(?:nicht|kein\w*|not|no)\b/i.test(e.eilig.wort) ? ", oder ein Nein in einem Feld, das dasselbe ohne Verneinung fragt" : ""}).`
               )}`
           ),
         // Ein zweiter Betrag nach einem Nein („spricht über eine kleinere Gutschrift“, „holt einen zweiten Kostenvoranschlag ein“):
@@ -1197,8 +1277,8 @@ export function planSections(sheet, sheetRef) {
           .map(
             ([r, m]) =>
               `- ${t(
-                `If no at ${r.stage.trim()}, the sheet names a second amount ("${m[0]}"): in the form a field of type amount with required "nach Nein" (e.g. "${m[0].charAt(0).toUpperCase()}${m[0].slice(1)} | Betrag | nach Nein"), a field of its own beside the first amount, never the field the regular way fills (Fremdtest 13 nach K36). It is entered in the clarification, the first amount stays as it was, and submitted again the threshold (${schwelleLesen(r.cases).text}) holds at the second one.`,
-                `Bei Nein der ${r.stage.trim()} nennt das Blatt einen zweiten Betrag („${m[0]}“): im Formular ein Feld vom Typ Betrag mit Pflicht „nach Nein“ (etwa „${m[0].charAt(0).toUpperCase()}${m[0].slice(1)} | Betrag | nach Nein“), ein eigenes Feld neben dem ersten Betrag, nie das Feld, das der gewöhnliche Weg füllt (Fremdtest 13 nach K36). Es wird in der Klärung eingetragen, der erste Betrag bleibt, wie er war, und neu eingereicht gilt die Schwelle (${schwelleLesen(r.cases).text}) am zweiten.`
+                `If no at ${r.stage.trim()}, the sheet names a second amount ("${m[0]}"): in the form a field of type amount with required "nach Nein" (e.g. "${m[0].charAt(0).toUpperCase()}${m[0].slice(1)} | Betrag | nach Nein"), a field of its own beside the first amount, never the field the regular way fills (Fremdtest 13 nach K36). It is entered in the clarification, the first amount stays as it was, and submitted again the threshold (${schwelleLesen(r.cases).text}) holds at the second one if it is the same kind of amount. If it is another one (a credit note beside a damage value), the threshold stays at the first and the stage is asked again, unless the sheet says that the second "counts instead of" the first.`,
+                `Bei Nein der ${r.stage.trim()} nennt das Blatt einen zweiten Betrag („${m[0]}“): im Formular ein Feld vom Typ Betrag mit Pflicht „nach Nein“ (etwa „${m[0].charAt(0).toUpperCase()}${m[0].slice(1)} | Betrag | nach Nein“), ein eigenes Feld neben dem ersten Betrag, nie das Feld, das der gewöhnliche Weg füllt (Fremdtest 13 nach K36). Es wird in der Klärung eingetragen, der erste Betrag bleibt, wie er war, und neu eingereicht gilt die Schwelle (${schwelleLesen(r.cases).text}) am zweiten, wenn er dasselbe meint. Meint er etwas anderes (eine Gutschrift neben einem Schadenswert), bleibt sie am ersten, und die Stufe wird wieder gefragt, außer das Blatt sagt, dass der zweite statt des ersten zählt.`
               )}`
           ),
         // Ein Ausgang ohne Stufe danach: der Vorgang ist entschieden, und der nächste Schritt geschieht am Board.

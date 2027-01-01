@@ -13,6 +13,30 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.124.0 (2027-01-01)
+
+Contract: up to 17
+
+- **Who decides follows the process sheet.** If the sheet names a person or a role for a stage and the plan or the app gives it to the administrators, to everybody or leaves it open, `app.mjs --plan-aktiv`, `--formular`, `--build`, `--check` and `process.mjs --check` stop, name the line and propose the accounts. Before, "admin" passed with one sentence.
+- **`--new --prozess --device` sets the account by itself** when exactly one account on the device carries the name from the sheet. Otherwise the question stays in the interview. `app.mjs --device <device> --konten` shows the account names and nothing else.
+- **Only the accounts in `ENTSCHEIDER` count.** If the device lets somebody else decide, the decision does not count and the stage is requested anew, also under the pattern "clients" and in the twin after a clarification.
+- **An urgent case follows the field of the form.** "Bei einem Auto, das nicht mehr fährt" is asked at the yes/no field or the choice for it, also when the field asks the other way round. A text that happens to read the same no longer makes a case urgent. If no field fits, `--build` and `--check` say so.
+- **A condition waits for its value.** A stage "over 500 euros" no longer falls away because the amount is still missing, and after a no it reads the new amount if it means the same thing or the sheet says it counts instead. Otherwise the stage is asked again: a smaller credit note does not replace a damage value. This is also checked for conditions written by hand.
+- **If two amounts fit, you name the field:** `app.mjs --app <app> --formular --bedingung <flow>=<field>`. The kit then writes condition, waiting and test itself.
+- **What was approved stays as it was approved.** In the clarification after the no of a later stage, title, text, choice, positions, attachments and the fields of the stage before are locked; only the value after the no changes. While the first stage decides, no correction makes a later stage fall away.
+- **After a no, the value has to be a new one.** "Kleinere Gutschrift" must lie below the amount that was refused, and without a new value the same case does not go back to the stage that said no.
+- **Who may read a reason depends on what it says.** If a stage decides about a restricted amount, a reason or note is hidden only if it speaks of money; an instruction for the work is read by everybody with the case. In return an amount in the text now counts even if the writer does not see the field.
+- **An attachment can stand in "Who sees what per field".** Only those named there read and add it, no matter when it is uploaded.
+- **Smaller things:** the app's description names the threshold of a stage; an outcome names the stage that follows it; "booked: no" no longer lets a case through to "done" and can become "yes"; entries in a draft can be corrected on the page; the reason why a stage was requested anew stays visible.
+- **"3.200" means three thousand two hundred euros.** The app used to read the point as a comma, and the next stage was skipped.
+- **An amount entered too low can be corrected upwards**, even after the first stage has decided. If the right amount needs a further stage, the app requests it. Downwards is not possible.
+- **A rejected case reaches "Done"** as soon as what belongs to the rejection is entered, such as the letter to the customer.
+- **An unclear account line stops the build.** "kowalczyk, not everyone" gave the stage to everyone. If two people on the sheet share a surname, the kit suggests no account, it asks.
+- **Two people opening the list at the same moment no longer skip a stage.** Each case changes its state one step at a time; before, it could count as approved while the next stage was only just being requested. A double click submits once.
+- **A case no longer hangs between two stages.** If the device was briefly unreachable, the app requests the stage again by itself, at most once a minute, the clarification after a no included.
+- **Handover record:** it now has a line for remote maintenance and one for firewall and updates, and the partner signs in their own name. The Leistungsbeschreibung names the same protective measure in section 8.
+- **Apps that already exist run on unchanged.** They get the new rules with the new scaffold; `--check` names what is missing.
+
 ## 0.123.0 (2027-01-01)
 
 Contract: up to 17

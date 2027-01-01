@@ -73,7 +73,7 @@ function Formularseite_({ formular }: { formular: Formular }) {
   const [zeilenFehler, setZeilenFehler] = useState<string | null>(null);
   // Die Dateien je Anhang des Plans (Fotos, Frachtbrief), und welcher Pflichtanhang fehlt (Fremdtests 13 und 14 nach K35:
   // „Neu“ hatte keinen Anhang, und eingereicht ließ sich keiner mehr anhängen).
-  const planAnhaenge = formular.anhaenge ?? [];
+  const planAnhaenge = (formular.anhaenge ?? []).filter((a) => a.aendert !== false);
   const [dateien, setDateien] = useState<Record<string, File[]>>({});
   const [anhangFehlt, setAnhangFehlt] = useState<string | null>(null);
   const [hochladen, setHochladen] = useState<string | null>(null);

@@ -71,11 +71,13 @@ import { blatt } from "./kern/blatt.mjs";
 import { FELDLISTEN } from "./kern/feldlisten.mjs";
 import { STUFEN, jeStufe } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
-import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
+import { vorgaenge as kern, vorgangsMerker } from "./kern/vorgaenge.mjs";
+import { istEilig } from "./kern/eilfall.mjs";
 import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, ERSTER_FLOW, FRIST, KLAEREN_AN, KLAERUNG, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
 import { SICHT, alleAktenKonten, feldSicht } from "./kern/sicht.mjs";
 import { erwaehnteFelder, stufenBezug } from "./kern/bezug.mjs";
+import { nachDemNein } from "./kern/nachdemnein.mjs";
 import { datensatzWege } from "./wege/datensaetze.mjs";
 import { geraet as anschluss, vereinbarungLesen } from "./arasul.mjs";
 
@@ -135,7 +137,15 @@ const BOARD = jeStufe(STUFEN, { namen: NAMEN, erster: ERSTER_FLOW, zwillinge: ZW
 // Je Stufe die eingeschränkten Felder, auf die sie sich bezieht (kern/bezug.mjs, K37): eine Begründung aus ihr sieht nur,
 // wer diese Felder sieht. Ebenso das Ja mit Begründung, denn auch „genehmigt, 450 Euro angemessen“ nennt den Betrag.
 const BEZUG = stufenBezug({ weiter, wartetAuf: WARTET_AUF, beiNein: BEI_NEIN, felder: FORMULAR.felder, sicht: SICHT, eilig: EILIG, klaerung: KLAERUNG });
-const bezeichnungVon = (name) => FORMULAR.felder.find((f) => f.name === name)?.bezeichnung ?? name;
+// Was nach einem Nein zur Klärung gilt: „kleiner“ heißt kleiner, und neu eingereicht wird mit einem neuen Wert.
+const NACH_NEIN = nachDemNein({ felder: FORMULAR.felder, bezug: BEZUG, beiNein: BEI_NEIN, klaerung: KLAERUNG, eilig: EILIG, ersterFlow: ERSTER_FLOW, ausgaenge: AUSGAENGE, namen: NAMEN });
+mitschreiber.push(async ({ vorgang, was, angaben }) => {
+  if (was !== "abgelehnt" || angaben?.es_gilt !== "klaeren" || !vorgang?.id) return;
+  const da = await datensatzAblage(db).eines(vorgang.id);
+  const nein = da && NACH_NEIN.merken(angaben.flow ?? vorgang.flow, da.angaben);
+  if (nein) await datensatzAblage(db).neinMerken(vorgang.id, nein);
+});
+const bezeichnungVon = (name) => [...FORMULAR.felder, ...(FORMULAR.anhaenge ?? [])].find((f) => f.name === name)?.bezeichnung ?? name;
 mitschreiber.push(async ({ vorgang, was, wer, angaben }) => {
   if (!["ausgang", "abgelehnt", "genehmigt"].includes(was) || !angaben?.begruendung || !vorgang?.id) return;
   const wort = was === "ausgang" ? `„${angaben.wort ?? angaben.ausgang}“` : was === "genehmigt" ? "Ja" : "Nein";
@@ -147,7 +157,7 @@ mitschreiber.push(async ({ vorgang, was, wer, angaben }) => {
     if (letzte && letzte.von === (wer || "unbekannt") && String(letzte.text ?? "").endsWith(`Begründung: ${angaben.begruendung}`.slice(0, 2000)) && /^(.*: )?„/.test(String(letzte.text ?? ""))) return;
   }
   const gespeichert = (await datensatzAblage(db).eines(vorgang.id))?.angaben ?? {};
-  const nur_fuer = [...new Set([...BEZUG.felderDerStufe(angaben.flow ?? vorgang.flow), ...erwaehnteFelder(text, { felder: FORMULAR.felder, sicht: SICHT, angaben: gespeichert })])];
+  const nur_fuer = [...new Set([...BEZUG.felderDesTextes(angaben.flow ?? vorgang.flow, angaben.begruendung), ...erwaehnteFelder(text, { felder: FORMULAR.felder, sicht: SICHT, angaben: gespeichert })])];
   await datensatzAblage(db).notieren({ vorgang: vorgang.id, von: wer || "unbekannt", text, nur_fuer });
 });
 // Was nach dem Ja einer Stufe kommt (kern/weiter.mjs), mit den Angaben aus dem Formular „Neu“, und
@@ -155,25 +165,26 @@ mitschreiber.push(async ({ vorgang, was, wer, angaben }) => {
 const angabenVon = async (vorgang) => (await datensatzAblage(db).eines(vorgang.id))?.angaben ?? {};
 /** Die eingeschränkten Felder, auf die sich die Begründung einer Stufe bezieht: die der Stufe und die, die ihr Text nennt (K37). */
 const geheimeFelder = async (flow, text = "", vorgang = null) =>
-  [...new Set([...BEZUG.felderDerStufe(flow), ...(text && vorgang ? erwaehnteFelder(text, { felder: FORMULAR.felder, sicht: SICHT, angaben: await angabenVon(vorgang) }) : [])])].map(bezeichnungVon);
-const weiterNachJa = async ({ vorgang, nach, ausgang = null }) => weiter({ vorgang, nach, ausgang, angaben: await angabenVon(vorgang) });
-// Ein eiliger Fall („bei Notfall sofort“, EILIG in kern/weiter.mjs): eine Angabe des Formulars trägt das Wort,
-// als Wert einer Auswahl („Notfall“) oder als Ja an einem Feld, das so heißt.
-// Ein Ja/Nein-Feld steht als "ja" in den Angaben, und Feldnamen sind ASCII: ein Wort mit Umlaut trifft so auch seinen Feldnamen (Fremdtest 13 nach K34).
-const alsKennung = (text) => String(text).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-// Das Wort des Blattes steht oft in der Mehrzahl oder gebeugt („bei Hygienebereichen“), das Feld in der Grundform
-// („hygienebereich“): beide treffen sich, wenn das eine mit dem anderen beginnt und nur eine Endung fehlt (Fremdtest 14 nach K36).
-const gleichesWort = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)) && Math.abs(a.length - b.length) <= 3);
-const trifft = (feld, kennung) => feld.includes(kennung) || gleichesWort(feld, kennung);
-const eilFall = async (vorgang, wort) => {
-  const kennung = alsKennung(wort);
-  return Object.entries(await angabenVon(vorgang)).some(
-    ([feld, wert]) =>
-      (typeof wert === "string" && gleichesWort(alsKennung(wert), kennung)) ||
-      ((wert === true || (typeof wert === "string" && /^(ja|yes|true)$/i.test(wert.trim()))) && trifft(alsKennung(feld), kennung))
-  );
+  [...new Set([...BEZUG.felderDesTextes(flow, text), ...(text && vorgang ? erwaehnteFelder(text, { felder: FORMULAR.felder, sicht: SICHT, angaben: await angabenVon(vorgang) }) : [])])].map(bezeichnungVon);
+/** Welche Stufen mit diesen Angaben noch kämen, an jeder Stelle und jedem Ausgang: woran `speichern` eine Änderung misst, die eine Stufe fernhielte. */
+const stufenBei = async (vorgang, angaben) => {
+  const stellen = [null, ERSTER_FLOW, ...Object.keys(geraete), ...Object.keys(AUSGAENGE ?? {})];
+  const aus = [];
+  for (const nach of new Set(stellen.filter((x) => x !== undefined))) {
+    for (const ausgang of [null, ...Object.keys(AUSGAENGE?.[nach] ?? {})]) {
+      const stufe = await weiter({ vorgang, nach, ausgang, angaben });
+      if (stufe) aus.push(`${nach ?? ""}:${ausgang ?? ""}>${stufe}`);
+    }
+  }
+  return aus;
 };
-const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensatzAblage(db).eines(vorgang.id)) ?? {}, await datensatzAblage(db).anhaenge(vorgang.id));
+const weiterNachJa = async ({ vorgang, nach, ausgang = null }) => weiter({ vorgang, nach, ausgang, angaben: await angabenVon(vorgang) });
+// Ein eiliger Fall („bei Notfall sofort“, EILIG in kern/weiter.mjs): welches Feld darüber entscheidet, sagt das Formular (kern/eilfall.mjs).
+const eilFall = async (vorgang, wort) => istEilig(wort, { felder: FORMULAR.felder, angaben: await angabenVon(vorgang) });
+const pflichtfelderDa = async (vorgang) => {
+  const da = (await datensatzAblage(db).eines(vorgang.id)) ?? {};
+  return NACH_NEIN.fehlt(vorgang, da) ?? FORMULAR.vollstaendig(da, await datensatzAblage(db).anhaenge(vorgang.id));
+};
 // Welche Werte noch fehlen, bevor `weiter` an dieser Stelle entscheiden kann (WARTET_AUF in kern/weiter.mjs), mit ihrer Bezeichnung.
 const wartetAufAngaben = async (vorgang, nach) => {
   const angaben = await angabenVon(vorgang);
@@ -183,7 +194,10 @@ const wartetAufAngaben = async (vorgang, nach) => {
   const ausgang = nach ? vorgang?.ausgaenge?.[nach] : null;
   return [...new Set([...(WARTET_AUF[stelle] ?? []), ...(ausgang ? WARTET_AUF[`${stelle}:${ausgang}`] ?? [] : [])])].filter((name) => leer(angaben[name])).map((name) => FORMULAR.felder.find((f) => f.name === name)?.bezeichnung ?? name);
 };
+// Ein Merker für jeden Kern dieser App, auch wenn ein Muster ihn je Anfrage baut.
+const merker = vorgangsMerker();
 const vorgangsKern = kern({
+  merker,
   ablage: vorgangsAblage(db),
   geraet,
   name: NAME,
@@ -201,6 +215,7 @@ const vorgangsKern = kern({
   frist: FRIST,
   klaerenAn: KLAEREN_AN,
   klaerung: KLAERUNG,
+  davor: BEZUG.davor,
   eilFall,
   // Die Begründung einer Stufe mit eingeschränkter Sicht steht nur in der gefilterten Notiz, nicht am Vorgang (K37).
   geheim: geheimeFelder,
@@ -217,7 +232,7 @@ const vorgangsKern = kern({
 // Freigabe ziehen heißt einreichen, über den Kern der Vorgänge. `sicht` gibt die Vorgänge, die der
 // Fragende sieht; die Vorlage sieht alle, ein Muster mit eigener Sicht setzt sie hier ein.
 const datensaetze = datensatzWege({
-  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: BOARD, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id), klaerungsFlows: Object.values(KLAERUNG ?? {}), wartetAuf: Object.values(WARTET_AUF ?? {}).flat(), ausgaenge: AUSGAENGE, bezug: BEZUG, eingeschraenkt: SICHT }),
+  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: BOARD, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id), klaerungsFlows: Object.values(KLAERUNG ?? {}), wartetAuf: Object.values(WARTET_AUF ?? {}).flat(), ausgaenge: AUSGAENGE, bezug: BEZUG, eingeschraenkt: SICHT, stufenBei, nachNein: NACH_NEIN }),
   sicht: () => vorgangsAblage(db),
   einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),
   von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,

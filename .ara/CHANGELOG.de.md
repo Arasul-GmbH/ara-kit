@@ -15,6 +15,30 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.124.0 (2027-01-01)
+
+Kontrakt: bis 17
+
+- **Wer entscheidet, folgt dem Prozessblatt.** Nennt das Blatt für eine Stufe eine Person oder Rolle, und Plan oder App geben sie den Administratoren, allen oder lassen sie offen, halten `app.mjs --plan-aktiv`, `--formular`, `--build`, `--check` und `process.mjs --check` an, nennen die Zeile und schlagen die Konten vor. Bisher ging „admin“ mit einem Satz durch.
+- **`--new --prozess --device` setzt das Konto von selbst**, wenn genau ein Konto am Gerät den Namen aus dem Blatt trägt. Sonst bleibt die Frage im Interview. `app.mjs --device <gerät> --konten` zeigt die Namen der Konten und sonst nichts.
+- **Nur die Konten aus `ENTSCHEIDER` zählen.** Lässt das Gerät jemand anderen entscheiden, zählt es nicht, und die Stufe wird neu angefragt, auch unter dem Muster „clients“ und im Zwilling nach einer Klärung.
+- **Ein Eilfall folgt dem Feld des Formulars.** „Bei einem Auto, das nicht mehr fährt“ fragt das Ja/Nein-Feld oder die Auswahl dazu, auch wenn das Feld umgekehrt fragt. Ein Text, der zufällig gleich lautet, macht keinen Fall mehr eilig. Passt kein Feld, sagen es `--build` und `--check`.
+- **Eine Bedingung wartet auf ihren Wert.** Eine Stufe „über 500 Euro“ entfällt nicht mehr, weil der Betrag noch fehlt, und nach einem Nein liest sie den neuen Betrag, wenn er dasselbe meint oder das Blatt sagt, dass er stattdessen zählt. Sonst wird die Stufe wieder gefragt: eine kleinere Gutschrift ersetzt keinen Schadenswert. Geprüft wird das auch an Bedingungen, die von Hand geschrieben sind.
+- **Passen zwei Beträge, nennst du das Feld:** `app.mjs --app <app> --formular --bedingung <flow>=<feld>`. Bedingung, Warten und Test schreibt das Kit dann selbst.
+- **Was genehmigt ist, bleibt, wie es genehmigt wurde.** In der Klärung nach dem Nein einer späteren Stufe sind Titel, Text, Auswahl, Positionen, Anhänge und die Felder der Stufe davor gesperrt, nur der Wert nach dem Nein ändert sich. Solange die erste Stufe entscheidet, lässt keine Berichtigung eine spätere Stufe wegfallen.
+- **Nach einem Nein muss der Wert ein neuer sein.** „Kleinere Gutschrift“ liegt unter dem abgelehnten Betrag, und ohne neuen Wert geht derselbe Fall nicht noch einmal an die Stufe, die Nein sagte.
+- **Wer eine Begründung liest, hängt an ihrem Inhalt.** Entscheidet eine Stufe über einen eingeschränkten Betrag, ist eine Begründung oder Notiz nur verborgen, wenn sie von Geld spricht; eine Anweisung für die Arbeit liest jeder, der den Fall sieht. Dafür zählt ein Betrag im Text jetzt auch, wenn der Schreibende das Feld nicht sieht.
+- **Ein Anhang kann in „Sicht je Feld“ stehen.** Nur wer dort steht, liest ihn und legt ihn dazu, egal wann er hochgeladen wird.
+- **Kleineres:** die Beschreibung der App nennt die Schwelle einer Stufe; ein Ausgang nennt die Stufe, die danach kommt; „gebucht: nein“ lässt einen Fall nicht mehr nach „Erledigt“ und kann „ja“ werden; Angaben im Entwurf lassen sich auf der Seite berichtigen; der Satz, warum eine Stufe neu angefragt ist, bleibt stehen.
+- **„3.200“ sind dreitausendzweihundert Euro.** Bisher las die App den Punkt als Komma, und die nächste Stufe entfiel.
+- **Ein zu niedrig eingetragener Betrag lässt sich nach oben berichtigen**, auch wenn die erste Stufe schon entschieden hat. Verlangt der richtige Betrag eine weitere Stufe, fragt die App sie an. Nach unten geht es nicht.
+- **Ein abgelehnter Fall kommt nach „Erledigt“**, sobald eingetragen ist, was zur Ablehnung gehört, etwa der Brief an den Kunden.
+- **Eine unklare Kontozeile hält an.** „kowalczyk, nicht alle“ gab die Stufe allen. Tragen zwei Menschen im Blatt denselben Nachnamen, schlägt das Kit kein Konto vor, es fragt.
+- **Öffnen zwei Menschen die Liste im selben Moment, fällt keine Stufe mehr aus.** Je Vorgang ändert sich der Stand Schritt für Schritt; bisher konnte er als genehmigt gelten, während die nächste Stufe gerade erst angefragt wurde. Ein Doppelklick reicht einmal ein.
+- **Kein Vorgang hängt mehr zwischen zwei Stufen.** War das Gerät kurz nicht erreichbar, fragt die App die Stufe von selbst noch einmal an, höchstens einmal in der Minute, auch die Klärung nach einem Nein.
+- **Übergabeprotokoll:** Es hat jetzt eine Zeile für die Fernwartung und eine für Firewall und Aktualisierungen, und der Partner unterschreibt mit eigenem Namen. Die Leistungsbeschreibung nennt dieselbe Schutzmaßnahme in Abschnitt 8.
+- **Apps, die es schon gibt, laufen unverändert weiter.** Die neuen Regeln bekommen sie mit dem neuen Gerüst; `--check` nennt, was fehlt.
+
 ## 0.123.0 (2027-01-01)
 
 Kontrakt: bis 17

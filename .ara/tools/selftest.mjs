@@ -4893,6 +4893,7 @@ check("Leistungsbeschreibung und Übergabeprotokoll gehören zusammen", () => {
     "Schlüssel der Einrichtung abgelöst": "Kit-Schlüssel der Einrichtung widerrufen und ersetzt",
     Datensicherung: "Sicherungsprotokoll wird wöchentlich geprüft",
     Wiederherstellungscode: "Wiederherstellungscode getrennt vom Gerät verwahrt",
+    "Firewall und Aktualisierungen": "Firewall öffnet nur, was gebraucht wird; Betriebssystem und Arasul werden zeitnah aktualisiert",
     "Zutritt und Weitergabe": "Zutritt geschützt, Vorgehen vor Rückgabe oder Kündigung bekannt",
     "Ausgeschlossene Verwendungen": "Ausgeschlossene Verwendungen im Haus bekannt gemacht",
   };
@@ -7345,26 +7346,30 @@ await checkAsync("Das Muster Mandanten trennt zwei Konten und zwei Mandanten, un
     freigaben = [{ run_id: 1, status: "bestaetigt", entschieden_von: "bernd" }];
     r = await ruf("Änne", "team", "/vorgaenge");
     let vorgang = r.daten.vorgaenge.find((v) => v.id === va);
-    assert(vorgang.status === "ohne entscheidung" && /nicht mehr zuständig|nicht mehr zustaendig/.test(vorgang.hinweis), `eine fremde Entscheidung zählt: ${JSON.stringify(vorgang)}`);
+    assert(vorgang.status === "wartet" && vorgang.lauf === "2" && !vorgang.entschieden_von && /nicht mehr zuständig/.test(vorgang.hinweis) && /neu angefragt/.test(vorgang.hinweis), `eine fremde Entscheidung zählt, oder der Fall bleibt liegen: ${JSON.stringify(vorgang)}`);
     // Wer den Mandanten nur sieht, entscheidet nicht, auch wenn das Gerät ihn ließe.
     r = await post("Änne", "team", "/vorgaenge", { titel: "Beleg Müller 2", mandant: a });
     await post("Änne", "team", `/vorgaenge/${r.daten.vorgang.id}/einreichen`, {});
-    freigaben = [{ run_id: 2, status: "bestaetigt", entschieden_von: "emil" }];
+    freigaben = [{ run_id: 3, status: "bestaetigt", entschieden_von: "emil" }];
     r = await ruf("Änne", "team", "/vorgaenge");
-    vorgang = r.daten.vorgaenge.find((v) => String(v.lauf) === "2");
-    assert(vorgang?.status === "ohne entscheidung", `die Freigabe von emil, der A nur sieht, zählt: ${JSON.stringify(vorgang)}`);
+    vorgang = r.daten.vorgaenge.find((v) => v.titel === "Beleg Müller 2");
+    assert(vorgang?.status === "wartet" && vorgang.lauf === "4" && !vorgang.entschieden_von, `die Freigabe von emil, der A nur sieht, zählt: ${JSON.stringify(vorgang)}`);
     r = await post("Änne", "team", "/vorgaenge", { titel: "Beleg Müller 3", mandant: a });
     await post("Änne", "team", `/vorgaenge/${r.daten.vorgang.id}/einreichen`, {});
-    freigaben = [{ run_id: 3, status: "bestaetigt", entschieden_von: "carla" }];
+    freigaben = [{ run_id: 5, status: "bestaetigt", entschieden_von: "carla" }];
     r = await ruf("Änne", "team", "/vorgaenge");
-    vorgang = r.daten.vorgaenge.find((v) => String(v.lauf) === "3");
+    vorgang = r.daten.vorgaenge.find((v) => v.titel === "Beleg Müller 3");
     assert(vorgang?.status === "genehmigt" && vorgang.entschieden_von === "carla", `die zuständige Entscheidung zählt nicht: ${JSON.stringify(vorgang)}`);
+    // Die zwei neu angefragten entscheidet carla: dann zählt es, und keiner bleibt liegen.
+    freigaben = [2, 4].map((run_id) => ({ run_id, status: "bestaetigt", entschieden_von: "carla" }));
+    r = await ruf("Änne", "team", "/vorgaenge");
+    assert(r.daten.vorgaenge.length === 3 && r.daten.vorgaenge.every((v) => v.status === "genehmigt" && v.entschieden_von === "carla"), `nach der neuen Anfrage zählt die zuständige Entscheidung nicht: ${JSON.stringify(r.daten)}`);
     // Eine Zuordnung auf nur sehen gestellt: carla entscheidet nicht mehr, sieht aber weiter.
     r = await post("chefin", "leitung", "/zuordnungen", { benutzer: "carla", mandant: a, entscheidet: false });
     assert(r.code === 200, `die Zuordnung ließ sich nicht umstellen: ${r.code}`);
     r = await post("Änne", "team", "/vorgaenge", { titel: "Beleg Müller 4", mandant: a });
     r = await post("Änne", "team", `/vorgaenge/${r.daten.vorgang.id}/einreichen`, {});
-    assert(r.code === 409 && starts.length === 3, `nach dem Umstellen entscheidet noch jemand: ${r.code} ${JSON.stringify(r.daten)}`);
+    assert(r.code === 409 && starts.length === 5, `nach dem Umstellen entscheidet noch jemand: ${r.code} ${JSON.stringify(r.daten)}`);
     r = await ruf("carla", "team", `/vorgaenge/${va}`);
     assert(r.code === 200, "wer nur sieht, sieht nicht mehr");
 
@@ -11295,6 +11300,8 @@ process.stderr.write("geheimkonto@srv-muster.invalid: Permission denied (publick
     lage.zustimmung = false;
     await ruf("device.mjs", ["--where", "rent"]);
     await a.bis(6, "Server ohne Zustimmung");
+    // Gesendet wird nebenher: der Server hat die Anfrage, bevor das Kit seine Antwort in den Zustand schreibt.
+    for (let i = 0; i < 100 && a.zustand().off?.by !== "server"; i++) await new Promise((weiter) => setTimeout(weiter, 50));
     assert(a.zustand().off?.by === "server", "das Kit schaltet nach keine_zustimmung nicht ab");
     await ruf("device.mjs", ["--where", "rent"]);
     await a.keine(6, "nach keine_zustimmung");
@@ -20147,6 +20154,7 @@ await checkAsync("Fremdtest 5: Rezeptprüfung immer, Widerspruch bedingt, Symbol
     assert(/keine Frist: die App markiert dort nichts|Frist der Stufe/.test(planText) && /## Stände am Board[\s\S]*?\| [^|\n]+ \| Freigabe \|/.test(planText) && /Beispielfirmen/.test(planText) && /\| freigabe \| ein Satz über die Entscheidung/.test(planText) && /\| freigabe_widerspruch \| ein Satz/.test(planText) && /schließt von jeder Freigabe aus, wer den Vorgang in der App angelegt hat\. Laut Blatt stößt ihn an: Patientin oder Patient/.test(planText), "was die Vorlage mitbringt, steht nicht als Annahme im Plan");
     assert(/Auslöser: eine Patientin oder ein Patient gibt ein Rezept am Empfang ab; wie oft: rund 300/.test(planText), "die Zeile Auslöser im Plan hat doppelte Satzzeichen");
     beantworten(join(dir, "plans", "offen", plan));
+    kontenEinsetzen(join(dir, "plans", "offen", plan), ["Annahme: praxismanagerin", "Annahme: inhaber"]);
     run = tool("app.mjs", ["--app", name, "--plan-aktiv", plan, "--keine-fragen"], "", env);
     assert(run.status === 0 && schritte().includes("interview"), `der beantwortete Plan wird nicht aktiv: ${run.stderr}`);
     const interview = JSON.parse(readFileSync(nachweisDatei, "utf8")).schritte.find((x) => x.name === "interview");
@@ -20466,6 +20474,8 @@ await checkAsync("Fremdtest 6 und 7 nach PR 141: ohne Stufe immer kein freigabe,
     const plan = readdirSync(join(dir, "plans", "offen"))[0];
     beantworten(join(dir, "plans", "offen", plan));
     felderEinsetzen(join(dir, "plans", "offen", plan), tabelle);
+    // Wer laut Blatt entscheidet, bekommt ein Konto, nicht „offen“ (K38).
+    kontenEinsetzen(join(dir, "plans", "offen", plan), ["Annahme: probe", "Annahme: probe", "Annahme: probe"]);
     return { plan, run: tool("app.mjs", ["--app", name, "--plan-aktiv", plan, "--keine-fragen"], "", env) };
   };
   try {
@@ -20538,7 +20548,7 @@ await checkAsync("Fremdtest 6 und 7 nach PR 141: ohne Stufe immer kein freigabe,
     assert(aktiv.status === 0 && /nicht vom Kit geschrieben: welches Feld vom Typ Betrag gemeint ist, ist nicht eindeutig \(kosten \(Kosten\), rabatt \(Rabatt\)\)/.test(aktiv.stdout), `(e) bei zwei Beträgen rät das Kit oder schweigt: ${aktiv.stdout}`);
     ohneBau(gDir);
     run = tool("app.mjs", ["--app", garten, "--build"], "", env);
-    assert(run.status !== 0 && /gibt ihn nie zurück/.test(run.stderr) && /angaben\.<feld> > 200000\) return "freigabe_kalkulation"/.test(run.stderr) && /nach === null/.test(run.stderr), `(e) --build sagt nicht genau, was zu schreiben ist: ${run.stdout}${run.stderr}`);
+    assert(run.status !== 0 && /gibt ihn nie zurück/.test(run.stderr) && /--formular --bedingung freigabe_kalkulation=<feld>/.test(run.stderr) && /nach === null && typeof angaben\.kosten === "number" && angaben\.kosten > 200000\) return "freigabe_kalkulation"/.test(run.stderr) && /WARTET_AUF/.test(run.stderr), `(e) --build sagt nicht genau, was zu schreiben ist: ${run.stdout}${run.stderr}`);
 
     // Fremdtest 7: Budget immer mit Erkennung, Vorstand über 1.000 Euro in der Monatssitzung.
     const v = join(work, "foerderantraege.md");
@@ -20823,7 +20833,7 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
       assert(tool("app.mjs", ["--app", labor, "--new", "--prozess", l, "--erneuern"], "", env).status === 0, "--erneuern ein zweites Mal scheitert");
     }
     plan = readFileSync(join(lDir, "plans", "offen", readdirSync(join(lDir, "plans", "offen"))[0]), "utf8");
-    assert(/Ausgänge: Labor \(Schritt 4,/.test(plan) && (plan.match(/Konten am Gerät: offen\. Frage für \/app/g) ?? []).length === 2, "der Plan nennt die Ausgänge oder die Kontofrage nicht");
+    assert(/Ausgänge: Labor \(zuerst die Stufe „[^“]+“, nur [^;]+; dann Schritt 4,/.test(plan) && (plan.match(/Konten am Gerät: offen\. Frage für \/app/g) ?? []).length === 2, "der Plan nennt die Ausgänge oder die Kontofrage nicht");
     run = planAktiv(labor, lDir, FELDER_K34_LABOR, ["brueckner", "albrecht"]);
     assert(run.status === 0 && /if \(nach === "freigabe" && ausgang === "labor" && typeof angaben\.materialkosten === "number" && angaben\.materialkosten > 40000\) return "freigabe_inhaber";/.test(run.stdout), `die Bedingung am Zweig wird nicht geschrieben: ${run.stdout}${run.stderr}`);
     assert(/Beispielfirmen der Vorlage sind aus backend\/kern\/auswahl\.mjs entfernt/.test(run.stdout), "die Beispielliste der Vorlage bleibt stehen");
@@ -20873,6 +20883,335 @@ await checkAsync("K34: Weiche und Entscheider aus dem Prozessblatt (Kontrakt 16)
     rmSync(work, { recursive: true, force: true });
     rmSync(lDir, { recursive: true, force: true });
     rmSync(sDir, { recursive: true, force: true });
+    if (merker === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, merker);
+  }
+});
+
+await checkAsync("K38: Wer entscheidet, folgt dem Prozessblatt: admin oder alle für eine benannte Person oder Rolle halten --plan-aktiv, --formular, --build und process.mjs --check an; --new --prozess setzt ein eindeutiges Konto vom Gerät", async () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-k38-"));
+  const env = { ARA_LANGUAGE: "de" };
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const merker = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  const name = "selftest-k38-labor";
+  const dir = join(ROOT, "apps", name);
+  try {
+    const ent = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "entscheider.mjs")).href);
+    const proc = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "process.mjs")).href);
+    // Die Namen aus „Wer entscheidet“, und was eine Zeile im Plan sagt.
+    assert(JSON.stringify(ent.namenAusBlatt("eine Technikerin (Frau Graf oder Frau Ilić)")) === '["Graf","Ilić"]' && JSON.stringify(ent.namenAusBlatt("die Leiterin Technik")) === "[]" && ent.kontoForm("Brückner") === "brueckner" && ent.kontoForm("Szymańska") === "szymanska", "die Namen aus dem Blatt werden falsch gelesen");
+    assert(ent.antwortLesen("Annahme: admin").art === "admin" && ent.antwortLesen("alle").art === "alle" && ent.antwortLesen("offen. Frage für /app: x. Vorschlag aus dem Blatt: graf").art === "offen" && JSON.stringify(ent.antwortLesen("Annahme: graf, ilic").konten) === '["graf","ilic"]', "die Antwort im Plan wird falsch gelesen");
+    // Der Eilfall mit Nebensatz: „bei einem Auto, das nicht mehr fährt“ ist nicht jedes Auto (Fremdtest 15 nach K38, Runde 1).
+    const eil = proc.eilFristAusText("innerhalb eines Arbeitstags, bei einem Auto, das nicht mehr fährt, am selben Tag", { frei: true });
+    assert(eil?.wort === "Auto fährt nicht mehr" && eil.arbeitstage === 0 && eil.text === "bei einem Auto, das nicht mehr fährt, am selben Tag" && proc.eilFristAusText("bei Notfall sofort")?.wort === "Notfall", `der Eilfall verliert seinen Nebensatz: ${JSON.stringify(eil)}`);
+    // Woran die App einen eiligen Fall erkennt (kern/eilfall.mjs): am Feld des Formulars, nicht an einem Text, der zufällig so heißt.
+    const eilfall = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "kern", "eilfall.mjs")).href);
+    const jn = (name, bezeichnung = name) => ({ name, bezeichnung, typ: "janein", pflicht: true });
+    const wahl = (name, ...werte) => ({ name, bezeichnung: name, typ: "auswahl", pflicht: true, werte });
+    const txt = (name) => ({ name, bezeichnung: name, typ: "text" });
+    const faellt = (felder, angaben, wort = "Auto fährt nicht mehr") => eilfall.istEilig(wort, { felder, angaben });
+    for (const [soll, felder, angaben, wort] of [
+      [true, [jn("auto_faehrt_noch")], { auto_faehrt_noch: "nein" }],
+      [false, [jn("auto_faehrt_noch")], { auto_faehrt_noch: "ja" }],
+      [true, [jn("auto_faehrt_nicht_mehr")], { auto_faehrt_nicht_mehr: "ja" }],
+      [false, [jn("auto_faehrt_nicht_mehr")], { auto_faehrt_nicht_mehr: "nein" }],
+      [false, [jn("autotyp")], { autotyp: "ja" }],
+      [true, [wahl("zustand", "fährt noch", "fährt nicht mehr")], { zustand: "fährt nicht mehr" }],
+      [false, [wahl("zustand", "fährt noch", "fährt nicht mehr")], { zustand: "fährt noch" }],
+      [true, [jn("hygienebereich")], { hygienebereich: "ja" }, "Hygienebereichen"],
+      // Ein Feld für das Merkmal selbst geht einem Text vor, der zufällig so heißt (Fremdtest 14 nach K38, Runde 3).
+      [false, [txt("bereich"), jn("hygienebereich")], { bereich: "Hygienebereich", hygienebereich: "nein" }, "Hygienebereichen"],
+      [false, [wahl("bereich", "Flur", "Hygienebereich"), jn("hygienebereich")], { bereich: "Hygienebereich", hygienebereich: "nein" }, "Hygienebereichen"],
+      [true, [txt("bereich")], { bereich: "Hygienebereich" }, "Hygienebereichen"],
+      // Ebenso eine Auswahl, die das Merkmal als Wert führt (Fremdtest 12 nach K38, Runde 4: Dringlichkeit „normal“, Schaden „Notfall“).
+      [false, [wahl("dringlichkeit", "Notfall", "normal"), txt("schaden")], { dringlichkeit: "normal", schaden: "Notfall" }, "Notfall"],
+      [false, [wahl("dringlichkeit", "Notfall", "normal"), txt("schaden")], { schaden: "Notfall!" }, "Notfall"],
+      [true, [wahl("dringlichkeit", "Notfall", "normal"), txt("schaden")], { dringlichkeit: "Notfall", schaden: "Hahn tropft" }, "Notfall"],
+      [false, [wahl("dringlichkeit", "Notfall (Wasser)", "normal, kein Notfall")], { dringlichkeit: "normal, kein Notfall" }, "Notfall"],
+      // Ein Feld, in dessen Namen das Wort nur steckt, entscheidet nicht.
+      [false, [wahl("dringlichkeit", "Notfall", "normal"), jn("notfallkontakt_vorhanden")], { dringlichkeit: "normal", notfallkontakt_vorhanden: "ja" }, "Notfall"],
+    ]) {
+      assert(faellt(felder, angaben, wort) === soll, `der Eilfall „${wort ?? "Auto fährt nicht mehr"}“ wird falsch erkannt (soll ${soll}): ${JSON.stringify(angaben)}`);
+    }
+    assert(/istEilig\(wort, \{ felder: FORMULAR\.felder/.test(readFileSync(join(ROOT, ".ara", "templates", "app", "backend", "server.mjs"), "utf8")), "das Backend der Vorlage fragt den Eilfall nicht am Formular");
+    const l = join(work, "reklamationen.md");
+    writeFileSync(l, BLATT_K34_LABOR);
+    const sheet = proc.parseSheet(l);
+    // Eindeutig am Gerät: genau ein Konto zu „Brückner“; der Inhaber hat keinen Namen im Blatt und bleibt offen.
+    const z = ent.kontenZuordnen(sheet, [{ name: "s.brueckner" }, { name: "buero" }, { name: "albrecht", anzeige: "Jens Albrecht" }]);
+    assert(JSON.stringify(z.get("Prüfung")?.konten) === '["s.brueckner"]' && z.get("Inhaber")?.offen, `die Zuordnung zum Gerät stimmt nicht: ${JSON.stringify([...z])}`);
+    const zwei = ent.kontenZuordnen(sheet, [{ name: "brueckner" }, { name: "x", anzeige: "Sabine Brückner" }]);
+    assert(/mehreren Konten/.test(zwei.get("Prüfung")?.offen ?? ""), "zwei passende Konten gelten als eindeutig");
+    const eingesetzt = ent.kontenInPlan("- Nach Schritt 1, Prüfung: Frau Brückner. Entscheidet: Person, Konten am Gerät: offen. Frage für /app: x\n- Nach Schritt 4, Inhaber: der Inhaber. Entscheidet: Person, Konten am Gerät: offen. Frage für /app: y", z);
+    assert(/Prüfung: .*Konten am Gerät: s\.brueckner \(vom Gerät: das einzige Konto zu Brückner\)$/m.test(eingesetzt.text) && /Inhaber: .*Konten am Gerät: offen\. Frage für \/app: y$/m.test(eingesetzt.text) && ent.planEntscheider(eingesetzt.text).get("Prüfung").konten[0] === "s.brueckner", `das eindeutige Konto steht nicht im Plan, oder das offene ist überschrieben: ${eingesetzt.text}`);
+
+    let run = tool("app.mjs", ["--app", name, "--new", "--prozess", l], "", env);
+    assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
+    const planName = readdirSync(join(dir, "plans", "offen"))[0];
+    const plan = join(dir, "plans", "offen", planName);
+    assert(/Prüfung: .*Konten am Gerät: offen\. Frage für \/app: .*nicht admin oder alle.*Vorschlag aus dem Blatt: brueckner$/m.test(readFileSync(plan, "utf8")), "der Plan schlägt das Konto aus dem Blatt nicht vor");
+    beantworten(plan);
+    felderEinsetzen(plan, FELDER_K34_LABOR);
+    const rein = readFileSync(plan, "utf8");
+    // admin für Frau Brückner, alle für den Inhaber: --plan-aktiv hält an und sagt, was zu tun ist.
+    kontenEinsetzen(plan, ["Annahme: admin", "alle"]);
+    run = tool("app.mjs", ["--app", name, "--plan-aktiv", planName, "--keine-fragen"], "", env);
+    let alles = `${run.stdout}${run.stderr}`;
+    assert(run.status !== 0 && /Stufe „Prüfung“: laut Prozessblatt entscheidet sie Frau Brückner[^,]*, eine Person, aber der Plan gibt sie „admin“/.test(alles) && /etwa „Konten am Gerät: Annahme: brueckner“/.test(alles) && /Stufe „Inhaber“: .*„alle“/.test(alles), `--plan-aktiv lässt admin oder alle für eine benannte Person durch: ${alles}`);
+    writeFileSync(plan, rein);
+    kontenEinsetzen(plan, ["brueckner"]);
+    run = tool("app.mjs", ["--app", name, "--plan-aktiv", planName, "--keine-fragen"], "", env);
+    alles = `${run.stdout}${run.stderr}`;
+    assert(run.status !== 0 && /Stufe „Inhaber“: .*im Plan steht noch „offen“/.test(alles), `--plan-aktiv lässt eine offene Stufe einer Person durch: ${alles}`);
+    // Das offene Blatt mit einer offenen Zeile ist ein Hinweis, mit admin ein Befund.
+    run = tool("process.mjs", ["--check", l], "", env);
+    assert(run.status === 0 && /HINWEIS {2}App selftest-k38-labor: Stufe „Inhaber“: .*Vorschlag|HINWEIS {2}App selftest-k38-labor: Stufe „Inhaber“/.test(run.stdout), `process.mjs --check nennt die offene Zeile nicht als Hinweis: ${run.stdout}${run.stderr}`);
+    writeFileSync(plan, rein);
+    kontenEinsetzen(plan, ["brueckner", "albrecht"]);
+    run = tool("app.mjs", ["--app", name, "--plan-aktiv", planName, "--keine-fragen"], "", env);
+    assert(run.status === 0, `--plan-aktiv mit den Konten scheitert: ${run.stdout}${run.stderr}`);
+    run = tool("process.mjs", ["--check", l], "", env);
+    assert(run.status === 0 && /vollständig\./.test(run.stdout), `process.mjs --check hält trotz der Konten an: ${run.stdout}${run.stderr}`);
+    // Die App von Hand weiter gefasst: --build und process.mjs --check halten an, --formular schreibt den Plan zurück.
+    const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
+    const weiterText = readFileSync(weiterDatei, "utf8");
+    assert(/^ {2}freigabe: \{ konten: \["brueckner"\] \}, .*Konten am Gerät laut Plan: brueckner\./m.test(weiterText), `ENTSCHEIDER trägt das Konto nicht: ${weiterText}`);
+    writeFileSync(weiterDatei, weiterText.replace(/^ {2}freigabe: \{ konten: \["brueckner"\] \},/m, '  freigabe: { rolle: "admin" },'));
+    run = tool("app.mjs", ["--app", name, "--build"], "", env);
+    alles = `${run.stdout}${run.stderr}`;
+    assert(run.status !== 0 && /gibt eine Stufe mehr Menschen, als das Prozessblatt nennt/.test(alles) && /die App gibt sie den Administratoren \(ENTSCHEIDER, freigabe/.test(alles) && /Der Plan nennt brueckner/.test(alles), `--build baut trotz admin in ENTSCHEIDER: ${alles}`);
+    run = tool("process.mjs", ["--check", l], "", env);
+    assert(run.status !== 0 && /FEHLT {2}App selftest-k38-labor: Stufe „Prüfung“/.test(run.stdout) && /vollständig, aber eine App daraus entscheidet anders als das Blatt/.test(run.stdout), `process.mjs --check übersieht admin in der App: ${run.stdout}${run.stderr}`);
+    run = tool("app.mjs", ["--app", name, "--formular"], "", env);
+    assert(run.status === 0 && /^ {2}freigabe: \{ konten: \["brueckner"\] \},/m.test(readFileSync(weiterDatei, "utf8")), `--formular schreibt das Konto nicht zurück: ${run.stdout}${run.stderr}`);
+    // Im aktiven Plan auf admin gestellt: --formular hält an, bevor es schreibt.
+    const aktiv = join(dir, "plans", "aktiv", planName);
+    const aktivText = readFileSync(aktiv, "utf8");
+    writeFileSync(aktiv, aktivText.replace(/(Prüfung: .*Konten am Gerät: )brueckner/, "$1admin"));
+    run = tool("app.mjs", ["--app", name, "--formular"], "", env);
+    assert(run.status !== 0 && /Stufe „Prüfung“/.test(`${run.stdout}${run.stderr}`) && /^ {2}freigabe: \{ konten: \["brueckner"\] \},/m.test(readFileSync(weiterDatei, "utf8")), `--formular schreibt admin für Frau Brückner: ${run.stdout}${run.stderr}`);
+    writeFileSync(aktiv, aktivText);
+    return "Eilfall mit Nebensatz und umgekehrtem Feld; admin, alle und offen halten an, mit dem Vorschlag aus dem Blatt; ENTSCHEIDER von Hand weiter gefasst hält --build und process.mjs --check; ein eindeutiges Konto vom Gerät kommt ohne Frage in den Plan";
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (merker === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, merker);
+  }
+});
+
+// Gebäudereinigung, wie im Fremdtest 14: die Zustimmung hängt am geschätzten Betrag, die Buchhaltung bucht später einen zweiten,
+// und nach einem Nein gibt es einen dritten.
+const BLATT_K38_REINIGUNG = `---
+process: reinigung
+title: Reklamationen der Objekte
+customer: 
+created: 2027-01-01
+---
+
+# Reklamationen der Objekte
+
+## Ziel
+
+Jede Reklamation eines Objektkunden wird entschieden und erledigt: nachgereinigt, die Gutschrift gebucht oder die Begründung beim Kunden. Kommt es zu spät, kündigt der Kunde.
+
+## Auslöser
+
+- Was es anstößt: Der Kunde ruft an oder schreibt eine Mail
+- Wie oft: etwa 40 im Monat
+- Wer es anstößt: Objektleitung
+- Startet durch: hand
+
+## Schritte
+
+| Nr | Wer | Tut was | Mit welchem Papier | Wann |
+| --- | --- | --- | --- | --- |
+| 1 | Objektleitung | trägt Bereich, Beanstandung und ob es ein Hygienebereich ist ein | Excel-Liste „Reklamationen“ | wenn der Kunde sich meldet |
+| 2 | Qualitätsleitung (Frau Nowak oder Herr Demir) | schätzt, was eine Gutschrift kosten würde, und entscheidet | Excel-Liste „Reklamationen“ | innerhalb eines Arbeitstags, bei Hygienebereichen am selben Tag |
+| 3 | Objektleitung | schickt jemanden zur Nachreinigung und hakt es ab | - | am nächsten Einsatz |
+| 4 | Buchhaltung (Frau Lenz) | schreibt dem Kunden die Gutschrift | Gutschrift | nach der Entscheidung |
+| 5 | Qualitätsleitung (Frau Nowak oder Herr Demir) | schreibt dem Kunden, warum die Reklamation nicht berechtigt ist | - | nach der Entscheidung |
+
+## Papiere
+
+| Papier | Was darauf steht | Zu lesende Felder | Änderbar | Personenbezogen | Liegt heute |
+| --- | --- | --- | --- | --- | --- |
+| Excel-Liste „Reklamationen“ | Bereich, Beanstandung, Hygienebereich ja oder nein | - | keine | nein | Excel-Datei |
+| Gutschrift | Kunde, Betrag | - | keine | nein | Buchhaltung |
+
+## Entscheidungen
+
+| Nach Schritt | Stufe | Wer entscheidet | In welchen Fällen | Worauf es sich stützt | Bei Nein | Ausgänge |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Prüfung | Qualitätsleitung (Frau Nowak oder Herr Demir) | immer, bei jeder Reklamation | Beanstandung und geschätzter Betrag | - | Nachreinigung: Schritt 3; Gutschrift: Schritt 4; Zurückweisung: Schritt 5 |
+| 2 | Zustimmung | die Geschäftsführerin (Frau Wolff) | nur bei Gutschrift, wenn die Gutschrift über 300 Euro liegt | Gutschriftbetrag | die Qualitätsleitung verhandelt mit dem Kunden eine kleinere Gutschrift | - |
+
+## Dienste von außen
+
+- Keine: Mails schreiben nur Menschen.
+
+## Ausnahmen
+
+- Im Frühjahr kündigte eine Schule, weil drei Reklamationen niemand beantwortet hatte.
+
+## Wer sieht was
+
+Objektleitung, Qualitätsleitung, Buchhaltung und Geschäftsführung sehen alle Reklamationen.
+
+- Die Akte heißt im Haus: -
+
+## Gehört nicht dazu
+
+- Die Mail an den Kunden schreibt ein Mensch.
+
+## Offen
+
+- nichts
+`;
+const FELDER_K38_REINIGUNG = (a, b) => `| Formular | Feld | Typ | Pflicht | Beispielwert | Prüfregel |
+| --- | --- | --- | --- | --- | --- |
+| Reklamation | Bereich | Text | ja | Station 4, Flur | - |
+| Reklamation | Beanstandung | Langtext | ja | nicht gewischt | - |
+| Reklamation | Hygienebereich | Ja/Nein | ja | ja | - |
+| Reklamation | ${a} | Betrag | nachtragen | 450 € | größer als 0 |
+| Reklamation | Kleinere Gutschrift | Betrag | nach einem Nein | 250 € | größer als 0 |
+| Reklamation | ${b} | Betrag | nachtragen bei Gutschrift | 250 € | größer als 0 |
+`;
+
+await checkAsync("K38: Die Bedingung einer Stufe lässt sich nicht umgehen: das Kit wartet auf ihren Betrag und liest den Wert nach dem Nein, auch bei mehreren Beträgen und bei Code von Hand; ein Eilfall ohne Feld hält an", async () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-k38b-"));
+  const env = { ARA_LANGUAGE: "de" };
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const merker = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  const namen = ["selftest-k38-eindeutig", "selftest-k38-mehrdeutig"];
+  const dirVon = (name) => join(ROOT, "apps", name);
+  const bauen = (name, blatt, felder) => {
+    let run = tool("app.mjs", ["--app", name, "--new", "--prozess", blatt, "--symbol", "triangle-alert"], "", env);
+    assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
+    const plan = readdirSync(join(dirVon(name), "plans", "offen"))[0];
+    const datei = join(dirVon(name), "plans", "offen", plan);
+    beantworten(datei);
+    felderEinsetzen(datei, felder);
+    kontenEinsetzen(datei, ["nowak, demir", "wolff"]);
+    run = tool("app.mjs", ["--app", name, "--plan-aktiv", plan, "--keine-fragen"], "", env);
+    assert(run.status === 0, `--plan-aktiv scheitert: ${run.stdout}${run.stderr}`);
+    return run.stdout;
+  };
+  const weiterVon = (name) => join(dirVon(name), "backend", "kern", "weiter.mjs");
+  const laden = async (name) => await import(`${pathToFileURL(weiterVon(name)).href}?t=${Date.now()}${Math.random()}`);
+  const pruefen = async (name, feld) => {
+    const m = await laden(name);
+    const frage = (angaben, ausgang = "gutschrift") => m.weiter({ vorgang: {}, nach: "freigabe", angaben, ausgang });
+    assert((await frage({ [feld]: 45000 })) === "freigabe_zustimmung" && (await frage({ [feld]: 30000 })) === null && (await frage({ [feld]: 45000 }, "nachreinigung")) === null, "die Zustimmung kommt nicht genau über 300 Euro am Ausgang Gutschrift");
+    // Nach dem Nein zählt die kleinere Gutschrift (Fremdtest 14 nach K38, Runde 4, Fund 2).
+    assert((await frage({ [feld]: 50000, kleinere_gutschrift: 25000 })) === null && (await frage({ [feld]: 50000, kleinere_gutschrift: 40000 })) === "freigabe_zustimmung", "nach dem Nein zählt nicht die kleinere Gutschrift");
+    // Ohne Betrag wartet der Vorgang, statt als genehmigt zu gelten (Fund 1).
+    assert(JSON.stringify(m.WARTET_AUF["freigabe:gutschrift"]) === JSON.stringify([feld]), `der Vorgang wartet nicht auf den Betrag: ${JSON.stringify(m.WARTET_AUF)}`);
+  };
+  try {
+    const blatt = join(work, "reinigung.md");
+    writeFileSync(blatt, BLATT_K38_REINIGUNG);
+    // (1) „Gutschriftbetrag“ und „Gebuchte Gutschrift“: die gebuchte entsteht erst nach der Entscheidung, das Kit schreibt alles selbst.
+    let text = bauen(namen[0], blatt, FELDER_K38_REINIGUNG("Gutschriftbetrag", "Gebuchte Gutschrift"));
+    assert(/Bedingung von freigabe_zustimmung vom Kit geschrieben/.test(text), `das Kit schreibt die Bedingung nicht selbst: ${text}`);
+    await pruefen(namen[0], "gutschriftbetrag");
+    // (2) Von Hand geschrieben wie im Fremdtest: --build hält an und nennt beides.
+    const gut = readFileSync(weiterVon(namen[0]), "utf8");
+    writeFileSync(
+      weiterVon(namen[0]),
+      gut
+        .replace(/^ {2}if \(nach === "freigabe" && ausgang === "gutschrift".*$/m, '  if (nach === "freigabe" && ausgang === "gutschrift" &&\n      typeof angaben.gutschriftbetrag === "number" && angaben.gutschriftbetrag > 30000) return "freigabe_zustimmung";')
+        .replace(/^ {2}"freigabe:gutschrift": .*\n/m, "")
+    );
+    let run = tool("app.mjs", ["--app", namen[0], "--build"], "", env);
+    let alles = `${run.stdout}${run.stderr}`;
+    assert(run.status !== 0 && /das Feld darf leer bleiben/.test(alles) && /"freigabe:gutschrift": \["gutschriftbetrag"\]/.test(alles) && /typeof angaben\.kleinere_gutschrift === "number" \? angaben\.kleinere_gutschrift : angaben\.gutschriftbetrag/.test(alles), `--build baut eine Bedingung, die sich umgehen lässt: ${alles}`);
+    writeFileSync(weiterVon(namen[0]), gut);
+    // (3) Ohne Feld für den Hygienebereich erkennt die App den eiligen Fall nicht: --build hält an.
+    const formularDatei = join(dirVon(namen[0]), "backend", "kern", "formular.json");
+    const formularText = readFileSync(formularDatei, "utf8");
+    const ohne = JSON.parse(formularText);
+    ohne.felder = ohne.felder.filter((f) => f.name !== "hygienebereich");
+    writeFileSync(formularDatei, JSON.stringify(ohne));
+    run = tool("app.mjs", ["--app", namen[0], "--build"], "", env);
+    alles = `${run.stdout}${run.stderr}`;
+    assert(run.status !== 0 && /kein Feld des Formulars fragt danach/.test(alles), `--build baut einen Eilfall, den niemand angeben kann: ${alles}`);
+    writeFileSync(formularDatei, formularText);
+    // (4) Zwei Beträge, die gleich gut passen: der Satz nennt den Weg und beide Stellen, --bedingung schreibt Zeile, Warten und Test.
+    text = bauen(namen[1], blatt, FELDER_K38_REINIGUNG("Gutschrift Reinigung", "Gutschrift Material"));
+    assert(/nicht eindeutig/.test(text) && /--app selftest-k38-mehrdeutig --formular --bedingung freigabe_zustimmung=<feld>/.test(text) && /WARTET_AUF "freigabe:gutschrift"/.test(text) && /angaben\.kleinere_gutschrift/.test(text), `der Satz zur mehrdeutigen Bedingung nennt WARTET_AUF oder den Wert nach dem Nein nicht: ${text}`);
+    run = tool("app.mjs", ["--app", namen[1], "--formular", "--bedingung", "freigabe_zustimmung=bereich"], "", env);
+    assert(run.status !== 0 && /kann die Schwelle von freigabe_zustimmung nicht tragen/.test(`${run.stdout}${run.stderr}`), `--bedingung nimmt ein Textfeld an: ${run.stdout}${run.stderr}`);
+    run = tool("app.mjs", ["--app", namen[1], "--formular", "--bedingung", "freigabe_zustimmung=gutschrift_reinigung"], "", env);
+    assert(run.status === 0 && existsSync(join(dirVon(namen[1]), "backend", "test", "bedingung_freigabe_zustimmung.test.mjs")), `--bedingung schreibt die Bedingung nicht: ${run.stdout}${run.stderr}`);
+    await pruefen(namen[1], "gutschrift_reinigung");
+    // (5) Was eine Bedingung liest, liest die App auch aus Code über mehrere Zeilen und Zwischengrößen: sonst ließe sich der Betrag senken.
+    const bezug = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app", "backend", "kern", "bezug.mjs")).href);
+    const gelesen = bezug.bedingungenLesen('async function weiter({ nach, angaben, ausgang }) {\n  // return "nie"\n  const betrag = angaben.kleinere ?? angaben["gross"];\n  if (nach === "freigabe") {\n    if (ausgang === "gutschrift" &&\n      betrag > 3) {\n      return "freigabe_z";\n    }\n  }\n  return angaben.dach === "ja" ? "freigabe_b" : null;\n}');
+    assert(JSON.stringify(gelesen) === '[{"flow":"freigabe_z","nach":"freigabe","ausgang":"gutschrift","felder":["kleinere","gross"]},{"flow":"freigabe_b","ausgang":null,"felder":["dach"]}]', `eine Bedingung von Hand wird nicht gelesen: ${JSON.stringify(gelesen)}`);
+    // (6) Dieselbe App am laufenden Backend, mit gespieltem Gerät (Fremdtest 14 nach K38, zweiter Anlauf, Runde 1): nach dem Nein zu
+    // 450 Euro geht der Fall ohne neuen Wert nicht noch einmal an die Zustimmung, und die kleinere Gutschrift ist kleiner.
+    const lauf = join(work, "lauf");
+    cpSync(join(dirVon(namen[0]), "backend"), lauf, { recursive: true });
+    cpSync(join(dirVon(namen[0]), "app.json"), join(lauf, "app.json"));
+    const laeufe = [];
+    const geraet = createServer((q, a) => {
+      q.resume().on("end", () => {
+        a.writeHead(200, { "content-type": "application/json" });
+        const flow = /^\/flows\/([^/]+)\/run/.exec(q.url)?.[1];
+        if (flow) return a.end(JSON.stringify({ run_id: laeufe.push({ run_id: laeufe.length + 1, flow, status: "wartet" }) }));
+        const nr = /^\/laeufe\/(\d+)/.exec(q.url)?.[1];
+        if (nr) return a.end(JSON.stringify({ status: laeufe[nr - 1]?.status === "wartet" ? "laeuft" : "fertig", result: "Satz." }));
+        a.end(q.url.startsWith("/freigaben") ? JSON.stringify({ freigaben: laeufe }) : "{}");
+      });
+    });
+    await new Promise((f) => geraet.listen(0, "127.0.0.1", f));
+    const frei = createServer();
+    const port = await new Promise((f) => frei.listen(0, "127.0.0.1", () => f(frei.address().port)));
+    await new Promise((f) => frei.close(f));
+    const v = JSON.parse(readFileSync(join(lauf, "arasul.json"), "utf8"));
+    Object.assign(v.umgebung, { basis: "G_BASIS", schluessel: "G_KEY" });
+    Object.assign(v, { kopf: "x-api-key", koepfe: { benutzer: "x-arasul-user", rolle: "x-arasul-role", rollen: ["admin", "user"] }, freigaben: { einreicher: true, regel: true, titel: true, rollen: ["admin"], weiche: true, stufe_entscheider: true } });
+    Object.assign(v.wege, { flow_starten: { verb: "POST", pfad: "/flows/{flow}/run" }, lauf_lesen: { verb: "GET", pfad: "/laeufe/{lauf}" }, freigaben_lesen: { verb: "GET", pfad: "/freigaben" } });
+    writeFileSync(join(lauf, "arasul.json"), JSON.stringify(v));
+    const backend = spawn(process.execPath, ["server.mjs"], { cwd: lauf, stdio: "ignore", env: { ...process.env, PORT: String(port), APP_DATEN: join(lauf, "daten"), G_BASIS: `http://127.0.0.1:${geraet.address().port}`, G_KEY: "probe" } });
+    try {
+      const als = async (wer, methode, pfad, rumpf) => {
+        const r = await fetch(`http://127.0.0.1:${port}${pfad}`, { method: methode, headers: { "x-arasul-user": wer, "x-arasul-role": "user", "content-type": "application/json" }, body: rumpf ? JSON.stringify(rumpf) : undefined });
+        return { s: r.status, j: await r.json().catch(() => null) };
+      };
+      for (let i = 0; i < 100 && !(await als("brandt", "GET", "/vorgaenge").catch(() => null)); i++) await new Promise((f) => setTimeout(f, 100));
+      const id = (await als("brandt", "POST", "/vorgaenge", { titel: "Schule Nord", text: "Flur", entwurf: true })).j.vorgang.id;
+      const einreichen = () => als("brandt", "POST", `/datensaetze/${id}/stufe`, { stufe: "freigabe" });
+      const kleinere = (wert) => als("nowak", "PUT", `/datensaetze/${id}`, { angaben: { kleinere_gutschrift: wert } });
+      const entscheide = async (x) => (Object.assign(laeufe.at(-1), x), (await als("brandt", "GET", "/vorgaenge")).j.vorgaenge.find((y) => y.id === id));
+      await als("brandt", "PUT", `/datensaetze/${id}`, { angaben: { bereich: "Flur", beanstandung: "nicht gewischt", hygienebereich: "nein" } });
+      const erst = await einreichen();
+      assert(erst.s === 200 && (await als("nowak", "PUT", `/datensaetze/${id}`, { angaben: { gutschriftbetrag: "450" } })).s === 200, `die Probe kommt nicht in die Prüfung: ${JSON.stringify(erst)}`);
+      await entscheide({ status: "genehmigt", entschieden_von: "nowak", ausgang: "gutschrift" });
+      assert(laeufe.at(-1).flow === "freigabe_zustimmung", `die Zustimmung kommt nicht: ${JSON.stringify(laeufe)}`);
+      const nein = await entscheide({ status: "abgelehnt", entschieden_von: "wolff" });
+      const ohneWert = await einreichen();
+      assert(nein.status === "in arbeit" && ohneWert.s === 409 && /Erst „Kleinere Gutschrift“/.test(ohneWert.j.fehler) && laeufe.length === 2, `nach dem Nein geht derselbe Fall noch einmal an die Zustimmung: ${JSON.stringify([nein, ohneWert])}`);
+      const staende = [(await kleinere("500")).s, (await kleinere("450")).s, (await kleinere("350")).s, (await einreichen()).s];
+      assert(JSON.stringify(staende) === "[409,409,200,200]" && laeufe.length === 3 && laeufe.at(-1).flow === "freigabe_zustimmung", `„Kleinere Gutschrift“ darf größer sein oder kommt nicht an: ${JSON.stringify(staende)}`);
+      const gelesen = (await als("brandt", "GET", `/datensaetze/${id}`)).j.datensatz.angaben;
+      assert(!Object.keys(gelesen).some((k) => k.startsWith("#")), `was beim Nein galt, steht unter den Angaben: ${JSON.stringify(gelesen)}`);
+    } finally {
+      backend.kill();
+      geraet.close();
+      geraet.closeAllConnections?.();
+    }
+    // (7) Was der Administrator liest, nennt die Schwelle, und die Zeile eines Anhangs in „Sicht je Feld“ gilt (Fremdtests 11 bis 15, Runde 1).
+    const satz = JSON.parse(readFileSync(join(dirVon(namen[0]), "app.json"), "utf8")).beschreibung;
+    assert(/bei Gutschrift, wenn die Gutschrift über 300 Euro liegt/.test(satz) && satz.length <= 200, `die Beschreibung verschweigt die Schwelle: ${satz}`);
+    const { sichtAusPlan } = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "planteile.mjs")).href);
+    const sicht = sichtAusPlan("## Sicht je Feld\n\n| Feld | Wer sieht es | Wer ändert es |\n| --- | --- | --- |\n| Kostenvoranschlag | Werkstattleitung | Werkstattleitung |\n\n- Konten der Rolle Werkstattleitung: yilmaz\n", [], [{ name: "kostenvoranschlag", bezeichnung: "Kostenvoranschlag" }]);
+    assert(JSON.stringify(sicht?.regeln?.kostenvoranschlag?.sehen) === '["Werkstattleitung"]', `der Anhang in „Sicht je Feld“ gilt nicht: ${JSON.stringify(sicht)}`);
+    return "das Feld vor der Entscheidung statt des gebuchten, WARTET_AUF und Wert nach dem Nein, --build hält bei Code von Hand und beim Eilfall ohne Feld, --bedingung wählt das Feld";
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+    for (const name of namen) rmSync(dirVon(name), { recursive: true, force: true });
     if (merker === null) rmSync(stateFile, { force: true });
     else writeFileSync(stateFile, merker);
   }
@@ -20959,6 +21298,47 @@ Das Ausfüllen und Versenden der Mail an die Versicherung, die Buchung der Gutsc
 - Ob die Grenze von 500 Euro beim Schadenswert netto oder brutto gilt: nicht gesagt.
 `;
 
+await checkAsync("K38: Nach dem Nein misst die Schwelle den neuen Betrag nur, wenn er dasselbe meint oder das Blatt sagt, dass er stattdessen zählt", async () => {
+  const bed = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "bedingung.mjs")).href);
+  const form = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "formular.mjs")).href);
+  const plan = (erst, zweit, satz = "") => `## Felder je Formular\n\n| Formular | Feld | Typ | Pflicht | Beispielwert | Prüfregel |\n| --- | --- | --- | --- | --- | --- |\n| Fall | ${erst} | Betrag | ja | 800 | - |\n| Fall | ${zweit} | Betrag | nach einem Nein | 400 | - |\n\n## Freigaben\n\n${satz}\n`;
+  const flowText = (erst) => `# Bedingung: nur bei Kulanz, wenn ${erst} über 500 Euro liegt. Diesen Flow startet die App nur dann, im Backend.\n`;
+  const zeile = (erst, zweit, satz) => {
+    const felder = form.formularAusPlan(plan(erst, zweit, satz)).felder;
+    const p = bed.bedingungPlanen({ flow: "freigabe_zustimmung", flowText: flowText(erst), felder });
+    assert(p?.zeile, `keine Bedingung für „${erst}“: ${JSON.stringify(p)}`);
+    return { felder, zeile: p.zeile, liestZweit: Boolean(p.zweit) && p.zeile.includes(`angaben.${felder[1].name}`) };
+  };
+  // 800 Euro Schadenswert, Nein, dann 450 Euro Gutschrift: der Geschäftsführer stimmt über 500 Euro Schadenswert zu, also wieder er.
+  const schaden = zeile("Schadenswert", "Kleinere Gutschrift");
+  assert(!schaden.liestZweit, `die Gutschrift ersetzt den Schadenswert: ${schaden.zeile}`);
+  assert(!bed.bedingungFunde({ weiterText: `export async function weiter({ nach, angaben }) {\n${schaden.zeile}\n  return null;\n}`, flows: ["freigabe_zustimmung"], felder: schaden.felder, beiNein: { freigabe_zustimmung: "klaeren" } }).length, "--build verlangt den Ersatz trotzdem");
+  for (const [erst, zweit, satz] of [["Gutschriftbetrag", "Kleinere Gutschrift", ""], ["Kostenvoranschlag", "Zweiter Kostenvoranschlag", ""], ["Reparaturkosten", "Anteil des Autohauses", "Frau Kaya trägt den Anteil neu ein, der zählt dann statt der Reparaturkosten."]]) assert(zeile(erst, zweit, satz).liestZweit, `„${zweit}“ zählt nicht statt „${erst}“`);
+  for (const satz of ["", "Der Anteil zählt nicht statt der Reparaturkosten."]) assert(!zeile("Reparaturkosten", "Anteil des Autohauses", satz).liestZweit, `ohne Wort im Blatt ersetzt der Anteil die Reparaturkosten: „${satz}“`);
+  return "Gutschrift ersetzt den Schadenswert nicht, die kleinere Gutschrift den Gutschriftbetrag schon, ein Anteil nur mit dem Satz im Blatt";
+});
+
+await checkAsync("K38: Eine unklare Kontozeile, zwei Menschen gleichen Namens und ein Nein, das eine Klärung meint, gehen nicht still durch", async () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-k38-konten-"));
+  try {
+    // Was die Bauer in Runde 2 trafen: Text in der Kontozeile wird kein Konto „alle“, zwei Personen eines Namens bekommen keines
+    // vorgeschlagen, und „prüft, ob eine Nacharbeit reicht“ ist keine Ablehnung.
+    const ent = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "entscheider.mjs")).href);
+    const pro = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "process.mjs")).href);
+    for (const zeile of ["kowalczyk. Nicht admin oder alle.", "kowalczyk und alle", "kowalczyk, admin", "kowalczyk. Gefragt: wer es ist"]) assert(ent.antwortLesen(zeile).art === "unlesbar", `„${zeile}“ wird zu ${JSON.stringify(ent.antwortLesen(zeile))}`);
+    assert(JSON.stringify(ent.antwortLesen("Annahme: nowak, demir (nicht admin)").konten) === '["nowak","demir"]' && ent.antwortLesen("admin").art === "admin" && ent.antwortLesen("alle").art === "alle", "eine klare Kontozeile wird nicht mehr gelesen");
+    const albers = join(work, "albers.md");
+    writeFileSync(albers, BLATT_K35);
+    const blattAlbers = pro.parseSheet(albers);
+    const zugeordnet = ent.kontenZuordnen(blattAlbers, [{ name: "albers", anzeige: "Petra Albers" }, { name: "kowalczyk", anzeige: "" }]);
+    assert(pro.nameDoppelt(blattAlbers, "Albers") && !pro.nameDoppelt(blattAlbers, "Kowalczyk") && zugeordnet.get("Geschäftsführung")?.offen && zugeordnet.get("Schadensprüfung")?.konten?.[0] === "kowalczyk", `Herr Albers senior bekommt das Konto von Frau Albers: ${JSON.stringify([...zugeordnet])}`);
+    assert(pro.beiNeinArt("Frau Brückner prüft mit der Praxis, ob eine Nacharbeit reicht") === "klaeren" && pro.beiNeinArt("der Kunde bekommt eine Absage") === "abgelehnt" && pro.beiNeinArt("die Reklamation wird nicht bezahlt") === "abgelehnt", "ein Nein, das eine Klärung meint, wird zur Ablehnung oder umgekehrt");
+    return "„kowalczyk. Nicht admin oder alle.“ hält an, Herr und Frau Albers bekommen kein Konto vorgeschlagen, „prüft, ob eine Nacharbeit reicht“ wird eine Klärung";
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 const FELDER_K35 = `| Formular | Feld | Typ | Pflicht | Beispielwert | Prüfregel |
 | --- | --- | --- | --- | --- | --- |
 | Neuer Schaden | Auftragsnummer | Text | ja | 24-1187 | höchstens 20 Zeichen |
@@ -21020,7 +21400,9 @@ await checkAsync("K35: Sicht je Feld und Board aus dem Plan, Nein als Ausgang an
     run = tool("app.mjs", ["--app", name, "--plan-aktiv", basename(offen), "--keine-fragen"], "", env);
     assert(run.status === 0, `--plan-aktiv scheitert: ${run.stdout}${run.stderr}`);
     weiterText = readFileSync(join(dir, "backend", "kern", "weiter.mjs"), "utf8");
-    assert(/typeof angaben\.gutschrift === "number" \? angaben\.gutschrift : angaben\.geschaetzter_schadenswert\) > 50000/.test(weiterText), `nach dem Nein zählt die Gutschrift nicht als zweiter Betrag: ${weiterText.match(/if \(nach[^\n]*/g)}`);
+    // Bis Runde 3 nach K38 ersetzte die Gutschrift hier den Schadenswert: eine Annahme des Kits, die das Blatt unter „Offen“ führt.
+    // Mit ihr gingen 450 Euro Gutschrift bei 800 Euro Schaden nach dem Nein ohne den Geschäftsführer durch.
+    assert(/typeof angaben\.geschaetzter_schadenswert === "number" && angaben\.geschaetzter_schadenswert > 50000/.test(weiterText) && !/angaben\.gutschrift\b/.test(weiterText), `nach dem Nein misst die Schwelle nicht mehr den Schadenswert: ${weiterText.match(/if \(nach[^\n]*/g)}`);
     const stufen = readFileSync(join(dir, "backend", "kern", "stufen.mjs"), "utf8");
     assert(/name: "Schadensprüfung", freigabe: true/.test(stufen) && /id: "freigegeben", name: "Entschieden"/.test(stufen) && !/Freigegeben/.test(stufen), `das Board folgt nicht dem Plan: ${stufen}`);
     const sicht = await import(`${pathToFileURL(join(dir, "backend", "kern", "sicht.mjs")).href}?t=${Date.now()}`);
@@ -21168,7 +21550,7 @@ await checkAsync("K37: Klärung nur für wer sieht und ändern darf, kein Umgehe
     db.prepare("INSERT INTO notizen (vorgang, von, am, text, nur_fuer) VALUES (1, 'albers.senior', '2026-12-07T10:00:00Z', 'Geschäftsführung: Nein. Begründung: 800 Euro sind zu viel', ?)").run(JSON.stringify(["geschaetzter_schadenswert"]));
     db.close();
     a = await als("dispo2", { angaben: { geschaetzter_schadenswert: "100,00" } }, "PUT", "/datensaetze/1");
-    assert(a.status === 403 && /in der Klärung nur ein, wer dazu gehört und es sieht/.test(a.daten?.fehler ?? ""), `die Disposition setzt den Schadenswert in der Klärung blind: ${JSON.stringify(a)}`);
+    assert(a.status === 403 && /nach dem Einreichen nur, wer es auch sieht/.test(a.daten?.fehler ?? ""), `die Disposition setzt den Schadenswert in der Klärung blind: ${JSON.stringify(a)}`);
     a = await als("kowalczyk", { angaben: { geschaetzter_schadenswert: "100,00" } }, "PUT", "/datensaetze/1");
     assert(a.status === 409 && /bleibt, worüber entschieden wurde/.test(a.daten?.fehler ?? ""), `der Schadenswert geht in der Klärung an der Zustimmung vorbei: ${JSON.stringify(a)}`);
     a = await als("j.albers", { angaben: { gutschrift: "400,00" } }, "PUT", "/datensaetze/1");

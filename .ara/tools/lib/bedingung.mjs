@@ -15,6 +15,9 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { bedingungenLesen } from "../../templates/app/backend/kern/bezug.mjs";
+import { eilMerkmal } from "../../templates/app/backend/kern/eilfall.mjs";
+import { t } from "./i18n.mjs";
 
 const VERGLEICH = [
   [/^(?:mehr als|über|ueber|höher als|hoeher als|größer als|groesser als|oberhalb von|more than|over|above|greater than|exceeding)$/, ">"],
@@ -58,14 +61,28 @@ function stamm(text) {
 /**
  * Das Feld des Formulars, an dem die Bedingung hängt: `{ feld }` oder `{ kandidaten, grund }`.
  * Mit Euro nur Felder vom Typ `betrag`, sonst `zahl`. Genau eines: das. Mehrere: das, dessen
- * Bezeichnung als einziges Worte mit der Bedingung teilt („Betrag“, „Preis netto“ zu „netto“). Sonst
- * rät das Kit nicht.
+ * Bezeichnung als einziges Worte mit der Bedingung teilt („Betrag“, „Preis netto“ zu „netto“). Steht es
+ * danach gleich, fällt weg, was erst nach der Entscheidung entsteht: ein Feld aus `spaet` („Erst wenn eingetragen“
+ * an einer Spalte hinter der Freigabe) oder eines, das sich gebucht oder bezahlt nennt („Gebuchte Gutschrift“ neben
+ * „Gutschriftbetrag“, Fremdtest 14 nach K38, Runde 4). Sonst rät das Kit nicht; `gewaehlt` nennt das Feld ausdrücklich.
  */
-export function feldFinden(zelle, schwelle, felder) {
+const ERST_DANACH = /^(?:gebucht|bezahlt|gezahlt|ausgezahlt|ueberwiesen|überwiesen|erstattet|abgerechnet|tatsaechlich|tatsächlich|booked|paid|refunded|actual)/i;
+export function feldFinden(zelle, schwelle, felder, { spaet = [], gewaehlt = null } = {}) {
   const typ = schwelle.euro ? "betrag" : "zahl";
   // Der zweite Betrag nach einem Nein (`nachNein`) ist nicht das Feld der Bedingung, er ersetzt es erst neu eingereicht.
   const passend = (felder ?? []).filter((f) => f.typ === typ && !f.nachNein);
+  const genannt = gewaehlt ? passend.find((f) => f.name === gewaehlt) : null;
+  if (genannt) return { feld: genannt, typ };
   if (!passend.length) return { kandidaten: [], grund: "kein-feld", typ };
+  // Nennt der Satz vor der Schwelle genau ein Feld beim Namen („wenn der Gutschriftbetrag über 300 Euro liegt“), ist es das, auch
+  // wenn ein anderes Feld das Wort des Ausgangs trägt („bei Gutschrift“, Fremdtest 14 nach K38, Runde 4).
+  const flach = (x) => ` ${String(x ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ")} `;
+  const stelle = schwelle.text ? String(zelle).replace(/\s+/g, " ").indexOf(schwelle.text) : -1;
+  const vorSchwelle = flach((stelle > 0 ? String(zelle).replace(/\s+/g, " ").slice(0, stelle) : String(zelle)).split(/[,;:]|\b(?:wenn|falls|sofern|sobald|if|when)\b/i).pop());
+  const beimNamen = passend.filter((f) => vorSchwelle.includes(flach(f.bezeichnung || f.name)));
+  const laengste = Math.max(0, ...beimNamen.map((f) => flach(f.bezeichnung || f.name).length));
+  const genau = beimNamen.filter((f) => flach(f.bezeichnung || f.name).length === laengste);
+  if (genau.length === 1 && passend.length > 1) return { feld: genau[0], typ };
   const worte = new Set(stamm(zelle));
   // Ein Betrag ist ein Betrag; eine bloße Zahl („mehr als 10“) nur an einem Feld, dessen Name zur Bedingung passt („Anzahl Paletten“).
   if (passend.length === 1 && (schwelle.euro || stamm(passend[0].bezeichnung || passend[0].name).some((w) => worte.has(w)))) return { feld: passend[0], typ };
@@ -79,6 +96,8 @@ export function feldFinden(zelle, schwelle, felder) {
   const best = Math.max(...punkte.map((x) => x.p));
   const beste = punkte.filter((x) => x.p === best);
   if (best > 0 && beste.length === 1) return { feld: beste[0].f, typ };
+  const davor = beste.filter(({ f }) => !spaet.includes(f.name) && !String(f.bezeichnung || f.name).split(/\s+/).some((w) => ERST_DANACH.test(w)));
+  if (best > 0 && davor.length === 1) return { feld: davor[0].f, typ };
   return { kandidaten: passend, grund: "mehrdeutig", typ };
 }
 
@@ -216,10 +235,117 @@ export function bedingungImCode(weiterText, flow) {
 }
 
 /**
+ * Der zweite Wert nach einem Nein („Kleinere Gutschrift“), an dem die Schwelle neu eingereicht gilt, oder `null`. Er tritt nur an
+ * die Stelle von `erst`, wenn beide dasselbe meinen („Gutschriftbetrag“ und „Kleinere Gutschrift“) oder das Blatt sagt, dass er
+ * statt des ersten zählt (`zaehltStatt`, „der zählt dann statt der Reparaturkosten“). Sonst bleibt die Schwelle, wo das Blatt sie
+ * nennt: bei 800 Euro Schadenswert gingen nach dem Nein 450 Euro Gutschrift ohne den Geschäftsführer durch, obwohl er über 500 Euro
+ * Schadenswert zustimmen muss (Fremdtest 13 nach K38, Runde 3). Im Zweifel fragt die App die Stufe noch einmal.
+ */
+const sinnWorte = (f) => String(f?.bezeichnung || f?.name || "").toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length >= 5 && !/^(?:kleiner|geringer|niedrig|günstig|zweite|neuer|neues|neue[nm]|smaller|lower|second)/.test(w));
+const gleicherSinn = (a, b) => sinnWorte(a).some((x) => sinnWorte(b).some((y) => x.includes(y) || y.includes(x)));
+const zweitesFeld = (felder, typ, erst) => (felder ?? []).find((f) => f.nachNein && f.typ === typ && (f.zaehltStatt || gleicherSinn(erst, f))) ?? null;
+
+/** Muss der Vorgang auf dieses Feld warten, weil es beim Einreichen leer sein darf? */
+const wartetAufFeld = (feld) => Boolean(feld && (feld.nachher || feld.nurWeg || !feld.pflicht));
+
+/** Die Stelle in `WARTET_AUF`, an der `weiter` den Wert braucht. */
+const stelleVon = (nach, ausgang) => (ausgang ? `${nach}:${ausgang}` : nach ?? "einreichen");
+
+/**
+ * Mehrere Felder passen gleich gut. Zuerst der Weg, auf dem das Kit alles selbst schreibt (Zeile, Warten, Test); dann, wer es
+ * von Hand tun will, beide Stellen vollständig: bis K38 nannte der Satz nur die Zeile, ohne `WARTET_AUF` und ohne den Wert nach
+ * dem Nein, und die Zustimmung ließ sich mit einem leeren Betrag umgehen (Fremdtest 14 nach K38, Runde 4).
+ */
+function mehrdeutigSatz({ flow, nach, ausgang, schwelle, typWort, welche, kandidaten, zweit }) {
+  const beispiel = kandidaten[0];
+  const zeile = codeZeile({ flow, nach, feld: beispiel, schwelle, ausgang, zweit }).trim();
+  const warten = kandidaten.some(wartetAufFeld);
+  return (
+    `welches Feld vom Typ ${typWort} gemeint ist, ist nicht eindeutig (${welche}). Nenn es, dann schreibt das Kit Zeile, Warten und Test selbst: node .ara/tools/app.mjs --app <app> --formular --bedingung ${flow}=<feld>. ` +
+    `Von Hand, am Beispiel ${beispiel.name}: in backend/kern/weiter.mjs ${zeile}` +
+    (warten ? ` und dort in WARTET_AUF ${JSON.stringify(stelleVon(nach, ausgang))}: [${JSON.stringify(beispiel.name)}], sonst gilt der Vorgang ohne den Betrag als genehmigt, und die Stufe kommt nie` : "") +
+    (zweit ? `. Nach einem Nein zählt „${zweit.bezeichnung || zweit.name}“ (${zweit.name}), deshalb steht es in der Zeile` : "") +
+    "."
+  );
+}
+
+/**
+ * Was an den Bedingungen einer App fehlt, auch wenn ein Mensch oder Agent sie schrieb: ein Feld, das leer sein darf und in
+ * `WARTET_AUF` fehlt (dann gilt der Vorgang ohne den Wert als genehmigt, und die Stufe kommt nie), und eine Schwelle, die den
+ * Wert nach dem Nein nicht liest (dann kommt die Stufe nach jeder kleineren Gutschrift wieder). Je Fund ein Satz, der sagt, was
+ * zu schreiben ist. `--build` und `--check` halten daran an (Fremdtest 14 nach K38, Runde 4).
+ */
+export function bedingungFunde({ weiterText, flows, felder, wartetAuf = {}, beiNein = {} }) {
+  const ab = String(weiterText ?? "").search(/function\s+weiter\b/);
+  if (ab < 0 || !(felder ?? []).length) return [];
+  const je = new Map(felder.map((f) => [f.name, f]));
+  const funde = [];
+  for (const { flow, nach, ausgang, felder: gelesen } of bedingungenLesen(weiterText.slice(ab))) {
+    if (!flows.includes(flow) || nach === undefined) continue;
+    const stelle = stelleVon(nach, ausgang);
+    const da = new Set([...(wartetAuf[nach ?? "einreichen"] ?? []), ...(wartetAuf[stelle] ?? [])]);
+    const bekannt = gelesen.map((n) => je.get(n)).filter(Boolean);
+    const fehlt = bekannt.filter((f) => !f.nachNein && !f.pflichtWenn && wartetAufFeld(f) && !da.has(f.name));
+    if (fehlt.length) {
+      const namen = fehlt.map((f) => `„${f.bezeichnung || f.name}“`).join(", ");
+      const eintrag = `${JSON.stringify(stelle)}: ${JSON.stringify([...new Set([...(wartetAuf[stelle] ?? []), ...fehlt.map((f) => f.name)])])},`;
+      funde.push(
+        t(
+          `The stage ${flow} hangs on ${namen}, and the field may be empty: without the value the case counts as approved and the stage never comes. Write into WARTET_AUF in backend/kern/weiter.mjs: ${eintrag} The case then waits until somebody enters it.`,
+          `Die Stufe ${flow} hängt an ${namen}, und das Feld darf leer bleiben: ohne den Wert gilt der Vorgang als genehmigt, und die Stufe kommt nie. Schreib in backend/kern/weiter.mjs in WARTET_AUF: ${eintrag} Dann wartet der Vorgang, bis ihn jemand einträgt.`
+        )
+      );
+    }
+    if ((beiNein[flow] ?? "abgelehnt") !== "klaeren") continue;
+    for (const typ of ["betrag", "zahl"]) {
+      const erst = bekannt.find((f) => f.typ === typ && !f.nachNein);
+      const zweit = erst ? zweitesFeld(felder, typ, erst) : null;
+      if (!erst || !zweit || gelesen.includes(zweit.name)) continue;
+      const neu = `(typeof angaben.${zweit.name} === "number" ? angaben.${zweit.name} : angaben.${erst.name})`;
+      funde.push(
+        t(
+          `The stage ${flow} reads only "${erst.bezeichnung || erst.name}", and after its no somebody enters "${zweit.bezeichnung || zweit.name}": submitted again, the stage would come back whatever that value is. Compare in backend/kern/weiter.mjs ${neu} instead of angaben.${erst.name} alone.`,
+          `Die Stufe ${flow} liest nur „${erst.bezeichnung || erst.name}“, und nach ihrem Nein trägt jemand „${zweit.bezeichnung || zweit.name}“ ein: neu eingereicht käme die Stufe wieder, egal wie klein der Wert ist. Vergleich in backend/kern/weiter.mjs ${neu} statt nur angaben.${erst.name}.`
+        )
+      );
+    }
+  }
+  return [...new Set(funde)];
+}
+
+/**
+ * Eilige Fälle, die die App nicht erkennen kann: kein Feld des Formulars fragt nach dem Merkmal des Blattes („Notfall“), oder
+ * das Feld darf leer bleiben. Dann liefe der eilige Fall mit der gewöhnlichen Frist, und niemand merkte es.
+ */
+export function eilFunde({ eilig = {}, felder = [] }) {
+  if (!(felder ?? []).length) return [];
+  return Object.values(eilig ?? {}).flatMap(({ wort }) => {
+    const merkmale = eilMerkmal(wort, felder);
+    if (!merkmale.length) {
+      return [
+        t(
+          `The sheet gives "${wort}" a shorter deadline, and no field of the form asks for it: the app would never recognise such a case. Add a yes/no field "${wort}" under "Fields per form" in the plan, or a choice with the value "${wort}", required yes, then --formular.`,
+          `Das Blatt gibt „${wort}“ eine kürzere Frist, und kein Feld des Formulars fragt danach: die App erkennt so einen Fall nicht. Nimm im Plan unter „Felder je Formular“ ein Ja/Nein-Feld „${wort}“ auf, oder eine Auswahl mit dem Wert „${wort}“, Pflicht ja, dann --formular.`
+        ),
+      ];
+    }
+    const offen = merkmale.map((m) => felder.find((f) => f.name === m.feld)).filter((f) => f && (!f.pflicht || f.nachher));
+    if (offen.length < merkmale.length) return [];
+    const namen = offen.map((f) => `„${f.bezeichnung || f.name}“`).join(", ");
+    return [
+      t(
+        `${namen} says whether a case is urgent ("${wort}"), and may stay empty: an urgent case would run with the ordinary deadline. Set it to required "yes" in the plan under "Fields per form", then --formular.`,
+        `${namen} sagt, ob ein Fall eilig ist („${wort}“), und darf leer bleiben: ein eiliger Fall liefe mit der gewöhnlichen Frist. Setz es im Plan unter „Felder je Formular“ auf Pflicht „ja“, dann --formular.`
+      ),
+    ];
+  });
+}
+
+/**
  * Was für einen bedingten Flow zu tun ist: `{ zeile, test, feld, schwelle, nach }`, wenn das Kit die
  * Bedingung schreiben kann, sonst `{ fehlt }` mit dem Satz, was ein Mensch schreibt.
  */
-export function bedingungPlanen({ flow, flowText, felder }) {
+export function bedingungPlanen({ flow, flowText, felder, spaet = [], gewaehlt = null }) {
   const bedingung = bedingungAusFlow(flowText);
   if (!bedingung) return null;
   const nach = nachAusFlow(flowText);
@@ -236,7 +362,7 @@ export function bedingungPlanen({ flow, flowText, felder }) {
     }
     return { bedingung, nach, ausgang, fehlt: `if (nach === ${nachText}${amAusgang} && <Bedingung an angaben: ${bedingung}>) return "${flow}";` };
   }
-  const gefunden = feldFinden(bedingung, schwelle, felder);
+  const gefunden = feldFinden(bedingung, schwelle, felder, { spaet, gewaehlt });
   if (!gefunden.feld) {
     const typWort = gefunden.typ === "betrag" ? "Betrag" : "Zahl";
     const welche = gefunden.kandidaten.map((f) => `${f.name} (${f.bezeichnung})`).join(", ");
@@ -247,10 +373,10 @@ export function bedingungPlanen({ flow, flowText, felder }) {
       fehlt:
         gefunden.grund === "kein-feld"
           ? `das Formular hat kein Feld vom Typ ${typWort}, an dem „${schwelle.text}“ hängt. Nimm es in den Plan unter „Felder je Formular“ (Typ ${typWort}; entsteht der Wert erst später: Pflicht „nachtragen“), dann --plan-aktiv oder --formular; das Kit schreibt die Bedingung dann selbst.`
-          : `welches Feld vom Typ ${typWort} gemeint ist, ist nicht eindeutig (${welche}). Schreib in backend/kern/weiter.mjs: if (nach === ${nachText}${amAusgang} && typeof angaben.<feld> === "number" && angaben.<feld> ${schwelle.vergleich} ${schwelle.wert}) return "${flow}";`,
+          : mehrdeutigSatz({ flow, nach, ausgang, schwelle, typWort, welche, kandidaten: gefunden.kandidaten, zweit: zweitesFeld(felder, gefunden.typ, gefunden.kandidaten[0]) }),
     };
   }
-  const zweit = (felder ?? []).find((f) => f.nachNein && f.typ === gefunden.typ) ?? null;
+  const zweit = zweitesFeld(felder, gefunden.typ, gefunden.feld);
   return {
     bedingung,
     nach,
@@ -268,13 +394,13 @@ export function bedingungPlanen({ flow, flowText, felder }) {
  * `kern/weiter.mjs` noch fehlt, die Zeile anstelle ihres Platzhalters und den Test unter
  * `backend/test/`. Was schon da ist, bleibt. Zurück kommt je Flow `{ flow, geschrieben, feld, fehlt }`.
  */
-export function bedingungenSchreiben({ backendDir, flows, felder }) {
+export function bedingungenSchreiben({ backendDir, flows, felder, spaet = [], wahl = {} }) {
   const weiterDatei = join(backendDir, "kern", "weiter.mjs");
   if (!existsSync(weiterDatei)) return [];
   let text = readFileSync(weiterDatei, "utf8");
   const out = [];
   for (const [flow, flowText] of Object.entries(flows)) {
-    const plan = bedingungPlanen({ flow, flowText, felder });
+    const plan = bedingungPlanen({ flow, flowText, felder, spaet, gewaehlt: wahl[flow] ?? null });
     if (!plan) continue;
     // Hat das Kit die Zeile geschrieben, und gibt es ihr Feld nicht mehr (das Formular wurde mit --formular neu
     // geschrieben, „materialkosten_der“ heißt jetzt „materialkosten_netto“), schreibt es sie neu, samt Test und
@@ -291,6 +417,9 @@ export function bedingungenSchreiben({ backendDir, flows, felder }) {
         text = text.replace(/^ {2}\/\/ Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier\.\n/m, (m) => `${m}  // ${flow}: kommt nach dem neuen Formular. Noch zu schreiben, mit Test in test/.\n`);
       }
     } else if (bedingungImCode(text, flow)) {
+      // Darf das Feld jetzt leer bleiben („Pflicht nein“ statt „ja“), wartet der Vorgang auf es, auch wenn die Zeile schon steht
+      // (Fremdtest 15 nach K38, Runde 2: --build verlangte die Zeile in WARTET_AUF von Hand).
+      if (alt?.feld && plan.feld?.name === alt.feld && wartetAufFeld(plan.feld)) text = wartetAufEintragen(text, stelleVon(plan.nach, plan.ausgang), plan.feld.name);
       out.push({ flow, geschrieben: false, schon: true });
       continue;
     }
@@ -310,7 +439,7 @@ export function bedingungenSchreiben({ backendDir, flows, felder }) {
     }
     // Wird der Wert erst nachgetragen, wartet der Vorgang an dieser Stelle auf ihn, statt als genehmigt durchzurutschen.
     // Am Zweig nur an seinem Ausgang: am Ausgang „Hausmeister“ gibt es keinen Kostenvoranschlag, auf den der Vorgang warten könnte.
-    if (plan.feld && (plan.feld.nachher || !plan.feld.pflicht)) text = wartetAufEintragen(text, plan.ausgang ? `${plan.nach}:${plan.ausgang}` : plan.nach ?? "einreichen", plan.feld.name);
+    if (wartetAufFeld(plan.feld)) text = wartetAufEintragen(text, stelleVon(plan.nach, plan.ausgang), plan.feld.name);
     const testDir = join(backendDir, "test");
     mkdirSync(testDir, { recursive: true });
     const testDatei = join(testDir, `bedingung_${flow}.test.mjs`);

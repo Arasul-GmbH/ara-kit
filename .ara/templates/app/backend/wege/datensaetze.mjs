@@ -91,7 +91,7 @@ function typ(anfrage) {
 }
 
 /** Wer alles sieht und ändert: ohne `felder` (eine App von vor 0.107.0) bleibt jede Angabe, wie sie ist. */
-const ALLE_FELDER = { sieht: () => true, aendert: () => true, eingeschraenkt: () => false, angaben: (a) => a ?? {}, verboten: () => [], wer: () => "", inRolle: () => true };
+const ALLE_FELDER = { sieht: () => true, aendert: () => true, eingeschraenkt: () => false, angaben: (a) => a ?? {}, verboten: () => [], wer: () => "", werSieht: () => "", inRolle: () => true };
 
 export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALLE_FELDER, aktuell = null }) {
   return async function bedienen(anfrage, antwort, pfad) {
@@ -113,7 +113,7 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
       const rollen = rollenFuer(stufeVon(id), wege);
       return !rollen.length || (typeof seine.inRolle === "function" ? seine.inRolle(rollen) : true);
     };
-    const gefiltert = (d) => (d ? { ...d, angaben: seine.angaben(d.angaben), ...(d.darf ? { darf: { ...d.darf, nach: (d.darf.nach ?? []).filter((id) => darfZiehen(id, d.wege)) } } : {}) } : d);
+    const gefiltert = (d) => (d ? { ...d, angaben: seine.angaben(d.angaben), ...(d.darf ? { darf: { ...d.darf, nach: (d.darf.nach ?? []).filter((id) => darfZiehen(id, d.wege)), ...(d.darf.nachtragen ? { nachtragen: d.darf.nachtragen.filter((f) => seine.aendert(f)) } : {}) } } : {}) } : d);
 
     if (pfad === "/stufen" && methode === "GET") {
       json(antwort, 200, kern.stufen);
@@ -125,7 +125,7 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
     }
     if (pfad === "/formular" && methode === "GET") {
       const formular = kern.formular ?? { titel: "Neuer Vorgang", felder: [] };
-      json(antwort, 200, { ...formular, felder: (formular.felder ?? []).map((f) => ({ ...f, sieht: seine.sieht(f.name), aendert: seine.aendert(f.name) })) });
+      json(antwort, 200, { ...formular, felder: (formular.felder ?? []).map((f) => ({ ...f, sieht: seine.sieht(f.name), aendert: seine.aendert(f.name) })), anhaenge: (formular.anhaenge ?? []).map((a) => ({ ...a, sieht: seine.sieht(a.name), aendert: seine.aendert(a.name) })) });
       return true;
     }
     if (teile[0] !== "datensaetze") return false;
@@ -157,12 +157,22 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
       // Ein Feld eintragen, das die Person nicht ändern darf, weist das Backend ab, nicht nur die Oberfläche.
       // In der Klärung nach einem Nein ändert ein eingeschränktes Feld nur, wer es auch sieht: blind überschrieben, ließe
       // sich die Stufe, die Nein sagte, mit einem kleineren Betrag umgehen (K37, Fremdtest 13 nach K36, Runde 4).
+      // Ebenso, solange entschieden wird (Fremdtest 13 nach K38, Runde 2: die Disposition, die den Schadenswert beim Anlegen
+      // einträgt und nicht sieht, setzte ihn während der Prüfung von 800 auf 50 Euro). Beim Anlegen bleibt das blinde Eintragen.
       const inKlaerung = vorgang.status === "in arbeit" && Boolean(vorgang.flow);
-      const blind = (feld) => inKlaerung && seine.eingeschraenkt?.(feld) && !seine.sieht(feld);
-      const verboten = rumpf.angaben && typeof rumpf.angaben === "object" ? [...new Set([...seine.verboten(rumpf.angaben), ...Object.keys(rumpf.angaben).filter(blind)])] : [];
-      if (verboten.length) {
-        const namen = verboten.map((f) => kern.formular?.felder?.find((x) => x.name === f)?.bezeichnung ?? f);
-        json(antwort, 403, { fehler: `${namen.join(", ")} ${verboten.length === 1 ? "trägt" : "tragen"} ${inKlaerung ? "in der Klärung " : ""}nur ein, wer dazu gehört${inKlaerung ? " und es sieht" : ""}: ${[...new Set(verboten.map((f) => seine.wer(f)))].join("; ")}.` });
+      const eingereicht = inKlaerung || vorgang.status === "wartet";
+      // Nach der Entscheidung trägt man in ein leeres Feld auch blind ein; berichtigen nur, wer den Wert sieht.
+      const steht = vorgang.status === "genehmigt" ? (await kern.holen(vorgang))?.angaben ?? {} : {};
+      const blind = (feld) => (eingereicht || (steht[feld] !== undefined && steht[feld] !== null && steht[feld] !== "")) && seine.eingeschraenkt?.(feld) && !seine.sieht(feld);
+      const angegeben = rumpf.angaben && typeof rumpf.angaben === "object" ? Object.keys(rumpf.angaben) : [];
+      const verboten = [...new Set(seine.verboten(rumpf.angaben ?? {}))];
+      const blinde = angegeben.filter((f) => blind(f) && !verboten.includes(f));
+      if (verboten.length || blinde.length) {
+        const bez = (f) => kern.formular?.felder?.find((x) => x.name === f)?.bezeichnung ?? f;
+        const saetze = [];
+        if (verboten.length) saetze.push(`${verboten.map(bez).join(", ")} ${verboten.length === 1 ? "trägt" : "tragen"} nur ein, wer dazu gehört: ${[...new Set(verboten.map((f) => seine.wer(f)))].join("; ")}.`);
+        if (blinde.length) saetze.push(`${blinde.map(bez).join(", ")} ${blinde.length === 1 ? "ändert" : "ändern"} nach dem Einreichen nur, wer es auch sieht${seine.werSieht ? `: ${[...new Set(blinde.map((f) => seine.werSieht(f)))].join("; ")}` : ""}.`);
+        json(antwort, 403, { fehler: saetze.join(" ") });
         return true;
       }
       // Wartet der Vorgang, erst den Stand vom Gerät: hat die Stufe schon entschieden und die App es noch nicht abgeholt, gilt
@@ -236,7 +246,7 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
         return true;
       }
       const felderDazu = String(anfrage.headers["x-nur-fuer"] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-      const { status, anhang, fehler } = await kern.anhaengen(vorgang, { name: dateiname(anfrage), typ: typ(anfrage), inhalt, art: anfrage.headers["x-anhang-art"] ? String(anfrage.headers["x-anhang-art"]) : null, felder: felderDazu }, wer, { sieht: seine.sieht });
+      const { status, anhang, fehler } = await kern.anhaengen(vorgang, { name: dateiname(anfrage), typ: typ(anfrage), inhalt, art: anfrage.headers["x-anhang-art"] ? String(anfrage.headers["x-anhang-art"]) : null, felder: felderDazu }, wer, { sieht: seine.sieht, aendert: seine.aendert });
       json(antwort, status, fehler ? { fehler } : { anhang });
       return true;
     }

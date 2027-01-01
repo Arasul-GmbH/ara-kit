@@ -8,6 +8,7 @@
  *   node .ara/tools/app.mjs --app beispiel                    situation and next step
  *   node .ara/tools/app.mjs --app beispiel --new              file from the scaffold
  *   node .ara/tools/app.mjs --app beispiel --new --prozess <sheet>   the same, out of a process sheet (see process.mjs), with the plan prefilled
+ *   node .ara/tools/app.mjs --device orin --app beispiel --new --prozess <sheet>   the same; who decides gets their account when exactly one on the device fits the sheet
  *   node .ara/tools/app.mjs --app beispiel --new --prozess <sheet> --erneuern   build it again from the corrected sheet, keeping the plan (only before --plan-aktiv)
  *   node .ara/tools/app.mjs --app beispiel --plan "<title>"   new plan, open
  *   node .ara/tools/app.mjs --app beispiel --plan "<title>" --meldungen 9,12   the same, for these feedback items
@@ -16,6 +17,7 @@
  *   node .ara/tools/app.mjs --app beispiel --add-pattern clients,receipts [--akte "das Haus, die Häuser"]   wire patterns in
  *   node .ara/tools/app.mjs --app beispiel --akte "<der Fall, die Fälle>"   the house's word in pattern 7
  *   node .ara/tools/app.mjs --app beispiel --formular          write the form "Neu" again from the active plan
+ *   node .ara/tools/app.mjs --app beispiel --formular --bedingung <flow>=<field>   the same, and the field a stage's threshold means when several fit
  *   node .ara/tools/app.mjs --app beispiel --auswahl "Kunde: A; B"   the selection list of the form; --auswahl ohne empties it
  *   node .ara/tools/app.mjs --app beispiel --symbole [--prozess <sheet>]   pictures that fit; set one with --symbol <name>
  *   node .ara/tools/app.mjs --app beispiel --connections [--prozess <sheet>]   which services from outside the app uses
@@ -36,6 +38,7 @@
  *   node .ara/tools/app.mjs --device orin --app beispiel --remove --confirm beispiel
  *   node .ara/tools/app.mjs --device orin --app beispiel --share anna   share it with an account, staging
  *   node .ara/tools/app.mjs --device orin --app beispiel --unshare anna
+ *   node .ara/tools/app.mjs --device orin --konten [--json]   the names of the accounts on the device, as administrator
  *   node .ara/tools/app.mjs --device rechner --app beispiel --compose   device without Arasul
  *
  * `--check` and `--deploy` also take a folder: `--deploy <folder>` deploys a
@@ -67,6 +70,7 @@
  *   node .ara/tools/app.mjs --app beispiel                    Lage und nächster Schritt
  *   node .ara/tools/app.mjs --app beispiel --new              Akte aus der Vorlage
  *   node .ara/tools/app.mjs --app beispiel --new --prozess <blatt>   dasselbe aus einem Prozessblatt (siehe process.mjs), mit vorbefülltem Plan
+ *   node .ara/tools/app.mjs --device orin --app beispiel --new --prozess <blatt>   dasselbe; wer entscheidet, bekommt sein Konto, wenn am Gerät genau eines zum Blatt passt
  *   node .ara/tools/app.mjs --app beispiel --plan "<titel>"   neuer Plan, offen
  *   node .ara/tools/app.mjs --app beispiel --plan "<titel>" --meldungen 9,12   dasselbe, zu diesen Rückmeldungen
  *   node .ara/tools/app.mjs --app beispiel --plan-aktiv <datei>
@@ -87,6 +91,7 @@
  *   node .ara/tools/app.mjs --device orin --app beispiel --remove --confirm beispiel
  *   node .ara/tools/app.mjs --device orin --app beispiel --share anna   einem Konto freigeben, Teststand
  *   node .ara/tools/app.mjs --device orin --app beispiel --unshare anna
+ *   node .ara/tools/app.mjs --device orin --konten [--json]   die Namen der Konten am Gerät, als Administrator
  *   node .ara/tools/app.mjs --device rechner --app beispiel --compose   Gerät ohne Arasul
  *
  * `--check` und `--deploy` nehmen auch einen Ordner: `--deploy <ordner>` spielt
@@ -213,7 +218,8 @@ import { AKTE_DATEIEN, akteAusText, akteSchreiben, nenne, parseAkte } from "./li
 import { appSicht, appStaende, SICHT_DATEI, SICHT_KOPF, sichtAbweichungen, sichtAusPlan, sichtSchreiben, STAENDE_KOPF, staendeAbweichungen, staendeAusPlan, staendeSchreiben, STUFEN_DATEI, neinWege } from "./lib/planteile.mjs";
 import { appFormular, AUSWAHL_DATEI, auswahlIstBeispiel, auswahlSchreiben, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI, parseAuswahl } from "./lib/formular.mjs";
 import { beiNeinArt, checkSheet, deriveApp, findSheet, firstClause, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
-import { bedingungenSchreiben, bedingungImCode, bedingungPlanen, schwelleLesen } from "./lib/bedingung.mjs";
+import { entscheiderFunde, flowDerStufeIn, kontenInPlan, kontenZuordnen, planEntscheider } from "./lib/entscheider.mjs";
+import { bedingungenSchreiben, bedingungFunde, bedingungImCode, bedingungPlanen, eilFunde, schwelleLesen } from "./lib/bedingung.mjs";
 import { abortable, classFromFile, classify, fault, step } from "./lib/telemetry.mjs";
 
 helpOnly(import.meta.url);
@@ -239,7 +245,7 @@ if (process.argv.length <= 2) {
         "On the computer:",
         "  --app <name>             which app. Alone: situation and next step",
         "  --new                    create the file from the scaffold",
-        "  --prozess <sheet>        with --new: take title, stages, fields and trigger from a process sheet (id or path, --customer <customer> for a customer's) and write the plan from it",
+        "  --prozess <sheet>        with --new: take title, stages, fields and trigger from a process sheet (id or path, --customer <customer> for a customer's) and write the plan from it; with --device, who decides gets their account when exactly one on the device fits the name in the sheet",
         '  --titel "<title>"        display name of the app, otherwise the id',
         '  --beschreibung "<line>"  what the app is for',
         "  --symbol <name>          the picture of the app, an icon name from lucide.dev (file-text). With --new it goes into the new app, without it into app.json of an existing one; --new without it picks the first suggestion",
@@ -282,6 +288,7 @@ if (process.argv.length <= 2) {
         "  --live                   switch staging live",
         "  --back                   back to the previous live version",
         "  --remove --confirm <id>  remove the app, with containers and volumes",
+        "  --konten                 the names of the accounts on the device, as administrator (--json)",
         "  --share <account>        share the app with an account, as administrator",
         "  --stand test|live        with --share: which slot, otherwise test",
         "  --unshare <account>      take the share back",
@@ -301,7 +308,7 @@ if (process.argv.length <= 2) {
         "Am Rechner:",
         "  --app <name>             welche App. Allein: Lage und nächster Schritt",
         "  --new                    Akte aus der Vorlage anlegen",
-        "  --prozess <blatt>        mit --new: Titel, Stufen, Felder und Auslöser aus einem Prozessblatt nehmen (Kennung oder Pfad, --customer <kunde> bei einem Kundenblatt) und den Plan daraus schreiben",
+        "  --prozess <blatt>        mit --new: Titel, Stufen, Felder und Auslöser aus einem Prozessblatt nehmen (Kennung oder Pfad, --customer <kunde> bei einem Kundenblatt) und den Plan daraus schreiben; mit --device bekommt, wer entscheidet, sein Konto, wenn am Gerät genau eines zum Namen im Blatt passt",
         '  --titel "<titel>"        Anzeigename der App, sonst die Kennung',
         '  --beschreibung "<satz>"  wozu die App da ist',
         "  --symbol <name>          das Bild der App, ein Bildname von lucide.dev (file-text). Mit --new in die neue App, ohne in die app.json einer bestehenden; --new ohne nimmt den ersten Vorschlag",
@@ -344,6 +351,7 @@ if (process.argv.length <= 2) {
         "  --live                   den Teststand live schalten",
         "  --back                   auf die vorige Live-Version zurück",
         "  --remove --confirm <id>  App entfernen, samt Containern und Volumen",
+        "  --konten                 die Namen der Konten am Gerät, als Administrator (--json)",
         "  --share <konto>          die App einem Konto freigeben, als Administrator",
         "  --stand test|live        mit --share: welcher Stand, sonst test",
         "  --unshare <konto>        die Freigabe zurücknehmen",
@@ -465,7 +473,7 @@ function whichApp() {
   return null;
 }
 
-const DEVICE_ACTIONS = ["contract", "check", "deploy", "status", "logs", "live", "back", "remove", "compose", "share", "unshare"];
+const DEVICE_ACTIONS = ["contract", "check", "deploy", "status", "logs", "live", "back", "remove", "compose", "share", "unshare", "konten"];
 const wantsDevice = DEVICE_ACTIONS.some((name) => arg[name] !== undefined);
 
 // --- Am Rechner: die Akte ----------------------------------------------------
@@ -1121,7 +1129,7 @@ function weicheUndEntscheiderSchreiben(dir, { fields, blatt, flowDerStufe }) {
       .replace(/^name:\s*\S+/m, `name: ${name}`)
       .replace(/^# (?:Bedingung|Zeitpunkt|Zweig|Ausgang): .*\n/gm, "")
       .replace(/^---\n/, `---\n# Eilig: ${eil.wort}. Zwilling von ${flow} mit der Frist ${eil.minuten} Minuten: die App startet ihn statt ${flow}, wenn eine Angabe des Falls „${eil.wort}“ ist (EILIG in backend/kern/weiter.mjs).\n`)
-      .replace(/^beschreibung: (.*)$/m, (_, b) => `beschreibung: ${JSON.stringify(`${b.replace(/^"|"$/g, "").replace(/[.\s]+$/, "")}, bei ${eil.wort} mit kürzerer Frist.`)}`);
+      .replace(/^beschreibung: (.*)$/m, (_, b) => `beschreibung: ${JSON.stringify(`${b.replace(/^"|"$/g, "").replace(/[.\s]+$/, "")}. Eilig („${eil.wort}“): mit kürzerer Frist.`)}`);
     writeFileSync(join(dir, "flows", `${name}.md`), text);
     eilZeilen.push(`  ${flow}: { flow: ${JSON.stringify(name)}, wort: ${JSON.stringify(eil.wort)} },`);
     zwillinge.push(name);
@@ -1207,7 +1215,7 @@ function readmeAusprobieren(name, fields, blatt = null) {
   return [
     "1. Als Administrator die App einem oder zwei Konten freigeben (Verwaltung des Geräts).",
     `2. Den Teststand öffnen: \`node .ara/tools/app.mjs --device <gerät> --app ${name} --deploy\` spielt ihn ein und nennt die Adresse.`,
-    `3. Als erstes Konto unter „Neu“ das Formular ausfüllen und „Anlegen“: der Vorgang steht danach im Entwurf (oder gleich „Anlegen und an „${spalte}“ geben“). Ein Pflichtfeld, das fehlt, steht am Feld.`,
+    `3. Als ein Konto, das danach nicht selbst entscheidet (wer einreicht, entscheidet seinen Fall nie), unter „Neu“ das Formular ausfüllen und „Anlegen“: der Vorgang steht danach im Entwurf (oder gleich „Anlegen und an „${spalte}“ geben“). Ein Pflichtfeld, das fehlt, steht am Feld.`,
     fields.felder
       ? `4. Ein Dokument anhängen und die Karte auf dem Board in „${spalte}“ ziehen (oder im Blatt „An „${spalte}“ geben“): das reicht ihn ein. Die Freigabe zeigt links das Original, rechts die erkannten Felder.`
       : `4. Die Karte auf dem Board in „${spalte}“ ziehen (oder im Blatt „An „${spalte}“ geben“): das reicht ihn ein.`,
@@ -1287,6 +1295,57 @@ function offeneKonten(planText) {
 }
 
 /**
+ * Die Konten am Gerät für `--new --prozess --device`: über `--konten --json` desselben Werkzeugs, das die
+ * Sitzung als Administrator und den Weg aus dem Kontrakt kennt. Nur Namen, kein Geheimnis. Zurück
+ * `{ ok, konten }` oder `{ ok: false, grund }`.
+ */
+function geraetKontenLesen() {
+  const args = [join(ROOT, ".ara", "tools", "app.mjs"), "--konten", "--json", "--device", str(arg.device), ...(str(arg.customer) ? ["--customer", str(arg.customer)] : [])];
+  // Wie die Sitzung als Administrator zustande kommt, gilt auch für diesen Abruf.
+  for (const name of ["password-ref", "login-user", "login-path", "login-user-field", "login-password-field", "base"]) if (str(arg[name])) args.push(`--${name}`, str(arg[name]));
+  if (arg.insecure) args.push("--insecure");
+  const lauf = spawnSync(process.execPath, args, { encoding: "utf8", env: process.env, timeout: 60000 });
+  if (lauf.status !== 0) return { ok: false, grund: String(lauf.stderr || lauf.stdout || "").trim().split("\n").pop() || t("no answer", "keine Antwort") };
+  try {
+    const konten = JSON.parse(lauf.stdout).konten;
+    return Array.isArray(konten) ? { ok: true, konten } : { ok: false, grund: t("no list", "keine Liste") };
+  } catch {
+    return { ok: false, grund: t("no list", "keine Liste") };
+  }
+}
+
+/**
+ * Wer eine Stufe entscheidet, gegen das Prozessblatt (K38): nennt das Blatt eine Person oder Rolle im Haus, und
+ * gibt der Plan (`Konten am Gerät`) oder die App (`ENTSCHEIDER`) die Stufe den Administratoren oder jedem, hält
+ * das Kit an. `dir` ist die App oder ihr Bau (`apps/<app>/build`); ohne Plan aus einem Blatt gibt es nichts zu
+ * vergleichen. `planText` sticht den Plan im Ordner (bei --plan-aktiv der, der gerade aktiv wird); mit
+ * `ohneApp` zählt nur der Plan, weil --plan-aktiv und --formular `ENTSCHEIDER` erst danach schreiben.
+ */
+function blattEntscheiderFunde(dir, { planText = null, ohneApp = false, aufruf = null } = {}) {
+  const appDir = existsSync(join(dir, "plans")) ? dir : existsSync(join(dirname(dir), "plans")) ? dirname(dir) : null;
+  if (!appDir) return [];
+  let text = planText;
+  if (text === null) {
+    const aktiv = join(appDir, "plans", "aktiv");
+    const datei = existsSync(aktiv) ? readdirSync(aktiv).filter((f) => f.endsWith(".md")).sort().pop() : null;
+    if (!datei) return [];
+    text = readFileSync(join(aktiv, datei), "utf8");
+  }
+  const ref = String(text).match(/^(?:Aus dem Prozessblatt|From the process sheet) (\S+?)\.?\s*$/m)?.[1];
+  const pfad = ref ? resolve(ROOT, ref) : null;
+  if (!pfad || !existsSync(pfad)) return [];
+  let sheet;
+  try {
+    sheet = parseSheet(pfad);
+  } catch {
+    return [];
+  }
+  const weiterDatei = join(dir, "backend", "kern", "weiter.mjs");
+  const weiterText = !ohneApp && existsSync(weiterDatei) ? readFileSync(weiterDatei, "utf8") : null;
+  return entscheiderFunde(sheet, { planText: text, weiterText, appDir: dir, streng: true, aufruf }).filter((f) => !f.hinweis).map((f) => f.text);
+}
+
+/**
  * Die Antwort auf „Konten am Gerät“ je Stufe (Kontrakt 16, Fremdtests 11 und 12): wer im Haus entscheidet,
  * entscheidet am Gerät unter einem Konto. `--plan-aktiv` schreibt sie in `ENTSCHEIDER` (kern/weiter.mjs),
  * und die App nennt sie beim Start jeder Stufe dem Gerät: dann entscheidet nur, wen das Blatt nennt.
@@ -1299,29 +1358,19 @@ function entscheiderAnwenden(app, planText) {
   const zeilen = [];
   const offen = [];
   const jeFlow = new Map();
-  for (const m of String(planText).matchAll(/^- (?:Nach Schritt|After step) \d+, ([^:\n]+?): .*?(?:Konten am Gerät|accounts on the device): (.+?)\s*$/gim)) {
-    const stufe = m[1].trim();
-    const antwort = m[2].replace(/\.\s+(?:Frage für|Question for) \/app:.*$/i, "").replace(/\s*\((?:fragt|asks)[^)]*\)\s*$/i, "").replace(/^(?:Annahme|Assumption):\s*/i, "").replace(/[.\s]+$/, "").trim();
-    const bedingt = conditionalFlowName(stufe);
-    const flow = existsSync(join(app.dir, "flows", `${bedingt}.md`)) ? bedingt : "freigabe";
-    if (/^(?:offen|open)\b/i.test(antwort)) {
+  for (const [stufe, gelesen] of planEntscheider(planText)) {
+    const flow = flowDerStufeIn(app.dir, stufe);
+    if (gelesen.art === "offen") {
       offen.push(stufe);
       continue;
     }
     let wert;
-    if (/^(?:alle|jeder|jede|all|everybody|anyone)\b/i.test(antwort)) wert = null;
-    else if (/^(?:admin|administrator(?:en)?|die administratoren|the administrators)$/i.test(antwort)) wert = { rolle: "admin" };
+    if (gelesen.art === "alle") wert = null;
+    else if (gelesen.art === "admin") wert = { rolle: "admin" };
+    else if (gelesen.art === "konten") wert = { konten: gelesen.konten };
     else {
-      const konten = antwort
-        .replace(/\([^)]*\)/g, " ")
-        .split(/\s*[,;]\s*|\s+(?:und|oder|and|or)\s+/)
-        .map((x) => x.trim().replace(/^[„"']|[“"']$/g, ""))
-        .filter((x) => /^[A-Za-z0-9._@-]{1,100}$/.test(x));
-      if (!konten.length) {
-        zeilen.push(t(`${stufe}: "${antwort}" names no account; write the account names, "admin" or "alle".`, `${stufe}: „${antwort}“ nennt kein Konto; schreib die Kontonamen, „admin“ oder „alle“.`));
-        continue;
-      }
-      wert = { konten };
+      zeilen.push(t(`${stufe}: "${gelesen.antwort}" names no account; write the account names, "admin" or "alle".`, `${stufe}: „${gelesen.antwort}“ nennt kein Konto; schreib die Kontonamen, „admin“ oder „alle“.`));
+      continue;
     }
     const vorher = jeFlow.get(flow);
     // Zwei Stufen im selben Lauf: der Kreis des Laufs umfasst beide; je Stufe zieht ihn der Administrator enger.
@@ -1340,7 +1389,7 @@ function entscheiderAnwenden(app, planText) {
       zeilen.push(t(`${stufen.join(", ")}: the line of ${flow} in ENTSCHEIDER (backend/kern/weiter.mjs) is missing; write: ${flow}: ${code},`, `${stufen.join(", ")}: die Zeile von ${flow} in ENTSCHEIDER (backend/kern/weiter.mjs) fehlt; schreib: ${flow}: ${code},`));
       continue;
     }
-    text = text.slice(0, anfang) + block.replace(zeile, (_, kommentar = "") => `  ${flow}: ${code},${kommentar.replace(/Konten am Gerät: offen, aus dem Plan mit --plan-aktiv\./, `Konten am Gerät laut Plan: ${wer}.`)}`) + text.slice(ende);
+    text = text.slice(0, anfang) + block.replace(zeile, (_, kommentar = "") => `  ${flow}: ${code},${kommentar.replace(/Konten am Gerät(?:: offen, aus dem Plan mit --plan-aktiv| laut Plan: [^.]*)\./, `Konten am Gerät laut Plan: ${wer}.`)}`) + text.slice(ende);
     zeilen.push(
       t(
         `Who decides ${stufen.join(", ")} (${flow}): ${wer}. The app names it to the device at every start; on the device the administrator can set it per stage as well (Administration, the app, Stages, Decider).`,
@@ -1417,7 +1466,7 @@ function kontenAnwenden(app, planText) {
  * Das Formular „Neu“ aus dem aktiven Plan in die App schreiben (`backend/kern/formular.json`), und
  * sagen, was geschah. Eine App ohne die Datei (von vor 0.104.0) bekommt nur einen Hinweis.
  */
-function formularAusDemPlan(app, file, formular) {
+function formularAusDemPlan(app, file, formular, planText = "") {
   if (!formular) return [];
   if (!formular.felder) {
     return [t(`The plan names no fields under "Fields per form": the form "Neu" stays the scaffold's (title, selection, positions, due date).`, `Der Plan nennt unter „Felder je Formular“ keine Felder: das Formular „Neu“ bleibt das der Vorlage (Titel, Auswahl, Positionen, Fällig).`)];
@@ -1434,7 +1483,7 @@ function formularAusDemPlan(app, file, formular) {
     ...(ohneListe
       ? [t(`The scaffold's sample companies are gone from ${AUSWAHL_DATEI}: the plan names no list for the field "auswahl" of the scaffold (choice fields of the form keep their values).`, `Die Beispielfirmen der Vorlage sind aus ${AUSWAHL_DATEI} entfernt: der Plan nennt keine Liste für das Feld „auswahl“ der Vorlage (Auswahlfelder des Formulars behalten ihre Werte).`)]
       : []),
-    ...bedingungenAusFormular(app, formular.felder),
+    ...bedingungenAusFormular(app, formular.felder, planText).map((zeile) => zeile.replace(/<app>/g, app.name)),
   ];
 }
 
@@ -1500,7 +1549,7 @@ function readmeSichtSchreiben(app) {
     const alle = (sicht?.alleAkten ?? []).map(konten);
     zeilen.push(
       `- **Welche Vorgänge**: jede Person sieht die ${wort.mehrzahl}, denen sie zugeordnet ist, und deren Vorgänge; die Verwaltung ordnet unter „${wort.mehrzahl}“ zu.` +
-        (/alleSehen:\s*true/.test(server) ? " Die Verwaltung (wer die Rolle des Administrators hat) sieht alle." : "") +
+        (/^\s*alleSehen:\s*true\b/m.test(server) || /"?rolle"?:\s*"admin"/.test(JSON.stringify(Object.values(entscheider))) ? " Die Verwaltung (wer die Rolle des Administrators hat) sieht alle." : "") +
         (stufenKonten.length ? ` Wer laut Plan eine Stufe entscheidet (${stufenKonten.join(", ")}), sieht jede.` : "") +
         (alle.length ? ` Ebenso sehen jede, ohne zugeordnet zu sein: ${alle.join("; ")}.` : "")
     );
@@ -1510,7 +1559,7 @@ function readmeSichtSchreiben(app) {
   const regeln = Object.entries(sicht?.sicht ?? {});
   if (regeln.length) {
     for (const [name, r] of regeln) {
-      const bez = formular?.felder?.find((f) => f.name === name)?.bezeichnung ?? name;
+      const bez = formular?.felder?.find((f) => f.name === name)?.bezeichnung ?? formular?.anhaenge?.find((a) => a.name === name)?.bezeichnung ?? name;
       const aendern = r.aendern?.length ? r.aendern : r.sehen;
       zeilen.push(`- **${bez}** sehen nur: ${r.sehen.map(konten).join("; ") || "niemand"}. Eintragen: ${aendern.map(konten).join("; ") || "niemand"}. Wer es nicht sieht, bekommt es vom Backend gar nicht erst.`);
     }
@@ -1533,7 +1582,7 @@ function readmeSichtSchreiben(app) {
       if (s.ziehenBei && Object.keys(s.ziehenBei).length) {
         teile.push(`dorthin zieht ${Object.entries(s.ziehenBei).map(([weg, rollen]) => `bei „${weg}“ nur ${rollen.map(konten).join("; ")}`).join(", ")}${s.ziehen?.some((r) => !Object.values(s.ziehenBei).flat().includes(r)) ? `, sonst ${s.ziehen.filter((r) => !Object.values(s.ziehenBei).flat().includes(r)).map(konten).join("; ")}` : ""}`);
       } else if (s.ziehen?.length) teile.push(`dorthin zieht nur ${s.ziehen.map(konten).join("; ")}`);
-      if (s.erstWenn?.length) teile.push(`erst, wenn eingetragen ist: ${s.erstWenn.map((n) => formular?.felder?.find((f) => f.name === n)?.bezeichnung ?? n).join(", ")}`);
+      if (s.erstWenn?.length) teile.push(`erst, wenn eingetragen ist: ${s.erstWenn.map((n) => `${formular?.felder?.find((f) => f.name === n)?.bezeichnung ?? n}${formular?.felder?.find((f) => f.name === n)?.nurWeg ? ` (nur bei „${formular.felder.find((f) => f.name === n).nurWeg}“)` : ""}`).join(", ")}`);
       if (s.klaerung) teile.push("dort steht ein Fall nach einem Nein, mit dem Satz dazu, auch während die frühere Stufe noch einmal entscheidet");
       // Ein abgelehnter Fall lässt sich abschließen; das sagt die README, sonst sucht man den Schritt (Fremdtest 13 nach K36).
       if (s.abgelehnt && staende.ablauf.length) teile.push(`von dort zieht man einen Fall nach „${staende.ablauf.at(-1).name}“, wenn getan ist, was nach der Ablehnung noch zu tun ist`);
@@ -1546,7 +1595,7 @@ function readmeSichtSchreiben(app) {
   zeilen.push("- **Begründung**: was jemand zu seiner Entscheidung schreibt, steht danach am Vorgang unter „Notizen“; dort liest es, wer als Nächstes entscheidet.");
   // K37: die App schützt Begründung, Notiz und Anhang selbst, statt nur zu warnen (Fremdtests 11, 12 und 14 nach K36, Runde 4).
   if (regeln.length) {
-    zeilen.push("  Eine Begründung, eine Notiz oder ein Anhang, der sich auf ein eingeschränktes Feld bezieht, ist nur für, wer das Feld sieht, und für den, der ihn schrieb: das Backend lässt ihn für alle anderen weg. Dazu bezieht er sich, wenn er das Feld beim Namen oder seinen Betrag nennt, wenn er in einer Stufe entsteht, die über das Feld entscheidet, oder wenn man ihn ausdrücklich so anlegt. Am Eintrag steht dann „nur für, wer … sieht“, und der Grund an der Karte verweist auf die Notiz, statt die Begründung zu nennen.");
+    zeilen.push("  Eine Begründung, eine Notiz oder ein Anhang, der sich auf ein eingeschränktes Feld bezieht, ist nur für, wer das Feld sieht, und für den, der ihn schrieb: das Backend lässt ihn für alle anderen weg. Dazu bezieht er sich, wenn er das Feld beim Namen oder seinen Betrag nennt, wenn er in einer Stufe entsteht, die über das Feld entscheidet, und von Geld spricht, oder wenn man ihn ausdrücklich so anlegt. Am Eintrag steht dann „nur für, wer … sieht“, und der Grund an der Karte verweist auf die Notiz, statt die Begründung zu nennen.");
     zeilen.push("- **Klärung nach einem Nein**: ein eingeschränktes Feld trägt dort nur ein, wer es sieht und ändern darf. Gibt es einen Wert nach dem Nein, ändert sich nur er, und neu eingereicht kommt die Stufe wieder, sobald er über ihrer Schwelle liegt; sonst ändert sich kein Betrag, über den entschieden wurde, und die Stufe entscheidet auf demselben Weg noch einmal. Was erst nach der Freigabe eingetragen wird, geht in der Klärung nicht und danach nicht über den entschiedenen Betrag. Wer an einem Vorgang eine Stufe entschieden hat, entscheidet keine andere (vier Augen).");
   }
   const abschnitt = `## Wer was sieht\n\n${zeilen.join("\n")}\n`;
@@ -1587,10 +1636,10 @@ function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen
   // und wer welche Konten braucht, sagt der Plan (Fremdtest 12 nach K36: „einem oder zwei Konten“ reichte nicht bis zur Zustimmung).
   // Der Satz steht am Ende von Schritt 1: bis zum Zeilenende weg, auch in jeder älteren Fassung (Fremdtests 12 und 14 nach K36, Runde 4: doppelt).
   teil = teil.replace(/ Dann unter „[^“]+“ einen Eintrag anlegen[^\n]*/g, "");
-  if (konten.length) teil = teil.replace(/einem oder zwei Konten freigeben|den Konten freigeben, die der Plan nennt \([^)]*\)/, `den Konten freigeben, die der Plan nennt (${konten.join(", ")})`);
+  if (konten.length) teil = teil.replace(/einem oder zwei Konten freigeben|den Konten freigeben, die der Plan nennt \([^)]*\)(?:, und allen, die Fälle anlegen oder sehen sollen)?/, `den Konten freigeben, die der Plan nennt (${konten.join(", ")}), und allen, die Fälle anlegen oder sehen sollen`);
   const zuordnen = alleSehen.length
     ? ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn den Konten zuordnen, die nur ihre eigenen sehen: ohne Zuordnung legen sie keinen Vorgang an (${alleSehen.join(", ")} sehen jede, ohne zugeordnet zu sein).`
-    : ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn dem ersten Konto zuordnen: ohne Zuordnung legt es keinen Vorgang an.`;
+    : ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn dem Konto zuordnen, das den Fall anlegt: ohne Zuordnung legt es keinen Vorgang an.`;
   if (mitAkten) teil = teil.replace(/^(1\. .*?)$/m, (z) => `${z}${zuordnen}`);
   // Nur was eine Entscheidung braucht (WARTET_AUF), nicht was erst zum Erledigen gehört („Erst wenn eingetragen“).
   const danach = new Set([...(staende?.ablauf ?? []), ...(staende?.aus ?? [])].flatMap((s) => s.erstWenn ?? []));
@@ -1598,11 +1647,13 @@ function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen
   // Ohne `WARTET_AUF` entscheidet kein Nachtrag, ob eine Stufe kommt: dann kein Satz dazu (Fremdtest 13 nach K36 nannte die
   // Gutschrift, die erst nach der Entscheidung gebucht wird, und die Bedingung las den Schadenswert).
   const spaeter = (formular?.felder ?? []).filter((f) => gewartet.has(f.name) && !danach.has(f.name)).map((f) => `„${f.bezeichnung || f.name}“`);
+  // Ein Feld, das „Neu“ fragt und das leer bleiben darf, steht dort auch (Fremdtest 11 nach K38, Runde 1).
+  const nurDanach = (formular?.felder ?? []).filter((f) => gewartet.has(f.name) && !danach.has(f.name)).every((f) => f.nachher);
   const alt = " Entsteht der Wert erst später, ihn am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird.";
   const neuSatz = spaeter.length
-    ? ` ${spaeter.join(", ")} ${spaeter.length > 1 ? "stehen" : "steht"} nicht in „Neu“: den Fall ohne diese Angabe anlegen und einreichen, dann am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird; erst damit entscheidet sich, ob die Stufe kommt.`
+    ? ` ${spaeter.join(", ")} ${nurDanach ? `${spaeter.length > 1 ? "stehen" : "steht"} nicht in „Neu“` : `${spaeter.length > 1 ? "dürfen" : "darf"} in „Neu“ leer bleiben`}: den Fall ohne diese Angabe anlegen und einreichen, dann am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird; erst damit entscheidet sich, ob die Stufe kommt.`
     : "";
-  teil = teil.split(alt).join(neuSatz).replace(/ „[^“]+“(?:, „[^“]+“)* (?:steht|stehen) nicht in „Neu“: [^\n]*?ob die Stufe kommt\./g, neuSatz);
+  teil = teil.split(alt).join(neuSatz).replace(/ „[^“]+“(?:, „[^“]+“)* (?:(?:steht|stehen) nicht in „Neu“|(?:darf|dürfen) in „Neu“ leer bleiben): [^\n]*?ob die Stufe kommt\./g, neuSatz);
   if (spaeter.length) teil = teil.replace(/Einen solchen Fall anlegen und sehen/g, "Einen solchen Fall durchspielen und sehen");
   // Stand der Satz nie da (die Vorlage schrieb ihn nur bei einem Feld „nachher“), kommt er an die Zeile der späteren Stufe
   // (Fremdtest 14 nach K36, Runde 3: ohne geschätzten Betrag blieb „Gutschrift“ auf „Angabe fehlt“, und die README schwieg).
@@ -1649,13 +1700,15 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   const ausPlan = formularAusPlan(planText).felder ?? [];
   const felderDesPlans = ausPlan.length ? [...ausPlan, ...(formular?.felder ?? []).filter((f) => !ausPlan.some((p) => p.name === f.name))] : formular?.felder ?? [];
   const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir), felder: felderDesPlans });
-  const sicht = sichtAusPlan(planText, felderDesPlans);
+  const sicht = sichtAusPlan(planText, felderDesPlans, formularAusPlan(planText).anhaenge ?? formular?.anhaenge ?? []);
   const fehler = [...staende.fehler.map((f) => `${t(STAENDE_KOPF.en, STAENDE_KOPF.de)}: ${f}`), ...(sicht?.fehler ?? []).map((f) => `${t(SICHT_KOPF.en, SICHT_KOPF.de)}: ${f}`)];
   // Ein Pflichtfeld in „Neu“, das nur Rollen ohne Konten eintragen: dann legt niemand einen Vorgang an (Fremdtest 13 nach K36).
   // „nachtragen bei <Ausgang>“ nennt einen Ausgang einer Weiche; sonst nähme die App das Feld nie an.
   const worte = Object.values(weiterBlock(app.dir, "AUSGAENGE")).flatMap((je) => Object.values(je ?? {}).map((a) => a?.wort)).filter(Boolean);
   for (const f of felderDesPlans.filter((x) => x.nurWeg)) {
-    if (worte.length && !worte.some((w) => w.toLowerCase() === f.nurWeg.toLowerCase())) {
+    const wege = f.nurWeg.split(/\s*[,/;]\s*|\s+(?:oder|und|or|and)\s+/i).map((w) => w.trim().toLowerCase()).filter(Boolean);
+    const kennt = (w) => worte.some((x) => x.toLowerCase() === w);
+    if (worte.length && !kennt(f.nurWeg.toLowerCase()) && !(wege.length && wege.every(kennt))) {
       fehler.push(
         t(
           `"${f.bezeichnung}": "nachtragen bei ${f.nurWeg}" names no outcome of a switch (${worte.join(", ")}). Write the outcome as the switch names it.`,
@@ -1672,11 +1725,17 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   const weiterQuelle = existsSync(weiterDatei) ? readFileSync(weiterDatei, "utf8") : "";
   const ersterFlow = /^export const ERSTER_FLOW = "([a-z0-9_]+)";/m.exec(weiterQuelle)?.[1] ?? null;
   const ersterEntscheider = ersterFlow ? new RegExp(`^export const ENTSCHEIDER = \\{[\\s\\S]*?^  ${ersterFlow}: [^\\n]*?//([^\\n]*)$`, "m").exec(weiterQuelle)?.[1] ?? "" : "";
+  const ersteKonten = [...planEntscheider(planText)].filter(([stufe]) => flowDerStufeIn(app.dir, stufe) === ersterFlow).flatMap(([, g]) => g.konten ?? []);
   for (const [name, r] of Object.entries(sicht?.regeln ?? {})) {
     const feld = felderDesPlans.find((f) => f.name === name);
-    if (!feld || !feld.pflicht || feld.nachher || feld.nachNein || !ersterEntscheider) continue;
+    if (!feld || !feld.pflicht || feld.nachher || feld.nachNein || (!ersterEntscheider && !ersteKonten.length)) continue;
     const wer = r.aendern?.length ? r.aendern : r.sehen ?? [];
-    if (wer.length && wer.every((rolle) => ersterEntscheider.toLowerCase().includes(rolle.toLowerCase()))) {
+    // Auch über die Konten: „Werkstattleitung: yilmaz“, und yilmaz entscheidet die erste Stufe (Fremdtest 15 nach K38, Runde 2).
+    const nurErste = (rolle) => {
+      const konten = sicht.rollen?.[rolle]?.konten ?? [];
+      return ersterEntscheider.toLowerCase().includes(rolle.toLowerCase()) || (konten.length > 0 && ersteKonten.length > 0 && konten.every((k) => ersteKonten.includes(k)));
+    };
+    if (wer.length && wer.every(nurErste)) {
       fehler.push(
         t(
           `${SICHT_KOPF.en}: "${feld.bezeichnung || name}" is required in "New", but only ${wer.join(", ")} may enter it, and they decide the first stage: they would have to submit themselves, and whoever submits never decides on the device; the deadline would only start once they had already looked at the case. If the value arises in their decision, write "nachtragen" in its "required" column; otherwise let whoever takes the case in enter it.`,
@@ -1834,7 +1893,7 @@ function formularZeilen(formular) {
  * (`lib/bedingung.mjs`), sobald das Formular steht: die Zeile in `backend/kern/weiter.mjs` und ihr
  * Test. Bis 0.104.0 hielt `--build` an, bis jemand sie schrieb (Fremdtests 6 und 7 nach PR 141).
  */
-function bedingungenAusFormular(app, felder) {
+function bedingungenAusFormular(app, felder, planText = "") {
   const flowsDir = join(app.dir, "flows");
   if (!existsSync(flowsDir)) return [];
   const flows = Object.fromEntries(
@@ -1842,7 +1901,11 @@ function bedingungenAusFormular(app, felder) {
       .filter((f) => f.endsWith(".md"))
       .map((f) => [f.replace(/\.md$/, ""), readFileSync(join(flowsDir, f), "utf8")])
   );
-  const ergebnis = bedingungenSchreiben({ backendDir: join(app.dir, "backend"), flows, felder });
+  // Was erst hinter der Entscheidung eingetragen wird („Erst wenn eingetragen“ an einer Spalte), ist bei gleich guten Feldern nicht das der Bedingung.
+  const staende = planText ? staendeAusPlan(planText, { felder }).staende : null;
+  const spaet = (staende?.ablauf ?? []).flatMap((s) => s.erstWenn ?? []);
+  const wahl = bedingungWahl(flows, felder);
+  const ergebnis = bedingungenSchreiben({ backendDir: join(app.dir, "backend"), flows, felder, spaet, wahl });
   return ergebnis.flatMap((e) => {
     if (e.geschrieben) {
       return [
@@ -1855,6 +1918,33 @@ function bedingungenAusFormular(app, felder) {
     if (e.fehlt) return [t(`Condition of ${e.flow} not written by the kit: ${e.fehlt}`, `Bedingung von ${e.flow} nicht vom Kit geschrieben: ${e.fehlt}`)];
     return [];
   });
+}
+
+/**
+ * `--formular --bedingung <flow>=<feld>`: welches Feld die Schwelle einer Stufe meint, wenn mehrere passen. Das Kit schreibt dann
+ * Zeile, Warten und Test selbst; von Hand fehlte leicht das Warten, und die Stufe ließ sich umgehen (Fremdtest 14 nach K38).
+ */
+function bedingungWahl(flows, felder) {
+  const roh = str(arg.bedingung);
+  if (!roh) return {};
+  const wahl = {};
+  for (const teil of roh.split(/[|,]/).map((x) => x.trim()).filter(Boolean)) {
+    const [, flow, feld] = teil.match(/^([a-z0-9_]+)\s*=\s*([a-z0-9_]+)$/) ?? [];
+    if (!flow || !flows[flow]) fail(t(`--bedingung: "${teil}" is not "<flow>=<field>" with a flow of this app: ${Object.keys(flows).join(", ")}.`, `--bedingung: „${teil}“ ist nicht "<flow>=<feld>" mit einem Flow dieser App: ${Object.keys(flows).join(", ")}.`));
+    const schwelle = schwelleLesen(flows[flow].match(/^# Bedingung: (.+)$/m)?.[1] ?? "");
+    const typ = schwelle ? (schwelle.euro ? "betrag" : "zahl") : null;
+    const passend = felder.filter((f) => f.typ === typ && !f.nachNein);
+    if (!passend.some((f) => f.name === feld)) {
+      fail(
+        t(
+          `--bedingung: "${feld}" cannot carry the threshold of ${flow}. ${passend.length ? `Fitting: ${passend.map((f) => f.name).join(", ")}.` : "The flow names no threshold the kit can read, or the form has no fitting field."}`,
+          `--bedingung: „${feld}“ kann die Schwelle von ${flow} nicht tragen. ${passend.length ? `Es passen: ${passend.map((f) => f.name).join(", ")}.` : "Der Flow nennt keine Schwelle, die das Kit lesen kann, oder das Formular hat kein passendes Feld."}`
+        )
+      );
+    }
+    wahl[flow] = feld;
+  }
+  return wahl;
 }
 
 function shiftPlan(app, file, to) {
@@ -1897,6 +1987,16 @@ function shiftPlan(app, file, to) {
         )
       );
     }
+    // Wer eine Stufe entscheidet, die das Blatt einer Person oder Rolle gibt, ist nicht „admin“ oder „alle“ (K38).
+    const zuWeit = liegt ? blattEntscheiderFunde(app.dir, { planText: readFileSync(liegt, "utf8"), ohneApp: true }) : [];
+    if (zuWeit.length) {
+      fail(
+        t(
+          `${file}: the plan gives a stage to more people than the process sheet:\n- ${zuWeit.join("\n- ")}`,
+          `${file}: der Plan gibt eine Stufe mehr Menschen, als das Prozessblatt nennt:\n- ${zuWeit.join("\n- ")}`
+        )
+      );
+    }
   }
   let moved;
   try {
@@ -1919,7 +2019,7 @@ function shiftPlan(app, file, to) {
     });
   }
   const zweck = to === "aktiv" && readmeZweck(app, file);
-  const formularZeilen = to === "aktiv" ? [...formularAusDemPlan(app, file, formular), ...planteileAnwenden(app, file, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kontenAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...entscheiderAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kiAnwenden(app.dir, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8"))] : [];
+  const formularZeilen = to === "aktiv" ? [...formularAusDemPlan(app, file, formular, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...planteileAnwenden(app, file, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kontenAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...entscheiderAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kiAnwenden(app.dir, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8"))] : [];
   // Die README zuletzt, wenn auch Entscheider und WARTET_AUF stehen (Fremdtests 13 und 14 nach K36).
   if (to === "aktiv" && existsSync(join(app.dir, "README.md"))) readmeSichtSchreiben(app);
   console.log(
@@ -2055,6 +2155,16 @@ function buildApp(app) {
           `Three that fit: ${suggestSymbols(app.name, app.manifest?.name, app.manifest?.beschreibung).join(", ")}. Set one: node .ara/tools/app.mjs --app ${app.name} --symbol <name>`,
           `Drei, die passen: ${suggestSymbols(app.name, app.manifest?.name, app.manifest?.beschreibung).join(", ")}. Eines setzen: node .ara/tools/app.mjs --app ${app.name} --symbol <name>`
         ),
+      ].join("\n")
+    );
+  }
+  // Wer entscheidet, folgt dem Blatt: eine Stufe einer Person oder Rolle entscheiden nicht alle Administratoren (K38).
+  const zuWeit = blattEntscheiderFunde(app.dir, { aufruf: t(`then node .ara/tools/app.mjs --app ${app.name} --formular, and --build again`, `dann node .ara/tools/app.mjs --app ${app.name} --formular, und noch einmal --build`) });
+  if (zuWeit.length) {
+    fail(
+      [
+        t(`${app.name} gives a stage to more people than the process sheet. Nothing gets built like that:`, `${app.name} gibt eine Stufe mehr Menschen, als das Prozessblatt nennt. So wird nichts gebaut:`),
+        ...zuWeit.map((line) => `- ${line.replace(/<app>/g, app.name)}`),
       ].join("\n")
     );
   }
@@ -2286,7 +2396,7 @@ function planteileVomPlan(app) {
   const planText = readFileSync(join(app.dir, "plans", "aktiv", aktiv.file), "utf8");
   const staende = staendeAusPlan(planText, { bisher: appStaende(app.dir), wege: neinWege(app.dir), felder: appFormular(app.dir)?.felder ?? null });
   const funde = staende.fehler.length ? staende.fehler : staendeAbweichungen(staende.staende, appStaende(app.dir));
-  const sicht = sichtAusPlan(planText, appFormular(app.dir)?.felder ?? []);
+  const sicht = sichtAusPlan(planText, appFormular(app.dir)?.felder ?? [], appFormular(app.dir)?.anhaenge ?? []);
   if (sicht && existsSync(join(app.dir, SICHT_DATEI))) funde.push(...(sicht.fehler.length ? sicht.fehler : sichtAbweichungen(sicht, appSicht(app.dir))));
   // Nennt der Plan ein Wort für die Akte, sieht nicht jeder alles: ohne Muster 7 sähe jeder jede (Fremdtest 12 nach K35).
   const wort = akteAusText(planText);
@@ -2467,7 +2577,24 @@ if (!wantsDevice) {
     } else if (arg.prozess !== undefined) {
       console.log("");
       const { sheet, path } = readSheet(arg.prozess);
-      createPlan(readApp(name), sheet.title, planSections(sheet, relative(ROOT, path)));
+      let teile = planSections(sheet, relative(ROOT, path));
+      // Mit --device: wer laut Blatt entscheidet und am Gerät genau ein Konto hat, bekommt es ohne Rückfrage (K38).
+      if (str(arg.device)) {
+        const liste = geraetKontenLesen();
+        if (liste.ok) {
+          const zuordnung = kontenZuordnen(sheet, liste.konten);
+          const saetze = [];
+          teile = teile.map((teil) => {
+            const neu = kontenInPlan(teil.body, zuordnung);
+            saetze.push(...neu.saetze);
+            return { ...teil, body: neu.text };
+          });
+          if (saetze.length) console.log([t("Who decides, from the accounts on the device:", "Wer entscheidet, aus den Konten am Gerät:"), ...saetze.map((x) => `- ${x}`)].join("\n"));
+        } else {
+          console.log(t(`The accounts on the device could not be read (${liste.grund}); the interview asks who decides.`, `Die Konten am Gerät ließen sich nicht lesen (${liste.grund}); das Interview fragt, wer entscheidet.`));
+        }
+      }
+      createPlan(readApp(name), sheet.title, teile);
     }
     if (arg["add-pattern"] === undefined) process.exit(0);
     console.log("");
@@ -2602,7 +2729,9 @@ if (!wantsDevice) {
     const planText = readFileSync(join(app.dir, "plans", "aktiv", aktiv.file), "utf8");
     const teileFehler = planteileAnwenden(app, aktiv.file, planText, { pruefen: true });
     if (teileFehler.length) fail(`- ${teileFehler.join("\n- ")}`);
-    const formularText = formularAusDemPlan(app, aktiv.file, formular);
+    const zuWeit = blattEntscheiderFunde(app.dir, { planText, ohneApp: true });
+    if (zuWeit.length) fail(t(`The plan gives a stage to more people than the process sheet:\n- ${zuWeit.join("\n- ")}`, `Der Plan gibt eine Stufe mehr Menschen, als das Prozessblatt nennt:\n- ${zuWeit.join("\n- ")}`));
+    const formularText = formularAusDemPlan(app, aktiv.file, formular, planText);
     const formularAusgabe = [...formularText, ...planteileAnwenden(app, aktiv.file, planText), ...entscheiderAnwenden(app, planText)];
     // Die README zuletzt, wenn auch Entscheider und WARTET_AUF stehen (Fremdtests 13 und 14 nach K36).
     if (existsSync(join(app.dir, "README.md"))) readmeSichtSchreiben(app);
@@ -2940,6 +3069,7 @@ async function deliveryFindings(dir, manifest, result) {
     ...symbolFindings(manifest),
     ...abteilungFindings(manifest, contract?.kontrakt),
     ...checkBuild(dir, manifest),
+    ...blattEntscheiderFunde(dir, { aufruf: t(`then node .ara/tools/app.mjs --app ${manifest?.id ?? "<app>"} --formular, --build and --check again`, `dann node .ara/tools/app.mjs --app ${manifest?.id ?? "<app>"} --formular, --build und noch einmal --check`) }).map((line) => line.replace(/<app>/g, manifest?.id ?? "<app>")),
     ...agentFindings(dir, manifest, result.problems),
     ...connectionFindings(contract, manifest),
     ...kiFindings(contract, dir),
@@ -3326,8 +3456,14 @@ function conditionFindings(dir, manifest) {
   const weiterFile = buildRoot ? join(buildRoot, "kern", "weiter.mjs") : null;
   const weiterText = weiterFile && existsSync(weiterFile) ? readFileSync(weiterFile, "utf8") : null;
   const felder = appFormular(dir)?.felder ?? [];
+  const bloecke = { WARTET_AUF: null, BEI_NEIN: null, EILIG: null };
+  for (const name of Object.keys(bloecke)) bloecke[name] = weiterText === null ? {} : weiterBlock(dir, name);
+  // `weiter` liest die Felder; was leer sein darf, muss warten, und nach einem Nein zählt der neue Wert (K38, Fremdtest 14).
+  const bedingt = dateien.filter((file) => /^# Bedingung: /m.test(readFileSync(join(path, file), "utf8"))).map((file) => file.replace(/\.md$/, ""));
   return [
     ...uebrig,
+    ...bedingungFunde({ weiterText, flows: bedingt, felder, wartetAuf: bloecke.WARTET_AUF, beiNein: bloecke.BEI_NEIN }),
+    ...eilFunde({ eilig: bloecke.EILIG, felder }),
     ...dateien.flatMap((file) => {
       const name = file.replace(/\.md$/, "");
       const text = readFileSync(join(path, file), "utf8");
@@ -3339,7 +3475,7 @@ function conditionFindings(dir, manifest) {
         vorschlag: bedingungPlanen({ flow: name, flowText: text, felder }),
       });
     }),
-  ];
+  ].map((line) => line.replace(/<app>/g, manifest?.id ?? "<app>"));
 }
 
 function flowFindings(dir, manifest, contract) {
@@ -3945,6 +4081,22 @@ if (arg.deploy !== undefined) {
   process.exit(0);
 }
 
+// Die Konten am Gerät, nur ihre Namen: für `--new --prozess --device`, das daraus setzt, wer entscheidet (K38).
+if (arg.konten) {
+  const ways = shareSource();
+  if (!ways.accounts?.name) {
+    fail(t(`${place} says nowhere the kit can read it how its accounts are listed.`, `${place} sagt nirgends, wo das Kit es lesen kann, wie es seine Konten listet.`));
+  }
+  const token = adminToken();
+  const antwort = await call({ base, method: ways.accounts.verb, path: ways.accounts.path, key: `Bearer ${token}`, keyHeader: "Authorization", insecure: link.insecure }).catch((error) => fail(error.message));
+  if (!antwort.ok) fail(t(`${place} does not list its accounts.\n`, `${place} listet seine Konten nicht.\n`) + reason(antwort));
+  const anzeigeFeld = (k) => k?.anzeigename ?? k?.display_name ?? k?.displayName ?? k?.full_name ?? k?.vollname ?? k?.voller_name ?? "";
+  const konten = listOf(antwort.data).map((k) => ({ name: String(k?.[ways.accounts.name] ?? ""), anzeige: String(anzeigeFeld(k) || "") })).filter((k) => k.name);
+  if (arg.json) console.log(JSON.stringify({ device: place, konten }, null, 2));
+  else console.log([t(`Accounts on ${place}:`, `Konten auf ${place}:`), ...konten.map((k) => `- ${k.name}${k.anzeige ? ` (${k.anzeige})` : ""}`)].join("\n"));
+  process.exit(0);
+}
+
 // --- Was mit einer App, die schon am Gerät ist -------------------------------
 
 const app = whichApp();
@@ -4288,6 +4440,7 @@ async function share() {
 }
 
 if (arg.share !== undefined || arg.unshare !== undefined) await share();
+
 
 if (arg.status) {
   const found = await endpoint("GET", `/api/v1/external/apps/${app}`);

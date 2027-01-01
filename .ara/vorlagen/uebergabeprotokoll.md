@@ -39,6 +39,8 @@
 Kunde: {Firma} · Ort: {Adresse} · Datum: {JJJJ-MM-TT}
 Anwesend: {Namen} · Gerät: {Modell, Seriennummer}
 Vertrag: {Angebotsnummer oder Vertragsdatum}
+Fernwartung: {nicht eingerichtet | direkt per SSH im Netz des Kunden | über das
+Vermittlungsnetz Tailscale}
 
 ## Was übergeben wurde
 
@@ -75,7 +77,7 @@ Jede Zeile wird vor Ort gezeigt und abgezeichnet. Nicht gezeigt heißt nicht erf
 **Jede Zeile, die hier abgezeichnet wird, muss in der Anlage
 "Leistungsbeschreibung" Abschnitt 3 auf "abgenommen" stehen, und umgekehrt.** Ein
 Funktionsbereich, der dort "abgenommen" trägt und hier nicht vorgeführt wurde, ist
-ein Widerspruch zu Lasten von Arasul.
+ein Widerspruch zu Lasten dessen, der liefert.
 
 ## Entwicklungsstand
 
@@ -103,6 +105,7 @@ Der Betreiber bestätigt, die Schutzmaßnahmen nach Abschnitt 8 der Anlage
 | Kit-Schlüssel der Einrichtung widerrufen und ersetzt | { } | {vorgeführt} |
 | Sicherungsprotokoll wird wöchentlich geprüft | { } | {Name} |
 | Wiederherstellungscode getrennt vom Gerät verwahrt | { } | {Ort, nicht der Code} |
+| Firewall öffnet nur, was gebraucht wird; Betriebssystem und Arasul werden zeitnah aktualisiert | { } | {Name} |
 | Zutritt geschützt, Vorgehen vor Rückgabe oder Kündigung bekannt | { } | {erklärt an} |
 | Ausgeschlossene Verwendungen im Haus bekannt gemacht | { } | {Datum} |
 
@@ -145,7 +148,7 @@ Ort, Datum: {offen}
 
 Für den Kunden: ________________
 
-Für Arasul: ________________
+Für den Auftragnehmer ({Arasul oder Firma des Partners}): ________________
 
 <!--
 REGELN:
@@ -154,6 +157,6 @@ REGELN:
   zueinander passen. Das ist keine Formsache: die Anlage ist die vereinbarte
   Beschaffenheit, dieses Protokoll ist der Beweis
 - Zugangsdaten nie in dieses Protokoll schreiben, getrennt übergeben
-- Nach der Übergabe: offene Punkte nach company/follow-ups.md, Status des Kunden
+- Nach der Übergabe: offene Punkte in das eigene Terminregister, Status des Kunden
   auf ausgeliefert setzen
 -->

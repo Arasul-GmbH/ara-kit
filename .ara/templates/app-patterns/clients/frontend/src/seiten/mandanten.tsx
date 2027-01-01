@@ -148,7 +148,8 @@ export function MandantWahl({ wert, aufWert }: { wert: string; aufWert: (wert: s
  */
 export function VorgangEinreichen({ vorgang }: { vorgang: Vorgang }) {
   const einreichen = useVorgangEinreichen(vorgang.id);
-  if (vorgang.status !== "in arbeit") return null;
+  // In der Klärung steht „Neu einreichen“ schon bei den Angaben: zwei Knöpfe für dasselbe wären einer zu viel.
+  if (vorgang.status !== "in arbeit" || vorgang.hinweis) return null;
   return (
     <div className="flex flex-col gap-2" data-kennzeichen="einreichen">
       {einreichen.isError && (

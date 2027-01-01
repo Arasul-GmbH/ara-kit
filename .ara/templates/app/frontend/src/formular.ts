@@ -39,6 +39,14 @@ export interface Feld {
   aendert?: boolean;
 }
 
+/** Eine Zahl, wie Menschen sie schreiben, wie `zahlLesen` im Backend: „3.200“ sind dreitausendzweihundert, „3.20“ sind drei zwanzig. */
+export function zahlAus(roh: string): number {
+  const text = roh.trim().replace(/\s|€|EURO?/gi, "").replace(/[,.](?:-+|–)$/, "");
+  if (!text) return Number.NaN;
+  if (/^-?\d{1,3}(?:\.\d{3})+$/.test(text)) return Number(text.replace(/\./g, ""));
+  return Number(/,/.test(text) ? text.replace(/\./g, "").replace(",", ".") : text);
+}
+
 /** Das erste Feld, dessen Wert die Grenzen aus der Prüfregel verletzt, mit dem Satz dazu; dieselben Sätze wie im Backend. */
 export function erstesFalsches(felder: Feld[], werte: Record<string, string>): { feld: Feld; satz: string } | null {
   for (const feld of felder) {
@@ -47,7 +55,7 @@ export function erstesFalsches(felder: Feld[], werte: Record<string, string>): {
     const name = feld.bezeichnung;
     if (feld.maxLaenge && roh.length > feld.maxLaenge) return { feld, satz: `${name}: höchstens ${feld.maxLaenge} Zeichen, hier sind es ${roh.length}.` };
     if (feld.typ !== "zahl" && feld.typ !== "betrag") continue;
-    const zahl = Number((/,/.test(roh) ? roh.replace(/\./g, "").replace(",", ".") : roh).replace(/\s|€/g, ""));
+    const zahl = zahlAus(roh);
     if (!Number.isFinite(zahl)) return { feld, satz: `${name}: „${roh}“ ist keine Zahl.` };
     const z = (x: number) => x.toLocaleString("de-DE");
     if (feld.min !== undefined && zahl < feld.min) return { feld, satz: `${name}: mindestens ${z(feld.min)}.` };
@@ -69,6 +77,8 @@ export interface PlanAnhang {
   bezeichnung: string;
   pflicht?: boolean;
   beispiel?: string;
+  /** Ob die Person ihn dazulegen darf (`SICHT` in kern/sicht.mjs); ohne Angabe darf es jeder. */
+  aendert?: boolean;
 }
 
 export interface Formular {

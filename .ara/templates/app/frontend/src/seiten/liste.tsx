@@ -137,7 +137,10 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
       ))}
       {vorgang.bemerkung && <Angabe name="Bemerkung">{vorgang.bemerkung}</Angabe>}
       {vorgang.hinweis && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
-      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => jetzt(f) && f.sieht !== false && !wertText(f, datensatz.angaben?.[f.name]))} />}
+      {/* Auch nach einer Ablehnung, was zu ihr gehört („Brief raus“), und ein zu niedriger Betrag, über den keine spätere Stufe entschied: das Backend nennt sie. */}
+      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt" || (vorgang.status === "abgelehnt" && datensatz?.darf?.nachtragen)) && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => jetzt(f) && f.sieht !== false && (datensatz.darf?.nachtragen || !wertText(f, datensatz.angaben?.[f.name])))} angaben={datensatz.angaben} />}
+      {/* Im Entwurf lässt sich jede Angabe aus „Neu“ berichtigen (Fremdtest 13 nach K38, Runde 1: es ging nur über die Schnittstelle). */}
+      {vorgang.status === "in arbeit" && !vorgang.flow && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => !f.nachher && !f.nachNein && f.sieht !== false)} angaben={datensatz.angaben} />}
       {/* Nach einem Nein zur Klärung: der zweite Betrag (etwa die kleinere Gutschrift), bevor der Vorgang neu eingereicht wird. */}
       {/* Auch wenn er schon steht: nach einem zweiten Nein wird er noch einmal geändert (Fremdtest 13 nach K35, Runde 2). */}
       {vorgang.status === "in arbeit" && vorgang.flow && datensatz && eintragbar.some((f) => f.nachNein && jetzt(f) && f.sieht !== false) && (

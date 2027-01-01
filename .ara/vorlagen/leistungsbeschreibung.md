@@ -261,6 +261,8 @@ Das Urteil ist nicht rechtskräftig, Revision zum BGH zugelassen. -->
 - [ ] **Wiederherstellungscode** der Sicherung getrennt vom Gerät verwahrt. Ohne
       ihn lässt sich die Sicherung auf keinem anderen Gerät öffnen, auch nicht
       durch Arasul
+- [ ] **Firewall und Aktualisierungen**: Die Firewall öffnet nur, was gebraucht
+      wird. Betriebssystem und Arasul werden zeitnah aktualisiert
 - [ ] **Zutritt und Weitergabe**: Das Gerät steht geschützt. Vor Reparatur,
       Rückgabe, Weitergabe oder Kündigung eines gemieteten Servers wird es mit dem
       Skript zum Werksreset vollständig zurückgesetzt oder der Datenträger
