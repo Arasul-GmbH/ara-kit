@@ -13,6 +13,18 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.118.0 (2027-01-01)
+
+Contract: up to 17
+
+- **The kit logs in with an account that has a second factor.** When the device wants a code after the password, the kit asks for it at the terminal, hidden. The code from the app works, and so does a recovery code. Nobody has to switch the second factor off for it.
+- **This holds on every route with a password**: `device.mjs`, `app.mjs --share`, `upgrade.mjs`, `feedback.mjs` and `login` and `deploy` of the file `arasul.mjs` in the root folder.
+- **If the agent makes the call, it names the line you run yourself.** The code never goes into the chat, into a command or into a file. Whoever has it from a password manager passes it with `--code-stdin`, in `arasul.mjs` as the second line of `--password-stdin`.
+- **A wrong, used or blocked code gets a clear sentence** with the way on. After three tries the kit stops, before the device locks the computer out.
+- **The company folder says which password it wants.** With a second factor it takes one of its own, which the device issues in the settings.
+- **An update over the interface logs in once** and keeps this session as long as the device accepts it.
+- **Accounts without a second factor and older devices notice nothing.** A root folder that exists already needs the new `arasul.mjs`: copy `.ara/templates/root/arasul.mjs` over the old one and sync as administrator, everybody else gets it at their next sync.
+
 ## 0.117.0 (2027-01-01)
 
 Contract: up to 17

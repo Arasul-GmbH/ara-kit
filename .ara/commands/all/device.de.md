@@ -141,6 +141,8 @@ dieser Sitzung ist `--admin-call "<VERB> <weg>"`, seine Antwort kommt mit jedem 
 maskiert; welcher Weg, sagt `node .ara/tools/mirror.mjs --docs`. Ein Ausweis oder ein
 Sitzungscookie kommt nie in einen eigenen Befehl oder Aufruf des Browsers. Das Gerät zählt die
 Anmeldungen: ein 429 ist keine Fehlbedienung, sondern die Grenze, und dann wird gewartet.
+Hat das Konto einen zweiten Faktor, nennt der Aufruf eine Zeile, die der Mensch selbst ausführt;
+der Code kommt nie in den Chat.
 Verfahren in `.ara/knowledge/device.de.md`.
 
 **Auf einem Gerät, das das Kit nicht installiert hat, gibt es kein Startpasswort**, und dann

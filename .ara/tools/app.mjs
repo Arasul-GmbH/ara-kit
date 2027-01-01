@@ -287,6 +287,7 @@ if (process.argv.length <= 2) {
         "  --unshare <account>      take the share back",
         "  --password-ref <name>    with --share: the stored entry for the login, otherwise the start password",
         "  --login-user <name>      with --share: the administrator who logs in, otherwise the device's default",
+        "  --code-stdin             with --share: the code of the second factor from the first line of the input; at a terminal the kit asks",
         "  --compose                set it up on a device without Arasul",
         "  --port <number>          port on the device for --compose, otherwise 8080",
         "  --base <url>             a different address from the file (api_base, otherwise address)",
@@ -348,6 +349,7 @@ if (process.argv.length <= 2) {
         "  --unshare <konto>        die Freigabe zurücknehmen",
         "  --password-ref <name>    mit --share: der Eintrag für die Anmeldung, sonst das Startpasswort",
         "  --login-user <name>      mit --share: der Administrator, der sich anmeldet, sonst die Vorgabe des Geräts",
+        "  --code-stdin             mit --share: der Code des zweiten Faktors aus der ersten Zeile der Eingabe; am Terminal fragt das Kit",
         "  --compose                auf einem Gerät ohne Arasul aufsetzen",
         "  --port <nummer>          Port am Gerät für --compose, sonst 8080",
         "  --base <url>             andere Adresse als die aus der Akte (api_base, sonst address)",
@@ -3570,7 +3572,7 @@ async function kreisHints(dir, manifest) {
   let konten = null;
   try {
     const ways = shareSource();
-    const session = ways.members ? adminSession(device, arg) : { ok: false };
+    const session = ways.members ? adminSession(device, arg, { ask: false }) : { ok: false };
     if (session.ok) {
       const antwort = await call({
         base,

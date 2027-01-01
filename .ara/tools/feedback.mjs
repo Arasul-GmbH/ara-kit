@@ -9,6 +9,7 @@
  *
  *   node .ara/tools/feedback.mjs --device orin --key                     create the feedback key (SSH)
  *   node .ara/tools/feedback.mjs --device orin --key --via https --password-ref ADMIN_PW --login-user anna
+ *       (an account with a second factor: asks for the code at the terminal, or --code-stdin)
  *   node .ara/tools/feedback.mjs --device orin --revoke-key              revoke it and forget it
  *   node .ara/tools/feedback.mjs --device orin --app belege              the open feedback, ordered
  *   node .ara/tools/feedback.mjs --device orin --app belege --all        every state, also done and rejected
@@ -41,6 +42,7 @@
  *
  *   node .ara/tools/feedback.mjs --device orin --key                     den Schlüssel für Rückmeldungen anlegen (SSH)
  *   node .ara/tools/feedback.mjs --device orin --key --via https --password-ref ADMIN_PW --login-user anna
+ *       (Konto mit zweitem Faktor: fragt am Terminal nach dem Code, oder --code-stdin)
  *   node .ara/tools/feedback.mjs --device orin --revoke-key              ihn widerrufen und vergessen
  *   node .ara/tools/feedback.mjs --device orin --app belege              die offenen Meldungen, geordnet
  *   node .ara/tools/feedback.mjs --device orin --app belege --all        jeder Stand, auch umgesetzt und abgelehnt

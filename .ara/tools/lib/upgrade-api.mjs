@@ -145,6 +145,18 @@ export async function runViaInterface({ device, arg, mode, place, call_ }) {
   // Die Anmeldung steht in `device.mjs --admin-login`; der Ausweis kommt über `adminSession`.
   const login = () => adminSession(device, arg);
   const session = () => (sessionMemo ||= login());
+  /**
+   * Nach dem Lauf: die Sitzung von vorher behalten, solange das Gerät sie nimmt. Erst wenn es sie
+   * abweist, meldet sich das Kit neu an. Mit zweitem Faktor hieße jede Anmeldung einen neuen Code,
+   * und nach dem Lauf sitzt dort vielleicht niemand mehr.
+   */
+  const renew = async () => {
+    if (sessionMemo?.ok) {
+      const answer = await asAdmin("GET", SESSION_READ.stand);
+      if (answer.status !== 401) return;
+    }
+    sessionMemo = null;
+  };
 
   const guarded = async (options) => {
     try {
@@ -201,8 +213,8 @@ export async function runViaInterface({ device, arg, mode, place, call_ }) {
     const s = updateKey ? null : session();
     return stop(
       t(
-        `The state of the update could not be read from ${place}: ${stand.status === 0 && s && !s.ok ? `no key with the scope system:update and no administrator session (${s.reason}). Pass --login-user and --password-ref, or let the kit key carry the scope.` : reason(stand)}\n${sshHint}`,
-        `Der Stand der Aktualisierung ließ sich von ${place} nicht lesen: ${stand.status === 0 && s && !s.ok ? `kein Schlüssel mit dem Bereich system:update und keine Sitzung als Administrator (${s.reason}). --login-user und --password-ref angeben, oder den Kit-Schlüssel den Bereich tragen lassen.` : reason(stand)}\n${sshHint}`
+        `The state of the update could not be read from ${place}: ${stand.status === 0 && s && !s.ok ? `no key with the scope system:update and no administrator session (${s.reason}).${s.codeNeeded ? "" : " Pass --login-user and --password-ref, or let the kit key carry the scope."}` : reason(stand)}\n${sshHint}`,
+        `Der Stand der Aktualisierung ließ sich von ${place} nicht lesen: ${stand.status === 0 && s && !s.ok ? `kein Schlüssel mit dem Bereich system:update und keine Sitzung als Administrator (${s.reason}).${s.codeNeeded ? "" : " --login-user und --password-ref angeben, oder den Kit-Schlüssel den Bereich tragen lassen."}` : reason(stand)}\n${sshHint}`
       )
     );
   }
@@ -462,8 +474,8 @@ export async function runViaInterface({ device, arg, mode, place, call_ }) {
     if (!reached) outcome = "failed";
     mark(t("Way back known to the device", "Rückweg dem Gerät bekannt"), true, nowStand.zurueckMoeglich ? t(`yes, ${nowStand.vorige?.fassung ?? "?"}`, `ja, ${nowStand.vorige?.fassung ?? "?"}`) : t("no previous version named", "keine vorige Fassung genannt"));
 
-    // Die Sitzung kann in der Zwischenzeit abgelaufen sein: neu anmelden.
-    sessionMemo = null;
+    // Die Sitzung kann in der Zwischenzeit abgelaufen sein.
+    await renew();
     const after = before ? await snapshot() : null;
     if (before && after) {
       comparison = compareSnapshots(before, after);
@@ -483,13 +495,13 @@ export async function runViaInterface({ device, arg, mode, place, call_ }) {
     }
   } finally {
     if (minted) {
-      sessionMemo = null;
+      await renew();
       // Nach dem Umschalten ist das Gerät oft noch einen Moment nicht erreichbar ("No connection",
       // Status 0): dann wieder fragen, bevor der Schlüssel als nicht widerrufen gilt.
       let gone = await asAdmin("DELETE", `/api/v1/external/api-keys/${minted.id}`);
       for (let tries = 0; !gone.ok && gone.status === 0 && tries < REVOKE_TRIES; tries++) {
         await sleep(revokeWaitMs);
-        sessionMemo = null;
+        await renew();
         gone = await asAdmin("DELETE", `/api/v1/external/api-keys/${minted.id}`);
       }
       if (gone.ok) {

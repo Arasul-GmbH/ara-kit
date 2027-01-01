@@ -9,7 +9,9 @@ import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isatty } from "node:tty";
 import { language, t } from "./i18n.mjs";
+import { EXIT_CODE_NEEDED, ownCall } from "./second-factor.mjs";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 // Der Selbsttest legt seine Kunden in einem Wegwerfordner an und nicht im Kit:
@@ -465,24 +467,31 @@ export function mirrorDir() {
  * Abweisung stehen dort. Alle fünf Anmelde-Schalter und `--insecure` gehen durch, das Passwort
  * bleibt im anderen Prozess, und zurück kommt nur der Ausweis, über Dateideskriptor 3. `arg` sind die Schalter des
  * Aufrufers, `device` seine Akte (`device`, `customer`).
+ *
+ * Verlangt das Gerät einen Code (zweiter Faktor), fragt der andere Prozess danach an diesem
+ * Terminal: er erbt dessen Eingabe und schreibt die Frage über Dateideskriptor 4. Ohne Terminal
+ * kommt `codeNeeded` zurück, mit der Zeile, die der Mensch selbst ausführt. `ask: false` fragt nie,
+ * für eine Auskunft, die auch fehlen darf.
  */
-export function adminSession(device, arg) {
+export function adminSession(device, arg, { ask = true } = {}) {
   const text = (v) => (typeof v === "string" && v ? v : null);
   const args = [join(ROOT, ".ara", "tools", "device.mjs"), ...(device.customer ? ["--customer", device.customer] : []), "--name", device.device, "--admin-login", "--token"];
   for (const name of ["password-ref", "login-user", "login-path", "login-user-field", "login-password-field"]) {
     if (text(arg[name])) args.push(`--${name}`, text(arg[name]));
   }
   if (arg.insecure) args.push("--insecure");
+  if (ask && arg["code-stdin"]) args.push("--code-stdin");
+  const terminal = ask && !arg["code-stdin"] && isatty(0) && isatty(2);
   // Der Ausweis kommt über einen eigenen Kanal (Dateideskriptor 3), nie über die Standardausgabe:
   // `device.mjs --token` schreibt ihn nur dorthin und bringt ihn so auf keinen Bildschirm.
   const run = spawnSync(process.execPath, args, {
     encoding: "utf8",
-    env: { ...process.env, ARA_TOKEN_CHANNEL: "3" },
-    stdio: ["ignore", "pipe", "pipe", "pipe"],
+    env: { ...process.env, ARA_TOKEN_CHANNEL: "3", ARA_ASK_CHANNEL: terminal ? "4" : "", ARA_CALL: ownCall() },
+    stdio: [terminal || (ask && arg["code-stdin"]) ? "inherit" : "ignore", "pipe", "pipe", "pipe", ...(terminal ? [2] : [])],
   });
   const bearer = String(run.output?.[3] ?? "").trim();
   if (run.status !== 0 || !bearer) {
-    return { ok: false, reason: (run.stderr || run.stdout || "").trim() };
+    return { ok: false, codeNeeded: run.status === EXIT_CODE_NEEDED, reason: (run.stderr || run.stdout || "").trim() };
   }
   return { ok: true, bearer };
 }
