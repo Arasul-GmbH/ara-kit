@@ -135,7 +135,8 @@ straight into the login, and neither password nor credential is ever displayed. 
 that session is `--admin-call "<VERB> <route>"`, its answer comes back with every secret masked;
 which route, `node .ara/tools/mirror.mjs --docs` says. A credential or session cookie never goes
 into a command or browser call of yours. The device counts the logins: a
-429 is not a mishandling, it is the limit, and then you wait. Procedure in
+429 is not a mishandling, it is the limit, and then you wait. If the account has a second factor,
+the call names a line the human runs themselves; the code never goes into the chat. Procedure in
 `.ara/knowledge/device.md`.
 
 **On a device the kit did not install there is no start password**, and then `--admin-login`

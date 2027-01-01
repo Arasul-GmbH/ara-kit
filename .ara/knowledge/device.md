@@ -714,6 +714,14 @@ neither a login name nor a key for that, only `address` or `api_base` in the fil
 password of an administrator under a name of their own names that entry instead of storing a second
 copy, with `--password-ref` and `--login-user`; **every call below takes these two switches**.
 
+**An account with a second factor** is asked for a code after the password. At a terminal every one
+of these calls asks for it, hidden; the code from the app works, and so does a recovery code. You
+have no terminal, so the call stops and names the line the human runs themselves. Pass that line on
+as it is. **Never ask for the code in the chat**, and never advise switching the second factor off
+to get a computer connected. `--code-stdin` takes it from the first line of the input, for a
+password manager. Every code works once; after three wrong ones the kit stops, before the device
+locks this computer out. For rolling out apps the kit key is enough, it needs no code.
+
 **A manual step for which the kit has no command** goes as one call with that session:
 
 ```

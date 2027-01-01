@@ -12110,6 +12110,9 @@ await checkAsync("upgrade.mjs über die Schnittstelle: Plan ändert nichts, Glei
     verliereFlow: false,
     widerrufNichtErreichbar: 0,
     widerrufVersuche: 0,
+    anmeldungen: 0,
+    sitzungTot: false,
+    sitzungEndetMitLauf: false,
   };
   const antwort = (response, status, body) => {
     response.writeHead(status, { "Content-Type": "application/json" });
@@ -12142,9 +12145,13 @@ await checkAsync("upgrade.mjs über die Schnittstelle: Plan ändert nichts, Glei
   };
   const server = createServer((request, response) => {
     const pfad = request.url.split("?")[0];
-    if (pfad === "/api/auth/login") return antwort(response, 200, { token: "ausweis-selftest" });
+    if (pfad === "/api/auth/login") {
+      zustand.anmeldungen++;
+      zustand.sitzungTot = false;
+      return antwort(response, 200, { token: "ausweis-selftest" });
+    }
     const schluessel = request.headers["x-api-key"];
-    const sitzung = request.headers.authorization === "Bearer ausweis-selftest";
+    const sitzung = request.headers.authorization === "Bearer ausweis-selftest" && !zustand.sitzungTot;
     // Mit Schlüssel: der Kontrakt für jeden gültigen, alles andere nur mit dem Bereich.
     if (schluessel) {
       const gueltig = schluessel === anlassSchluessel || schluessel === kitSchluessel;
@@ -12174,6 +12181,7 @@ await checkAsync("upgrade.mjs über die Schnittstelle: Plan ändert nichts, Glei
             zustand.vorige = l.von;
             zustand.zurueckMoeglich = true;
             zustand.nummer = l.nach;
+            zustand.sitzungTot = zustand.sitzungEndetMitLauf;
           }
         }
         return antwort(response, 200, { data: stand() });
@@ -12273,8 +12281,11 @@ await checkAsync("upgrade.mjs über die Schnittstelle: Plan ändert nichts, Glei
     assert(run.status === 1 && /Nichts, wohin zurückzugehen wäre/.test(run.stdout) && nichtsGeaendert(), `Rückweg ohne Ziel: ${run.stdout}`);
 
     // 5. Das Einspielen: Schlüssel für den Anlass, Schritte und Protokoll, Umschalten ohne Antwort, Vergleich, Widerruf.
+    zustand.anmeldungen = 0;
     run = await lauf_(["--apply", "--yes"]);
     assert(run.status === 0, `Einspielen fehlgeschlagen: ${run.stderr}${run.stdout}`);
+    // Eine Anmeldung für den ganzen Lauf: mit zweitem Faktor wäre jede weitere ein weiterer Code.
+    assert(zustand.anmeldungen === 1, `der Lauf hat sich ${zustand.anmeldungen} mal angemeldet`);
     assert(zustand.angelegt === 1 && JSON.stringify(zustand.anlassAngelegtMit.allowed_endpoints) === '["system:update"]', "der Schlüssel für den Anlass trägt nicht genau einen Bereich");
     assert(zustand.anlassAngelegtMit.expires_at && Date.parse(zustand.anlassAngelegtMit.expires_at) > Date.now(), "der Schlüssel für den Anlass läuft nicht ab");
     assert(zustand.gestartet.join() === "POST /api/v1/external/update" && zustand.unerreichbar === 1, `Start oder Umschalten falsch: ${zustand.gestartet}`);
@@ -12292,7 +12303,12 @@ await checkAsync("upgrade.mjs über die Schnittstelle: Plan ändert nichts, Glei
     zustand.gestartet = [];
     zustand.widerrufen = [];
     zustand.angelegt = 0;
+    // Endet die Sitzung während des Laufs, meldet sich das Kit genau einmal neu an.
+    zustand.anmeldungen = 0;
+    zustand.sitzungEndetMitLauf = true;
     run = await lauf_(["--back", "--yes"]);
+    assert(zustand.anmeldungen === 2, `nach abgelaufener Sitzung ${zustand.anmeldungen} Anmeldungen`);
+    zustand.sitzungEndetMitLauf = false;
     assert(run.status === 0 && zustand.gestartet.join() === "POST /api/v1/external/update/zurueck" && zustand.nummer === "1.0.0", `Rückweg fehlgeschlagen: ${run.stdout}`);
     assert(/Zurückgegangen und geprüft/.test(readFileSync(join(akte, "reports", berichte().sort().pop()), "utf8")), "der Bericht des Rückwegs fehlt");
 
@@ -13916,8 +13932,8 @@ const FO_ADRESSE = "https://dateidienst.probe:8443";
 const APP_TOKENS = new Set();
 const APP_TOKEN = "apptoken_probe_0123456789";
 
-function dateidienst(lager, basis, anfrage, antwort, pfad, roh = Buffer.alloc(0)) {
-  const mitPasswort = anfrage.headers.authorization === `Basic ${Buffer.from(`anna:${BRUECKE_PASSWORT}`).toString("base64")}`;
+function dateidienst(lager, basis, anfrage, antwort, pfad, roh = Buffer.alloc(0), passwort = BRUECKE_PASSWORT) {
+  const mitPasswort = anfrage.headers.authorization === `Basic ${Buffer.from(`anna:${passwort}`).toString("base64")}`;
   const mitToken = [...APP_TOKENS].some((token) => anfrage.headers.authorization === `Basic ${Buffer.from(`anna:${token}`).toString("base64")}`);
   if (!mitPasswort && !mitToken) {
     antwort.writeHead(401);
@@ -14009,7 +14025,7 @@ function dateidienst(lager, basis, anfrage, antwort, pfad, roh = Buffer.alloc(0)
   return antwort.end();
 }
 
-async function brueckeGeraet({ tls = null, weiter = null, firmenordner = null, ausweisNamen = [], rolle = "mitarbeiter", alleOrdner = [], sicht = null, lager = null, leerlauf = 0, ausweisTot = false } = {}) {
+async function brueckeGeraet({ tls = null, weiter = null, firmenordner = null, ausweisNamen = [], rolle = "mitarbeiter", alleOrdner = [], sicht = null, lager = null, leerlauf = 0, ausweisTot = false, faktor = null, ordnerPasswort = BRUECKE_PASSWORT } = {}) {
   const gesehen = [];
   let basis = "";
   // Seit J34 (02.10.2026) widerruft ein Ausweis sich selbst: DELETE auf die eigene Nummer, 204, danach 401.
@@ -14029,11 +14045,14 @@ async function brueckeGeraet({ tls = null, weiter = null, firmenordner = null, a
       };
       if (pfad === "/api/auth/login") {
         const eingabe = JSON.parse(rumpf || "{}");
-        return eingabe.username === "anna" && eingabe.password === BRUECKE_PASSWORT
+        const stimmt = eingabe.username === "anna" && eingabe.password === BRUECKE_PASSWORT;
+        const absage = stimmt ? faktor?.(eingabe) : null;
+        if (absage) return senden(absage.status, absage.body);
+        return stimmt
           ? senden(200, { token: BRUECKE_TOKEN, user: { id: 7, username: "anna", role: rolle } })
           : senden(401, { error: { message: "Anmeldung abgewiesen" } });
       }
-      if (lager && (pfad.startsWith("/graph/") || pfad.startsWith("/dav/") || pfad.startsWith("/auth-app/"))) return dateidienst(lager, basis, anfrage, antwort, pfad, Buffer.concat(teile));
+      if (lager && (pfad.startsWith("/graph/") || pfad.startsWith("/dav/") || pfad.startsWith("/auth-app/"))) return dateidienst(lager, basis, anfrage, antwort, pfad, Buffer.concat(teile), ordnerPasswort);
       // Die Sitzung stellt einen Ausweis aus, und nur der kommt danach wieder.
       const sitzung = ausweis === `Bearer ${BRUECKE_TOKEN}`;
       const gueltig = !ausweisTot && (sitzung || (!widerrufen && ausweis === `Bearer ${BRUECKE_AUSWEIS}`));
@@ -15379,6 +15398,299 @@ await checkAsync("Ein Ordner ohne root.json spricht beim ersten Plan die Sprache
     return "Plan deutsch aus der root.json im Raum und gemerkt, login --language de gilt für den nächsten Befehl";
   } finally {
     await geraet.schliessen();
+  }
+});
+
+// --- Der Code des zweiten Faktors, an jedem Weg, auf dem sich das Kit mit Passwort anmeldet ----
+
+/**
+ * Was ein Gerät ab Arasul 0.14.0 nach dem richtigen Passwort zum Code sagt. `codes` gelten je
+ * einmal; `gebremst` nimmt keinen aus der App mehr, einen Wiederherstellungscode schon.
+ * Liefert `null`, wenn die Anmeldung durchgeht, sonst Status und Rumpf.
+ */
+function faktorAttrappe({ codes, gebremst = false, gesperrt = false }) {
+  const glatt = (code) => String(code).replace(/[\s-]/g, "").toLowerCase();
+  const offen = new Set(codes.map(glatt));
+  const absage = (status, code) => ({ status, body: { error: { code, message: "Satz des Geräts" } } });
+  return (eingabe) => {
+    if (gesperrt) return absage(403, "ACCOUNT_LOCKED");
+    if (eingabe.einmalcode === undefined) return absage(401, "ZWEITER_FAKTOR_NOETIG");
+    if (gebremst && /^\d{6}$/.test(glatt(eingabe.einmalcode))) return absage(401, "ZWEITER_FAKTOR_GEBREMST");
+    return offen.delete(glatt(eingabe.einmalcode)) ? null : absage(401, "ZWEITER_FAKTOR_FALSCH");
+  };
+}
+
+/**
+ * Stehen diese Werte gerade in der Prozessliste, bei einem Prozess, den diese Prüfung gestartet hat?
+ * Gefragt, während das Werkzeug auf das Gerät wartet. Fremde Prozesse zählen nicht: eine Zahl aus
+ * sechs Ziffern steht auf einem Rechner leicht irgendwo.
+ */
+function inProzessliste(werte) {
+  if (WINDOWS) return [];
+  const zeilen = (spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,args="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout || "")
+    .split("\n")
+    .map((zeile) => zeile.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/))
+    .filter(Boolean);
+  const eigene = new Set([String(process.pid)]);
+  for (let vorher = 0; vorher !== eigene.size; ) {
+    vorher = eigene.size;
+    for (const [, pid, ppid] of zeilen) if (eigene.has(ppid)) eigene.add(pid);
+  }
+  const liste = zeilen.filter(([, pid]) => eigene.has(pid) && pid !== String(process.pid)).map((zeile) => zeile[3]).join("\n");
+  return liste.includes("device.mjs") ? werte.filter((wert) => liste.includes(wert)) : ["device.mjs fehlt, es wurde nichts geprüft"];
+}
+
+const PSEUDO_TERMINAL = `import json, os, pty, re, select, sys, time
+schritte, befehl = json.loads(sys.stdin.read())
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(befehl[0], befehl)
+aus, ab, ende = "", 0, time.time() + 20
+while time.time() < ende:
+    lesbar, _, _ = select.select([fd], [], [], 0.2)
+    if lesbar:
+        try:
+            stueck = os.read(fd, 65536)
+        except OSError:
+            break
+        if not stueck:
+            break
+        aus += stueck.decode("utf8", "replace")
+    if schritte:
+        treffer = re.search(schritte[0][0], aus[ab:])
+        if treffer:
+            ab += treffer.end()
+            time.sleep(0.2)
+            os.write(fd, (schritte[0][1] + "\\r").encode())
+            schritte.pop(0)
+else:
+    os.kill(pid, 9)
+_, status = os.waitpid(pid, 0)
+print(json.dumps({"status": os.waitstatus_to_exitcode(status), "aus": aus, "offen": len(schritte)}))
+`;
+
+const MIT_TERMINAL = !WINDOWS && spawnSync("python3", ["-c", "import os, pty; os.waitstatus_to_exitcode"]).status === 0;
+
+/** Ein Werkzeug an einem echten Terminal: `schritte` sind Paare aus erwarteter Frage und getippter Antwort. */
+function amTerminal(befehl, schritte, { env = {}, cwd = ROOT } = {}) {
+  return new Promise((fertig) => {
+    const kind = spawn("python3", ["-c", PSEUDO_TERMINAL], { cwd, env: { ...process.env, ARA_LANGUAGE: TOOL_LANGUAGE, ARA_CUSTOMERS: CUSTOMERS_TMP, ...env } });
+    let aus = "";
+    let fehler = "";
+    kind.stdout.on("data", (d) => (aus += d));
+    kind.stderr.on("data", (d) => (fehler += d));
+    kind.stdin.end(JSON.stringify([schritte, befehl]));
+    kind.on("close", () => fertig(aus ? JSON.parse(aus) : { status: -1, aus: fehler, offen: schritte.length }));
+  });
+}
+
+await checkAsync("Zweiter Faktor im Kit: fragt erst, wenn das Gerät es verlangt, nimmt Code und Wiederherstellungscode, sagt falsch, gebremst und gesperrt in beiden Sprachen", async () => {
+  const name = "selftest-zweiter-faktor";
+  const akte = join(ROOT, "devices", name);
+  const passwort = "faktor-geheim-0815";
+  const WIEDER = "abcd-efgh-jkmn";
+  let faktor = null;
+  let anmeldungen = [];
+  const gelistet = [];
+  const server = createServer((request, response) => {
+    const teile = [];
+    request.on("data", (c) => teile.push(c));
+    request.on("end", () => {
+      const json = (status, body) => {
+        response.writeHead(status, { "Content-Type": "application/json" });
+        response.end(JSON.stringify(body));
+      };
+      if (request.url !== "/api/auth/login") return json(request.headers.authorization === "Bearer sitzung-faktor" ? 200 : 401, { data: { ok: true } });
+      const eingabe = JSON.parse(Buffer.concat(teile).toString("utf8"));
+      anmeldungen.push(eingabe);
+      if (eingabe.einmalcode) gelistet.push(...inProzessliste([eingabe.einmalcode, passwort]));
+      if (eingabe.password !== passwort) return json(401, { error: { code: "UNAUTHORIZED", message: "Benutzername oder Passwort stimmt nicht." } });
+      const absage = faktor?.(eingabe);
+      return absage ? json(absage.status, absage.body) : json(200, { token: "sitzung-faktor" });
+    });
+  });
+  await new Promise((fertig) => server.listen(0, "127.0.0.1", fertig));
+  mkdirSync(akte, { recursive: true });
+  cpSync(join(ROOT, ".ara", "templates", "device.md"), join(akte, "device.md"));
+  writeFrontmatter(join(akte, "device.md"), { name, address: "127.0.0.1:1", api_base: `http://127.0.0.1:${server.address().port}`, verdict: "supported", arasul: "found" });
+  const env = { FAKTOR_PW: passwort };
+  const schalter = ["--name", name, "--password-ref", "FAKTOR_PW", "--login-user", "anna"];
+  const anmelden = (mehr = [], eingabe = "", sprache = "de") => {
+    anmeldungen = [];
+    return toolAsync("device.mjs", [...schalter, "--admin-login", ...mehr], { ...env, ARA_LANGUAGE: sprache }, eingabe);
+  };
+  const alles = (lauf) => `${lauf.stdout ?? ""}${lauf.stderr ?? ""}${lauf.aus ?? ""}`;
+  const sauber = (lauf, ...codes) => assert(![passwort, "sitzung-faktor", ...codes].some((wert) => alles(lauf).includes(wert)), `ein Geheimnis steht in der Ausgabe: ${alles(lauf)}`);
+  try {
+    // Ohne zweiten Faktor, und an jedem älteren Gerät: eine Anmeldung, dieselben zwei Felder, auch mit --code-stdin.
+    for (const mehr of [[], ["--code-stdin"]]) {
+      const lauf = await anmelden(mehr, "123456\n");
+      assert(lauf.status === 0 && anmeldungen.length === 1 && Object.keys(anmeldungen[0]).join() === "username,password", `ein Konto ohne zweiten Faktor merkt einen Unterschied: ${JSON.stringify(anmeldungen.map(Object.keys))} ${alles(lauf)}`);
+    }
+
+    // Ohne Terminal: ein Satz und die Zeile, die der Mensch selbst ausführt. Der Code kommt nie in den Chat.
+    faktor = faktorAttrappe({ codes: ["123456", WIEDER] });
+    let lauf = await anmelden();
+    assert(lauf.status === 3 && /Das Passwort stimmt\..*Code des zweiten Faktors/.test(lauf.stderr), `der fehlende Code wird nicht gesagt: ${lauf.status} ${alles(lauf)}`);
+    assert(lauf.stderr.includes(`node .ara/tools/device.mjs --name ${name} --password-ref FAKTOR_PW --login-user anna --admin-login`) && /nie in den Chat/.test(lauf.stderr), `die Zeile zum Ausführen fehlt: ${lauf.stderr}`);
+    assert(anmeldungen.length === 1, "ohne Code wurde mehr als einmal angemeldet");
+    lauf = await anmelden([], "", "en");
+    assert(/The password is right\..*code of the second factor/.test(lauf.stderr) && /never goes into the chat/.test(lauf.stderr), `auf Englisch: ${lauf.stderr}`);
+
+    // Der Code aus der Eingabe, mit Leerzeichen wie in der App, und ein Wiederherstellungscode.
+    lauf = await anmelden(["--code-stdin"], "123 456\nzweite Zeile\n");
+    assert(lauf.status === 0 && anmeldungen.length === 2 && anmeldungen[1].einmalcode === "123 456" && anmeldungen[1].password === passwort, `der Code aus der Eingabe: ${alles(lauf)}`);
+    sauber(lauf, "123 456");
+    lauf = await anmelden(["--code-stdin"], `${WIEDER}\n`);
+    assert(lauf.status === 0 && anmeldungen[1].einmalcode === WIEDER, `der Wiederherstellungscode: ${alles(lauf)}`);
+    sauber(lauf, WIEDER);
+
+    // Verbraucht oder falsch: ein Satz je Sprache, ein Versuch. Ein leerer sagt, dass nichts kam.
+    lauf = await anmelden(["--code-stdin"], "123456\n");
+    assert(lauf.status === 3 && /stimmt nicht oder wurde schon benutzt/.test(lauf.stderr) && anmeldungen.length === 2, `ein verbrauchter Code: ${alles(lauf)}`);
+    sauber(lauf, "123456");
+    lauf = await anmelden(["--code-stdin"], "999999\n", "en");
+    assert(/is wrong or was used already/.test(lauf.stderr), `auf Englisch: ${lauf.stderr}`);
+    lauf = await anmelden(["--code-stdin"], "");
+    assert(lauf.status === 3 && /kein Code/.test(lauf.stderr) && anmeldungen.length === 1, `eine leere Eingabe: ${alles(lauf)}`);
+
+    // Gebremst: der Satz nennt den Ausweg, und der Ausweg geht.
+    faktor = faktorAttrappe({ codes: ["123456", WIEDER], gebremst: true });
+    lauf = await anmelden(["--code-stdin"], "123456\n");
+    assert(lauf.status === 3 && /zu viele falsche Codes/.test(lauf.stderr) && /Wiederherstellungscode geht trotzdem/.test(lauf.stderr), `gebremst: ${lauf.stderr}`);
+    lauf = await anmelden(["--code-stdin"], "123456\n", "en");
+    assert(/too many wrong codes/.test(lauf.stderr) && /recovery code still works/.test(lauf.stderr), `gebremst auf Englisch: ${lauf.stderr}`);
+    lauf = await anmelden(["--code-stdin"], `${WIEDER}\n`);
+    assert(lauf.status === 0, `der Wiederherstellungscode trotz Bremse: ${alles(lauf)}`);
+
+    // Gesperrt ist kein falsches Passwort.
+    faktor = faktorAttrappe({ codes: [], gesperrt: true });
+    lauf = await anmelden();
+    assert(lauf.status === 1 && /15 Minuten/.test(lauf.stderr) && !/gilt nicht mehr/.test(lauf.stderr), `gesperrt: ${lauf.stderr}`);
+    lauf = await anmelden([], "", "en");
+    assert(/Wait 15 minutes/.test(lauf.stderr), `gesperrt auf Englisch: ${lauf.stderr}`);
+
+    // Ein Werkzeug, das sich über device.mjs anmeldet: dieselbe Zeile, aber die eigene; und --code-stdin geht durch.
+    faktor = faktorAttrappe({ codes: ["123456"] });
+    const plan = ["--device", name, "--password-ref", "FAKTOR_PW", "--login-user", "anna"];
+    lauf = await toolAsync("upgrade.mjs", plan, env);
+    assert(lauf.stdout.includes(`node .ara/tools/upgrade.mjs --device ${name} --password-ref FAKTOR_PW --login-user anna`) && !/--login-user und --password-ref angeben/.test(lauf.stdout), `upgrade.mjs nennt nicht die eigene Zeile: ${alles(lauf)}`);
+    anmeldungen = [];
+    lauf = await toolAsync("upgrade.mjs", [...plan, "--code-stdin"], env, "123456\n");
+    assert(anmeldungen.length === 2 && anmeldungen[1].einmalcode === "123456" && !/zweiten Faktors/.test(alles(lauf)), `upgrade.mjs reicht den Code nicht durch: ${alles(lauf)}`);
+    sauber(lauf, "123456");
+
+    if (MIT_TERMINAL) {
+      const geraet = ["node", join(ROOT, ".ara", "tools", "device.mjs"), ...schalter, "--admin-login"];
+      // Am Terminal: falsch, derselbe noch einmal (geht nicht hin), der richtige. Zu sehen ist keiner.
+      faktor = faktorAttrappe({ codes: ["654321"] });
+      anmeldungen = [];
+      lauf = await amTerminal(geraet, [["Code aus der App.*: ", "111222"], ["schon benutzt[\\s\\S]*Code aus der App.*: ", "111 222"], ["Warte auf den nächsten[\\s\\S]*: ", "654321"]], { env });
+      assert(lauf.status === 0 && lauf.offen === 0 && /Sitzung für/.test(lauf.aus), `am Terminal: ${JSON.stringify(lauf)}`);
+      assert(anmeldungen.map((a) => a.einmalcode ?? "-").join() === "-,111222,654321", `gesendet wurde: ${JSON.stringify(anmeldungen.map((a) => a.einmalcode))}`);
+      sauber(lauf, "111222", "111 222", "654321");
+
+      // Über ein anderes Werkzeug fragt das Kind an demselben Terminal.
+      faktor = faktorAttrappe({ codes: [WIEDER] });
+      anmeldungen = [];
+      lauf = await amTerminal(["node", join(ROOT, ".ara", "tools", "upgrade.mjs"), ...plan], [["Code aus der App.*: ", WIEDER]], { env });
+      assert(lauf.offen === 0 && anmeldungen.length === 2 && anmeldungen[1].einmalcode === WIEDER, `über upgrade.mjs am Terminal: ${JSON.stringify(lauf)}`);
+      sauber(lauf, WIEDER);
+
+      // Nach dem dritten falschen ist Schluss, vor der Sperre des Geräts. Gebremst fragt es nur noch nach dem Wiederherstellungscode.
+      faktor = faktorAttrappe({ codes: [] });
+      anmeldungen = [];
+      lauf = await amTerminal(geraet, [["für anna: ", "100001"], ["für anna: ", "100002"], ["für anna: ", "100003"]], { env });
+      assert(lauf.status === 3 && anmeldungen.length === 4, `drei Versuche: ${JSON.stringify(lauf)}`);
+      faktor = faktorAttrappe({ codes: [WIEDER], gebremst: true });
+      anmeldungen = [];
+      lauf = await amTerminal(geraet, [["für anna: ", "100001"], ["Wiederherstellungscode für anna: ", "100002"], ["Wiederherstellungscode für anna: ", WIEDER]], { env });
+      assert(lauf.status === 0 && anmeldungen.map((a) => a.einmalcode ?? "-").join() === `-,100001,${WIEDER}`, `gebremst am Terminal: ${JSON.stringify(lauf)}`);
+      // Antwortet niemand, endet es mit einem Satz.
+      faktor = faktorAttrappe({ codes: [] });
+      lauf = await amTerminal(geraet, [], { env: { ...env, ARA_CODE_WAIT_MS: "400" } });
+      assert(lauf.status === 3 && /Es kam kein Code/.test(lauf.aus), `ohne Antwort: ${JSON.stringify(lauf)}`);
+    }
+
+    assert(gelistet.length === 0, `in der Prozessliste stand: ${gelistet.join(", ")}`);
+    const geschrieben = readdirSync(akte, { recursive: true }).map((datei) => join(akte, String(datei))).filter((pfad) => statSync(pfad).isFile()).map((pfad) => readFileSync(pfad, "utf8")).join("\n");
+    for (const wert of [passwort, "123456", "654321", WIEDER]) assert(!geschrieben.includes(wert), `${wert} steht in einer Datei des Geräts`);
+  } finally {
+    await new Promise((fertig) => server.close(fertig));
+    rmSync(akte, { recursive: true, force: true });
+  }
+});
+
+await checkAsync("Zweiter Faktor in der Brücke: login und deploy fragen nach dem Code, der Firmenordner nach seinem eigenen Passwort", async () => {
+  const w = brueckeWurzel();
+  const WIEDER = "pqrs-tuvw-xyz2";
+  const codes = ["481516", WIEDER, "777777"];
+  const geraet = await brueckeGeraet({ faktor: faktorAttrappe({ codes }) });
+  const anmelden = (eingabe, mehr = [], adresse = geraet.adresse) => bruecke(w, ["login", adresse, "--user", "anna", "--password-stdin", "--credential-name", `r${Math.random()}`, ...mehr], { input: eingabe });
+  const gesendet = () => geraet.gesehen.filter((g) => g.pfad === "/api/auth/login").map((g) => JSON.parse(g.rumpf).einmalcode ?? "-").join();
+  const ablage = join(w.ausweise, "credentials.json");
+  const keinGeheimnis = (lauf, ...werte) => assert(![BRUECKE_PASSWORT, ...werte].some((wert) => `${lauf.stdout ?? ""}${lauf.stderr ?? ""}${lauf.aus ?? ""}`.includes(wert)), `ein Geheimnis steht in der Ausgabe: ${JSON.stringify(lauf)}`);
+  try {
+    let lauf = await anmelden(`${BRUECKE_PASSWORT}\n`);
+    assert(lauf.status !== 0 && /Das Passwort stimmt/.test(lauf.stderr) && /zweite Zeile der Eingabe/.test(lauf.stderr) && !existsSync(ablage), `ohne Code: ${lauf.stderr}`);
+    lauf = await anmelden(`${BRUECKE_PASSWORT}\n000000\n`);
+    assert(lauf.status !== 0 && /stimmt nicht oder wurde schon benutzt/.test(lauf.stderr) && !existsSync(ablage), `falscher Code: ${lauf.stderr}`);
+    lauf = await anmelden(`${BRUECKE_PASSWORT}\n000000\n`, ["--language", "en"]);
+    assert(/is wrong or was used already/.test(lauf.stderr), `falscher Code auf Englisch: ${lauf.stderr}`);
+    lauf = await anmelden(`${BRUECKE_PASSWORT}\r\n481516\r\n`);
+    assert(lauf.status === 0 && existsSync(ablage) && gesendet() === "-,-,000000,-,000000,-,481516", `mit Code: ${gesendet()} ${lauf.stderr}`);
+    keinGeheimnis(lauf, "481516");
+    lauf = await anmelden(`${BRUECKE_PASSWORT}\n${WIEDER}\n`);
+    assert(lauf.status === 0, `mit Wiederherstellungscode: ${lauf.stderr}`);
+    for (const wert of [BRUECKE_PASSWORT, "481516", WIEDER]) assert(!readFileSync(ablage, "utf8").includes(wert), `${wert} liegt beim Ausweis`);
+
+    if (MIT_TERMINAL) {
+      lauf = await amTerminal(["node", join(w.root, "arasul.mjs"), "login", geraet.adresse, "--user", "anna", "--credential-name", "terminal"], [["Passwort für anna.*: ", BRUECKE_PASSWORT], ["Code aus der App.*: ", "000000"], ["schon benutzt[\\s\\S]*Code aus der App.*: ", "777777"], ["freigeben\\? \\[j/N\\] ", "n"]], { env: { ...w.env, ARASUL_OPENCLOUD_CMD: attrappenKlient().pfad }, cwd: w.root });
+      assert(lauf.status === 0 && lauf.offen === 0, `am Terminal: ${JSON.stringify(lauf)}`);
+      keinGeheimnis(lauf, "777777", "000000");
+    }
+  } finally {
+    await geraet.schliessen();
+  }
+
+  for (const [faktor, de, en] of [
+    [{ codes: [], gebremst: true }, /Wiederherstellungscode geht trotzdem/, /recovery code still works/],
+    [{ codes: [], gesperrt: true }, /Warte 15 Minuten/, /Wait 15 minutes/],
+  ]) {
+    const zu = await brueckeGeraet({ faktor: faktorAttrappe(faktor) });
+    try {
+      let lauf = await anmelden(`${BRUECKE_PASSWORT}\n481516\n`, [], zu.adresse);
+      assert(lauf.status !== 0 && de.test(lauf.stderr), `${de}: ${lauf.stderr}`);
+      lauf = await anmelden(`${BRUECKE_PASSWORT}\n481516\n`, ["--language", "en"], zu.adresse);
+      assert(en.test(lauf.stderr), `${en}: ${lauf.stderr}`);
+    } finally {
+      await zu.schliessen();
+    }
+  }
+
+  // deploy: die Wurzel anzulegen braucht das Passwort der Anmeldung und den Code, der Dienst danach sein eigenes.
+  const ORDNERPASSWORT = "eigenes-ordner-wort-77";
+  const klient = attrappenKlient();
+  const lager = wegwerfordner("ara-lager-");
+  const neu = await brueckeGeraet({ firmenordner: firmenordnerPlan([FO_ORDNER[0]]), rolle: "admin", alleOrdner: [], lager, ordnerPasswort: ORDNERPASSWORT, faktor: faktorAttrappe({ codes: ["481516", "222222", "333333"] }) });
+  const env = { ...w.env, ARA_PROBE_PROTOKOLL: klient.protokoll, ARA_PROBE_LAGER: lager };
+  const ausrollen = (eingabe) => toolAsync("root.mjs", ["--path", w.root, "--deploy", "--client", klient.pfad, "--password-stdin"], env, eingabe);
+  const angelegt = () => neu.gesehen.filter((g) => g.verb === "POST" && g.pfad === "/api/firmenordner/ordner").length;
+  try {
+    let lauf = await anmelden(`${BRUECKE_PASSWORT}\n481516\n`, ["--default"], neu.adresse);
+    assert(lauf.status === 0, `Anmeldung für deploy: ${lauf.stderr}`);
+    lauf = await ausrollen(`${BRUECKE_PASSWORT}\n`);
+    assert(lauf.status !== 0 && /Code des zweiten Faktors/.test(lauf.stderr) && angelegt() === 0, `deploy ohne Code: ${lauf.stdout}${lauf.stderr}`);
+    lauf = await ausrollen(`${BRUECKE_PASSWORT}\n222222\n`);
+    assert(lauf.status !== 0 && /Die Wurzel ist angelegt/.test(lauf.stderr) && /eigenes Passwort/.test(lauf.stderr) && angelegt() === 1, `deploy mit Code: ${lauf.stdout}${lauf.stderr}`);
+    // Der zweite Lauf: die Wurzel ist da. Das Passwort der Anmeldung nimmt der Dienst nicht und sagt, warum.
+    lauf = await ausrollen(`${BRUECKE_PASSWORT}\n`);
+    assert(lauf.status !== 0 && /Hat dieses Konto einen zweiten Faktor/.test(lauf.stderr), `der Dienst sagt nicht, welches Passwort er will: ${lauf.stderr}`);
+    lauf = await ausrollen(`${ORDNERPASSWORT}\n`);
+    assert(lauf.status === 0, `deploy mit dem eigenen Passwort: ${lauf.stdout}${lauf.stderr}`);
+    keinGeheimnis(lauf, ORDNERPASSWORT);
+  } finally {
+    await neu.schliessen();
   }
 });
 

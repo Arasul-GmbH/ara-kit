@@ -296,7 +296,7 @@ app offers. This file does that, and nothing else.
 
 | Command | What it does |
 | --- | --- |
-| `login <address> --user <name>` | Logs in, has a credential issued, then shows the proposals and the places. The password is asked for at the terminal and never shown, `--password-stdin` takes it from the first line of the input, an argument never. `--credential-name` says what the device files the credential under, by default the name of this computer |
+| `login <address> --user <name>` | Logs in, has a credential issued, then shows the proposals and the places. The password is asked for at the terminal and never shown, `--password-stdin` takes it from the first line of the input, an argument never. An account with a second factor is asked for its code as well, or a recovery code; with `--password-stdin` it is the second line. `--credential-name` says what the device files the credential under, by default the name of this computer |
 | `login ... --default` | A second `login` under another `--name` leaves the default device where it was and says so in one sentence; `--default` moves it. Only the first login, or the default logging in again, sets it on its own. `status` marks it, `sync --install` pins its device in the agent and never follows the default |
 | `login <address> --token-stdin` | The same with a credential instead of name and password. It is issued in the device's front end |
 | `login`, `login --approve <checksum>`, `login --withdraw` | Show the proposals, approve one by its checksum, take back everything the approving entered |
@@ -400,7 +400,8 @@ room `Shares` and is reached with `--remote-folder <id>`. The switches are `--tr
 the service. `sync` therefore asks for it at every run, at the terminal or with
 `--password-stdin`, hands it to the client in the environment variable `OPENCLOUD_TOKEN` and
 stores it nowhere. Never as an argument: an argument stands in the process list of every person
-at this computer.
+at this computer. **With a second factor the file service takes a password of its own**, because it
+cannot ask for a code: the device issues it in the settings of the second factor.
 
 **Not pinned.** The client knows one switch for a certificate, `--trust`, and none that names a
 single one. The connection to the file service is therefore not held to one certificate the way
@@ -757,7 +758,9 @@ After that the root lives on the device. `--deploy` hands over to the bridge of 
    ones did not arrive. The folder is removed afterwards.
 
 The password is asked for at the terminal or comes with `--password-stdin`; so the human runs
-this command themselves, like `sync`. `deploy` is not in the proposal's allow list.
+this command themselves, like `sync`. `deploy` is not in the proposal's allow list. With a second
+factor making the root asks for the password of the login and the code, and the file service
+afterwards for its own password.
 
 **When the client says `Fatal: Authentication`**, the file service has no password for this
 person, and `deploy` says so in one sentence, `sync` as well: the device mirrors a password into

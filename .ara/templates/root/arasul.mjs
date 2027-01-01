@@ -8,6 +8,7 @@
  * assigned, read what each app says about itself, and call the routes an app names, and no others.
  *
  *   node arasul.mjs login <address> --user <name>      log in (the password is asked for, never shown)
+ *       an account with a second factor is asked for its code; with --password-stdin it is the second line
  *   node arasul.mjs login <address> --token-stdin      a credential instead of name and password
  *   node arasul.mjs login                              only the proposals and the places, no new login
  *   node arasul.mjs login --approve <checksum>         approve one proposal, per proposal
@@ -95,6 +96,7 @@
  * App nennt, und keine anderen.
  *
  *   node arasul.mjs login <adresse> --user <name>      anmelden (das Passwort wird gefragt, nie gezeigt)
+ *       ein Konto mit zweitem Faktor wird nach dem Code gefragt; mit --password-stdin ist er die zweite Zeile
  *   node arasul.mjs login <adresse> --token-stdin      einen Ausweis statt Name und Passwort
  *   node arasul.mjs login                              nur Vorschläge und Orte, keine neue Anmeldung
  *   node arasul.mjs login --approve <prüfsumme>        einen Vorschlag freigeben, je Vorschlag
@@ -211,7 +213,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  * one takes the place of the older one on both sides; the kit's selftest holds it equal to the
  * kit's own version.
  */
-const BRIDGE = "0.117.0";
+const BRIDGE = "0.118.0";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // The root is where this file lies: `node arasul.mjs` works from every folder.
@@ -254,6 +256,9 @@ const DEVICE = Object.freeze({
   login: "api/auth/login",
   userField: "username",
   passwordField: "password",
+  // The code of the second factor, and what the device says about it (as of Arasul 0.14.0).
+  codeField: "einmalcode",
+  codeStates: { ZWEITER_FAKTOR_NOETIG: "needed", ZWEITER_FAKTOR_FALSCH: "wrong", ZWEITER_FAKTOR_GEBREMST: "braked" },
   session: "api/auth/session",
   credentials: "api/ausweise",
   mine: "api/apps/meine",
@@ -767,6 +772,74 @@ async function secretLine(question) {
     };
     process.stdin.on("data", onData);
   });
+}
+
+/** The lines of the input beside `--password-stdin`: the password, and the code of the second factor below it. */
+let typedLines = null;
+async function stdinLine(number) {
+  typedLines ??= (await readAllStdin()).split(/\r?\n/).map((line) => line.trim());
+  return typedLines[number] || "";
+}
+
+/** What the device says about the code of the second factor: needed, wrong, braked, or null. */
+const factorState = (answer) => (answer.status === 401 && DEVICE.codeStates[jsonOf(answer)?.error?.code]) || null;
+
+/**
+ * The login with name and password, and with a code when the device asks for one.
+ *
+ * The first request never carries a code: an account without a second factor and an older device
+ * see exactly the call they know. The code comes from the terminal, hidden, or with
+ * --password-stdin from the second line of the input; never from an argument, and it is stored
+ * nowhere. Every code works once, so the same one is never sent twice, and after three tries this
+ * stops: the device locks a computer out after five. The kit carries the same in
+ * `lib/second-factor.mjs`.
+ */
+async function logIn(request, { user, password, place, piped, nothing }) {
+  const post = (more = {}) => request({ method: "POST", path: DEVICE.login, json: { [DEVICE.userField]: user, [DEVICE.passwordField]: password, ...more } });
+  let answer = await post();
+  let state = factorState(answer);
+  if (!state) return { answer, withCode: false };
+  const sentence = () => ({
+    needed: t(`The password is right. ${place} also wants the code of the second factor.`, `Das Passwort stimmt. ${place} verlangt zusätzlich den Code des zweiten Faktors.`),
+    wrong: t(`${place} does not accept this code: it is wrong or was used already. Every code works once, the app shows the next one within half a minute.`, `${place} nimmt diesen Code nicht an: er stimmt nicht oder wurde schon benutzt. Jeder Code gilt einmal, die App zeigt binnen einer halben Minute den nächsten.`),
+    braked: t(`There were too many wrong codes for this account, so ${place} takes none from the app for up to an hour. A recovery code still works, or wait an hour.`, `Für dieses Konto gab es zu viele falsche Codes, darum nimmt ${place} bis zu eine Stunde lang keinen aus der App. Ein Wiederherstellungscode geht trotzdem, sonst warte eine Stunde.`),
+  })[state];
+  const plain = (code) => code.replace(/[\s-]/g, "").toLowerCase();
+  const sent = new Set();
+  let said = sentence();
+  for (let n = 0; n < (piped ? 1 : 3); n++) {
+    const typed = piped
+      ? await stdinLine(1)
+      : await secretLine(`${said}\n${state === "braked"
+        ? t(`Recovery code for ${user}: `, `Wiederherstellungscode für ${user}: `)
+        : t(`Code from the app, or a recovery code, for ${user}: `, `Code aus der App oder ein Wiederherstellungscode für ${user}: `)}`);
+    const code = (typed || "").trim();
+    if (!code) {
+      stop(`${said} ${piped
+        ? t("With --password-stdin it is the second line of the input; without the switch this file asks for it at the terminal.", "Mit --password-stdin ist er die zweite Zeile der Eingabe; ohne den Schalter fragt diese Datei am Terminal danach.")
+        : t("No code came. In a terminal this file asks for it.", "Es kam kein Code. In einem Terminal fragt diese Datei danach.")} ${nothing}`);
+    }
+    if (sent.has(plain(code))) {
+      said = t("This code was just sent, and every code works once. Wait for the next one.", "Dieser Code ging gerade schon hin, und jeder gilt einmal. Warte auf den nächsten.");
+      continue;
+    }
+    if (code.length > 64 || (state === "braked" && /^\d{6}$/.test(plain(code)))) {
+      said = state === "braked" ? sentence() : t("That is too long for a code.", "Das ist zu lang für einen Code.");
+      continue;
+    }
+    sent.add(plain(code));
+    answer = await post({ [DEVICE.codeField]: code });
+    state = factorState(answer);
+    if (!state) return { answer, withCode: true };
+    said = sentence();
+  }
+  stop(`${said} ${nothing}`);
+}
+
+/** Five failed attempts lock this computer out for the account, and that is not a wrong password. */
+function stopWhenLocked(answer, user, place, nothing) {
+  if (answer.status !== 403 || jsonOf(answer)?.error?.code !== "ACCOUNT_LOCKED") return;
+  stop(`${t(`${place} has locked ${user} for this computer: too many failed attempts. Wait 15 minutes, then again.`, `${place} hat ${user} für diesen Rechner gesperrt: zu viele Fehlversuche. Warte 15 Minuten, dann noch einmal.`)} ${nothing}`);
 }
 
 async function visibleLine(question) {
@@ -1909,6 +1982,12 @@ async function pickAddress(plan, device) {
   return plan.address;
 }
 
+/** Said wherever the file service refuses a password: it cannot ask for a code. */
+const FOLDER_PASSWORD = () => t(
+  "If this account has a second factor, the company folder takes a password of its own: the device issues it in the settings of the second factor.",
+  "Hat dieses Konto einen zweiten Faktor, nimmt der Firmenordner ein eigenes Passwort: das Gerät stellt es in den Einstellungen zum zweiten Faktor aus."
+);
+
 /**
  * The spaces of the file service this person sees.
  *
@@ -1922,8 +2001,8 @@ async function spacesOf(plan, device, password) {
   const answer = await ask(target, { path: "graph/v1.0/me/drives", basic, timeout: 60_000 });
   if (answer.status === 401 || answer.status === 403) {
     stop(t(
-      `The file service does not take the password of ${plan.user} (${answer.status}). Nothing was written.${inBackground ? " The access in the keychain no longer holds, ended, revoked or the password changed: node arasul.mjs sync --install issues a new one." : ""}`,
-      `Der Dateidienst nimmt das Passwort von ${plan.user} nicht an (${answer.status}). Nichts wurde geschrieben.${inBackground ? " Der Zugang im Schlüsselbund gilt nicht mehr, abgelaufen, widerrufen oder das Passwort geändert: node arasul.mjs sync --install stellt einen neuen aus." : ""}`
+      `The file service does not take the password of ${plan.user} (${answer.status}). Nothing was written.${inBackground ? " The access in the keychain no longer holds, ended, revoked or the password changed: node arasul.mjs sync --install issues a new one." : ` ${FOLDER_PASSWORD()}`}`,
+      `Der Dateidienst nimmt das Passwort von ${plan.user} nicht an (${answer.status}). Nichts wurde geschrieben.${inBackground ? " Der Zugang im Schlüsselbund gilt nicht mehr, abgelaufen, widerrufen oder das Passwort geändert: node arasul.mjs sync --install stellt einen neuen aus." : ` ${FOLDER_PASSWORD()}`}`
     ));
   }
   if (answer.status < 200 || answer.status >= 300) {
@@ -2879,7 +2958,7 @@ function clientFailed(run) {
   return `${said} ${t(
     "The file service does not know this password: the device mirrors a password into the service when it is set, so an account whose password was set before the company folder was switched on gets in only after a password change.",
     "Der Dateidienst kennt dieses Passwort nicht: das Gerät spiegelt ein Passwort beim Setzen in den Dienst, ein Konto, dessen Passwort vor dem Einschalten des Firmenordners gesetzt wurde, kommt also erst nach einem Passwortwechsel hinein."
-  )}`;
+  )} ${FOLDER_PASSWORD()}`;
 }
 
 /**
@@ -2891,8 +2970,8 @@ function clientFailed(run) {
 async function askPassword(args, plan, device) {
   if (args.flags.background) return accessPassword(plan, device);
   const password = args.flags["password-stdin"]
-    ? (await readAllStdin()).split(/\r?\n/)[0].trim()
-    : await secretLine(t(`Password of ${plan.user} on ${device.name} (the file service takes the same one): `, `Passwort von ${plan.user} auf ${device.name} (der Dateidienst nimmt dasselbe): `));
+    ? await stdinLine(0)
+    : await secretLine(t(`Password of ${plan.user} on ${device.name} (the file service takes the same one; with a second factor, its own): `, `Passwort von ${plan.user} auf ${device.name} (der Dateidienst nimmt dasselbe; mit zweitem Faktor sein eigenes): `));
   if (!password) {
     stop(t(
       "The client of the file service logs in with name and password. The password comes from the terminal, or with --password-stdin from the first line of the input. It is never taken from an argument and never stored.",
@@ -4433,10 +4512,12 @@ function reasonOf(answer) {
  * list it for this person, that is said and nothing is made: a second root next to the device's
  * own is what this file must never make, and once it did, on 2026-09-22, before it knew level 0.
  */
-async function makeRootRoom(device, plan, password) {
-  const login = await ask(device.entry, { method: "POST", path: DEVICE.login, json: { [DEVICE.userField]: plan.user, [DEVICE.passwordField]: password } });
+async function makeRootRoom(device, plan, password, piped) {
+  const nothing = t("Nothing was deployed.", "Nichts wurde ausgerollt.");
+  const { answer: login, withCode } = await logIn((options) => ask(device.entry, options), { user: plan.user, password, place: device.name, piped, nothing });
+  stopWhenLocked(login, plan.user, device.name, nothing);
   if (login.status === 429) stop(t(`${device.name} counts the logins and refuses further ones for now (429). Wait, then again.`, `${device.name} zählt die Anmeldungen und weist weitere vorerst ab (429). Warte, dann noch einmal.`));
-  if (login.status === 401 || login.status === 403) stop(t(`${device.name} refuses the login of ${plan.user} (${login.status}): the password does not fit. Nothing was deployed.`, `${device.name} weist die Anmeldung von ${plan.user} ab (${login.status}): das Passwort passt nicht. Nichts wurde ausgerollt.`));
+  if (login.status === 401 || login.status === 403) stop(t(`${device.name} refuses the login of ${plan.user} (${login.status}): the password does not fit. Making the root takes the password of the login, not one of the company folder alone. Nothing was deployed.`, `${device.name} weist die Anmeldung von ${plan.user} ab (${login.status}): das Passwort passt nicht. Die Wurzel anzulegen braucht das Passwort der Anmeldung, nicht ein eigenes des Firmenordners. Nichts wurde ausgerollt.`));
   if (login.status < 200 || login.status >= 300) stop(t(`${device.name} did not accept the login (status ${login.status}). Nothing was deployed.`, `${device.name} hat die Anmeldung nicht angenommen (Status ${login.status}). Nichts wurde ausgerollt.`));
   const body = jsonOf(login);
   const session = tokenIn(body);
@@ -4476,6 +4557,7 @@ async function makeRootRoom(device, plan, password) {
       // A session that cannot be ended ends by itself.
     }
   }
+  return withCode;
 }
 
 /** A pattern of the client's list as a test: a name matches a segment, a path matches from the top. */
@@ -4519,15 +4601,26 @@ async function doDeploy(args) {
   if (!plan.address) stop(t("The device names no address of the file service. Nothing was deployed.", "Das Gerät nennt keine Adresse des Dateidienstes. Nichts wurde ausgerollt."));
   if (!plan.user) stop(t("The device names no user for the file service. Nothing was deployed.", "Das Gerät nennt keinen Benutzer für den Dateidienst. Nichts wurde ausgerollt."));
   const client = await ensureClient(args);
-  const password = await askPassword(args, plan, device);
+  let password = await askPassword(args, plan, device);
 
   // The root the device names, and only when it names none is one made. Its id is the device's.
   let room = plan.folders.find((folder) => folder.root);
   if (!room) {
-    await makeRootRoom(device, plan, password);
+    const withCode = await makeRootRoom(device, plan, password, Boolean(args.flags["password-stdin"]));
     plan = await askFolders(device);
     room = plan.folders.find((folder) => folder.root);
     if (!room) stop(t(`${device.name} made the root and does not list it for ${plan.user}. Nothing was deployed.`, `${device.name} hat die Wurzel angelegt und führt sie für ${plan.user} nicht auf. Nichts wurde ausgerollt.`));
+    if (withCode) {
+      // With a second factor the file service takes a password of its own, never that of the login.
+      const own = args.flags["password-stdin"] ? null : await secretLine(t(`Password of ${plan.user} for the company folder (the device issues it in the settings of the second factor): `, `Passwort von ${plan.user} für den Firmenordner (das Gerät stellt es in den Einstellungen zum zweiten Faktor aus): `));
+      if (!own) {
+        stop(t(
+          "The root is made, and no file went up yet: with a second factor the company folder takes a password of its own. The device issues it in the settings of the second factor. Then the same command again, with that password.",
+          "Die Wurzel ist angelegt, und noch ging keine Datei hinauf: mit zweitem Faktor nimmt der Firmenordner ein eigenes Passwort. Das Gerät stellt es in den Einstellungen zum zweiten Faktor aus. Danach derselbe Befehl noch einmal, mit diesem Passwort."
+        ));
+      }
+      password = own;
+    }
   } else {
     say(t(`Root ${room.id}: the device carries it, ${plan.user} has ${room.right}.`, `Wurzel ${room.id}: das Gerät führt sie, ${plan.user} hat ${room.right}.`));
   }
@@ -4656,7 +4749,7 @@ async function doLogin(args) {
     let user = one(args, "user") || null;
     if (args.flags["token-stdin"] && args.flags["password-stdin"]) stop(t("Either --token-stdin or --password-stdin, not both.", "Entweder --token-stdin oder --password-stdin, nicht beides."), 2);
     let secret = null;
-    if (args.flags["token-stdin"] || args.flags["password-stdin"]) secret = (await readAllStdin()).split(/\r?\n/)[0].trim();
+    if (args.flags["token-stdin"] || args.flags["password-stdin"]) secret = await stdinLine(0);
 
     // The first request decides about the certificate. A device with its own is pinned once, on
     // the human's word, and never switched off.
@@ -4699,9 +4792,12 @@ async function doLogin(args) {
       let password = secret ?? (await secretLine(t(`Password for ${user} on ${address}: `, `Passwort für ${user} auf ${address}: `)));
       if (!password) stop(`${t("The password comes from the terminal, or from the first line of the input with --password-stdin. It is never taken from an argument.", "Das Passwort kommt vom Terminal, oder mit --password-stdin aus der ersten Zeile der Eingabe. Aus einem Argument wird es nie genommen.")}${IS_WIN ? ` ${t("On Windows run this in PowerShell or in Windows Terminal itself: Git Bash and the terminal of an editor often pass no keyboard on to node.", "Unter Windows führe das in PowerShell oder im Windows-Terminal selbst aus: Git Bash und das Terminal eines Editors reichen die Tastatur oft nicht an node weiter.")}` : ""}`, 2);
       kind = "issued";
-      const answer = await first({ method: "POST", path: DEVICE.login, json: { [DEVICE.userField]: user, [DEVICE.passwordField]: password } });
+      const nothing = t("Nothing was stored.", "Nichts wurde abgelegt.");
+      const { answer } = await logIn(first, { user, password, place: address, piped: Boolean(args.flags["password-stdin"]), nothing });
       password = "";
       secret = null;
+      typedLines = null;
+      stopWhenLocked(answer, user, address, nothing);
       if (answer.status === 429) stop(t(`${address} counts the logins and refuses further ones for now (429). Wait, then again.`, `${address} zählt die Anmeldungen und weist weitere vorerst ab (429). Warte, dann noch einmal.`));
       if (answer.status === 401 || answer.status === 403) stop(t(`${address} refuses the login (${answer.status}): name or password do not fit.`, `${address} weist die Anmeldung ab (${answer.status}): Name oder Passwort passen nicht.`));
       if (answer.status === 404) stop(t(`${address} does not know ${DEVICE.login}. This file assumes that route as of 2026-09-22, the device says otherwise.`, `${address} kennt ${DEVICE.login} nicht. Diese Datei nimmt den Weg Stand 22.09.2026 an, das Gerät sagt etwas anderes.`));
@@ -4885,6 +4981,7 @@ function usage() {
       "",
       "  login [<address>] [--user <name>] [--token-stdin | --password-stdin] [--insecure] [--name <label>]",
       "        log in, then show the proposals for hooks and rules and the places on this computer",
+      "        second factor: asks for the code; with --password-stdin it is the second line of the input",
       "        [--credential-name <name>]     the name the device files the credential under",
       "        [--default]                    make this device the default; else the first one stays it, and a second login says so",
       "  login --approve <checksum>     approve one proposal, once per proposal",
@@ -4908,6 +5005,7 @@ function usage() {
       "",
       "  login [<adresse>] [--user <name>] [--token-stdin | --password-stdin] [--insecure] [--name <bezeichnung>]",
       "        anmelden, danach die Vorschläge für Hooks und Regeln und die Orte auf diesem Rechner zeigen",
+      "        zweiter Faktor: fragt nach dem Code; mit --password-stdin ist er die zweite Zeile der Eingabe",
       "        [--credential-name <name>]     unter welchem Namen das Gerät den Ausweis führt",
       "        [--default]                    dieses Gerät zum Standard machen; sonst bleibt das erste es, und ein zweites login sagt das",
       "  login --approve <prüfsumme>    einen Vorschlag freigeben, einmal je Vorschlag",

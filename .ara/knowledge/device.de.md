@@ -750,6 +750,15 @@ Passwort eines Administrators schon unter eigenem Namen hält, nennt diesen Eint
 zweite Kopie abzulegen, mit `--password-ref` und `--login-user`; **jeder Aufruf unten nimmt diese
 beiden Schalter**.
 
+**Ein Konto mit zweitem Faktor** wird nach dem Passwort nach einem Code gefragt. Am Terminal fragt
+jeder dieser Aufrufe danach, verdeckt; der Code aus der App geht, ein Wiederherstellungscode auch.
+Du hast kein Terminal, darum hält der Aufruf an und nennt die Zeile, die der Mensch selbst
+ausführt. Gib sie so weiter. **Frag nie im Chat nach dem Code**, und rate nie, den zweiten Faktor
+auszuschalten, um einen Rechner zu verbinden. `--code-stdin` nimmt ihn aus der ersten Zeile der
+Eingabe, für einen Passwortmanager. Jeder Code gilt einmal; nach drei falschen hört das Kit auf,
+bevor das Gerät diesen Rechner sperrt. Zum Ausrollen von Apps genügt der Kit-Schlüssel, er braucht
+keinen Code.
+
 **Ein Handgriff, für den das Kit keinen Befehl hat**, geht als ein Aufruf mit dieser Sitzung:
 
 ```

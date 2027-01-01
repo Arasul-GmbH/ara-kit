@@ -21,7 +21,9 @@
  *
  *   As administrator, over HTTPS, without SSH. Every line takes the same login switches:
  *   --password-ref <NAME> (the entry with the password, otherwise the start password),
- *   --login-user <name> (otherwise the name from the artifact), --insecure.
+ *   --login-user <name> (otherwise the name from the artifact), --insecure. An account with a
+ *   second factor: the line asks for the code at the terminal; --code-stdin takes it from the
+ *   first line of the input. Never as an argument.
  *   node .ara/tools/device.mjs --name orin --admin-login          check the session as administrator
  *   node .ara/tools/device.mjs --name orin --admin-login --password-ref ADMIN_PW --login-user anna
  *   node .ara/tools/device.mjs --name orin --admin-call "GET /api/..."   one call with that session
@@ -135,7 +137,9 @@
  *
  *   Als Administrator, über HTTPS, ohne SSH. Jede Zeile nimmt dieselben Anmelde-Schalter:
  *   --password-ref <NAME> (der Eintrag mit dem Passwort, sonst das Startpasswort),
- *   --login-user <name> (sonst der Name aus dem Artefakt), --insecure.
+ *   --login-user <name> (sonst der Name aus dem Artefakt), --insecure. Ein Konto mit zweitem
+ *   Faktor: die Zeile fragt am Terminal nach dem Code; --code-stdin nimmt ihn aus der ersten
+ *   Zeile der Eingabe. Nie als Argument.
  *   node .ara/tools/device.mjs --name orin --admin-login          Sitzung als Administrator prüfen
  *   node .ara/tools/device.mjs --name orin --admin-login --password-ref ADMIN_PW --login-user anna
  *   node .ara/tools/device.mjs --name orin --admin-call "GET /api/..."   ein Aufruf mit dieser Sitzung
@@ -264,6 +268,7 @@ import { baseUrl, call, certificateKind, reason } from "./lib/arasul.mjs";
 import { KIT_SCOPE, createKeyApi, listKeysApi, maskSecrets, revokeKeyApi } from "./lib/kitkey-api.mjs";
 import { CONTRACT_PATH, catchUpLines, checkVersion } from "./lib/contract.mjs";
 import { TOKEN_FIELDS, loginBody, loginSpec, pickToken } from "./lib/session.mjs";
+import { CODE_FIELD, EXIT_CODE_NEEDED, withCode } from "./lib/second-factor.mjs";
 import { cloudLines, inCloud, stopInCloud } from "./lib/cloud.mjs";
 import { FREE_OFFER, PLANS, checkoutUrl, planById } from "./lib/plans.mjs";
 import { adaptationLines, answerLines, buildInquiry, chooseLocalAi, failureReport, giveUpLines, inquiryLines, needsLine, providerLine, whereDialog, whereLines } from "./lib/server.mjs";
@@ -907,17 +912,26 @@ async function openSession() {
   });
   const insecure = Boolean(arg.insecure) || (existing.tls || "").toLowerCase() === "selfsigned";
 
+  // Zuerst immer ohne Code: nur ein Konto mit zweitem Faktor verlangt einen (`lib/second-factor.mjs`).
+  const logIn = (more = {}) =>
+    call({ base, method: "POST", path: spec.path, json: { ...loginBody(spec, password), ...more }, insecure });
   let answer;
+  let factor;
   try {
-    answer = await call({
-      base,
-      method: "POST",
-      path: spec.path,
-      json: loginBody(spec, password),
-      insecure,
+    factor = await withCode({
+      answer: await logIn(),
+      send: (code) => logIn({ [CODE_FIELD]: code }),
+      place,
+      user: spec.user,
+      codeStdin: Boolean(arg["code-stdin"]),
     });
+    answer = factor.answer;
   } catch (error) {
     fail(error.message);
+  }
+  if (factor.stop) {
+    console.error(factor.stop);
+    process.exit(EXIT_CODE_NEEDED);
   }
 
   if (!answer.ok) {
@@ -949,6 +963,14 @@ async function openSession() {
 ` +
             "Aufruf noch einmal. Jeder Lauf von check-docs.mjs klopft hier ebenfalls einmal an.\n"
         ) + reason(answer)
+      );
+    }
+    if (answer.status === 403 && answer.error?.code === "ACCOUNT_LOCKED") {
+      fail(
+        t(
+          `${place} has locked "${spec.user}" for this computer: too many failed attempts. Wait 15 minutes, then the same call again.`,
+          `${place} hat „${spec.user}“ für diesen Rechner gesperrt: zu viele Fehlversuche. Warte 15 Minuten, dann derselbe Aufruf noch einmal.`
+        )
       );
     }
     if (answer.status === 401 || answer.status === 403) {

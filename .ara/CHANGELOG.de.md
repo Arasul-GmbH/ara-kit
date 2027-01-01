@@ -15,6 +15,18 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.118.0 (2027-01-01)
+
+Kontrakt: bis 17
+
+- **Das Kit meldet sich mit einem Konto an, das einen zweiten Faktor hat.** Verlangt das Gerät nach dem Passwort einen Code, fragt das Kit am Terminal danach, verdeckt. Der Code aus der App geht, ein Wiederherstellungscode auch. Niemand muss den zweiten Faktor dafür ausschalten.
+- **Das gilt auf jedem Weg mit Passwort**: `device.mjs`, `app.mjs --share`, `upgrade.mjs`, `feedback.mjs` und `login` und `deploy` der Datei `arasul.mjs` im Wurzelordner.
+- **Ruft der Agent auf, nennt er die Zeile, die du selbst ausführst.** Der Code kommt nie in den Chat, in einen Befehl oder in eine Datei. Wer ihn aus einem Passwortmanager hat, gibt ihn mit `--code-stdin` mit, bei `arasul.mjs` als zweite Zeile von `--password-stdin`.
+- **Ein falscher, verbrauchter oder gebremster Code bekommt einen klaren Satz** mit dem Weg weiter. Nach drei Versuchen hört das Kit auf, bevor das Gerät den Rechner sperrt.
+- **Der Firmenordner sagt, welches Passwort er will.** Mit zweitem Faktor nimmt er ein eigenes, das das Gerät in den Einstellungen ausstellt.
+- **Ein Update über die Schnittstelle meldet sich einmal an** und behält diese Sitzung, solange das Gerät sie nimmt.
+- **Konten ohne zweiten Faktor und ältere Geräte merken nichts.** Ein Wurzelordner, den es schon gibt, braucht die neue `arasul.mjs`: kopier `.ara/templates/root/arasul.mjs` über die alte und gleiche als Administrator ab, alle anderen bekommen sie beim nächsten Abgleich.
+
 ## 0.117.0 (2027-01-01)
 
 Kontrakt: bis 17

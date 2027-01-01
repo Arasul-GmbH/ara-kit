@@ -22,6 +22,7 @@
  *   --ssh                   the explicit fallback: everything below except --back goes over SSH
  *   --back                  ask the device to go back to the previous version (interface only)
  *   --login-user <name> --password-ref <NAME>   the account for the administrator session
+ *   --code-stdin            its second-factor code from the input; at a terminal the kit asks
  *   --github                (SSH only) the artifact from the public release file with its checksum, as
  *                           an explicit choice. Without an installation code nothing else is
  *                           offered, and it is never taken silently
@@ -75,6 +76,7 @@
  *   --ssh                   der ausdrückliche Rückfall: alles unten außer --back geht über SSH
  *   --back                  das Gerät bitten, auf die vorige Fassung zurückzugehen (nur Schnittstelle)
  *   --login-user <name> --password-ref <NAME>   das Konto für die Sitzung als Administrator
+ *   --code-stdin            dessen Code des zweiten Faktors aus der Eingabe; am Terminal fragt das Kit
  *   --github                (nur SSH) das Artefakt aus der öffentlichen Release-Datei samt Prüfsumme, als
  *                           ausdrückliche Wahl. Ohne Installationscode wird nichts anderes angeboten,
  *                           und der Weg wird nie still genommen
@@ -147,6 +149,7 @@ if (!str(arg.device) && !str(arg.customer)) {
         "  --back --yes           the device goes back to the previous version",
         "  --ssh                  the explicit fallback: over SSH, with --prepare or --apply",
         "  --login-user <name> --password-ref <NAME>   account of the administrator session",
+        "  --code-stdin           its second-factor code from the input; at a terminal the kit asks",
         "  --github               (SSH) the public release file with its checksum, as an explicit choice",
         "  --repo <owner/name>    (SSH) where the release lies",
         "  --version <x.y.z>      a particular release",
@@ -163,6 +166,7 @@ if (!str(arg.device) && !str(arg.customer)) {
         "  --back --yes           das Gerät geht auf die vorige Fassung zurück",
         "  --ssh                  der ausdrückliche Rückfall: über SSH, mit --prepare oder --apply",
         "  --login-user <name> --password-ref <NAME>   Konto der Sitzung als Administrator",
+        "  --code-stdin           dessen Code des zweiten Faktors aus der Eingabe; am Terminal fragt das Kit",
         "  --github               (SSH) die öffentliche Release-Datei samt Prüfsumme, als ausdrückliche Wahl",
         "  --repo <inhaber/name>  (SSH) wo das Release liegt",
         "  --version <x.y.z>      ein bestimmtes Release",
@@ -265,7 +269,7 @@ try {
 }
 const insecure = Boolean(arg.insecure) || String(device.fields.tls || "").toLowerCase() === "selfsigned";
 const session = adminSession(device, arg);
-if (!session.ok) session.reason = session.reason.split("\n").slice(0, 3).join(" ");
+if (!session.ok) session.reason = session.reason.split("\n").slice(0, 3).join(" ").replace(/\.$/, "");
 
 /** Ein Aufruf mit der Sitzung. Fehler werden Antworten, keine Abstürze. */
 async function admin(method, path, options = {}) {
@@ -483,8 +487,8 @@ function planLines() {
     session.ok
       ? t("- Logged in as administrator; accounts, licence, apps and the backup can be read.", "- Als Administrator angemeldet; Konten, Lizenz, Apps und die Sicherung lassen sich lesen.")
       : t(
-          `- No administrator session: ${session.reason}. Without it the backup and the comparison are not possible. Pass --login-user and --password-ref.`,
-          `- Keine Sitzung als Administrator: ${session.reason}. Ohne sie gehen weder die Sicherung noch der Vergleich. --login-user und --password-ref angeben.`
+          `- No administrator session: ${session.reason}. Without it the backup and the comparison are not possible.${session.codeNeeded ? "" : " Pass --login-user and --password-ref."}`,
+          `- Keine Sitzung als Administrator: ${session.reason}. Ohne sie gehen weder die Sicherung noch der Vergleich.${session.codeNeeded ? "" : " --login-user und --password-ref angeben."}`
         )
   );
   if (!apiReference) {

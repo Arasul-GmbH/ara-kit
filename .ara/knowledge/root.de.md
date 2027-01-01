@@ -308,7 +308,7 @@ nichts.
 
 | Befehl | Was er tut |
 | --- | --- |
-| `login <adresse> --user <name>` | Meldet an, lässt einen Ausweis ausstellen, zeigt danach die Vorschläge und die Orte. Das Passwort wird am Terminal gefragt und nie gezeigt, `--password-stdin` nimmt es aus der ersten Zeile der Eingabe, ein Argument nie. `--credential-name` sagt, unter welchem Namen das Gerät den Ausweis führt, sonst der Name dieses Rechners |
+| `login <adresse> --user <name>` | Meldet an, lässt einen Ausweis ausstellen, zeigt danach die Vorschläge und die Orte. Das Passwort wird am Terminal gefragt und nie gezeigt, `--password-stdin` nimmt es aus der ersten Zeile der Eingabe, ein Argument nie. Ein Konto mit zweitem Faktor wird auch nach dem Code gefragt, ein Wiederherstellungscode geht ebenso; mit `--password-stdin` ist er die zweite Zeile. `--credential-name` sagt, unter welchem Namen das Gerät den Ausweis führt, sonst der Name dieses Rechners |
 | `login ... --default` | Ein zweites `login` unter einem anderen `--name` lässt das Standardgerät, wo es war, und sagt das in einem Satz; `--default` rückt es um. Von selbst setzt nur das erste `login` es oder das Standardgerät, das sich neu anmeldet. `status` kennzeichnet es, `sync --install` nennt sein Gerät im Agenten fest und folgt dem Standard nie |
 | `login <adresse> --token-stdin` | Dasselbe mit einem Ausweis statt Name und Passwort. Ausgestellt wird er in der Oberfläche des Geräts |
 | `login`, `login --approve <prüfsumme>`, `login --withdraw` | Die Vorschläge zeigen, einen mit seiner Prüfsumme freigeben, alles zurücknehmen, was das Freigeben eintrug |
@@ -416,7 +416,8 @@ Schalter sind `--trust`, `--non-interactive`, `--sync-hidden-files` und `--exclu
 Dienst spiegelt. `sync` fragt es deshalb bei jedem Lauf, am Terminal oder mit
 `--password-stdin`, reicht es dem Klienten in der Umgebungsvariablen `OPENCLOUD_TOKEN` und legt
 es nirgends ab. Nie als Argument: ein Argument steht in der Prozessliste jedes Menschen an diesem
-Rechner.
+Rechner. **Mit zweitem Faktor nimmt der Dateidienst ein eigenes Passwort**, denn nach einem Code
+kann er nicht fragen: das Gerät stellt es in den Einstellungen zum zweiten Faktor aus.
 
 **Nicht festgehalten.** Der Klient kennt einen Schalter für ein Zertifikat, `--trust`, und
 keinen, der eines benennt. Die Verbindung zum Dateidienst ist deshalb nicht auf ein Zertifikat
@@ -789,7 +790,9 @@ kennt: sie ist eine Datei des Kits, nichts vom Haus steht darin. Dann, in dieser
    liegen und welche nicht ankamen. Der Ordner wird danach entfernt.
 
 Das Passwort wird am Terminal gefragt oder kommt mit `--password-stdin`; den Befehl führt der
-Mensch also selbst aus, wie `sync`. `deploy` steht nicht in der Erlaubnisliste des Vorschlags.
+Mensch also selbst aus, wie `sync`. `deploy` steht nicht in der Erlaubnisliste des Vorschlags. Mit
+zweitem Faktor fragt das Anlegen der Wurzel nach dem Passwort der Anmeldung und dem Code, und der
+Dateidienst danach nach seinem eigenen Passwort.
 
 **Sagt der Klient `Fatal: Authentication`**, hat der Dateidienst für diesen Menschen kein
 Passwort, und `deploy` sagt das in einem Satz, `sync` ebenso: das Gerät spiegelt ein Passwort
