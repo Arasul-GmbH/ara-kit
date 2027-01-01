@@ -15,6 +15,17 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.120.0 (2027-01-01)
+
+Kontrakt: bis 17
+
+- **Wechselt ein Gerät später zu einem KI-Anbieter, fragt die App neu.** Vor jedem Start sieht sie nach, womit das Gerät rechnet. Ein Flow mit KI-Schritt startet über einen Anbieter nur, wenn im Plan „ja“ steht.
+- **Sonst bleibt der Vorgang in Arbeit, mit allen Angaben**, und sagt, was fehlt. Wechselt das Gerät zwischen zwei Stufen, geht der Vorgang zurück in Arbeit und neu eingereicht an genau die Stufe, die dran war. Was davor genehmigt war, bleibt.
+- **Freigaben ohne KI-Schritt schicken einem Anbieter nichts mehr**, ab Arasul 0.15.1. Sie laufen dort bei jeder Antwort im Plan, und `--check` und `--deploy` halten ihretwegen nicht mehr an.
+- **Für ein älteres Gerät bleibt die strengere Auskunft**: dort schreibt der Anbieter den Schlusssatz, und das Kit sagt es vorher. Ist die Fassung unbekannt, gilt dasselbe. Hat im Plan noch niemand geantwortet, startet dort auch die Freigabe nicht. Nach einer Aktualisierung des Geräts die App einmal neu einspielen.
+- **Das Muster „Mandanten“ beschreibt den Weg zu den drei Sitzungen, wie er ist**: über `adminSession` in einem Skript des Kits. Kein Aufruf druckt einen Ausweis.
+- **Apps, die es schon gibt, laufen unverändert weiter.** Die neue Frage bekommen sie mit dem neuen Gerüst.
+
 ## 0.119.0 (2027-01-01)
 
 Kontrakt: bis 17

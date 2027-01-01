@@ -57,7 +57,7 @@ import {
 import { homedir, platform, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { flowBrauchtKi, kiAnwenden, kiAusPlan, kiDerApp, kiFindings, kiHints, kiSection, kiStand, kiStellen, schlusssatzHinaus } from "./lib/ki.mjs";
+import { flowBrauchtKi, kiAnwenden, kiAusPlan, kiDerApp, kiFindings, kiHints, kiSection, kiStand, kiStellen, ohneSchrittImHaus, schlusssatzHinaus } from "./lib/ki.mjs";
 import { kurzbericht } from "./lib/kurzbericht.mjs";
 import {
   PROBE,
@@ -6309,6 +6309,9 @@ const KI_STAENDE = {
   // Ohne KI, und ein Flow ohne KI-Schritt läuft trotzdem; `ohne` ist ein Gerät von davor.
   ohneNeu: { betriebsart: "ohne", lokal: false, extern: false, text: false, bild: false, einbettung: false, anbieter: null, flows_ohne_ki: true },
 };
+/** Der Satz, mit dem ein Gerät ab 0.15.1 sagt, dass ein Flow ohne KI-Schritt dem Anbieter nichts schickt. */
+const REGEL_IM_HAUS = "Seit Arasul 0.15.1 gilt das auch bei `extern`: ein Flow ohne KI-Schritt schickt nichts an den Anbieter und hängt nicht an ihm.";
+const mitRegelImHaus = (kontrakt) => ({ ...kontrakt, ki: { ...kontrakt.ki, regeln: [...kontrakt.ki.regeln, REGEL_IM_HAUS] } });
 const kontraktMitKi = (betrieb, kontrakt = VORLAGE_KONTRAKT) => ({
   ...kontrakt,
   ki: { betriebsarten: ["lokal", "extern", "ohne"], lesen: { kontrakt: "ki.stand", models: "ki" }, regeln: ["Das Gerät wechselt nie von selbst nach außen."], stand: KI_STAENDE[betrieb] },
@@ -6434,7 +6437,41 @@ await checkAsync("Dieselbe App läuft lokal, über einen Anbieter und ohne KI: e
     betrieb = "lokal";
     r = await ruf(`/dokumente/${id}/auslesen`, {});
     assert(r.code === 201 && r.daten.auslesung.felder, "mit einem Nein liest die App auch am eigenen Gerät nicht mehr");
-    return "Auslesen lokal und über den Anbieter, ohne KI ein Satz statt eines Wartens; von Hand in allen dreien; ein Nein hält alles im Haus";
+
+    // Das Gerät wechselt, während die App läuft, und im Plan steht noch nichts. Ein Flow mit KI-Schritt startet nicht, der
+    // Vorgang bleibt mit allen Angaben in Arbeit; ohne KI-Schritt läuft er, wenn das Gerät dabei nichts hinausschickt.
+    const antwort = (wort) => {
+      const datei = join(work, "backend", "kern", "ki.mjs");
+      writeFileSync(datei, readFileSync(datei, "utf8").replace(/^export const KI_ANBIETER = .*;$/m, `export const KI_ANBIETER = ${JSON.stringify(wort)};`));
+    };
+    const neuStarten = async (kontrakt, kiFlows) => {
+      await appBeenden(app);
+      writeFileSync(join(work, "backend", ARRANGEMENT_FILE), arrangementFile(appArrangement(kontrakt, { device: "selbsttest", date: today(), kiFlows })));
+      betrieb = "lokal";
+      basis = await starten();
+    };
+    antwort(null);
+    await neuStarten(mitRegelImHaus(kontraktMitKi("lokal")), ["freigabe"]);
+    const entwurf = (await ruf("/vorgaenge", { titel: "Vor dem Wechsel", text: "alles da" })).daten.vorgang;
+    assert(entwurf.status === "wartet", `am eigenen Gerät startet der Flow nicht: ${JSON.stringify(entwurf)}`);
+    betrieb = "extern";
+    const bis = laeufe;
+    const fest = (await ruf("/vorgaenge", { titel: "Nach dem Wechsel", text: "auch alles da" })).daten.vorgang;
+    assert(fest.status === "in arbeit" && fest.text === "auch alles da" && /Beispiel KI.*noch niemand freigegeben.*alle Angaben/.test(fest.hinweis) && laeufe === bis, `nach dem Wechsel: ${JSON.stringify(fest)}`);
+    await neuStarten(mitRegelImHaus(kontraktMitKi("lokal")), []);
+    betrieb = "extern";
+    assert((await ruf("/vorgaenge", { titel: "Reine Freigabe" })).daten.vorgang.status === "wartet" && laeufe === bis + 1, "eine reine Freigabe hängt am Anbieter");
+    // Ein älteres Gerät lässt den Anbieter den Schlusssatz schreiben: ohne Antwort startet auch sie nicht.
+    await neuStarten(kontraktMitKi("lokal"), []);
+    betrieb = "extern";
+    assert(/Schlusssatz/.test((await ruf("/vorgaenge", { titel: "Älteres Gerät" })).daten.vorgang.hinweis) && laeufe === bis + 1, "an einem älteren Gerät ging der Schlusssatz ungefragt hinaus");
+    // Das Ja im Plan, neu eingespielt: derselbe Vorgang geht jetzt durch.
+    antwort("ja");
+    await neuStarten(mitRegelImHaus(kontraktMitKi("lokal")), ["freigabe"]);
+    betrieb = "extern";
+    r = await ruf(`/datensaetze/${fest.id}/stufe`, { stufe: "freigabe" });
+    assert(r.code === 200 && r.daten.vorgang.status === "wartet" && r.daten.vorgang.text === "auch alles da", `nach dem Ja: ${JSON.stringify(r.daten)}`);
+    return "Auslesen lokal und über den Anbieter, ohne KI ein Satz statt eines Wartens; von Hand in allen dreien; ein Nein hält alles im Haus, und nach einem Wechsel fragt die App neu";
   } finally {
     await appBeenden(app);
     geraet.closeAllConnections();
@@ -6470,6 +6507,25 @@ check("Die Antwort zum Anbieter steht im Plan, kommt in die App, und --deploy h�
     // Den Schlusssatz schreibt der Anbieter auch bei einer reinen Freigabe: das hält nicht an, steht aber da.
     assert(/hinaus: freigabe\. Den Schlusssatz schreibt Beispiel KI/.test(kiHints(extern, work)[1]), `der Schlusssatz fehlt: ${kiHints(extern, work)}`);
     for (const art of ["lokal", "ohne", "ohneNeu"]) assert(schlusssatzHinaus(kontraktMitKi(art), work) === null, `${art}: etwas geht hinaus`);
+    // Ab Arasul 0.15.1 geht dabei nichts hinaus: das sagt die Regel oder die Fassung. Ist beides unbekannt, gilt das Strengere.
+    const neuere = [mitRegelImHaus(extern), ...["0.15.1", "0.16.0", "1.0.0"].map((arasul) => ({ ...extern, arasul }))];
+    const aeltere = [extern, ...["0.15.0", "0.9.9", "Vorserie", "20270101-abc1234", undefined].map((arasul) => ({ ...extern, arasul }))];
+    for (const wort of [null, "nein", "kein KI-Schritt", "ja"]) {
+      const datei = join(work, "backend", "kern", "ki.mjs");
+      writeFileSync(datei, readFileSync(datei, "utf8").replace(/^export const KI_ANBIETER = .*;$/m, `export const KI_ANBIETER = ${JSON.stringify(wort)};`));
+      for (const k of neuere) {
+        assert(ohneSchrittImHaus(k) && !kiFindings(k, work).length && schlusssatzHinaus(k, work) === null, `${k.arasul}, ${wort}: eine reine Freigabe hält an oder geht hinaus`);
+        assert(appArrangement(k, { kiFlows: [] }).ki_ohne_schritt_im_haus === true, `${k.arasul}: die App erfährt es nicht`);
+      }
+      for (const k of aeltere) {
+        const halt = kiFindings(k, work);
+        assert(!ohneSchrittImHaus(k) && halt.length === (wort === null || wort === "nein" ? 1 : 0), `${k.arasul}, ${wort}: ${halt}`);
+        if (wort === "nein") assert(/Gerät aktualisieren: ab Arasul 0\.15\.1/.test(halt[0]), `${k.arasul}: das Update fehlt: ${halt}`);
+        else assert(wort === null || /hinaus: freigabe\./.test(schlusssatzHinaus(k, work)), `${k.arasul}, ${wort}: der Schlusssatz fehlt`);
+        assert(appArrangement(k, { kiFlows: [] }).ki_ohne_schritt_im_haus === false, `${k.arasul}: die App hält das Gerät für neuer`);
+      }
+    }
+    kiAnwenden(work, "## KI über einen Anbieter\n\n- Antwort: kein KI-Schritt\n");
     addPatterns(work, ["documents", "extract"], { id: "probe", name: "Probe" });
     assert(/kern\/auslesen\.mjs/.test(kiFindings(extern, work)[0]), "das Auslesen widerspricht „kein KI-Schritt“, und nichts hält an");
     // Ein Gerät von davor bricht ohne KI jeden Lauf ab, eines mit `flows_ohne_ki` nur die mit KI-Schritt.
@@ -6505,6 +6561,9 @@ check("Die Antwort zum Anbieter steht im Plan, kommt in die App, und --deploy h�
     for (const art of ["lokal", "ohne", "ohneNeu"]) assert(!kiFindings(kontraktMitKi(art), work).length, `${art}: der Widerspruch hält an`);
     kiAnwenden(work, "## KI über einen Anbieter\n\n- Antwort: nein\n");
     assert(schlusssatzHinaus(extern, work) === null, "mit einem Nein geht angeblich etwas hinaus");
+    // Am neueren Gerät nennt das Nein, was stillstünde: die reine Freigabe gehört nicht dazu.
+    const still = kiFindings(mitRegelImHaus(extern), work);
+    assert(still.length === 1 && /stünde still: Flow lesen, backend\/kern\/auslesen\.mjs\./.test(still[0]) && !/freigabe/.test(still[0]), `mit einem Nein am neueren Gerät: ${still}`);
   } finally {
     rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
@@ -6523,7 +6582,7 @@ await checkAsync("--deploy an einem Gerät mit Anbieter: Plan gegen Flow, der Na
     request.on("end", () => {
       const json = (status, body) => (response.writeHead(status, { "Content-Type": "application/json" }), response.end(JSON.stringify(body)));
       const pfad = request.url.split("?")[0];
-      if (pfad === "/api/v1/external/contract") return json(200, { data: betrieb === "davor" ? KONTRAKT : kontraktMitKi(betrieb, KONTRAKT) });
+      if (pfad === "/api/v1/external/contract") return json(200, { data: betrieb === "davor" ? KONTRAKT : betrieb === "externNeu" ? mitRegelImHaus(kontraktMitKi("extern", KONTRAKT)) : kontraktMitKi(betrieb, KONTRAKT) });
       if (pfad === "/api/v1/external/apps" && request.method === "POST") return (pakete += 1), json(201, { data: { app_id: "probeapp", version: "1.0.0", stand: "test" } });
       json(404, { error: { code: "NOT_FOUND", message: "Endpoint not found" } });
     });
@@ -6574,6 +6633,9 @@ await checkAsync("--deploy an einem Gerät mit Anbieter: Plan gegen Flow, der Na
     }
     plan("nein");
     await ruf(false, "mit nein");
+    // Ein Gerät ab 0.15.1 schickt dabei nichts hinaus: auch mit einem Nein läuft die reine Freigabe durch, ohne einen Satz dazu.
+    betrieb = "externNeu";
+    for (const mehr of [[], ["--verbose"]]) assert(!/geht etwas hinaus|Schlusssatz/.test(await ruf(true, "reine Freigabe am neueren Gerät", ...mehr)), "ein Satz über etwas, das nicht hinausgeht");
     return "Widerspruch hält an und nennt den Flow, ja und reine Freigabe laufen durch, lokal, ohne KI und davor unverändert";
   } finally {
     server.close();

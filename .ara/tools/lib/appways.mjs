@@ -64,6 +64,7 @@
 import { findEndpoint } from "./contract.mjs";
 import { EXTERNAL_PREFIX } from "./docroutes.mjs";
 import { t } from "./i18n.mjs";
+import { ohneSchrittImHaus } from "./ki.mjs";
 
 /** Der Name der Datei, in der die Vereinbarung im Paket liegt. */
 export const ARRANGEMENT_FILE = "arasul.json";
@@ -431,6 +432,9 @@ export function appArrangement(contract, { device = null, date = null, kiFlows =
     // Welche Flows des Pakets eine KI brauchen (`flowBrauchtKi` in lib/ki.mjs). Ohne KI läuft an einem Gerät,
     // das `flows_ohne_ki` nennt, nur der Rest. `null`: niemand hat nachgesehen.
     ki_flows: kiFlows,
+    // Schickt dieses Gerät bei einem Flow ohne KI-Schritt nichts an einen Anbieter? Falsch heißt auch: es sagt
+    // es nicht. Nach einer Aktualisierung des Geräts stimmt es wieder, sobald die App neu eingespielt ist.
+    ki_ohne_schritt_im_haus: ohneSchrittImHaus(contract),
     missing,
     unangeboten,
   };

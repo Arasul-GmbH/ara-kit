@@ -202,6 +202,36 @@ export function kiSperre(ki, { bild = false, anbieter = null } = {}) {
   return null;
 }
 
+/**
+ * Warum dieser Flow gerade nicht startet, in einem Satz, oder `null`, wenn er starten darf.
+ *
+ * Gefragt wird vor jedem Start neu: der Administrator kann einen Anbieter eintragen, lange nachdem
+ * die App eingespielt wurde, und was im Plan steht, galt bis dahin für ein Gerät, das selbst rechnet.
+ *
+ *   `brauchtKi`  ein Schritt dieses Flows gibt einem Modell Inhalte. Zu einem Anbieter nur mit "ja".
+ *   `imHaus`     ohne KI-Schritt schickt dieses Gerät einem Anbieter nichts: dann hält nichts an. Ein
+ *                älteres lässt ihn den Schlusssatz schreiben, und dafür braucht es eine Antwort im Plan,
+ *                die das zulässt: "ja" oder "kein KI-Schritt".
+ *
+ * Ohne KI am Gerät hält hier nichts an: das sagt das Gerät selbst (`fehltKi`).
+ */
+export function ablaufSperre(ki, { anbieter = null, brauchtKi = true, imHaus = false } = {}) {
+  if (anbieter === "ja" || (!brauchtKi && (imHaus || anbieter === "kein KI-Schritt"))) return null;
+  if (ki.art === null) {
+    return ki.erwartet
+      ? "Das Gerät sagt gerade nicht, ob es selbst rechnet oder über einen Anbieter. Darum wurde nichts gesendet. Bitte in einer Minute noch einmal einreichen."
+      : null;
+  }
+  if (ki.art !== "extern") return null;
+  const wer = `Dieses Gerät rechnet über einen Anbieter${ki.anbieter ? ` (${ki.anbieter})` : ""}`;
+  const was = brauchtKi ? "in diesem Ablauf arbeitet eine KI" : "er schreibt hier auch den Schlusssatz einer Freigabe";
+  const stand = anbieter === "nein" ? "ist nicht freigegeben, dass Inhalte dorthin gehen" : "hat noch niemand freigegeben, dass Inhalte dorthin gehen";
+  const weg = brauchtKi
+    ? "Soll das erlaubt sein, trägt es ein, wer die App betreut, und spielt sie neu ein."
+    : "Soll das erlaubt sein, trägt es ein, wer die App betreut. Oder der Administrator aktualisiert Arasul: danach neu eingespielt, läuft die Freigabe ohne den Anbieter.";
+  return `${wer}, und ${was}. Für diese App ${stand}. Es wurde nichts gesendet. ${weg}`;
+}
+
 /** Die Nummer eines Laufs aus einer Antwort, unter welchem der üblichen Namen sie auch steht. */
 export function laufnummer(daten) {
   const feld = inhalt(daten);
@@ -741,12 +771,14 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
             "Ohne sie entschiede jeder, dem die App freigegeben ist; darum startet kein Lauf.",
         };
       }
-      // Im Flow kann ein Modell arbeiten. Sagt der Plan „nein“, geht auch über diesen Weg nichts nach draußen;
-      // `regel`: es ging nichts ans Gerät, der Vorgang bleibt in Arbeit und lässt sich neu einreichen.
-      if (anbieter === "nein") {
-        const ki = await betriebsart();
-        if (ki.art === "extern" || (ki.art === null && ki.erwartet)) return { lauf: null, fehler: kiSperre(ki, { anbieter }), regel: true };
-      }
+      // Auch über diesen Weg geht nur hinaus, was der Plan erlaubt (`ablaufSperre`). `gesperrt`: es ging
+      // nichts ans Gerät, der Vorgang bleibt in Arbeit und lässt sich neu einreichen. Hat beim Einspielen
+      // niemand nachgesehen, welche Flows eine KI brauchen, gilt dieser als einer davon.
+      const brauchtKi = !Array.isArray(vereinbarung.ki_flows) || vereinbarung.ki_flows.includes(flow);
+      const lage = { anbieter, brauchtKi, imHaus: vereinbarung.ki_ohne_schritt_im_haus === true };
+      // Hielte auch ein Anbieter nichts auf, wird das Gerät nicht erst gefragt.
+      const zu = ablaufSperre({ art: "extern" }, lage) ? ablaufSperre(await betriebsart(), lage) : null;
+      if (zu) return { lauf: null, fehler: zu, gesperrt: true };
       const { code, daten, fehler, technisch } = await rufen("flow_starten", { flow }, rumpf, { tun: "einreichen", grundNennen: true });
       const nummer = gelungen(code) ? laufnummer(daten) : null;
       if (nummer !== null) return { lauf: nummer, fehler: null, technisch: null };

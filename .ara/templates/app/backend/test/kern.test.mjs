@@ -1180,7 +1180,7 @@ const brichtAb = (ki, kiFlows) => ki?.betriebsart === "ohne" && (!ki.flows_ohne_
  * Ein Gerät zum Spielen, das seine Betriebsart unter `models` nennt; `ki: undefined` ist eines von früher.
  * `stand` sind die Freigabe und der Lauf, wie das Gerät sie gerade führt: der Test entscheidet darüber.
  */
-async function mitGeraet(ki, tun, { kiStand = ki !== undefined, anbieter = null, modelsStatus = 200, kiFlows = [], stand = { freigabe: { status: "offen" }, lauf: { status: "laeuft" } } } = {}) {
+async function mitGeraet(ki, tun, { kiStand = ki !== undefined, anbieter = null, modelsStatus = 200, kiFlows = [], imHaus = false, stand = { freigabe: { status: "offen" }, lauf: { status: "laeuft" } } } = {}) {
   const rufe = [];
   const server = geraetServer((anfrage, antwort) => {
     anfrage.resume();
@@ -1204,6 +1204,7 @@ async function mitGeraet(ki, tun, { kiStand = ki !== undefined, anbieter = null,
     kopf: "x-probe",
     ki_stand: kiStand,
     ki_flows: kiFlows,
+    ki_ohne_schritt_im_haus: imHaus,
     wege: {
       flow_starten: weg("POST", "/lauf"), lauf_lesen: weg("GET", "/laeufe/{lauf}"), freigaben_lesen: weg("GET", "/entscheide"),
       dokument_auslesen: weg("POST", "/auslesen"), modell_fragen: weg("POST", "/fragen"), modelle_lesen: weg("GET", "/models"),
@@ -1239,19 +1240,114 @@ test("Betriebsart extern: Inhalte gehen nur mit einem Ja nach draußen, sonst ve
     await mitGeraet(EXTERN, async (g, rufe) => {
       assert.match((await g.auslesen(DATEI)).fehler, /Beispiel KI.*Es wurde nichts gesendet.*von Hand/);
       assert.match((await g.fragen({ prompt: "x" })).fehler, /nichts gesendet/);
-      const start = await g.flowStarten({});
-      assert.equal(start.lauf, anbieter === "nein" ? null : 7, "ein Nein hält auch den Flow auf");
-      assert.deepEqual(rufe.filter((p) => p !== "/models"), anbieter === "nein" ? [] : ["/lauf"]);
+      assert.deepEqual(rufe.filter((p) => p !== "/models"), []);
     }, { anbieter });
   }
   assert.match((await mitGeraet(EXTERN, (g) => g.fragen({ prompt: "x", bilder: ["b"] }), { anbieter: "ja" })).fehler, /kein Modell für Bilder/);
 });
 
+test("Betriebsart extern: ein Flow mit KI-Schritt startet nur mit einem Ja, einer ohne nach dem, was das Gerät dabei hinausschickt", async () => {
+  const faelle = [
+    // [Flow mit KI-Schritt, das Gerät schickt ohne KI-Schritt nichts hinaus, Antworten, mit denen er startet]
+    [["freigabe"], true, ["ja"]],
+    [["freigabe"], false, ["ja"]],
+    // Beim Einspielen hat niemand nachgesehen, welche Flows eine KI brauchen: dann gilt dieser als einer davon.
+    [null, true, ["ja"]],
+    [[], true, ["ja", "nein", "kein KI-Schritt", null]],
+    [[], false, ["ja", "kein KI-Schritt"]],
+  ];
+  for (const [kiFlows, imHaus, erlaubt] of faelle) {
+    for (const anbieter of ["ja", "nein", "kein KI-Schritt", null]) {
+      await mitGeraet(EXTERN, async (g, rufe) => {
+        const start = await g.flowStarten({});
+        const fall = `${kiFlows} ${imHaus} ${anbieter}`;
+        assert.equal(start.lauf, erlaubt.includes(anbieter) ? 7 : null, fall);
+        assert.equal(rufe.includes("/lauf"), erlaubt.includes(anbieter), fall);
+        if (erlaubt.includes(anbieter)) return assert.ok(!rufe.includes("/models"), `${fall}: gefragt, obwohl nichts davon abhängt`);
+        assert.equal(start.gesperrt, true, fall);
+        assert.match(start.fehler, anbieter === "nein" ? /Beispiel KI.*nicht freigegeben.*nichts gesendet/ : /Beispiel KI.*noch niemand freigegeben.*nichts gesendet/);
+        assert.match(start.fehler, kiFlows?.length === 0 ? /Schlusssatz.*aktualisiert Arasul/ : /arbeitet eine KI.*neu ein/);
+      }, { anbieter, kiFlows, imHaus });
+      // Dieselbe App an einem Gerät, das selbst rechnet, und an einem von früher: nichts hält auf.
+      for (const ki of [LOKAL, undefined]) assert.equal((await mitGeraet(ki, (g) => g.flowStarten({}), { anbieter, kiFlows, imHaus })).lauf, 7);
+    }
+  }
+});
+
+test("wechselt das Gerät zu einem Anbieter, bleibt ein neuer Vorgang in Arbeit, mit allen Angaben, und läuft nach dem Ja oder dem Weg zurück", async () => {
+  const ki = { ...LOKAL };
+  await mitGeraet(ki, async (g, rufe) => {
+    const { ablage } = zweiStufen();
+    const kern = vorgaenge({ ablage, geraet: g, name: "Probe" });
+    await kern.anlegen({ titel: "Beleg", text: "alles da", von: "anna" });
+    Object.assign(ki, EXTERN);
+    const { status, vorgang, fehler } = await kern.einreichen(1);
+    assert.equal(status, 409);
+    assert.equal(vorgang.status, "in arbeit");
+    assert.equal(vorgang.text, "alles da");
+    assert.equal(vorgang.lauf, null);
+    assert.match(vorgang.hinweis, /Beispiel KI.*noch niemand freigegeben.*alle Angaben sind noch da.*neu einreichen/);
+    assert.equal(fehler, vorgang.hinweis);
+    assert.ok(!rufe.includes("/lauf"), "es ging etwas ans Gerät");
+    Object.assign(ki, LOKAL);
+    const danach = await kern.einreichen(1);
+    assert.equal(danach.status, 200);
+    assert.equal(danach.vorgang.status, "wartet");
+    assert.equal(danach.vorgang.hinweis, null);
+  }, { kiFlows: ["freigabe"] });
+});
+
+test("wechselt das Gerät zwischen zwei Stufen, geht der Vorgang zurück in Arbeit und danach an genau diese Stufe", async () => {
+  const ki = { ...LOKAL };
+  await mitGeraet(ki, async (g, rufe) => {
+    const { ablage, stand, gestartet, anschluss } = zweiStufen();
+    ablage.zurueckInArbeit = async (id, { hinweis, flow = null }) => (ablage.zeilen.set(id, { ...ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow, hinweis }), ablage.zeilen.get(id));
+    const kern = vorgaenge({
+      ablage, geraet: anschluss("freigabe"), geraete: { freigabe_mit_ki: g }, name: "Probe",
+      weiter: ({ nach }) => (nach === null ? "freigabe" : nach === "freigabe" ? "freigabe_mit_ki" : null),
+    });
+    await kern.anlegen({ titel: "Dach", text: "undicht", von: "anna" });
+    await kern.einreichen(1);
+    Object.assign(ki, EXTERN);
+    stand.set("1", "genehmigt");
+    const [v] = await kern.auflisten();
+    assert.equal(v.status, "in arbeit");
+    assert.equal(v.text, "undicht");
+    assert.equal(v.flow, "freigabe_mit_ki");
+    assert.match(v.hinweis, /ist entschieden.*noch nicht gefragt.*Beispiel KI.*neu einreichen/);
+    assert.ok(!rufe.includes("/lauf"));
+    Object.assign(ki, LOKAL);
+    assert.equal((await kern.einreichen(1)).vorgang.status, "wartet");
+    assert.deepEqual(gestartet, ["freigabe"], "die erste Stufe wurde noch einmal gefragt");
+    assert.ok(rufe.includes("/lauf"));
+  }, { kiFlows: ["freigabe"] });
+});
+
+test("läuft eine Stufe ab, nachdem das Gerät gewechselt hat, steht am Vorgang auch, warum sie nicht neu angefragt ist", async () => {
+  const ki = { ...LOKAL };
+  const stand = { freigabe: { status: "offen" }, lauf: { status: "laeuft" } };
+  await mitGeraet(ki, async (g) => {
+    const { ablage } = zweiStufen();
+    ablage.zurueckInArbeit = async (id, { hinweis, flow = null }) => (ablage.zeilen.set(id, { ...ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow, hinweis }), ablage.zeilen.get(id));
+    const kern = vorgaenge({ ablage, geraet: g, name: "Probe" });
+    await kern.anlegen({ titel: "Dach", von: "anna" });
+    await kern.einreichen(1);
+    Object.assign(ki, EXTERN);
+    stand.freigabe = { status: "abgelaufen" };
+    const [v] = await kern.auflisten();
+    assert.equal(v.status, "in arbeit");
+    assert.match(v.hinweis, /Frist.*abgelaufen.*Beispiel KI.*noch niemand freigegeben/);
+  }, { kiFlows: ["freigabe"], stand });
+});
+
 test("Betriebsart unbekannt an einem Gerät, das sie nennen müsste: ohne Ja geht nichts hinaus", async () => {
   await mitGeraet(EXTERN, async (g, rufe) => {
     assert.match((await g.auslesen(DATEI)).fehler, /sagt gerade nicht/);
-    assert.ok(!rufe.includes("/auslesen"));
-  }, { modelsStatus: 500 });
+    const start = await g.flowStarten({});
+    assert.equal(start.gesperrt, true);
+    assert.match(start.fehler, /sagt gerade nicht.*noch einmal einreichen/);
+    assert.ok(!rufe.includes("/auslesen") && !rufe.includes("/lauf"));
+  }, { modelsStatus: 500, kiFlows: ["freigabe"] });
 });
 
 test("ohne KI: das Auslesen sagt es gleich, und ein eingereichter Vorgang ist sofort zurück in Arbeit, mit allen Angaben", async () => {

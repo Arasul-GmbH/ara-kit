@@ -17,6 +17,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync
 import { dirname, join } from "node:path";
 import { ROOT } from "./kit.mjs";
 import { t } from "./i18n.mjs";
+import { compareVersions } from "./version.mjs";
 
 export const KI_KOPF = Object.freeze({ en: "AI over a provider", de: "KI über einen Anbieter" });
 
@@ -41,6 +42,20 @@ export function kiStand(contract) {
     anbieter: typeof stand.anbieter === "string" && stand.anbieter.trim() ? stand.anbieter.trim() : null,
     flowsOhneKi: stand.flows_ohne_ki === true,
   };
+}
+
+/** Ab dieser Fassung schickt ein Gerät bei einem Flow ohne KI-Schritt nichts an den Anbieter (J77). */
+const IM_HAUS_AB = "0.15.1";
+
+/**
+ * Bleibt ein Flow ohne KI-Schritt auch bei einem Anbieter ganz am Gerät? Ja, wenn der Kontrakt es unter
+ * `ki.regeln` sagt oder eine Fassung ab 0.15.1 nennt. Die Regel zählt für sich: ein Gerät zwischen zwei
+ * Veröffentlichungen nennt ein Datum statt einer Nummer. Sagt es beides nicht, gilt das Strengere: nein.
+ */
+export function ohneSchrittImHaus(contract) {
+  const regeln = Array.isArray(contract?.ki?.regeln) ? contract.ki.regeln : [];
+  if (regeln.some((r) => /Flow ohne KI-Schritt schickt nichts an den Anbieter/i.test(String(r)))) return true;
+  return compareVersions(contract?.arasul, IM_HAUS_AB) >= 0;
 }
 
 /** Der Stand in einem Satz, für jeden, der nie Software gebaut hat. */
@@ -151,12 +166,12 @@ export function kiAnwenden(dir, planText) {
     {
       ja: t("AI over a provider: yes. If a device computes over one, the app gives it contents.", "KI über einen Anbieter: ja. Rechnet ein Gerät über einen, gibt die App ihm Inhalte."),
       nein: t(
-        "AI over a provider: no. If a device computes over one, the app sends it nothing, and the fields are filled in by hand.",
-        "KI über einen Anbieter: nein. Rechnet ein Gerät über einen, schickt die App ihm nichts, und die Felder werden von Hand ausgefüllt."
+        "AI over a provider: no. If a device computes over one, the app sends it nothing: fields are filled in by hand, and no flow with an AI step starts.",
+        "KI über einen Anbieter: nein. Rechnet ein Gerät über einen, schickt die App ihm nichts: Felder werden von Hand ausgefüllt, und kein Flow mit KI-Schritt startet."
       ),
       "kein KI-Schritt": t(
-        "AI over a provider: no step of this app needs AI. If a device computes over one, it still writes the closing sentence of every flow.",
-        "KI über einen Anbieter: kein Schritt dieser App braucht eine KI. Rechnet ein Gerät über einen, schreibt er trotzdem den Schlusssatz jedes Flows."
+        `AI over a provider: no step of this app needs AI. If a device computes over one, nothing goes there from Arasul ${IM_HAUS_AB} on; an older device still lets it write the closing sentence of every flow.`,
+        `KI über einen Anbieter: kein Schritt dieser App braucht eine KI. Rechnet ein Gerät über einen, geht ab Arasul ${IM_HAUS_AB} nichts an ihn; ein älteres lässt ihn den Schlusssatz jedes Flows schreiben.`
       ),
     }[plan.antwort],
   ];
@@ -206,7 +221,7 @@ export function flowBrauchtKi(text) {
 
 /**
  * Wo in dieser App ein Modell arbeitet: `{ flows, mitKi, direkt }`. `flows` sind alle Dateien unter
- * `flows/`: gibt es ein Modell, schreibt es jedem Lauf den Schlusssatz. `mitKi` sind die, die ohne eines
+ * `flows/`: ein Modell am Gerät schreibt jedem Lauf den Schlusssatz. `mitKi` sind die, die ohne eines
  * nicht laufen; `direkt` die Quelldateien, die ein Dokument oder eine Frage selbst an eines geben.
  */
 export function kiStellen(dir) {
@@ -225,13 +240,16 @@ export function kiStellen(dir) {
  * Was am Paket nicht zu einem Gerät mit Anbieter passt. Lokal, ohne KI und an einem Gerät, das
  * nichts dazu sagt, hält nichts an. „Kein KI-Schritt“ im Plan gilt nur, solange es stimmt: braucht
  * ein Flow oder eine Quelldatei doch ein Modell, hält es an. Der Schlusssatz einer reinen Freigabe
- * hält nicht an, `schlusssatzHinaus` nennt ihn.
+ * hält nicht an, `schlusssatzHinaus` nennt ihn. Schickt das Gerät dabei nichts hinaus
+ * (`ohneSchrittImHaus`), hält eine App ohne KI-Schritt bei keiner Antwort an, auch ohne eine.
  */
 export function kiFindings(contract, dir) {
   const stand = kiStand(contract);
   if (stand?.art !== "extern") return [];
   const { flows, mitKi, direkt } = kiStellen(dir);
   if (!flows.length && !direkt.length) return [];
+  const imHaus = ohneSchrittImHaus(contract);
+  if (imHaus && !mitKi.length && !direkt.length) return [];
   const antwort = kiDerApp(dir);
   if (antwort === "ja" || (antwort === "kein KI-Schritt" && !mitKi.length && !direkt.length)) return [];
   const wer = stand.anbieter ?? t("a provider", "einen Anbieter");
@@ -239,17 +257,24 @@ export function kiFindings(contract, dir) {
     `Ask the human, write the answer under "${KI_KOPF.en}" into the plan and run --plan-aktiv.`,
     `Frag den Menschen, schreib die Antwort unter „${KI_KOPF.de}“ in den Plan und ruf --plan-aktiv auf.`
   );
+  // Die Namen stehen vorn: der kurze Bericht kürzt einen langen Befund hinten.
+  const wo = [...mitKi.map((name) => t(`flow ${name}`, `Flow ${name}`)), ...direkt].join(", ");
   if (antwort === "nein") {
+    const still = imHaus
+      ? t(`This would stand still here: ${wo}.`, `Hier stünde still: ${wo}.`)
+      : t("The app would read nothing here and start no flow.", "Die App läse hier nichts und startete keinen Flow.");
+    // Eine App ohne KI-Schritt hält nur am älteren Gerät an: dann ist das Update der einfachere Weg.
+    const ausweg = wo
+      ? t("Either it goes onto a device with its own AI, or somebody decides anew.", "Entweder kommt sie auf ein Gerät mit eigener KI, oder jemand entscheidet neu.")
+      : t(`Update the device: from Arasul ${IM_HAUS_AB} on its flows send the provider nothing. Or somebody decides anew.`, `Das Gerät aktualisieren: ab Arasul ${IM_HAUS_AB} schicken ihre Flows dem Anbieter nichts. Oder jemand entscheidet neu.`);
     return [
       t(
-        `This device computes over ${wer}, and the plan says no contents may go there. The app would read nothing here and start no flow. Either it goes onto a device with its own AI, or somebody decides anew. ${weg}`,
-        `Dieses Gerät rechnet über ${wer}, und der Plan sagt, dass keine Inhalte dorthin dürfen. Die App läse hier nichts und startete keinen Flow. Entweder kommt sie auf ein Gerät mit eigener KI, oder jemand entscheidet neu. ${weg}`
+        `This device computes over ${wer}, and the plan says no contents may go there. ${still} ${ausweg} ${weg}`,
+        `Dieses Gerät rechnet über ${wer}, und der Plan sagt, dass keine Inhalte dorthin dürfen. ${still} ${ausweg} ${weg}`
       ),
     ];
   }
   if (antwort === "kein KI-Schritt") {
-    // Die Namen stehen vorn: der kurze Bericht kürzt einen langen Befund hinten.
-    const wo = [...mitKi.map((name) => t(`flow ${name}`, `Flow ${name}`)), ...direkt].join(", ");
     return [
       t(
         `Needs AI, but the plan says "no AI step": ${wo}. Contents would go to ${wer}. ${weg}`,
@@ -268,21 +293,21 @@ export function kiFindings(contract, dir) {
 /**
  * Was an einem Gerät mit Anbieter auch ohne KI-Schritt hinausgeht, in einem Satz, oder `null`.
  *
- * Nachgelesen am 01.01.2027, Arasul 0.12.3: nach dem letzten Schritt schreibt das Modell den Schlusssatz
- * jedes Flows, auch einer reinen Freigabe. Dafür bekommt es den Rumpf des Flows, die Angaben des Laufs
- * und die Ausgaben der Schritte. Das hält nichts an, aber der Mensch soll es vorher lesen. Sagt der Plan
+ * Ab Arasul 0.15.1 nichts (`ohneSchrittImHaus`). Davor, nachgelesen am 01.01.2027 an 0.12.3: nach dem
+ * letzten Schritt schreibt das Modell den Schlusssatz jedes Flows, auch einer reinen Freigabe. Dafür
+ * bekommt es den Rumpf des Flows, die Angaben des Laufs und die Ausgaben der Schritte. Das hält nichts an, aber der Mensch soll es vorher lesen. Sagt der Plan
  * „nein“, kommt die App gar nicht erst auf so ein Gerät.
  */
 export function schlusssatzHinaus(contract, dir) {
   const stand = kiStand(contract);
-  if (stand?.art !== "extern" || kiDerApp(dir) === "nein") return null;
+  if (stand?.art !== "extern" || ohneSchrittImHaus(contract) || kiDerApp(dir) === "nein") return null;
   const { flows, mitKi } = kiStellen(dir);
   const ohneSchritt = flows.filter((name) => !mitKi.includes(name));
   if (!ohneSchritt.length) return null;
   const wer = stand.anbieter ?? t("the provider", "der Anbieter");
   return t(
-    `Contents leave the device without an AI step too: ${ohneSchritt.join(", ")}. ${wer} writes the closing sentence from the flow's details and the results of its steps, such as who decided. Not wanted: answer "nein" in the plan.`,
-    `Auch ohne KI-Schritt geht etwas hinaus: ${ohneSchritt.join(", ")}. Den Schlusssatz schreibt ${wer} aus den Angaben und Ergebnissen des Flows, etwa wer entschieden hat. Soll das nicht sein: Antwort „nein“ im Plan.`
+    `Contents leave the device without an AI step too: ${ohneSchritt.join(", ")}. ${wer} writes the closing sentence from the flow's details and the results of its steps, such as who decided. From Arasul ${IM_HAUS_AB} on this falls away. Not wanted until then: answer "nein" in the plan.`,
+    `Auch ohne KI-Schritt geht etwas hinaus: ${ohneSchritt.join(", ")}. Den Schlusssatz schreibt ${wer} aus den Angaben und Ergebnissen des Flows, etwa wer entschieden hat. Ab Arasul ${IM_HAUS_AB} entfällt das. Soll es bis dahin nicht sein: Antwort „nein“ im Plan.`
   );
 }
 

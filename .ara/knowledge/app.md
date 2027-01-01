@@ -136,15 +136,15 @@ Speak plainly (`AGENTS.md`, "Plain language"): a technical word gets one sentenc
    contract names the field `verbindungen`, the entries go into `app.json` and `--check` holds them
    against the contract; until it does, the plan holds them, `--check` says the field is not
    checked, and the app calls nothing outside by itself. Do not invent the shape of an entry.
-   **Say it plainly, once, in the conversation:** "An app without an entry does not get onto the
+   **Say it plainly once:** "An app without an entry does not get onto the
    internet. It runs in a network of its own that has no way out. Whatever it should reach outside
    needs the name of that site on a list, and only those names get through." On a device whose
    contract carries version 7 or more that is a fact, `--contract` says it under "The network of an
    app". A font from the web, a web service, a package manager at start: all of that fails without
    an entry, so what the app needs is built into it beforehand. Models and documents the app gets
    through the device, they need no entry. The entry is only the name of the site, in small
-   letters, without `https://`, without port and path; `--check` says in one sentence what is
-   wrong with an entry that does not fit, and which sites the app reaches.
+   letters, without `https://`, without port and path; `--check` says what is
+   wrong with an entry, and which sites the app reaches.
 3. **Which model per flow.** Say first what a model is: "the program that reads and writes text.
    A bigger one is slower and more careful, a small one is quick." Per place where a model works,
    propose a kind of model and say why, and that the administrator can switch it on the
@@ -153,11 +153,12 @@ Speak plainly (`AGENTS.md`, "Plain language"): a technical word gets one sentenc
    the flow file; the plan lists flow, task, suggestion and reason under `Models per flow`. How long
    a request waits when many ask at once, `--contract` says under `last`: say it in seconds.
    **If a model works anywhere, ask whether the contents may go to a provider**, even when the device
-   computes itself today: the app may move. "If your device computes over a provider one day, the whole
+   computes itself today: that can change. "If your device computes over a provider one day, the whole
    receipt goes there, with names and amounts. Allowed?" Options: *No, a human fills in the
    fields there (default)*; *Yes, for this app*. The answer goes into the plan under `AI over a
-   provider`, `--plan-aktiv` writes it into the app. On a device with a provider `--deploy` stops without
-   a yes, or if `kein KI-Schritt` is untrue. The provider writes the closing sentence of approvals too: say so.
+   provider`, `--plan-aktiv` writes it into the app. Where a model works, `--deploy` needs a yes on a device
+   with a provider. If the device switches later, the app starts no such flow without it: the case stays in
+   work and says why. Approvals without AI send nothing; on an older device they do, `--check` says so.
 
 **"Enough" does not drop the three questions above.** What stays open becomes the safe default and is said aloud:
 administrator and employees, nothing goes out, not to an AI provider either, the suggestion of the flow's header.

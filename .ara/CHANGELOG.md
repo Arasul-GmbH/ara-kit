@@ -13,6 +13,17 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.120.0 (2027-01-01)
+
+Contract: up to 17
+
+- **If a device switches to an AI provider later, the app asks again.** Before every start it looks at what the device computes with. A flow with an AI step starts over a provider only when the plan says "ja".
+- **Otherwise the case stays in work, with everything in it**, and says what is missing. If the device switches between two steps, the case goes back into work and, submitted again, to exactly the step that was due. What was approved before stays.
+- **Approvals without an AI step send a provider nothing any more**, from Arasul 0.15.1 on. They run there with every answer in the plan, and `--check` and `--deploy` no longer stop for them.
+- **For an older device the stricter information stays**: there the provider writes the closing sentence, and the kit says so beforehand. If the version is unknown, the same holds. If nobody has answered in the plan, the approval does not start there either. After an update of the device, deploy the app once more.
+- **The pattern "clients" describes the way to the three sessions as it is**: over `adminSession` in a script of the kit. No call prints a credential.
+- **Apps that already exist run on unchanged.** They get the new question with the new scaffold.
+
 ## 0.119.0 (2027-01-01)
 
 Contract: up to 17

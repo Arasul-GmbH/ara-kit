@@ -122,4 +122,5 @@ wird. Eine App, die auf ein Gedächtnis am Gerät baut, baut auf nichts.
 Die App fragt es im Betrieb (`geraet.betriebsart()`), weil der Administrator es ändern kann. Ohne KI läuft
 ein Flow, der nur Werkzeuge ruft, etwa eine Freigabe, bis zum Ende; sein Ergebnis ist die Ausgabe der
 Schritte. Jeder andere (`ki.regeln`) bricht ab, und jeder überhaupt, wenn `ki.stand` kein `flows_ohne_ki`
-nennt; der Vorgang geht zurück in Arbeit. `--check` nennt die Flows.
+nennt; der Vorgang geht zurück in Arbeit. Über einen Anbieter startet ein Flow mit KI-Schritt nur mit
+„ja“ im Plan. `--check` nennt die Flows.

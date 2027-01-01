@@ -30,6 +30,7 @@
   },
   "ki_stand": false,
   "ki_flows": null,
+  "ki_ohne_schritt_im_haus": false,
   "freigaben": {
     "einreicher": false,
     "regel": false,

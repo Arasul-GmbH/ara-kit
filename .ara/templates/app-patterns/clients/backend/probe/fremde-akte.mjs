@@ -21,10 +21,9 @@
  *      Mit der Rolle sähe einer womöglich alle Akten (`alleSehen`), und der Test bewiese nichts.
  *
  * **Der Weg ohne Browser kommt zuerst.** Die Ausweise holt das Kit, nicht ein Mensch mit Cookies:
- * `node .ara/tools/device.mjs --name <gerät> --admin-login --login-user <konto> --password-ref <name>
- * --token` meldet das Konto am Gerät an, mit dem Passwort aus der Ablage des Kits
- * (`.ara/tools/secrets.mjs`), und reicht den Ausweis nur einem aufrufenden Kit-Werkzeug über einen
- * eigenen Kanal (`adminSession` in `.ara/tools/lib/kit.mjs`). Auf dem Bildschirm erscheint er nie.
+ * `adminSession` in `.ara/tools/lib/kit.mjs` meldet ein Konto am Gerät an (`login-user`), mit dem
+ * Passwort aus der Ablage des Kits (`password-ref`, `.ara/tools/secrets.mjs`), und gibt den Ausweis nur
+ * dem aufrufenden Skript. Kein Aufruf druckt ihn, auch `device.mjs --admin-login` nicht.
  * Ein kleines Skript des Kits ruft `adminSession` je Konto einmal und schreibt den Ausweis als
  * `"authorization": "Bearer <ausweis>"` in die Datei unten, mit Rechten nur für sich (`0o600`).
  * Die Passwörter der Konten liegen als Geheimnisse in der Ablage, nie im Aufruf.

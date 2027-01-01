@@ -119,7 +119,8 @@ Immer ausgefüllt. Ein Gerät ohne eigene KI kann über einen Anbieter rechnen: 
 gibt, geht dann an ihn. Darf das sein? Die erste Zeile heißt „- Antwort: ja“, „- Antwort: nein“ oder
 „- Antwort: kein KI-Schritt“. Darunter: was hinausginge, Personenbezogenes benannt, und wer es
 entschieden hat. Bei „nein“ füllt dort ein Mensch die Felder aus. „Kein KI-Schritt“ gilt, wenn Flows nur
-Werkzeuge rufen; den Schlusssatz schreibt auch dann der Anbieter, aus Angaben und Ergebnissen.
+Werkzeuge rufen: dann geht nichts an einen Anbieter, außer an einem älteren Gerät, dort schreibt er den
+Schlusssatz; `--check` sagt es. Die App hält sich an die Antwort, auch wenn das Gerät erst später wechselt.
 
 ## Wo ein Flow gebraucht wird
 
