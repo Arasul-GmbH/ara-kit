@@ -257,7 +257,7 @@ Das Backend, von außen nach innen:
 | `kern/stufen.mjs`, `kern/auswahl.mjs` | Die Stufen des Boards und die Liste, aus der beim Anlegen gewählt wird |
 | `kern/formular.json`, `kern/formular.mjs` | Die Felder des Formulars „Neu“, aus dem Plan, und was ein Wert darin sein darf |
 | `kern/weiter.mjs` | Was nach dem Ja einer Stufe kommt: eine weitere Stufe, die nur manchmal kommt, oder nichts |
-| `kern/ki.mjs` | Ob Inhalte dieser App an einen KI-Anbieter gehen dürfen, aus dem Plan. Womit das Gerät gerade rechnet, fragt die App es im Betrieb (`geraet.betriebsart()`): selbst, über einen Anbieter oder gar nicht. Ohne KI geht ein eingereichter Vorgang zurück in Arbeit, mit allem, was darin steht |
+| `kern/ki.mjs` | Ob Inhalte dieser App an einen KI-Anbieter gehen dürfen, aus dem Plan. Womit das Gerät gerade rechnet, fragt die App es im Betrieb (`geraet.betriebsart()`): selbst, über einen Anbieter oder gar nicht. Ohne KI läuft eine Freigabe trotzdem bis zum Ende. Nur ein Flow, der eine KI braucht, oder ein älteres Gerät bricht ab: dann geht der Vorgang zurück in Arbeit, mit allem, was darin steht |
 | `kern/sicht.mjs` | Wer welches Feld des Formulars sieht und einträgt, aus dem Plan; das Backend filtert danach |
 | `kern/datensatz.mjs` | Was an einem Datensatz erlaubt ist: welche Stufe aus dem Stand am Gerät folgt, wohin gezogen werden darf, was im Entwurf gesperrt ist, welche Anhänge angenommen werden |
 | `ablage/datensaetze.mjs` | Das SQL der Datensätze, Notizen und Anhänge |

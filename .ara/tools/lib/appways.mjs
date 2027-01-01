@@ -277,7 +277,7 @@ export function closingKey(contract) {
  * eingespielt wird, denn eine App, der ein Weg fehlt, sammelt danach Vorgänge,
  * die niemand sieht.
  */
-export function appArrangement(contract, { device = null, date = null } = {}) {
+export function appArrangement(contract, { device = null, date = null, kiFlows = null } = {}) {
   const missing = [];
   const umgebung = contract?.umgebung ?? null;
   const basis = envName(umgebung?.basis);
@@ -428,6 +428,9 @@ export function appArrangement(contract, { device = null, date = null } = {}) {
     // Nennt das Gerät seine Betriebsart? Der Stand selbst steht hier nicht: er kann sich ändern, und die App
     // fragt ihn im Betrieb. Sie weiß damit nur, ob eine fehlende Auskunft ein altes Gerät heißt oder eine Störung.
     ki_stand: Boolean(contract?.ki?.stand),
+    // Welche Flows des Pakets eine KI brauchen (`flowBrauchtKi` in lib/ki.mjs). Ohne KI läuft an einem Gerät,
+    // das `flows_ohne_ki` nennt, nur der Rest. `null`: niemand hat nachgesehen.
+    ki_flows: kiFlows,
     missing,
     unangeboten,
   };

@@ -76,8 +76,9 @@ with the way you saw it.
 
 **A device without local AI is not faulty.** It computes over a provider or not at all; its contract says
 so, on older versions `ai: provider` in the file. The status line names it, and that the service for language
-models stands still there is no finding and nothing to heal. If AI should be added, the administrator sets it
-up in the administration, page "KI-Zugang".
+models stands still there is no finding and nothing to heal. Approvals run there without AI, except on an
+older version: `app.mjs --check` says it per flow. If AI should be added, the administrator sets it up in the
+administration, page "KI-Zugang".
 
 ## What must be clear
 

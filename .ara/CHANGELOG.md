@@ -13,6 +13,16 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.116.0 (2027-01-01)
+
+Contract: up to 17
+
+- **Approvals also run on a server without any AI.** A leave request is submitted, decided and closed there like everywhere, and nobody waits when submitting. The device needs Arasul 0.12.2 for it; an older one behaves as before.
+- **A flow that needs AI still says at once what is missing**, and the case goes back into work. If a flow that needs none fails, the app no longer blames the AI.
+- **`--check` and `--deploy` name the flows**: which ones run to the end without AI and which ones start only with one. On an older device they add that an update helps.
+- **The closing sentence of a flow is written by the AI.** Without it the case shows what the steps returned, for instance who decided.
+- **Apps that already exist run on unchanged.** On a server without AI they wait at most one and a half seconds when submitting; the new template does away with that.
+
 ## 0.115.0 (2026-12-31)
 
 Contract: up to 17

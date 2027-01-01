@@ -33,7 +33,8 @@ Every point gets one of three results: **met**, **not met**, **not checked**. Th
 
 **If the device computes over a provider**, the same test holds, and the runsheet says which one it is. **If
 no AI is set up**, this point and the next fall away, with the reason "agreed without AI" instead of "not
-checked". What is checked then is that an app takes its fields by hand. Searching documents by their content
+checked". What is checked then is that an app takes its fields by hand and that an approval is decided to the end;
+on an older version, which names no `flows_ohne_ki` in its contract, approvals need AI. Searching documents by their content
 works only with AI on the device itself.
 
 ### 3. Documents are found

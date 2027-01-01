@@ -116,4 +116,7 @@ builds on a memory on the device builds on nothing.
 
 **What the device computes with** the contract says under `ki.stand`: itself, over a provider, or not at all.
 The app asks while running (`geraet.betriebsart()`), because the administrator can change it. Without AI
-every flow ends in an error, even one that only calls tools; the case goes back into work.
+a flow runs to the end if it only calls tools, an approval for instance; its result is then what the steps
+return, without a closing sentence. A flow without `schritte`, with a step to a role or with a document as
+output needs AI: its case goes back into work, and the app says why. If `ki.stand` does not name
+`flows_ohne_ki`, the device is older and stops every flow without AI. `--check` names the flows of both kinds.

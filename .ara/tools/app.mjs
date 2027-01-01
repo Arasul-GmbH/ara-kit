@@ -129,7 +129,7 @@ import { ROOT, adminSession, ensureDir, fail, helpOnly, now, parseArgs, readDevi
 import { stopInCloud } from "./lib/cloud.mjs";
 import { localized, t } from "./lib/i18n.mjs";
 import { call, reason } from "./lib/arasul.mjs";
-import { kiAnwenden, kiFindings, kiHints, kiSection } from "./lib/ki.mjs";
+import { kiAnwenden, kiFindings, kiHints, kiSection, kiStellen } from "./lib/ki.mjs";
 import { einmalWiederholen, liveKonflikt, netzSatz } from "./lib/fassung.mjs";
 import { connect, withContract } from "./lib/link.mjs";
 import { suggestSymbol, suggestSymbols, symbolFindings, symbolFits } from "./lib/symbole.mjs";
@@ -3434,7 +3434,7 @@ function arrangementPath(dir, manifest) {
  */
 function arrangementSection(dir, manifest) {
   if (!arrangementPath(dir, manifest)) return [];
-  const arrangement = appArrangement(contract, { device: place, date: today() });
+  const arrangement = appArrangement(contract, { device: place, date: today(), kiFlows: kiStellen(dir).mitKi });
   const lines = [
     "",
     t(`## What the app gets from ${place}`, `## Was die App von ${place} bekommt`),
@@ -3604,7 +3604,7 @@ async function packageHints(dir, manifest) {
  * was dieses Gerät der App nicht verspricht, Schemaangaben, die das Kit nicht kennt. Je eine Zeile.
  */
 async function shortHints(dir, manifest, result) {
-  const vereinbart = arrangementPath(dir, manifest) ? appArrangement(contract, { device: place, date: today() }) : null;
+  const vereinbart = arrangementPath(dir, manifest) ? appArrangement(contract, { device: place, date: today(), kiFlows: kiStellen(dir).mitKi }) : null;
   return [
     ...sichtbareErsatzfunde(dir, manifest).map((f) => t(`Umlauts: ${f.wo}: ${f.woerter.join(", ")}`, `Umlaute: ${f.wo}: ${f.woerter.join(", ")}`)),
     ...addressFindings(dir).map((b) => t(`Address: ${b.datei}:${b.zeile} „${b.wort}": ${b.text}`, `Anrede: ${b.datei}:${b.zeile} „${b.wort}": ${b.text}`)),
@@ -3633,7 +3633,7 @@ if (arg.check !== undefined) {
   const delivery = await deliveryFindings(dir, manifest, result);
   if (arg.json) {
     const arrangement = arrangementPath(dir, manifest)
-      ? appArrangement(contract, { device: place, date: today() })
+      ? appArrangement(contract, { device: place, date: today(), kiFlows: kiStellen(dir).mitKi })
       : null;
     console.log(JSON.stringify({ device: place, folder: dir, version, delivery, arrangement, search: searchHints(dir, manifest), ...result }, null, 2));
   } else if (!arg.verbose) {
@@ -3750,7 +3750,7 @@ if (arg.deploy !== undefined) {
   // anderen Namen nichts und hält das für „hier läuft kein Arasul“.
   const arrangementTarget = arrangementPath(dir, manifest);
   if (arrangementTarget) {
-    const arrangement = appArrangement(contract, { device: place, date: today() });
+    const arrangement = appArrangement(contract, { device: place, date: today(), kiFlows: kiStellen(dir).mitKi });
     writeFileSync(arrangementTarget, arrangementFile(arrangement));
     // Der Nachweis hat eben getragen (`proofBeforeDeploy`); die gefüllte Vereinbarung gehört zum
     // Ablauf des Kits, also nennt er danach die Prüfsumme des Pakets, wie es hinausgeht.
