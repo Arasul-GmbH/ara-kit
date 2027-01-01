@@ -119,7 +119,8 @@ Always filled. A device without its own AI can compute over a provider: what the
 then goes to them. May it? The first line reads "- Answer: ja", "- Answer: nein" or
 "- Answer: kein KI-Schritt" (yes, no, no AI step). Below it: what would go out, personal data named,
 and who decided. With "nein" a human fills in the fields there. "kein KI-Schritt" holds if flows only
-call tools; the provider still writes their closing sentence, from details and results.
+call tools: then nothing goes to a provider, except on an older device, where it writes the closing
+sentence; `--check` says so. The app keeps to the answer even if the device switches to a provider later.
 
 ## Where a flow is needed
 

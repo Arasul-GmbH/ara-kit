@@ -159,12 +159,13 @@ bekommt beim ersten Mal einen Satz.
    im Kopf der Flow-Datei; der Plan listet Flow, Aufgabe, Vorschlag und Grund unter `Modelle je Flow`. Wie lange eine
    Anfrage wartet, wenn viele zugleich fragen, sagt `--contract` unter `last`: sag es in Sekunden.
    **Arbeitet irgendwo ein Modell, frag, ob die Inhalte an einen Anbieter gehen dürfen**, auch wenn das Gerät
-   heute selbst rechnet: die App kann umziehen. „Rechnet Ihr Gerät einmal über einen Anbieter, geht der ganze
+   heute selbst rechnet: das kann sich ändern. „Rechnet Ihr Gerät einmal über einen Anbieter, geht der ganze
    Beleg dorthin, mit Namen und Beträgen. Darf das sein?“ Optionen: *Nein, dann füllt dort ein Mensch die
    Felder aus (Vorgabe)*; *Ja, bei dieser App*. Die Antwort kommt in den Plan unter `KI über einen Anbieter`;
-   `--plan-aktiv` schreibt sie in die App, und ohne ein Ja hält das Einspielen an einem Gerät mit Anbieter an.
-   Es hält auch an, wenn im Plan `kein KI-Schritt` steht und ein Flow oder eine Route eine KI braucht.
-   Sag dazu: den Schlusssatz schreibt der Anbieter auch bei reinen Freigaben.
+   `--plan-aktiv` schreibt sie in die App. Arbeitet irgendwo ein Modell, hält das Einspielen an einem Gerät mit
+   Anbieter ohne ein Ja an, auch wenn im Plan `kein KI-Schritt` steht. Wechselt das Gerät erst später, startet
+   die App keinen solchen Flow: der Vorgang bleibt in Arbeit und sagt, warum. Freigaben ohne KI schicken einem
+   Anbieter nichts; an einem älteren Gerät schon, dann sagt es `--check`.
 
 **„Genug" lässt die drei Fragen oben nicht fallen.** Was offen bleibt, wird zur sicheren Vorgabe und laut
 gesagt: Admin und Mitarbeiter, nichts geht hinaus, auch nicht an einen KI-Anbieter, der Vorschlag aus dem Kopf des Flows.
