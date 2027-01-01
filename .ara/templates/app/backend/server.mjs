@@ -72,6 +72,7 @@ import { FELDLISTEN } from "./kern/feldlisten.mjs";
 import { STUFEN, jeStufe } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
 import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
+import { istEilig } from "./kern/eilfall.mjs";
 import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, ERSTER_FLOW, FRIST, KLAEREN_AN, KLAERUNG, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
 import { SICHT, alleAktenKonten, feldSicht } from "./kern/sicht.mjs";
@@ -156,39 +157,21 @@ const angabenVon = async (vorgang) => (await datensatzAblage(db).eines(vorgang.i
 /** Die eingeschränkten Felder, auf die sich die Begründung einer Stufe bezieht: die der Stufe und die, die ihr Text nennt (K37). */
 const geheimeFelder = async (flow, text = "", vorgang = null) =>
   [...new Set([...BEZUG.felderDerStufe(flow), ...(text && vorgang ? erwaehnteFelder(text, { felder: FORMULAR.felder, sicht: SICHT, angaben: await angabenVon(vorgang) }) : [])])].map(bezeichnungVon);
-const weiterNachJa = async ({ vorgang, nach, ausgang = null }) => weiter({ vorgang, nach, ausgang, angaben: await angabenVon(vorgang) });
-// Ein eiliger Fall („bei Notfall sofort“, EILIG in kern/weiter.mjs): eine Angabe des Formulars trägt das Wort,
-// als Wert einer Auswahl („Notfall“) oder als Ja an einem Feld, das so heißt.
-// Ein Ja/Nein-Feld steht als "ja" in den Angaben, und Feldnamen sind ASCII: ein Wort mit Umlaut trifft so auch seinen Feldnamen (Fremdtest 13 nach K34).
-const alsKennung = (text) => String(text).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-// Das Wort des Blattes steht oft in der Mehrzahl oder gebeugt („bei Hygienebereichen“), das Feld in der Grundform
-// („hygienebereich“): beide treffen sich, wenn das eine mit dem anderen beginnt und nur eine Endung fehlt (Fremdtest 14 nach K36).
-const gleichesWort = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)) && Math.abs(a.length - b.length) <= 3);
-const trifft = (feld, kennung) => feld.includes(kennung) || gleichesWort(feld, kennung);
-// „Auto fährt nicht mehr“ trifft auch ein Feld, das dasselbe ohne Verneinung fragt („Auto fährt noch“): dort ist das Nein der
-// eilige Fall, nicht das Ja (Fremdtest 15 nach K38: ein Auto, das noch fuhr, bekam die Frist von einem, das liegen blieb).
-const verneint = (k) => /(?:^|_)(?:nicht|kein\w*|not|no)(?:_|$)/.test(k);
-const ohneVerneinung = (k) => k.split("_").filter((w) => w && !/^(?:nicht|kein\w*|mehr|noch|not|no|longer|still)$/.test(w)).join("_");
-const istJa = (wert) => wert === true || (typeof wert === "string" && /^(ja|yes|true)$/i.test(wert.trim()));
-const istNein = (wert) => wert === false || (typeof wert === "string" && /^(nein|no|false)$/i.test(wert.trim()));
-const eilFall = async (vorgang, wort) => {
-  const kennung = alsKennung(wort);
-  const kern = ohneVerneinung(kennung);
-  const angaben = Object.entries(await angabenVon(vorgang));
-  // Gibt es ein Feld für das Merkmal selbst („Hygienebereich: ja/nein“), entscheidet seine Antwort; ein Text, der zufällig so
-  // heißt („Bereich: Hygienebereich“), zählt nur ohne ein solches Feld (Fremdtest 14 nach K38, Runde 3: „Hygienebereich: nein“
-  // und der Bereich hieß so, und der Fall wurde eilig).
-  const antworten = angaben.flatMap(([feld, wert]) => {
-    if (wert === undefined || wert === null || wert === "") return [];
-    const name = alsKennung(feld);
-    if (trifft(name, kennung)) return [istJa(wert)];
-    // Dasselbe Merkmal, die Aussage umgekehrt: dann gilt das Nein.
-    if (kern && kern !== kennung && ohneVerneinung(name) === kern && verneint(name) !== verneint(kennung)) return [istNein(wert)];
-    return [];
-  });
-  if (antworten.length) return antworten.some(Boolean);
-  return angaben.some(([, wert]) => typeof wert === "string" && gleichesWort(alsKennung(wert), kennung));
+/** Welche Stufen mit diesen Angaben noch kämen, an jeder Stelle und jedem Ausgang: woran `speichern` eine Änderung misst, die eine Stufe fernhielte. */
+const stufenBei = async (vorgang, angaben) => {
+  const stellen = [null, ERSTER_FLOW, ...Object.keys(geraete), ...Object.keys(AUSGAENGE ?? {})];
+  const aus = [];
+  for (const nach of new Set(stellen.filter((x) => x !== undefined))) {
+    for (const ausgang of [null, ...Object.keys(AUSGAENGE?.[nach] ?? {})]) {
+      const stufe = await weiter({ vorgang, nach, ausgang, angaben });
+      if (stufe) aus.push(`${nach ?? ""}:${ausgang ?? ""}>${stufe}`);
+    }
+  }
+  return aus;
 };
+const weiterNachJa = async ({ vorgang, nach, ausgang = null }) => weiter({ vorgang, nach, ausgang, angaben: await angabenVon(vorgang) });
+// Ein eiliger Fall („bei Notfall sofort“, EILIG in kern/weiter.mjs): welches Feld darüber entscheidet, sagt das Formular (kern/eilfall.mjs).
+const eilFall = async (vorgang, wort) => istEilig(wort, { felder: FORMULAR.felder, angaben: await angabenVon(vorgang) });
 const pflichtfelderDa = async (vorgang) => FORMULAR.vollstaendig((await datensatzAblage(db).eines(vorgang.id)) ?? {}, await datensatzAblage(db).anhaenge(vorgang.id));
 // Welche Werte noch fehlen, bevor `weiter` an dieser Stelle entscheiden kann (WARTET_AUF in kern/weiter.mjs), mit ihrer Bezeichnung.
 const wartetAufAngaben = async (vorgang, nach) => {
@@ -233,7 +216,7 @@ const vorgangsKern = kern({
 // Freigabe ziehen heißt einreichen, über den Kern der Vorgänge. `sicht` gibt die Vorgänge, die der
 // Fragende sieht; die Vorlage sieht alle, ein Muster mit eigener Sicht setzt sie hier ein.
 const datensaetze = datensatzWege({
-  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: BOARD, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id), klaerungsFlows: Object.values(KLAERUNG ?? {}), wartetAuf: Object.values(WARTET_AUF ?? {}).flat(), ausgaenge: AUSGAENGE, bezug: BEZUG, eingeschraenkt: SICHT }),
+  kern: datensatzKern({ ablage: datensatzAblage(db), stufen: BOARD, auswahl: AUSWAHL, formular: FORMULAR, melden, nachgetragen: (vorgang) => vorgangsKern.nachgetragen(vorgang.id), klaerungsFlows: Object.values(KLAERUNG ?? {}), wartetAuf: Object.values(WARTET_AUF ?? {}).flat(), ausgaenge: AUSGAENGE, bezug: BEZUG, eingeschraenkt: SICHT, stufenBei }),
   sicht: () => vorgangsAblage(db),
   einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),
   von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,

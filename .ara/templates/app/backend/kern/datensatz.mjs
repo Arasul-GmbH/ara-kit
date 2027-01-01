@@ -79,7 +79,7 @@ export function positionenLesen(roh) {
 /** Ohne Formular (eine App von vor 0.104.0): keine Angaben, und vollständig ist jeder Vorgang. */
 const OHNE_FORMULAR = { titel: "Neuer Vorgang", felder: [], angabenLesen: () => ({ angaben: {} }), vollstaendig: () => true };
 
-export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {}, klaerungsFlows = [], wartetAuf = null, ausgaenge = {}, sicht = null, bezug = null, eingeschraenkt = {} }) {
+export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {}, klaerungsFlows = [], wartetAuf = null, ausgaenge = {}, sicht = null, bezug = null, eingeschraenkt = {}, stufenBei = null }) {
   const ablauf = stufen.ablauf;
   const freigabeIndex = ablauf.findIndex((stufe) => stufe.freigabe);
   const freigabe = ablauf[freigabeIndex];
@@ -464,6 +464,19 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
           return { status: 409, datensatz: null, fehler: `${tiefer.map(bezeichnungVon).join(", ")} lässt sich berichtigen, solange entschieden wird, aber nicht nach unten: ein kleinerer Betrag hielte eine spätere Stufe fern. Ist er zu hoch, entscheidet die spätere Stufe mit; ein kleinerer Betrag geht über ein Nein und die Klärung.` };
         }
       }
+      // Jede andere Berichtigung, solange entschieden wird, darf ebenso keine spätere Stufe fernhalten: ein Ja/Nein („betrifft das
+      // Dach“), eine Auswahl, oder ein Betrag, dessen Stufe unter einer Schwelle kommt und der nach oben ginge. Gefragt wird die
+      // Regel der App selbst (`stufenBei`): welche Stufen kämen mit den alten Angaben, welche mit den neuen.
+      if (nachtrag && vorgang.status === "wartet" && typeof stufenBei === "function") {
+        const neue = { ...(da.angaben ?? {}), ...(formular.angabenLesen(rumpf.angaben).angaben ?? {}) };
+        for (const name of Object.keys(rumpf.angaben)) if (leerWert(rumpf.angaben[name])) delete neue[name];
+        const vorher = await stufenBei(vorgang, da.angaben ?? {});
+        const nachher = new Set(await stufenBei(vorgang, neue));
+        if (vorher.some((stufe) => !nachher.has(stufe))) {
+          const welche = Object.keys(rumpf.angaben).filter((name) => JSON.stringify(neue[name] ?? null) !== JSON.stringify(da.angaben?.[name] ?? null));
+          return { status: 409, datensatz: null, fehler: `${welche.map(bezeichnungVon).join(", ")} bleibt, solange entschieden wird: mit dieser Änderung käme eine spätere Stufe nicht mehr, die jetzt vorgesehen ist.` };
+        }
+      }
       // Ein Betrag nach der Freigabe liegt nicht über dem, worüber entschieden wurde (`hoechstens`).
       if (nachtrag && vorgang.status === "genehmigt") {
         const grenze = hoechstens(da, vorgang);
@@ -479,6 +492,16 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       // Nach einer Klärung (in Arbeit, mit dem Flow, dessen Ja davor stand) ist es der Wert, um den es ging: er darf sich ändern
       // („eine kleinere Gutschrift“, Fremdtest 9 nach PR 141).
       const ausKlaerung = vorgang.status === "in arbeit" && Boolean(vorgang.flow);
+      // Was die Stufe davor genehmigt hat, sind auch Auswahl und Positionen, nicht nur die Angaben.
+      if (ausKlaerung && fruehesJaBleibt(vorgang)) {
+        const anders = [
+          ["auswahl" in rumpf && (rumpf.auswahl || null) !== (da.auswahl ?? null), auswahl.titel],
+          ["positionen" in rumpf && JSON.stringify(positionenLesen(rumpf.positionen).positionen ?? null) !== JSON.stringify(da.positionen ?? []), "Die Positionen"],
+        ].filter(([ja]) => ja);
+        if (anders.length) {
+          return { status: 409, datensatz: null, fehler: `${anders.map(([, name]) => name).join(", ")}: das bleibt, worüber entschieden wurde. Die Stufe davor hat den Fall so genehmigt, und ihr Ja gilt neu eingereicht weiter. Ist der Fall selbst ein anderer, legen Sie ihn neu an.` };
+        }
+      }
       if (ausKlaerung && rumpf.angaben && typeof rumpf.angaben === "object") {
         // Verglichen wird der gelesene Wert („800,00“ ist 80000 Cent): wer dasselbe noch einmal schickt, ändert nichts.
         const gelesen = formular.angabenLesen(rumpf.angaben).angaben ?? {};

@@ -21,7 +21,91 @@
  * Schadenswert ging in der Klärung von 800 auf 100 Euro, und die Zustimmung kam nicht mehr). `bedingungsFelder` nennt sie.
  */
 
-const FELD = /angaben\.([A-Za-z0-9_]+)/g;
+const FELD = /\bangaben\s*(?:\?\.|\.)\s*([A-Za-z0-9_]+)|\bangaben\s*(?:\?\.)?\s*\[\s*["'`]([A-Za-z0-9_]+)["'`]\s*\]/g;
+const felderIn = (text) => [...String(text).matchAll(FELD)].map((m) => m[1] ?? m[2]);
+
+/** Der Code ohne Kommentare; was in Anführungszeichen steht, bleibt, wie es ist. */
+const ohneKommentare = (text) => String(text ?? "").replace(/("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (_, wort) => wort ?? " ");
+
+/** Die Stelle der schließenden Klammer zu der öffnenden an `ab`. */
+function klammerZu(text, ab) {
+  let tiefe = 0;
+  for (let i = ab; i < text.length; i += 1) {
+    const c = text[i];
+    if (c === '"' || c === "'" || c === "`") {
+      for (i += 1; i < text.length && text[i] !== c; i += 1) if (text[i] === "\\") i += 1;
+    } else if ("([{".includes(c)) tiefe += 1;
+    else if (")]}".includes(c) && --tiefe === 0) return i;
+  }
+  return text.length - 1;
+}
+
+/**
+ * Die Bedingungen in `weiter` (kern/weiter.mjs), auch von Hand geschriebene: je `return "<flow>"` der Flow, nach welchem Flow
+ * und an welchem Ausgang er kommt, und die Felder, die seine Bedingung liest, auch über mehrere Zeilen, verschachtelt, oder über
+ * eine Zwischengröße (`const betrag = angaben.kleinere ?? angaben.betrag`). Zurück kommt `[{ flow, nach, ausgang, felder }]`;
+ * `nach` ist `null` beim Einreichen und `undefined`, wenn der Code es nicht wörtlich sagt.
+ *
+ * Bis K38 las die App je Zeile: eine Bedingung über zwei Zeilen hatte keine Felder, und ihr Betrag ließ sich senken.
+ */
+export function bedingungenLesen(weiter) {
+  const text = ohneKommentare(weiter);
+  // Zwischengrößen: welches Feld steckt in welchem Namen, auch über zwei Schritte.
+  const namen = new Map();
+  for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;]+);/g)) namen.set(m[1], m[2]);
+  for (const m of text.matchAll(/\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*angaben\b/g)) {
+    for (const teil of m[1].split(",")) {
+      const [, feld, als] = teil.match(/^\s*([\w$]+)\s*(?::\s*([\w$]+))?/) ?? [];
+      if (feld) namen.set(als ?? feld, `angaben.${feld}`);
+    }
+  }
+  const gelesen = (ausdruck, schon = new Set()) => {
+    const felder = new Set(felderIn(ausdruck));
+    for (const [name, wert] of namen) {
+      if (schon.has(name) || !new RegExp(`(?<![\\w$.])${name.replace(/\$/g, "\\$")}(?![\\w$])`).test(ausdruck)) continue;
+      for (const f of gelesen(wert, new Set([...schon, name]))) felder.add(f);
+    }
+    return [...felder];
+  };
+  const aus = [];
+  const bloecke = [];
+  let gleich = [];
+  const marke = /\bif\s*\(|\belse\b|\breturn\b|[{}]|;/g;
+  let davor = "";
+  for (let m = marke.exec(text); m; m = marke.exec(text)) {
+    if (m[0].startsWith("if")) {
+      const auf = m.index + m[0].length - 1;
+      const zu = klammerZu(text, auf);
+      davor = text.slice(auf + 1, zu);
+      gleich.push(davor);
+      marke.lastIndex = zu + 1;
+    } else if (m[0] === "else") {
+      // Der andere Zweig hängt an denselben Feldern.
+      gleich.push(davor.replace(/\b(?:nach|ausgang)\b/g, "_"));
+    } else if (m[0] === "{") {
+      bloecke.push(gleich);
+      gleich = [];
+    } else if (m[0] === "}") {
+      davor = (bloecke.pop() ?? []).at(-1) ?? davor;
+      gleich = [];
+    } else if (m[0] === ";") gleich = [];
+    else {
+      const ende = text.indexOf(";", m.index) < 0 ? text.length : text.indexOf(";", m.index);
+      const wert = text.slice(m.index + 6, ende);
+      const bedingung = [...bloecke.flat(), ...gleich, wert].join(" && ");
+      for (const f of wert.matchAll(/["'`]([a-z0-9_]+)["'`]/g)) {
+        // Ein Wort, mit dem der Ausdruck nur vergleicht (`ausgang === "labor" ? …`), ist kein Flow.
+        if (/[=!]=\s*$/.test(wert.slice(0, f.index))) continue;
+        const nach = /\bnach\s*===?\s*(?:["'`]([a-z0-9_]+)["'`]|(null))/.exec(bedingung);
+        const ausgang = /\bausgang\s*===?\s*["'`]([a-z0-9_]+)["'`]/.exec(bedingung);
+        aus.push({ flow: f[1], nach: nach ? nach[1] ?? null : undefined, ausgang: ausgang?.[1] ?? null, felder: gelesen(bedingung) });
+      }
+      gleich = [];
+      marke.lastIndex = ende + 1;
+    }
+  }
+  return aus;
+}
 
 export function stufenBezug({ weiter = null, wartetAuf = {}, beiNein = {}, felder = [], sicht = {}, eilig = {}, klaerung = {} } = {}) {
   const eingeschraenkt = new Set(Object.keys(sicht ?? {}));
@@ -34,14 +118,13 @@ export function stufenBezug({ weiter = null, wartetAuf = {}, beiNein = {}, felde
       je.get(flow).add(name);
     }
   };
-  // Je Zeile eine Bedingung: was sie liest, ist der Grund der Stufe, die sie zurückgibt.
-  for (const zeile of String(weiter ?? "").split("\n")) {
-    const m = /\breturn\s+"([a-z0-9_]+)"/.exec(zeile);
-    if (!m || !/\bif\s*\(/.test(zeile)) continue;
-    const gelesen = [...zeile.matchAll(FELD)].map((x) => x[1]);
+  // Was eine Bedingung liest, ist der Grund der Stufe, die sie zurückgibt.
+  for (const { flow, felder: gelesen } of bedingungenLesen(weiter)) {
     for (const name of gelesen) bedingung.add(name);
-    dazu(m[1], gelesen);
+    dazu(flow, gelesen);
   }
+  // Was `weiter` sonst liest, bleibt ebenso stehen, auch wenn der Code es keiner Stufe zuordnet.
+  for (const name of felderIn(ohneKommentare(weiter))) bedingung.add(name);
   for (const [stelle, namen] of Object.entries(wartetAuf ?? {})) {
     const flow = String(stelle).split(":")[0];
     for (const name of namen ?? []) bedingung.add(name);

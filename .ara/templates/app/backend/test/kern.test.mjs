@@ -1520,3 +1520,62 @@ test("mit KI wartet derselbe Vorgang wie bisher, lokal und über einen Anbieter"
     }, { anbieter });
   }
 });
+
+test("K38: solange die erste Stufe entscheidet, hält keine Berichtigung eine spätere Stufe fern, auch kein Ja/Nein und keine Schwelle nach unten", async () => {
+  // Gefragt wird die Regel der App (`stufenBei`), nicht nur, ob ein Betrag kleiner wird.
+  const felder = [
+    { name: "dach", bezeichnung: "Dach betroffen", typ: "janein" },
+    { name: "bestand", bezeichnung: "Bestand", typ: "zahl" },
+  ];
+  const formular = { titel: "Neu", felder, angabenLesen: (a) => ({ angaben: { ...a } }), vollstaendig: () => true };
+  const zeilen = new Map([[1, { vorgang: 1, stufe: "freigabe", positionen: [], angaben: { dach: "ja", bestand: 5 } }]]);
+  const ablage = { alle: async () => [...zeilen.values()], eines: async (id) => zeilen.get(id) ?? null, schreiben: async (d) => (zeilen.set(d.vorgang, { ...d }), d), zaehlen: async () => new Map() };
+  const stufenBei = async (_, a) => [...(a.dach === "ja" ? ["beirat"] : []), ...(typeof a.bestand === "number" && a.bestand < 10 ? ["einkauf"] : [])];
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular, wartetAuf: [], bezug: { bedingungsFelder: ["dach", "bestand"], felderDerStufe: () => [] }, stufenBei });
+  const wartet = { id: 1, status: "wartet", flow: "freigabe" };
+  for (const angaben of [{ dach: "nein" }, { dach: "" }, { bestand: 50 }]) {
+    const antwort = await kern.speichern(wartet, { angaben });
+    assert.equal(antwort.status, 409, JSON.stringify(angaben));
+    assert.match(antwort.fehler, /spätere Stufe/);
+  }
+  assert.equal((await kern.speichern(wartet, { angaben: { bestand: 7 } })).status, 200, "eine Berichtigung, nach der dieselben Stufen kommen, geht");
+});
+
+test("K38: in der Klärung nach dem Nein einer späteren Stufe bleiben Titel und Text, solange das Ja davor gilt", async () => {
+  for (const [klaerenAn, geht] of [[{ freigabe_inhaber: "weiter" }, false], [{}, false]]) {
+    const w = mitWeiche();
+    w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
+    w.ablage.aendern = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), ...f }), w.ablage.zeilen.get(id));
+    const kern = vorgaenge({ ablage: w.ablage, geraet: w.anschluss("freigabe"), geraete: { freigabe_inhaber: w.anschluss("freigabe_inhaber") }, name: "Probe", ...WEICHE, beiNein: { freigabe_inhaber: "klaeren" }, klaerenAn });
+    await kern.anlegen({ titel: "Krone 36", text: "passt nicht", von: "anna" });
+    assert.equal((await kern.aendern(1, { titel: "Krone 37" })).status, 200, "im Entwurf geht es");
+    await kern.einreichen(1);
+    w.stand.set("1", "genehmigt");
+    w.ausgang.set("1", "labor");
+    await kern.auflisten();
+    w.stand.set("2", "abgelehnt");
+    await kern.auflisten();
+    assert.equal(w.ablage.zeilen.get(1).status, "in arbeit");
+    assert.equal((await kern.aendern(1, { titel: "eine andere Krone" })).status, geht ? 200 : 409);
+    assert.equal((await kern.aendern(1, { titel: "Krone 37", text: "passt nicht" })).status, 200, "dasselbe noch einmal ist keine Änderung");
+  }
+});
+
+test("K38: entscheidet ein nicht genanntes Konto und gibt der Plan den KI-Anbieter nicht frei, geht der Fall mit allen Angaben zurück in Arbeit", async () => {
+  const w = mitWeiche();
+  w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
+  const geraet = w.anschluss("freigabe");
+  let gesperrt = false;
+  const starten = geraet.flowStarten;
+  geraet.flowStarten = async (...a) => (gesperrt ? { lauf: null, gesperrt: true, fehler: "Der Anbieter ist nicht freigegeben." } : starten(...a));
+  const kern = vorgaenge({ ablage: w.ablage, geraet, name: "Probe", entscheider: { freigabe: { konten: ["nowak"] } }, namen: { freigabe: "Prüfung" } });
+  await kern.anlegen({ titel: "Flur", text: "", von: "brandt" });
+  await kern.einreichen(1);
+  gesperrt = true;
+  w.stand.set("1", "genehmigt"); // entschieden von brueckner, die der Plan nicht nennt
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "in arbeit");
+  assert.match(v.hinweis, /zählt nicht.*Anbieter ist nicht freigegeben/);
+  gesperrt = false;
+  assert.equal((await kern.einreichen(1)).vorgang.status, "wartet", "danach lässt er sich neu einreichen");
+});

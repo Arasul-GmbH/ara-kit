@@ -212,6 +212,14 @@ export function vorgaenge({
    */
   const imKlaerungsZwilling = (vorgang) => Boolean(vorgang?.flow) && Object.values(klaerung).includes(vorgang.flow);
 
+  /** Steht ein Vorgang in Arbeit nach dem Nein einer späteren Stufe, und das Ja davor gilt neu eingereicht weiter? */
+  async function jaDavorGilt(vorgang) {
+    const f = vorgang?.flow;
+    if (!f || vorgang.status !== IN_ARBEIT || Object.values(klaerung).includes(f)) return false;
+    if (f.startsWith("weiter:")) return f.length > "weiter:".length;
+    return (await stufeDavor(vorgang, f)) !== null;
+  }
+
   /** Vorgänge, für die gerade die nächste Stufe angefordert wird: zwei Abfragen starten sie nicht doppelt. */
   const unterwegs = new Set();
 
@@ -413,7 +421,8 @@ export function vorgaenge({
       if (typeof ablage.weiterLaufen === "function" && !unterwegs.has(vorgang.id)) {
         unterwegs.add(vorgang.id);
         try {
-          const { lauf, flow: gestartet } = await starten(vorgang, stufe, { ausKlaerung: imKlaerungsZwilling(vorgang) });
+          const { lauf, fehler, gesperrt, flow: gestartet } = await starten(vorgang, stufe, { ausKlaerung: imKlaerungsZwilling(vorgang) });
+          if (gesperrt && typeof ablage.zurueckInArbeit === "function") return await gesperrtZurueck(vorgang, stufe, `${satz}.`, fehler);
           if (lauf !== null) {
             const neu = await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? stufe });
             return await ablage.fortschreiben(vorgang.id, { ...neu, hinweis: `${satz}; die Stufe ist neu angefragt.` });
@@ -833,6 +842,11 @@ export function vorgaenge({
       if (!vorgang) return { status: 404, vorgang: null, fehler: `Vorgang ${id} gibt es nicht.` };
       if (!darfAendern(vorgang)) {
         return { status: 409, vorgang, fehler: `Vorgang ${id} ist eingereicht und ändert sich nicht mehr.` };
+      }
+      // In der Klärung nach dem Nein einer späteren Stufe gilt das Ja davor weiter: Titel und Text bleiben, worüber sie entschied,
+      // wie die Angaben (`fruehesJaBleibt` in kern/datensatz.mjs; Fremdtest 14 nach K38, Runde 3: über Muster 7 ging es).
+      if (await jaDavorGilt(vorgang) && ((titel && titel !== vorgang.titel) || (text && text !== vorgang.text))) {
+        return { status: 409, vorgang, fehler: `Vorgang ${id} ist in der Klärung, und was davor genehmigt wurde, gilt weiter: Titel und Text bleiben. Ist der Fall selbst ein anderer, legen Sie ihn neu an.` };
       }
       const neu = await ablage.aendern(id, { titel: titel || vorgang.titel, text: text || vorgang.text });
       return neu ? { status: 200, vorgang: neu, fehler: null } : { status: 409, vorgang, fehler: `Vorgang ${id} wurde gerade eingereicht.` };

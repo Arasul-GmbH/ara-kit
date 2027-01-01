@@ -17,6 +17,7 @@
  *   node .ara/tools/app.mjs --app beispiel --add-pattern clients,receipts [--akte "das Haus, die Häuser"]   wire patterns in
  *   node .ara/tools/app.mjs --app beispiel --akte "<der Fall, die Fälle>"   the house's word in pattern 7
  *   node .ara/tools/app.mjs --app beispiel --formular          write the form "Neu" again from the active plan
+ *   node .ara/tools/app.mjs --app beispiel --formular --bedingung <flow>=<field>   the same, and the field a stage's threshold means when several fit
  *   node .ara/tools/app.mjs --app beispiel --auswahl "Kunde: A; B"   the selection list of the form; --auswahl ohne empties it
  *   node .ara/tools/app.mjs --app beispiel --symbole [--prozess <sheet>]   pictures that fit; set one with --symbol <name>
  *   node .ara/tools/app.mjs --app beispiel --connections [--prozess <sheet>]   which services from outside the app uses
@@ -218,7 +219,7 @@ import { appSicht, appStaende, SICHT_DATEI, SICHT_KOPF, sichtAbweichungen, sicht
 import { appFormular, AUSWAHL_DATEI, auswahlIstBeispiel, auswahlSchreiben, formularAbweichungen, formularAusPlan, formularSchreiben, FORMULAR_DATEI, parseAuswahl } from "./lib/formular.mjs";
 import { beiNeinArt, checkSheet, deriveApp, findSheet, firstClause, onlyWhen, parseSheet, planSections, putSection, sheetDecisions, sheetServices, symbolWords } from "./lib/process.mjs";
 import { entscheiderFunde, flowDerStufeIn, kontenInPlan, kontenZuordnen, planEntscheider } from "./lib/entscheider.mjs";
-import { bedingungenSchreiben, bedingungImCode, bedingungPlanen, schwelleLesen } from "./lib/bedingung.mjs";
+import { bedingungenSchreiben, bedingungFunde, bedingungImCode, bedingungPlanen, eilFunde, schwelleLesen } from "./lib/bedingung.mjs";
 import { abortable, classFromFile, classify, fault, step } from "./lib/telemetry.mjs";
 
 helpOnly(import.meta.url);
@@ -1465,7 +1466,7 @@ function kontenAnwenden(app, planText) {
  * Das Formular „Neu“ aus dem aktiven Plan in die App schreiben (`backend/kern/formular.json`), und
  * sagen, was geschah. Eine App ohne die Datei (von vor 0.104.0) bekommt nur einen Hinweis.
  */
-function formularAusDemPlan(app, file, formular) {
+function formularAusDemPlan(app, file, formular, planText = "") {
   if (!formular) return [];
   if (!formular.felder) {
     return [t(`The plan names no fields under "Fields per form": the form "Neu" stays the scaffold's (title, selection, positions, due date).`, `Der Plan nennt unter „Felder je Formular“ keine Felder: das Formular „Neu“ bleibt das der Vorlage (Titel, Auswahl, Positionen, Fällig).`)];
@@ -1482,7 +1483,7 @@ function formularAusDemPlan(app, file, formular) {
     ...(ohneListe
       ? [t(`The scaffold's sample companies are gone from ${AUSWAHL_DATEI}: the plan names no list for the field "auswahl" of the scaffold (choice fields of the form keep their values).`, `Die Beispielfirmen der Vorlage sind aus ${AUSWAHL_DATEI} entfernt: der Plan nennt keine Liste für das Feld „auswahl“ der Vorlage (Auswahlfelder des Formulars behalten ihre Werte).`)]
       : []),
-    ...bedingungenAusFormular(app, formular.felder),
+    ...bedingungenAusFormular(app, formular.felder, planText).map((zeile) => zeile.replace(/<app>/g, app.name)),
   ];
 }
 
@@ -1882,7 +1883,7 @@ function formularZeilen(formular) {
  * (`lib/bedingung.mjs`), sobald das Formular steht: die Zeile in `backend/kern/weiter.mjs` und ihr
  * Test. Bis 0.104.0 hielt `--build` an, bis jemand sie schrieb (Fremdtests 6 und 7 nach PR 141).
  */
-function bedingungenAusFormular(app, felder) {
+function bedingungenAusFormular(app, felder, planText = "") {
   const flowsDir = join(app.dir, "flows");
   if (!existsSync(flowsDir)) return [];
   const flows = Object.fromEntries(
@@ -1890,7 +1891,11 @@ function bedingungenAusFormular(app, felder) {
       .filter((f) => f.endsWith(".md"))
       .map((f) => [f.replace(/\.md$/, ""), readFileSync(join(flowsDir, f), "utf8")])
   );
-  const ergebnis = bedingungenSchreiben({ backendDir: join(app.dir, "backend"), flows, felder });
+  // Was erst hinter der Entscheidung eingetragen wird („Erst wenn eingetragen“ an einer Spalte), ist bei gleich guten Feldern nicht das der Bedingung.
+  const staende = planText ? staendeAusPlan(planText, { felder }).staende : null;
+  const spaet = (staende?.ablauf ?? []).flatMap((s) => s.erstWenn ?? []);
+  const wahl = bedingungWahl(flows, felder);
+  const ergebnis = bedingungenSchreiben({ backendDir: join(app.dir, "backend"), flows, felder, spaet, wahl });
   return ergebnis.flatMap((e) => {
     if (e.geschrieben) {
       return [
@@ -1903,6 +1908,33 @@ function bedingungenAusFormular(app, felder) {
     if (e.fehlt) return [t(`Condition of ${e.flow} not written by the kit: ${e.fehlt}`, `Bedingung von ${e.flow} nicht vom Kit geschrieben: ${e.fehlt}`)];
     return [];
   });
+}
+
+/**
+ * `--formular --bedingung <flow>=<feld>`: welches Feld die Schwelle einer Stufe meint, wenn mehrere passen. Das Kit schreibt dann
+ * Zeile, Warten und Test selbst; von Hand fehlte leicht das Warten, und die Stufe ließ sich umgehen (Fremdtest 14 nach K38).
+ */
+function bedingungWahl(flows, felder) {
+  const roh = str(arg.bedingung);
+  if (!roh) return {};
+  const wahl = {};
+  for (const teil of roh.split(/[|,]/).map((x) => x.trim()).filter(Boolean)) {
+    const [, flow, feld] = teil.match(/^([a-z0-9_]+)\s*=\s*([a-z0-9_]+)$/) ?? [];
+    if (!flow || !flows[flow]) fail(t(`--bedingung: "${teil}" is not "<flow>=<field>" with a flow of this app: ${Object.keys(flows).join(", ")}.`, `--bedingung: „${teil}“ ist nicht "<flow>=<feld>" mit einem Flow dieser App: ${Object.keys(flows).join(", ")}.`));
+    const schwelle = schwelleLesen(flows[flow].match(/^# Bedingung: (.+)$/m)?.[1] ?? "");
+    const typ = schwelle ? (schwelle.euro ? "betrag" : "zahl") : null;
+    const passend = felder.filter((f) => f.typ === typ && !f.nachNein);
+    if (!passend.some((f) => f.name === feld)) {
+      fail(
+        t(
+          `--bedingung: "${feld}" cannot carry the threshold of ${flow}. ${passend.length ? `Fitting: ${passend.map((f) => f.name).join(", ")}.` : "The flow names no threshold the kit can read, or the form has no fitting field."}`,
+          `--bedingung: „${feld}“ kann die Schwelle von ${flow} nicht tragen. ${passend.length ? `Es passen: ${passend.map((f) => f.name).join(", ")}.` : "Der Flow nennt keine Schwelle, die das Kit lesen kann, oder das Formular hat kein passendes Feld."}`
+        )
+      );
+    }
+    wahl[flow] = feld;
+  }
+  return wahl;
 }
 
 function shiftPlan(app, file, to) {
@@ -1977,7 +2009,7 @@ function shiftPlan(app, file, to) {
     });
   }
   const zweck = to === "aktiv" && readmeZweck(app, file);
-  const formularZeilen = to === "aktiv" ? [...formularAusDemPlan(app, file, formular), ...planteileAnwenden(app, file, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kontenAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...entscheiderAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kiAnwenden(app.dir, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8"))] : [];
+  const formularZeilen = to === "aktiv" ? [...formularAusDemPlan(app, file, formular, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...planteileAnwenden(app, file, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kontenAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...entscheiderAnwenden(app, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8")), ...kiAnwenden(app.dir, readFileSync(join(app.dir, "plans", "aktiv", file), "utf8"))] : [];
   // Die README zuletzt, wenn auch Entscheider und WARTET_AUF stehen (Fremdtests 13 und 14 nach K36).
   if (to === "aktiv" && existsSync(join(app.dir, "README.md"))) readmeSichtSchreiben(app);
   console.log(
@@ -2689,7 +2721,7 @@ if (!wantsDevice) {
     if (teileFehler.length) fail(`- ${teileFehler.join("\n- ")}`);
     const zuWeit = blattEntscheiderFunde(app.dir, { planText, ohneApp: true });
     if (zuWeit.length) fail(t(`The plan gives a stage to more people than the process sheet:\n- ${zuWeit.join("\n- ")}`, `Der Plan gibt eine Stufe mehr Menschen, als das Prozessblatt nennt:\n- ${zuWeit.join("\n- ")}`));
-    const formularText = formularAusDemPlan(app, aktiv.file, formular);
+    const formularText = formularAusDemPlan(app, aktiv.file, formular, planText);
     const formularAusgabe = [...formularText, ...planteileAnwenden(app, aktiv.file, planText), ...entscheiderAnwenden(app, planText)];
     // Die README zuletzt, wenn auch Entscheider und WARTET_AUF stehen (Fremdtests 13 und 14 nach K36).
     if (existsSync(join(app.dir, "README.md"))) readmeSichtSchreiben(app);
@@ -3414,8 +3446,14 @@ function conditionFindings(dir, manifest) {
   const weiterFile = buildRoot ? join(buildRoot, "kern", "weiter.mjs") : null;
   const weiterText = weiterFile && existsSync(weiterFile) ? readFileSync(weiterFile, "utf8") : null;
   const felder = appFormular(dir)?.felder ?? [];
+  const bloecke = { WARTET_AUF: null, BEI_NEIN: null, EILIG: null };
+  for (const name of Object.keys(bloecke)) bloecke[name] = weiterText === null ? {} : weiterBlock(dir, name);
+  // `weiter` liest die Felder; was leer sein darf, muss warten, und nach einem Nein zählt der neue Wert (K38, Fremdtest 14).
+  const bedingt = dateien.filter((file) => /^# Bedingung: /m.test(readFileSync(join(path, file), "utf8"))).map((file) => file.replace(/\.md$/, ""));
   return [
     ...uebrig,
+    ...bedingungFunde({ weiterText, flows: bedingt, felder, wartetAuf: bloecke.WARTET_AUF, beiNein: bloecke.BEI_NEIN }),
+    ...eilFunde({ eilig: bloecke.EILIG, felder }),
     ...dateien.flatMap((file) => {
       const name = file.replace(/\.md$/, "");
       const text = readFileSync(join(path, file), "utf8");
@@ -3427,7 +3465,7 @@ function conditionFindings(dir, manifest) {
         vorschlag: bedingungPlanen({ flow: name, flowText: text, felder }),
       });
     }),
-  ];
+  ].map((line) => line.replace(/<app>/g, manifest?.id ?? "<app>"));
 }
 
 function flowFindings(dir, manifest, contract) {
