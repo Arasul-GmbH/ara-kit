@@ -7346,26 +7346,30 @@ await checkAsync("Das Muster Mandanten trennt zwei Konten und zwei Mandanten, un
     freigaben = [{ run_id: 1, status: "bestaetigt", entschieden_von: "bernd" }];
     r = await ruf("Änne", "team", "/vorgaenge");
     let vorgang = r.daten.vorgaenge.find((v) => v.id === va);
-    assert(vorgang.status === "ohne entscheidung" && /nicht mehr zuständig|nicht mehr zustaendig/.test(vorgang.hinweis), `eine fremde Entscheidung zählt: ${JSON.stringify(vorgang)}`);
+    assert(vorgang.status === "wartet" && vorgang.lauf === "2" && !vorgang.entschieden_von && /nicht mehr zuständig/.test(vorgang.hinweis) && /neu angefragt/.test(vorgang.hinweis), `eine fremde Entscheidung zählt, oder der Fall bleibt liegen: ${JSON.stringify(vorgang)}`);
     // Wer den Mandanten nur sieht, entscheidet nicht, auch wenn das Gerät ihn ließe.
     r = await post("Änne", "team", "/vorgaenge", { titel: "Beleg Müller 2", mandant: a });
     await post("Änne", "team", `/vorgaenge/${r.daten.vorgang.id}/einreichen`, {});
-    freigaben = [{ run_id: 2, status: "bestaetigt", entschieden_von: "emil" }];
+    freigaben = [{ run_id: 3, status: "bestaetigt", entschieden_von: "emil" }];
     r = await ruf("Änne", "team", "/vorgaenge");
-    vorgang = r.daten.vorgaenge.find((v) => String(v.lauf) === "2");
-    assert(vorgang?.status === "ohne entscheidung", `die Freigabe von emil, der A nur sieht, zählt: ${JSON.stringify(vorgang)}`);
+    vorgang = r.daten.vorgaenge.find((v) => v.titel === "Beleg Müller 2");
+    assert(vorgang?.status === "wartet" && vorgang.lauf === "4" && !vorgang.entschieden_von, `die Freigabe von emil, der A nur sieht, zählt: ${JSON.stringify(vorgang)}`);
     r = await post("Änne", "team", "/vorgaenge", { titel: "Beleg Müller 3", mandant: a });
     await post("Änne", "team", `/vorgaenge/${r.daten.vorgang.id}/einreichen`, {});
-    freigaben = [{ run_id: 3, status: "bestaetigt", entschieden_von: "carla" }];
+    freigaben = [{ run_id: 5, status: "bestaetigt", entschieden_von: "carla" }];
     r = await ruf("Änne", "team", "/vorgaenge");
-    vorgang = r.daten.vorgaenge.find((v) => String(v.lauf) === "3");
+    vorgang = r.daten.vorgaenge.find((v) => v.titel === "Beleg Müller 3");
     assert(vorgang?.status === "genehmigt" && vorgang.entschieden_von === "carla", `die zuständige Entscheidung zählt nicht: ${JSON.stringify(vorgang)}`);
+    // Die zwei neu angefragten entscheidet carla: dann zählt es, und keiner bleibt liegen.
+    freigaben = [2, 4].map((run_id) => ({ run_id, status: "bestaetigt", entschieden_von: "carla" }));
+    r = await ruf("Änne", "team", "/vorgaenge");
+    assert(r.daten.vorgaenge.length === 3 && r.daten.vorgaenge.every((v) => v.status === "genehmigt" && v.entschieden_von === "carla"), `nach der neuen Anfrage zählt die zuständige Entscheidung nicht: ${JSON.stringify(r.daten)}`);
     // Eine Zuordnung auf nur sehen gestellt: carla entscheidet nicht mehr, sieht aber weiter.
     r = await post("chefin", "leitung", "/zuordnungen", { benutzer: "carla", mandant: a, entscheidet: false });
     assert(r.code === 200, `die Zuordnung ließ sich nicht umstellen: ${r.code}`);
     r = await post("Änne", "team", "/vorgaenge", { titel: "Beleg Müller 4", mandant: a });
     r = await post("Änne", "team", `/vorgaenge/${r.daten.vorgang.id}/einreichen`, {});
-    assert(r.code === 409 && starts.length === 3, `nach dem Umstellen entscheidet noch jemand: ${r.code} ${JSON.stringify(r.daten)}`);
+    assert(r.code === 409 && starts.length === 5, `nach dem Umstellen entscheidet noch jemand: ${r.code} ${JSON.stringify(r.daten)}`);
     r = await ruf("carla", "team", `/vorgaenge/${va}`);
     assert(r.code === 200, "wer nur sieht, sieht nicht mehr");
 
