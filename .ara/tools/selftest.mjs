@@ -21400,7 +21400,9 @@ await checkAsync("K35: Sicht je Feld und Board aus dem Plan, Nein als Ausgang an
     run = tool("app.mjs", ["--app", name, "--plan-aktiv", basename(offen), "--keine-fragen"], "", env);
     assert(run.status === 0, `--plan-aktiv scheitert: ${run.stdout}${run.stderr}`);
     weiterText = readFileSync(join(dir, "backend", "kern", "weiter.mjs"), "utf8");
-    assert(/typeof angaben\.gutschrift === "number" \? angaben\.gutschrift : angaben\.geschaetzter_schadenswert\) > 50000/.test(weiterText), `nach dem Nein zählt die Gutschrift nicht als zweiter Betrag: ${weiterText.match(/if \(nach[^\n]*/g)}`);
+    // Bis Runde 3 nach K38 ersetzte die Gutschrift hier den Schadenswert: eine Annahme des Kits, die das Blatt unter „Offen“ führt.
+    // Mit ihr gingen 450 Euro Gutschrift bei 800 Euro Schaden nach dem Nein ohne den Geschäftsführer durch.
+    assert(/typeof angaben\.geschaetzter_schadenswert === "number" && angaben\.geschaetzter_schadenswert > 50000/.test(weiterText) && !/angaben\.gutschrift\b/.test(weiterText), `nach dem Nein misst die Schwelle nicht mehr den Schadenswert: ${weiterText.match(/if \(nach[^\n]*/g)}`);
     const stufen = readFileSync(join(dir, "backend", "kern", "stufen.mjs"), "utf8");
     assert(/name: "Schadensprüfung", freigabe: true/.test(stufen) && /id: "freigegeben", name: "Entschieden"/.test(stufen) && !/Freigegeben/.test(stufen), `das Board folgt nicht dem Plan: ${stufen}`);
     const sicht = await import(`${pathToFileURL(join(dir, "backend", "kern", "sicht.mjs")).href}?t=${Date.now()}`);
