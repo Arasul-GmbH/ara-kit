@@ -56,6 +56,7 @@ import { homedir, platform, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { flowBrauchtKi, kiAnwenden, kiAusPlan, kiDerApp, kiFindings, kiHints, kiSection, kiStand, kiStellen } from "./lib/ki.mjs";
+import { kurzbericht } from "./lib/kurzbericht.mjs";
 import {
   PROBE,
   arasulRunning,
@@ -6465,9 +6466,14 @@ check("Die Antwort zum Anbieter steht im Plan, kommt in die App, und --deploy h�
     addPatterns(work, ["documents", "extract"], { id: "probe", name: "Probe" });
     assert(/kern\/auslesen\.mjs/.test(kiFindings(extern, work)[0]), "das Auslesen widerspricht „kein KI-Schritt“, und nichts hält an");
     // Ein Gerät von davor bricht ohne KI jeden Lauf ab, eines mit `flows_ohne_ki` nur die mit KI-Schritt.
-    const [davor, neu] = ["ohne", "ohneNeu"].map((art) => kiHints(kontraktMitKi(art), work)[0]);
+    const [davor, neu] = ["ohne", "ohneNeu"].map((art) => kiHints(kontraktMitKi(art), work).join(" "));
     assert(/Erst mit einer KI.*starten: freigabe\..*neuere Fassung/.test(davor) && !/bis zum Ende laufen/.test(davor), `Gerät von davor: ${davor}`);
     assert(/bis zum Ende laufen: freigabe\..*Ausgabe der Schritte/.test(neu) && !/Erst mit einer KI|neuere Fassung/.test(neu), `Gerät mit Flows ohne KI: ${neu}`);
+    // Der kurze Bericht kürzt einen langen Hinweis: der Name des Flows muss auch dort noch stehen.
+    for (const [art, was] of [["ohne", /starten: freigabe\./], ["ohneNeu", /laufen: freigabe\./]]) {
+      const kurz = kurzbericht({ ergebnis: "x", halte: [], hinweise: kiHints(kontraktMitKi(art), work), weiter: [], ganz: "y" }).join("\n");
+      assert(was.test(kurz) && !/…/.test(kurz), `${art}: der kurze Bericht kürzt den Hinweis: ${kurz}`);
+    }
     const kopf = (rest) => `---\nname: probe\n${rest}\n---\n\nEin Satz.\n`;
     const freigabe = "  - name: a\n    typ: werkzeug\n    werkzeug: freigabe_anfordern\n    parameter:\n      typ: urlaub";
     for (const [text, soll, was] of [
@@ -6481,7 +6487,7 @@ check("Die Antwort zum Anbieter steht im Plan, kommt in die App, und --deploy h�
       ["ohne Kopf", true, "nicht lesbar"],
     ]) assert(flowBrauchtKi(text) === soll, `${was}: braucht KI ${!soll}`);
     writeFileSync(join(work, "flows", "lesen.md"), kopf("werkzeuge: []"));
-    const beide = kiHints(kontraktMitKi("ohneNeu"), work)[0];
+    const beide = kiHints(kontraktMitKi("ohneNeu"), work).join(" ");
     assert(/bis zum Ende laufen: freigabe\./.test(beide) && /Erst mit einer KI.*starten: lesen\./.test(beide), `beide Arten: ${beide}`);
     assert(JSON.parse(arrangementFile(appArrangement(kontraktMitKi("ohneNeu"), { kiFlows: kiStellen(work).mitKi }))).ki_flows.join() === "lesen", "die App erfährt nicht, welcher Flow eine KI braucht");
   } finally {

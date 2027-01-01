@@ -258,7 +258,10 @@ export function kiFindings(contract, dir) {
   ];
 }
 
-/** Was man vor dem Einspielen wissen sollte und was nichts anhält. */
+/**
+ * Was man vor dem Einspielen wissen sollte und was nichts anhält. Je Satz ein Hinweis: der kurze Bericht
+ * kürzt einen langen, und dann fehlte der Name des Flows.
+ */
 export function kiHints(contract, dir) {
   const stand = kiStand(contract);
   if (!stand || stand.art === "lokal") return [];
@@ -269,28 +272,24 @@ export function kiHints(contract, dir) {
   const steht = stand.flowsOhneKi ? mitKi : flows;
   const laeuft = flows.filter((name) => !steht.includes(name));
   return [
-    [
-      kiSatz(stand),
-      laeuft.length
-        ? t(
-            `Without AI these flows run to the end: ${laeuft.join(", ")}. The closing sentence is missing there, the result is what the steps return.`,
-            `Ohne KI bis zum Ende laufen: ${laeuft.join(", ")}. Den Schlusssatz schreibt dort niemand, das Ergebnis ist die Ausgabe der Schritte.`
-          )
-        : null,
-      steht.length
-        ? t(
-            `These flows do not start here until the administrator has set up an AI: ${steht.join(", ")}. A case that is submitted there goes back into work, with everything in it.`,
-            `Erst mit einer KI, die der Administrator einrichtet, starten: ${steht.join(", ")}. Ein dort eingereichter Vorgang geht zurück in Arbeit, mit allem, was darin steht.`
-          )
-        : null,
-      steht.some((name) => !mitKi.includes(name))
-        ? t(
-            "A newer version of Arasul also runs approvals without AI: update the device, then this falls away for every flow without an AI step.",
-            "Eine neuere Fassung von Arasul holt Freigaben auch ohne KI ein: nach einem Update des Geräts entfällt das für jeden Flow ohne KI-Schritt."
-          )
-        : null,
-    ]
-      .filter(Boolean)
-      .join(" "),
-  ];
+    kiSatz(stand),
+    laeuft.length
+      ? t(
+          `Without AI these flows run to the end: ${laeuft.join(", ")}. The closing sentence is missing there, the result is what the steps return.`,
+          `Ohne KI bis zum Ende laufen: ${laeuft.join(", ")}. Den Schlusssatz schreibt dort niemand, das Ergebnis ist die Ausgabe der Schritte.`
+        )
+      : null,
+    steht.length
+      ? t(
+          `These flows do not start here until the administrator has set up an AI: ${steht.join(", ")}. A case that is submitted there goes back into work, with everything in it.`,
+          `Erst mit einer KI, die der Administrator einrichtet, starten: ${steht.join(", ")}. Ein dort eingereichter Vorgang geht zurück in Arbeit, mit allem, was darin steht.`
+        )
+      : null,
+    steht.some((name) => !mitKi.includes(name))
+      ? t(
+          "A newer version of Arasul also runs approvals without AI: update the device, then this falls away for every flow without an AI step.",
+          "Eine neuere Fassung von Arasul holt Freigaben auch ohne KI ein: nach einem Update des Geräts entfällt das für jeden Flow ohne KI-Schritt."
+        )
+      : null,
+  ].filter(Boolean);
 }
