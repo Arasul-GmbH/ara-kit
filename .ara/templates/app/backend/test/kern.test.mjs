@@ -2082,6 +2082,19 @@ test("K52: die Geldwort-Regel verbirgt keine Maße und Nummern, aber „2 300 si
   assert.deepEqual(erwaehnteFelder("kostenlos auf Garantie", { felder, sicht: { kosten: {} } }), []);
 });
 
+test("K52: eine Fehlermeldung nennt das Feld, wie es im Formular heißt, nie seinen internen Namen", async () => {
+  const felder = [{ name: "geschaetzter_schaden", bezeichnung: "Geschätzter Schaden", typ: "betrag" }, { name: "gebuchte_gutschrift", bezeichnung: "Gebuchte Gutschrift", typ: "betrag", nachher: true }];
+  const { ablage } = gespielt();
+  await ablage.schreiben({ vorgang: 1, stufe: "freigabe", positionen: [], angaben: { geschaetzter_schaden: 8000 } });
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular: { titel: "Neu", felder, angabenLesen: lese, vollstaendig: () => true }, eilig: {} });
+  const ruf = gerufen({ kern, vorgang: () => ({ id: 1, status: "genehmigt", von: "anna" }), sicht: { gebuchte_gutschrift: { sehen: ["buchhaltung"] } }, rollen: { buchhaltung: { konten: ["lenz"] } } });
+  for (const [wer, angaben, status, name] of [["anna", { geschaetzter_schaden: 9000 }, 409, "Geschätzter Schaden"], ["anna", { gebuchte_gutschrift: 1 }, 403, "Gebuchte Gutschrift"]]) {
+    const antwort = await ruf(wer, "PUT", "/datensaetze/1", { angaben });
+    assert.equal(antwort.status, status, antwort.fehler);
+    assert.ok(antwort.fehler.includes(name) && !/[a-z]+_[a-z]+/.test(antwort.fehler), antwort.fehler);
+  }
+});
+
 test("K52: ein PDF ohne Beträge gibt frei, wer sie sieht; ein Angebot bleibt geschützt", async () => {
   const { ablage } = gespielt();
   const felder = [{ name: "kosten", bezeichnung: "Reparaturkosten", typ: "betrag" }];

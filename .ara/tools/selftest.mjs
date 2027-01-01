@@ -21602,6 +21602,10 @@ await checkAsync("K52: Karte und Oberfläche: kurzes Etikett, Eilmerkmal in der 
   const felder = [{ name: "hygienebereich", bezeichnung: "Hygienebereich", typ: "janein" }];
   assert(eilName("Hygienebereichen", { felder, angaben: { hygienebereich: "ja" } }) === "Hygienebereich", "die Karte zeigt das gebeugte Wort des Blattes");
   assert(eilName("Notfall", { felder: [{ name: "art", bezeichnung: "Dringlichkeit", typ: "auswahl", werte: ["Notfall Wasser", "normal"] }], angaben: { art: "Notfall Wasser" } }) === "Notfall Wasser", "die Karte zeigt nicht den gewählten Wert");
+  // Ob eine Begründung von Geld spricht, misst die App an dem, was der Mensch schrieb, nicht am Namen des Ausgangs („Gutschrift“).
+  const server = readFileSync(join(vorlage, "backend", "server.mjs"), "utf8");
+  const { sprichtVonGeld } = await import(pathToFileURL(join(vorlage, "backend", "kern", "bezug.mjs")).href);
+  assert(sprichtVonGeld("„Gutschrift“. Begründung: Flur nachwischen") && !sprichtVonGeld("Flur nachwischen") && /felderDesTextes\(angaben\.flow \?\? vorgang\.flow, angaben\.begruendung\), \.\.\.erwaehnteFelder\(angaben\.begruendung,/.test(server), "der Name des Ausgangs verbirgt jede Begründung an „Gutschrift“");
   const liste = readFileSync(join(vorlage, "frontend", "src", "seiten", "liste.tsx"), "utf8");
   // Das Etikett ist eine Pille: nur was eilt und bis wann. Akte, Ausgang, bei wem und was fehlt stehen in der leisen Zeile.
   assert(/const etikett = \[d\.eilig \?\? "", kartenEtikett\(d\)\]/.test(liste) && /const zeile = \[`Nr\. [^\]]*akte_name[^\]]*klaert[^\]]*fehlt/.test(liste) && /kernAngaben\(felder, d\.angaben/.test(liste), "die Karte nennt Wohnung, Akte, wer klärt oder was fehlt nicht");
