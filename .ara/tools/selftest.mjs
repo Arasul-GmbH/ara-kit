@@ -28,8 +28,10 @@
  */
 
 import { X509Certificate, constants as cryptoConstants, createHash, generateKeyPairSync, sign as cryptoSign, verify as cryptoVerify } from "node:crypto";
+import { createSocket } from "node:dgram";
 import { createServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
+import { createSecureContext } from "node:tls";
 import { spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
@@ -213,6 +215,7 @@ import { ISSUE_PATH, TOKEN_SHAPE, cleanToken, tokenShape, unlock, unlockLines } 
 import { pack, parse as parseCarry, unpack } from "./lib/carry.mjs";
 import { FREE_END, FREE_OFFER, PLANS, REFUND, YEAR_IN_MONTHS, recommendPlan } from "./lib/plans.mjs";
 import { buildInquiry, chooseLocalAi, failureReport } from "./lib/server.mjs";
+import * as ADR from "./lib/address.mjs";
 import { hardeningLeft, withSshPort, accessFrom, accessOptions, addressKind, moveUser, newUserFrom, placeOf, usablePrivate } from "./lib/access.mjs";
 import { keychainAvailable } from "./lib/secrets.mjs";
 
@@ -10290,6 +10293,263 @@ await checkAsync("Mietserver: von root und einer öffentlichen Adresse bis zur e
     rmSync(work, { recursive: true, force: true });
     if (savedState === null) rmSync(stateFile, { force: true });
     else writeFileSync(stateFile, savedState);
+  }
+});
+
+// --- Die eigene Adresse eines gemieteten Servers (K47) --------------------------------------
+
+/** Ein DNS-Server für die Prüfung: `{ "name": { A: [], AAAA: [], NS: [], CNAME: [], CAA: [] } }`. */
+function dnsAttrappe(eintraege) {
+  const TYPEN = { 1: "A", 2: "NS", 5: "CNAME", 28: "AAAA", 257: "CAA" };
+  const alsName = (name) => Buffer.concat([...name.split(".").map((teil) => Buffer.concat([Buffer.from([teil.length]), Buffer.from(teil)])), Buffer.from([0])]);
+  const alsWert = {
+    A: (w) => Buffer.from(w.split(".").map(Number)),
+    AAAA: (w) => {
+      const [vorn, hinten] = w.split("::").map((h) => h.split(":").filter(Boolean));
+      return Buffer.from([...vorn, ...Array(8 - vorn.length - hinten.length).fill("0"), ...hinten].map((g) => g.padStart(4, "0")).join(""), "hex");
+    },
+    NS: alsName,
+    CNAME: alsName,
+    CAA: (w) => Buffer.concat([Buffer.from([0, 5]), Buffer.from("issue"), Buffer.from(w)]),
+  };
+  const socket = createSocket("udp4");
+  socket.on("message", (frage, wer) => {
+    let i = 12;
+    const teile = [];
+    while (frage[i]) {
+      teile.push(frage.toString("latin1", i + 1, i + 1 + frage[i]));
+      i += frage[i] + 1;
+    }
+    const typ = TYPEN[frage.readUInt16BE(i + 1)];
+    const da = eintraege[teile.join(".").toLowerCase()];
+    const werte = da?.[typ] || [];
+    const kopf = Buffer.alloc(12);
+    frage.copy(kopf, 0, 0, 2);
+    kopf.writeUInt16BE(da ? 0x8580 : 0x8583, 2);
+    kopf.writeUInt16BE(1, 4);
+    kopf.writeUInt16BE(werte.length, 6);
+    const antworten = werte.map((w) => {
+      const wert = alsWert[typ](w);
+      const zeile = Buffer.alloc(12);
+      zeile.writeUInt16BE(0xc00c, 0);
+      frage.copy(zeile, 2, i + 1, i + 5);
+      zeile.writeUInt32BE(1, 6);
+      zeile.writeUInt16BE(wert.length, 10);
+      return Buffer.concat([zeile, wert]);
+    });
+    socket.send(Buffer.concat([kopf, frage.subarray(12, i + 5), ...antworten]), wer.port, wer.address);
+  });
+  return new Promise((fertig) => socket.bind(0, "127.0.0.1", () => fertig(socket)));
+}
+
+check("Eigene Adresse: Name, Eintrag und jede Absage nennen den nächsten Schritt", () => {
+  assert(ADR.domainName("https://Arasul.Firma.de/anmelden").name === "arasul.firma.de" && ADR.domainName("arasul.müller.de").name === "arasul.xn--mller-kva.de", "der Name wird nicht gelesen");
+  for (const falsch of ["firma", "203.0.113.10", "arasul.local", "box.fritz.box", "a b.de", "x.de;reboot", "$(id).de", ""]) assert(!ADR.domainName(falsch).ok, `„${falsch}“ geht durch`);
+  const server = { v4: "203.0.113.10", v6: "2001:db8::10" };
+  const dns = (mehr) => ({ ok: true, zone: "firma.de", direct: true, cname: null, a: [], aaaa: [], caa: null, ...mehr });
+  const acme = "https://acme-v02.api.letsencrypt.org/directory";
+  const urteil = (mehr, was = {}) => ADR.judgeEntry(was.name || "arasul.firma.de", dns(mehr), was.server || server, { docker: was.docker || "29.1.0", acme });
+  let u = urteil({});
+  const gesagt = u.lines.join("\n");
+  assert(u.state === "missing" && /Typ: +A\n +Name: +arasul /.test(gesagt) && /Wert: +203\.0\.113\.10/.test(gesagt) && /keinen AAAA/.test(gesagt), `der Eintrag steht nicht genau da:\n${gesagt}`);
+  assert(urteil({}, { server: { v4: null, v6: server.v6 } }).entry.type === "AAAA" && urteil({}, { server: { v4: null, v6: null } }).state === "no_address", "ohne IPv4");
+  assert(/eigener Name darunter/.test(urteil({}, { name: "firma.de" }).lines.join("\n")), "die ganze Domain geht ohne Hinweis durch");
+  assert(urteil({ a: ["203.0.113.10"] }).ok, "der richtige Eintrag gilt nicht");
+  u = urteil({ a: ["198.51.100.7"] });
+  assert(u.state === "elsewhere" && /198\.51\.100\.7/.test(u.lines[0]) && /Website/.test(u.lines[1]), "ein fremdes Ziel");
+  assert(urteil({ a: ["198.51.100.7", "203.0.113.10"] }).state === "mixed", "zwei Ziele");
+  assert(urteil({ cname: "alt.example" }).state === "elsewhere", "ein Verweis ins Leere");
+  assert(urteil({ a: ["203.0.113.10"], aaaa: ["2001:db8::99"] }).state === "ipv6" && urteil({ a: ["203.0.113.10"], aaaa: ["2001:db8::10"] }, { docker: "27.3.1" }).state === "ipv6", "IPv6, das nicht geht, wird nicht bemerkt");
+  assert(urteil({ a: ["203.0.113.10"], aaaa: ["2001:db8:0:0::10"] }).ok, "IPv6 ab Docker 28 wird abgelehnt");
+  u = urteil({ a: ["203.0.113.10"], caa: { at: "firma.de", issuers: ["digicert.com"] } });
+  assert(u.state === "caa" && /0 issue "letsencrypt\.org"/.test(u.lines[1]), "CAA sperrt, und niemand sagt es");
+  assert(urteil({ a: ["203.0.113.10"], caa: { at: "firma.de", issuers: ["letsencrypt.org"] } }).ok, "der erlaubte Aussteller wird abgelehnt");
+  // Die öffentliche Adresse: an der Karte, sonst die für SSH, sonst die genannte. Nie eine private.
+  assert(ADR.publicAddresses({ net: ["ens3 10.0.0.5", "tailscale0 100.64.0.2"] }, { address: "203.0.113.10" }).v4 === "203.0.113.10", "hinter NAT");
+  assert(ADR.publicAddresses({ net: ["ens3 10.0.0.5"] }, { address: "10.0.0.5" }).v4 === null, "eine private gilt als öffentlich");
+  for (const [satz, id] of [
+    ["urn:ietf:params:acme:error:rateLimited: too many failed authorizations", "limit"],
+    ["acme: error: 403 :: urn:ietf:params:acme:error:caa ::", "caa"],
+    ["urn:ietf:params:acme:error:dns :: NXDOMAIN", "dns"],
+    ["urn:ietf:params:acme:error:connection :: Timeout during connect (likely firewall problem)", "connection"],
+    ["urn:ietf:params:acme:error:unauthorized :: Cannot negotiate ALPN", "other"],
+    // Wortgleich aus dem Lauf gegen Arasul 0.15.0 vom 01.01.2027, der Aussteller war aus.
+    ["cannot get ACME client get directory at 'https://203.0.113.10:14000/dir': unable to communicate with the API server: error: dial tcp 203.0.113.10:14000: connect: connection refused", "issuer"],
+    ["Der Reverse Proxy ist nicht umgestellt: ./arasul logs reverse-proxy", "proxy"],
+    ["nichts", "unknown"],
+  ]) {
+    const warum = ADR.certificateFailure(satz);
+    assert(warum.id === id && /danach|warten|dann/i.test(warum.text), `„${satz}“: ${JSON.stringify(warum)}`);
+  }
+  assert(ADR.lastWords("\x1b[0;31m[ERROR]\x1b[0m kein Zertifikat\n Container reverse-proxy Recreated\n Container reverse-proxy Started\n\n").join() === "  [ERROR] kein Zertifikat", "die Zeilen von Docker verdecken, was der Server sagt");
+  // Ein Befehl am Gerät nimmt nur geprüfte Wörter.
+  for (const boese of ["a;b", "$(id)", "a b", "`id`"]) {
+    let hielt = false;
+    try { ADR.deviceCall("/x", "domain", boese); } catch { hielt = true; }
+    assert(hielt, `„${boese}“ geht in den Befehl`);
+  }
+  const hinweis = ADR.noticeLines("arasul.firma.de", { docker: "27.3.1", back: "ZURUECK" }).join("\n");
+  for (const wort of [/im Internet/, /Authenticator-App/, /öffentlichen Verzeichnissen/, /Docker ab 28, dieser Server hat 27\.3\.1/, /private Netz die Empfehlung/, /ZURUECK/]) assert(wort.test(hinweis), `vor dem Ja fehlt ${wort}`);
+  const angebot = (mehr) => ADR.ownAddressStep({ access: { access: "private" }, reached: true, domain: "", device: "vps", ...mehr }).length;
+  assert(angebot({}) === 1 && !angebot({ domain: "declined" }) && !angebot({ reached: false }) && !angebot({ access: null }) && !angebot({ access: { access: "company" } }), "das Angebot kommt zur falschen Zeit");
+  return "Name, zehn Lagen im DNS, acht Absagen, Hinweise, Angebot";
+});
+
+await checkAsync("Eigene Adresse: vom privaten Netz ins Internet und zurück, ohne jemanden auszusperren", async () => {
+  // Gegen Attrappen für ssh, Docker, DNS und den Server. Das Prüfskript des Kits läuft wirklich, und
+  // was `./arasul` sagt, ist wortgleich aus 0.15.0.
+  if (WINDOWS) return "übersprungen, die Attrappen brauchen eine POSIX-Shell";
+  const work = mkdtempSync(join(tmpdir(), "ara-adresse-"));
+  const NAME = "arasul.firma.example";
+  const ausstellen = (wer, cn) =>
+    spawnSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", join(work, `${wer}.key`), "-out", join(work, `${wer}.crt`), "-days", "2", "-subj", `/CN=${cn}`, "-addext", `subjectAltName=DNS:${cn}`]).status === 0;
+  if (!ausstellen("eigenes", "arasul") || !ausstellen("namen", NAME)) {
+    rmSync(work, { recursive: true, force: true });
+    return "übersprungen, openssl stellt hier kein Zertifikat aus";
+  }
+  const lies = (datei) => readFileSync(join(work, datei), "utf8");
+  const schreib = (datei, text) => writeFileSync(join(work, datei), text);
+  const arasul = join(work, "arasul");
+  const einstellung = (key) => (lies("arasul/.env").match(new RegExp(`^${key}=(.*)$`, "m")) || [])[1] || "";
+  mkdirSync(join(arasul, "config", "traefik"), { recursive: true });
+  writeFileSync(join(arasul, "config", "traefik", "traefik.yml"), "      caServer: 'https://acme-v02.api.letsencrypt.org/directory'\n");
+
+  // Der Server von außen: zu, solange er privat ist. Das Zertifikat hängt daran, ob die Domain gesetzt ist.
+  const zert = (wer) => ({ key: lies(`${wer}.key`), cert: lies(`${wer}.crt`) });
+  const aussen = createHttpsServer(
+    { ...zert("eigenes"), SNICallback: (_, fertig) => fertig(null, createSecureContext(zert(einstellung("ARASUL_DOMAIN") === NAME ? "namen" : "eigenes"))) },
+    (_, antwort) => antwort.end("Arasul")
+  );
+  aussen.on("connection", (socket) => {
+    if (einstellung("ARASUL_ZUGANG") !== "oeffentlich" || existsSync(join(work, "firewall"))) socket.destroy();
+  });
+  const eintraege = { "firma.example": { NS: ["ns.firma.example"] }, "ns.firma.example": { A: ["127.0.0.1"] } };
+  const dns = await dnsAttrappe(eintraege);
+  await new Promise((fertig) => aussen.listen(0, "127.0.0.1", fertig));
+  try {
+    const bin = join(work, "bin");
+    const geraet = join(work, "geraet");
+    for (const n of [bin, geraet, join(work, "devices"), join(work, "devices", "vps"), join(work, "customers")]) mkdirSync(n);
+    const akteDatei = join(work, "devices", "vps", "device.md");
+    writeFileSync(akteDatei, "---\nname: vps\naddress: 203.0.113.10\nssh_user: arasul\nssh_port: 22\naccess: private\napi_base: https://10.99.0.1\ntls: selfsigned\n---\n\n## Prüfungen\n");
+    const akte = () => readFrontmatter(akteDatei).fields;
+    schreib("arasul/.env", "ARASUL_ZUGANG=privat\nARASUL_BIND_ADRESSE=10.99.0.1\nARASUL_DOMAIN=\nHTTPS_PORT=443\nDB_PASSWORT=streng-geheim\n");
+    schreib("netz", "2: ens3    inet 203.0.113.10/32 scope global ens3\n3: wg0    inet 10.99.0.1/24 scope global wg0\n");
+    schreib("start", "");
+    schreib("admins", "no eva\nyes karl\n");
+    schreib("acme", "");
+    ausfuehrbar(join(bin, "ssh"), `#!/bin/sh\nfor last; do :; done\nPATH="${geraet}:$PATH" HOME="${work}" exec sh -c "$last"\n`);
+    ausfuehrbar(
+      join(geraet, "docker"),
+      `#!/bin/sh\ncase "$*" in\n  *working_dir*) echo "${arasul}" ;;\n  version*) echo 29.1.0 ;;\n  *passwort_vom_admin*) [ -e "${join(work, "db-weg")}" ] && exit 1; cat "${join(work, "start")}" ;;\n  *zweiter_faktor*) cat "${join(work, "admins")}" ;;\nesac\nexit 0\n`
+    );
+    ausfuehrbar(join(geraet, "ip"), `#!/bin/sh\ncase "$*" in *wireguard*) ;; *) cat "${join(work, "netz")}" ;; esac\n`);
+    ausfuehrbar(join(geraet, "getent"), `#!/bin/sh\n[ -e "${join(work, "sieht-nicht")}" ] || echo "203.0.113.10 STREAM $2"\n`);
+    const befehl = (kopf) =>
+      ausfuehrbar(
+        join(arasul, "arasul"),
+        `#!/bin/bash\n${kopf}cd "${arasul}"\nsetze() { sed "s#^$1=.*#$1=$2#" .env > neu && mv neu .env; }\necho "$*" >> "${join(work, "arasul.log")}"\n` +
+          `case "$1 $2" in\n"zugang oeffentlich")\n  if [ -s "${join(work, "start")}" ]; then echo "[ERROR] Noch 1 Person(en) mit Startpasswort. Oeffentlich wird Arasul erst danach."; exit 1; fi\n` +
+          `  setze ARASUL_ZUGANG oeffentlich; setze ARASUL_BIND_ADRESSE 0.0.0.0; echo "Zugang: oeffentlich, auf allen IPv4-Adressen dieses Rechners" ;;\n` +
+          `"zugang privat")\n  adresse=127.0.0.1; grep -q wg0 "${join(work, "netz")}" && adresse=10.99.0.1\n  setze ARASUL_ZUGANG privat; setze ARASUL_BIND_ADRESSE "\${3:-$adresse}"; setze ARASUL_DOMAIN "" ;;\n` +
+          `"domain "*)\n  if [ -s "${join(work, "acme")}" ]; then echo "[ERROR] Fuer $2 kam kein Zertifikat. Es bleibt, wie es war."; cat "${join(work, "acme")}"; exit 1; fi\n` +
+          `  setze ARASUL_DOMAIN "$2"; echo "[SUCCESS] https://$2/ hat ein oeffentliches Zertifikat. Es erneuert sich von selbst." ;;\nesac\n`
+      );
+    befehl("");
+    const env = {
+      ...pfadVorn(bin), ARA_DEVICES: join(work, "devices"), ARA_CUSTOMERS: join(work, "customers"), ARA_DNS: `127.0.0.1:${dns.address().port}`,
+      ARA_OUTSIDE: `127.0.0.1:${aussen.address().port}`, ARA_ADDRESS_WAIT_MS: "300", NODE_EXTRA_CA_CERTS: join(work, "namen.crt"),
+    };
+    const gesagt = [];
+    const lauf = async (...mehr) => {
+      const run = await toolAsync("address.mjs", ["--device", "vps", ...mehr], env);
+      gesagt.push(run.stdout + run.stderr);
+      return { ...run, alles: run.stdout + run.stderr };
+    };
+    const zugang = () => `${einstellung("ARASUL_ZUGANG")} ${einstellung("ARASUL_DOMAIN")}`.trim();
+    const umgeschaltet = () => existsSync(join(work, "arasul.log"));
+
+    // 1. Ein älteres Arasul: erst die Aktualisierung. Ohne Namen fragt das Werkzeug danach.
+    let run = await lauf();
+    assert(run.status === 0 && /upgrade\.mjs --device vps/.test(run.alles) && /0\.15\.0/.test(run.alles), `die Aktualisierung fehlt: ${run.alles}`);
+    befehl("cmd_domain() { :; }\ncmd_zugang() { :; }\n");
+    run = await lauf();
+    assert(/unter welchem Namen/.test(run.alles) && /empfohlene Antwort/.test(run.alles) && /ohne zweiten Faktor: eva\./.test(run.alles) && !/upgrade/.test(run.alles), `der Stand stimmt nicht: ${run.alles}`);
+
+    // 2. Der DNS-Eintrag fehlt, und ein Administrator hat keinen zweiten Faktor. Auch ein Ja öffnet nicht.
+    run = await lauf("--domain", NAME, "--open", "--yes");
+    assert(run.status === 1 && /Wert: +203\.0\.113\.10/.test(run.alles) && /Name: +arasul /.test(run.alles) && /eva/.test(run.alles) && !umgeschaltet(), `es hält nicht an: ${run.alles}`);
+    eintraege[NAME] = { A: ["203.0.113.10"] };
+    run = await lauf("--domain", NAME, "--open", "--yes");
+    assert(run.status === 1 && /erledigt: Der Name zeigt/.test(run.alles) && /OFFEN: Jeder Administrator/.test(run.alles) && !umgeschaltet(), `ohne zweiten Faktor wird geöffnet: ${run.alles}`);
+    schreib("admins", "yes eva\nyes karl\n");
+    schreib("start", "neu\n");
+    run = await lauf("--domain", NAME, "--open", "--yes");
+    assert(run.status === 1 && /anderes gesetzt hat: neu/.test(run.alles) && !umgeschaltet(), `mit Startpasswort wird geöffnet: ${run.alles}`);
+    schreib("start", "");
+    schreib("db-weg", "");
+    run = await lauf("--domain", NAME, "--open", "--yes");
+    assert(run.status === 1 && /Geöffnet wird nichts/.test(run.alles) && !umgeschaltet(), `ohne Antwort der Datenbank wird geöffnet: ${run.alles}`);
+    rmSync(join(work, "db-weg"));
+    schreib("sieht-nicht", "");
+    run = await lauf("--domain", NAME, "--open", "--yes");
+    assert(run.status === 1 && /sieht ihn noch nicht/.test(run.alles) && !umgeschaltet(), `der Server sieht den Namen nicht: ${run.alles}`);
+    rmSync(join(work, "sieht-nicht"));
+
+    // 3. Alles bereit: ohne --yes nur die Hinweise, geändert wird nichts.
+    run = await lauf("--domain", NAME, "--open");
+    assert(run.status === 0 && /Authenticator-App/.test(run.alles) && /--back --yes/.test(run.alles) && /geändert ist nichts/.test(run.alles) && !umgeschaltet(), `vor dem Ja: ${run.alles}`);
+
+    // 4. Die Firewall des Hosters: offen am Gerät, von außen zu, und das Zertifikat wird nicht angefragt.
+    schreib("firewall", "");
+    run = await lauf("--domain", NAME, "--open", "--yes");
+    assert(run.status === 1 && /Firewall des Hosters/.test(run.alles) && /kein Versuch verbraucht/.test(run.alles) && /Ausgesperrt ist niemand/.test(run.alles) && !/^domain/m.test(lies("arasul.log")), `die Firewall: ${run.alles}`);
+    assert(akte().access === "public" && akte().api_base === "https://10.99.0.1" && akte().private_address === "10.99.0.1", `die Akte nach dem halben Weg: ${JSON.stringify(akte())}`);
+    rmSync(join(work, "firewall"));
+
+    // 5. Kein Zertifikat: Grund, Stand und Rückweg stehen da.
+    schreib("acme", "urn:ietf:params:acme:error:rateLimited :: too many failed authorizations\n");
+    run = await lauf("--domain", NAME, "--open", "--yes");
+    assert(run.status === 1 && /mindestens eine Stunde/.test(run.alles) && /rateLimited/.test(run.alles) && /--back --yes/.test(run.alles) && zugang() === "oeffentlich", `kein Zertifikat: ${run.alles}`);
+    schreib("acme", "");
+
+    // 6. Und durch: Zertifikat, Prüfung von außen, Akte. Umgeschaltet wurde dabei nur einmal.
+    run = await lauf("--domain", NAME, "--open", "--yes");
+    assert(run.status === 0 && /antwortet von außen mit einem gültigen Zertifikat/.test(run.alles) && /Mobilfunk/.test(run.alles) && zugang() === `oeffentlich ${NAME}`, `der Weg geht nicht durch: ${run.alles}`);
+    assert(akte().access === "public" && akte().domain === NAME && akte().api_base === `https://${NAME}` && !akte().tls, `die Akte stimmt nicht: ${JSON.stringify(akte())}`);
+    assert(lies("arasul.log").match(/^zugang oeffentlich/gm).length === 1, "es wurde mehrmals umgeschaltet");
+    run = await lauf();
+    assert(run.status === 0 && /Es ist nichts offen/.test(run.alles), `der Stand danach: ${run.alles}`);
+    assert((await lauf("--decline")).status === 1, "ein Nein geht durch, während der Server offen ist");
+
+    // 7. Zurück. Ohne privates Netz hält es an, sonst käme niemand mehr hinein.
+    const mitNetz = lies("netz");
+    schreib("netz", `${mitNetz.split("\n")[0]}\n`);
+    run = await lauf("--back", "--yes");
+    assert(run.status === 1 && /niemand erreicht Arasul/.test(run.alles) && zugang() === `oeffentlich ${NAME}`, `zurück ohne Netz: ${run.alles}`);
+    schreib("netz", mitNetz);
+    run = await lauf("--back");
+    assert(run.status === 0 && /Geändert ist nichts/.test(run.alles) && zugang() === `oeffentlich ${NAME}`, `zurück ohne Ja: ${run.alles}`);
+    run = await lauf("--back", "--yes");
+    assert(run.status === 0 && /dort antwortet nichts mehr/.test(run.alles) && /DNS-Eintrag/.test(run.alles) && zugang() === "privat", `zurück: ${run.alles}`);
+    assert(akte().access === "private" && !akte().domain && akte().api_base === "https://10.99.0.1" && akte().tls === "selfsigned", `die Akte nach dem Rückweg: ${JSON.stringify(akte())}`);
+
+    // Eine von Hand genannte private Adresse an einer gewöhnlichen Karte: die Akte hat sie behalten.
+    schreib("netz", mitNetz.replaceAll("wg0", "ens10"));
+    await lauf("--domain", NAME, "--open", "--yes");
+    run = await lauf("--back", "--yes");
+    assert(run.status === 0 && /^zugang privat 10\.99\.0\.1$/m.test(lies("arasul.log")), `die genannte Adresse ging verloren: ${run.alles}`);
+
+    // 8. Nein heißt nein, und aus den Einstellungen kommt nichts auf den Bildschirm.
+    assert((await lauf("--decline")).status === 0 && akte().domain === "declined", "das Nein steht nicht in der Akte");
+    assert(!gesagt.join("").includes("streng-geheim"), "ein Geheimnis aus der Einstellungsdatei steht in der Ausgabe");
+    const englisch = await toolAsync("address.mjs", ["--device", "vps", "--domain", NAME], { ...env, ARA_LANGUAGE: "en" });
+    assert(/What changes, to be read out/.test(englisch.stdout), `englisch: ${englisch.stdout}${englisch.stderr}`);
+    return "alte Fassung, DNS, zweiter Faktor, Startpasswort, Firewall, kein Zertifikat, offen, zurück";
+  } finally {
+    dns.close();
+    aussen.close();
+    rmSync(work, { recursive: true, force: true });
   }
 });
 

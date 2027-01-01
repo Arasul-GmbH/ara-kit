@@ -13,6 +13,17 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.119.0 (2027-01-01)
+
+Contract: up to 17
+
+- **A rented server gets an address of its own on request**, such as `https://arasul.your-company.com`, with a certificate every browser trusts. Ara offers it once, when the setup in the private network stands. For the beginning the private network stays the recommendation, and a no is noted. The server needs Arasul 0.15.0, otherwise the update comes first.
+- **The new tool `address.mjs` checks first and opens afterwards.** It names exactly the DNS entry the company creates at its provider, and looks whether it is right. It needs no access to the provider.
+- **Nobody gets locked out.** The switch only happens when every administrator has a second factor and nobody has a start password any more. Whoever lacks something is listed by name.
+- **Before the yes it says what changes**: the server stands on the internet, administrators need an authenticator app, the name stands in public directories, IPv6 needs Docker 28 or newer.
+- **Every stop names the next step**, also a firewall at the hoster or a certificate that did not come. At the end the kit checks the address over the internet.
+- **One call goes back into the private network**, `--back`. If there is none any more, it stops instead of locking everybody out.
+
 ## 0.118.0 (2027-01-01)
 
 Contract: up to 17

@@ -372,6 +372,7 @@ import {
   whyNetwork,
   withSshPort,
 } from "./lib/access.mjs";
+import { ownAddressStep } from "./lib/address.mjs";
 
 const TEMPLATE = localized(join(ROOT, ".ara", "templates", "device.md"));
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
@@ -2756,8 +2757,11 @@ const access = arasul?.access || (known ? accessOnDevice(facts) : null);
 if (access && (access.access !== "company" || existing.access)) {
   changes.access = access.access;
   // Eine Adresse, die ein Mensch eingetragen hat (ein Name, ein Tunnel), bleibt stehen.
-  const ours = !existing.api_base || Boolean(addressKind(String(existing.api_base).replace(/^https:\/\//, "")));
+  // Die eigene Adresse gilt nur, solange der Server öffentlich ist (address.mjs).
+  const ownName = Boolean(existing.domain) && existing.api_base === `https://${existing.domain}`;
+  const ours = !existing.api_base || ownName || Boolean(addressKind(String(existing.api_base).replace(/^https:\/\//, "")));
   if (access.access === "private" && access.address && ours) changes.api_base = `https://${access.address}`;
+  if (access.access === "private" && ownName) Object.assign(changes, { domain: "", tls: "selfsigned" });
 }
 /** Wo Arasul nach diesem Lauf antwortet, oder `null`, wenn es noch keine Adresse gibt. */
 function apiNow() {
@@ -3203,6 +3207,8 @@ function nextSteps() {
       if (arasul?.ok) steps.push(arasul.localAi ? modelStep(arasul.model) : providerLine());
       else if (existing.ai === "provider") steps.push(providerLine());
       steps.push(t(`Running operation: /maintain ${place}.`, `Laufender Betrieb: /maintain ${place}.`));
+      // Erst wenn alles andere steht: ein Angebot, keine Empfehlung. Ein Nein steht in der Akte.
+      steps.push(...ownAddressStep({ access, reached, domain: existing.domain, device: name, customer }));
     }
   } else if (!hasSecret("ARASUL_TOKEN")) {
     if (UNTRIED_VERDICTS.includes(found.verdict)) steps.push(adaptationLines(found, { call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}` }).join(" "));

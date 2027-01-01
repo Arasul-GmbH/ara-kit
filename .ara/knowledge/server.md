@@ -90,9 +90,13 @@ The human opens the private address in the browser, on a computer in the private
 the start password. Arasul asks for a new one right away. Then check from outside, with a phone on mobile
 data and without the private network, that no page answers under the public address.
 
-**You never suggest making it public.** As long as a start password still applies anywhere, that would be an
-open door. If the human asks for it unprompted, say this first, and read on the device what Arasul requires
-for it: it checks the start passwords itself and refuses while one applies.
+### On request: an own address
+
+**Staying in the private network is the recommendation for the beginning.** Once the setup stands and the
+administrator has a password of their own, offer once that Arasul can also answer under a name of the
+company: `node .ara/tools/address.mjs --device <device>`, procedure in `.ara/knowledge/own-address.md`. The
+server then stands on the internet. Not before: as long as a start password applies anywhere or an
+administrator has no second factor, the kit stops. Never switch the access by hand.
 
 ### The backup
 

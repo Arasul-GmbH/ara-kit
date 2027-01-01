@@ -16,7 +16,8 @@ location:                 # Raum, Gebäude
 hostname:
 address:                  # IP oder Name im Kundennetz, darüber läuft SSH
 api_base:                 # Schnittstelle, wenn sie nicht unter address liegt, z.B. hinter einem Tunnel
-access:                   # private, wenn Arasul nur im privaten Netz antwortet (Server im Internet), sonst leer. Von device.mjs eingetragen
+access:                   # Server im Internet: private (nur im privaten Netz) oder public (eigene Adresse), sonst leer. Von device.mjs und address.mjs eingetragen
+domain:                   # eigene Adresse im Internet, von address.mjs eingetragen. declined: nicht gewünscht
 ssh_user:                 # Anmeldename auf dem Gerät
 ssh_port:                 # nach der Härtung der neue Port
 ssh_key:                  # Name des Schlüssels in ~/.ssh, ohne Pfad
