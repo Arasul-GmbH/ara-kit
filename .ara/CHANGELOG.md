@@ -28,6 +28,10 @@ Contract: up to 17
 - **Who may read a reason depends on what it says.** If a stage decides about a restricted amount, a reason or note is hidden only if it speaks of money; an instruction for the work is read by everybody with the case. In return an amount in the text now counts even if the writer does not see the field.
 - **An attachment can stand in "Who sees what per field".** Only those named there read and add it, no matter when it is uploaded.
 - **Smaller things:** the app's description names the threshold of a stage; an outcome names the stage that follows it; "booked: no" no longer lets a case through to "done" and can become "yes"; entries in a draft can be corrected on the page; the reason why a stage was requested anew stays visible.
+- **"3.200" means three thousand two hundred euros.** The app used to read the point as a comma, and the next stage was skipped.
+- **An amount entered too low can be corrected upwards**, even after the first stage has decided. If the right amount needs a further stage, the app requests it. Downwards is not possible.
+- **A rejected case reaches "Done"** as soon as what belongs to the rejection is entered, such as the letter to the customer.
+- **An unclear account line stops the build.** "kowalczyk, not everyone" gave the stage to everyone. If two people on the sheet share a surname, the kit suggests no account, it asks.
 - **Two people opening the list at the same moment no longer skip a stage.** Each case changes its state one step at a time; before, it could count as approved while the next stage was only just being requested. A double click submits once.
 - **A case no longer hangs between two stages.** If the device was briefly unreachable, the app requests the stage again by itself, at most once a minute.
 - **Handover record:** it now has a line for remote maintenance and one for firewall and updates, and the partner signs in their own name. The Leistungsbeschreibung names the same protective measure in section 8.

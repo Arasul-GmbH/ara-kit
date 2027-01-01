@@ -10,6 +10,8 @@
  * Dafür merkt sich der Datensatz beim Nein die Stufe und die Zahlen von da an (`nein`, ablage/datensaetze.mjs).
  */
 
+import { wegeAus } from "./formular.mjs";
+
 const KLEINER = /(?<!\p{L})(?:kleiner|geringer|niedriger|günstiger|reduziert|gekürzt|verringert|anteil|beteiligung|teilbetrag|smaller|lower|reduced)\p{L}*/iu;
 const ZAHLEN = new Set(["betrag", "zahl"]);
 
@@ -24,7 +26,7 @@ export function nachDemNein({ felder = [], bezug = null, beiNein = {}, klaerung 
   const aufWeg = (f, vorgang) => {
     if (!f.nurWeg) return true;
     const wege = Object.entries(vorgang?.ausgaenge ?? {}).map(([flow, k]) => ausgaenge?.[flow]?.[k]?.wort ?? k);
-    return !wege.length || wege.some((w) => klein(w) === klein(f.nurWeg));
+    return !wege.length || wege.some((w) => [f.nurWeg, ...wegeAus(f.nurWeg)].some((x) => klein(w) === klein(x)));
   };
   const zahl = (w) => typeof w === "number" && Number.isFinite(w);
 

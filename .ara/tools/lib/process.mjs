@@ -811,6 +811,9 @@ export function beiNeinArt(text) {
   if (/(?:klär|klaer|rücksprache|ruecksprache|rückfrage|rueckfrage|nachbesser|überarbeit|ueberarbeit|nachfrag|fragt nach|neu (?:einreich|vorleg|angebot)|zurück an|zurueck an|zurück zu[mr]?\b|zurueck zu[mr]?\b|günstiger|guenstiger|andere lösung|andere loesung|alternative|ändert|aendert|korrigier|noch einmal|nochmal|erneut|neu an\b|spricht\b[^.;]*\bmit\b|bespricht|besprechen|verhandel|kleinere[nrs]?\b|reduzier|clarif|rework|revise|resubmit|back to|discuss)/.test(s)) return "klaeren";
   // „holt einen zweiten Kostenvoranschlag ein“ (Fremdtest 12): ein neues Angebot, dann geht der Fall wieder an dieselbe Stufe.
   if (/\b(?:zweite[nrs]?|weitere[nrs]?|neue[nrs]?|andere[nrs]?|second|another|new)\s+(?:kostenvoranschl\w*|angebot\w*|offerte\w*|kostenschätzung\w*|kostenschaetzung\w*|quote|quotation|estimate|offer)\b/.test(s)) return "klaeren";
+  // „Frau Brückner prüft mit der Praxis, ob eine Nacharbeit reicht“ (Fremdtest 11 nach K38, Runde 2): wer prüft, ob etwas anderes
+  // geht, lehnt nicht ab. Ohne diese Zeile endete der Fall still unter „Abgelehnt“.
+  if (/\b(?:prüft|prueft|schaut|sieht nach|sucht|überlegt|ueberlegt|versucht|checks?|looks? for)\b[^.;]*\b(?:mit|ob|nach|whether|with)\b|\bob\b[^.;]*\b(?:reicht|geht|genügt|genuegt|möglich|moeglich)\b|\bnacharbeit/.test(s)) return "klaeren";
   return "abgelehnt";
 }
 
@@ -903,6 +906,21 @@ export function namenAusBlatt(wer) {
     if (!namen.includes(name)) namen.push(name);
   }
   return namen;
+}
+
+/**
+ * Heißen im Blatt zwei Personen so? „Frau Albers“ und „Herr Albers senior“ ja, „Herr Albers“ an drei Stellen nein. Dann schlägt das
+ * Kit kein Konto „albers“ vor und ordnet keines zu: es könnte das der anderen sein (Fremdtest 13 nach K38, Runde 2).
+ */
+export function nameDoppelt(sheet, name) {
+  const text = [...Object.values(sheet?.sections ?? {})].flat().join("\n");
+  const wer = new Set();
+  for (const m of text.matchAll(new RegExp(`(Frau|Herrn?|Fr\\.|Hr\\.|Mrs?\\.?|Ms\\.?)\\s+(?:Dr\\.\\s+)?(?:\\p{Lu}[\\p{L}'-]+\\s+)?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}-])(\\s+(?:senior|junior|sen\\.|jun\\.))?`, "gu"))) {
+    wer.add(`${/^(?:Frau|Fr|Mrs|Ms)/.test(m[1]) ? "w" : "m"}`);
+    if (m[2]) wer.add(`m:${m[2].trim().slice(0, 3)}`);
+  }
+  // Ein Zusatz wie „senior“ allein zählt nicht als zweite Person, zwei verschiedene Anreden oder senior und junior schon.
+  return (wer.has("w") && wer.has("m")) || (wer.has("m:sen") && wer.has("m:jun"));
 }
 
 /**
@@ -1029,15 +1047,21 @@ export function sheetDecisions(sheet) {
         ? parseAusgaenge(r.outcomes).map((a) => {
             const x = a.schritt === "ende" ? null : schritt(a.schritt);
             // Deutsch wie Flow, README und App: der Satz steht dort, nicht im Gespräch.
-            const weiter = a.schritt === "ende" ? "der Fall ist erledigt" : x ? `Schritt ${a.schritt}, ${firstClause(x.who)} ${String(x.does).replace(/\s+/g, " ").trim()}` : `Schritt ${a.schritt}`;
+            // Eine Klammer hinter dem Namen wird ein Komma: der Satz steht im Flow selbst in einer Klammer (Fremdtest 11 nach K38, Runde 2).
+            const wer = x ? firstClause(x.who).replace(/\s*\(([^)]*)\)/g, ", $1,").trim() : "";
+            const weiter = a.schritt === "ende" ? "der Fall ist erledigt" : x ? `Schritt ${a.schritt}, ${wer} ${String(x.does).replace(/\s+/g, " ").trim()}` : `Schritt ${a.schritt}`;
             // Hängt an diesem Ausgang eine spätere Stufe, kommt sie vor dem Schritt: ohne sie las der Entscheidende „Kulanz (danach:
             // Schritt 4 …)“, und die Zustimmung über 1.000 Euro fehlte im Satz (Fremdtest 15 nach K38, Runde 1).
             const davor = geordnet.filter((s) => s !== r && isSometimes(s.cases)).filter((s) => {
               const z = zweigVon(sheet, s);
               return z && !z.mehrdeutig && z.stufe === r.stage.trim() && z.ausgang.wort === a.wort;
             });
-            const zuerst = davor.map((s) => `„${s.stage.trim()}“, ${onlyWhen(s.cases, { de: true })}`).join("; ");
-            return { ...a, weiter: zuerst ? `zuerst die Stufe ${zuerst}; dann ${weiter}` : weiter };
+            // „Nach Schritt 3“ kommt die Stufe nach dem Schritt des Ausgangs: erst holt er den Kostenvoranschlag ein, dann stimmt die
+            // Leiterin zu (Fremdtest 12 nach K38, Runde 2).
+            const satz = (liste) => liste.map((s) => `„${s.stage.trim()}“, ${onlyWhen(s.cases, { de: true })}`).join("; ");
+            const danach = davor.filter((s) => a.schritt !== "ende" && Number(s.after) >= Number(a.schritt));
+            const zuerst = davor.filter((s) => !danach.includes(s));
+            return { ...a, weiter: `${zuerst.length ? `zuerst die Stufe ${satz(zuerst)}; dann ` : ""}${weiter}${danach.length ? `; danach die Stufe ${satz(danach)}` : ""}` };
           }).concat(ergaenzt.has(r) ? [ergaenzt.get(r)] : [])
         : null,
       zweig: ((z) => (z && !z.mehrdeutig ? z : null))(zweigVon(sheet, r)),
@@ -1173,7 +1197,7 @@ export function planSections(sheet, sheetRef) {
     if (!art) return "";
     // Nennt das Blatt eine Person oder Rolle, entscheiden nicht die Administratoren oder jeder: das Kit hält sonst an
     // (K38). Die Namen aus dem Blatt sind der Vorschlag für die Frage, nicht schon die Antwort.
-    const vorschlag = namenAusBlatt(r.who).map(kontoForm).filter(Boolean).join(", ");
+    const vorschlag = namenAusBlatt(r.who).some((n) => nameDoppelt(sheet, n)) ? "" : namenAusBlatt(r.who).map(kontoForm).filter(Boolean).join(", ");
     const nur = art.art === "rolle" ? t("the accounts of exactly those who have this role", "die Konten genau derer, die diese Rolle haben") : t("the account of this one person", "das Konto dieser einen Person");
     return t(
       `. Decides: ${art.art === "rolle" ? "role" : "person"}, accounts on the device: open. Question for /app: under which account does ${firstClause(r.who)} decide on the device; ${nur}, several with commas, not admin or alle (that would be more than the sheet names)${vorschlag ? `. Proposal from the sheet: ${vorschlag}` : ""}`,

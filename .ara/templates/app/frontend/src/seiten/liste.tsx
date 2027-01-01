@@ -94,8 +94,6 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
   const eintragbar = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name) && f.aendert !== false);
   // Was sich jetzt nachtragen lässt, sagt das Backend (`darf.nachtragen`); eine ältere App ohne diese Angabe bietet alles an.
   const jetzt = (f: Feld) => !datensatz?.darf?.nachtragen || datensatz.darf.nachtragen.includes(f.name);
-  // „Gutschrift gebucht: nein“ wird später „ja“: das Backend lässt es zu, wo eine Spalte auf das Ja wartet.
-  const nochNein = (f: Feld) => f.typ === "janein" && Boolean(f.nachher) && datensatz?.angaben?.[f.name] === "nein";
   // Während entschieden wird: was das Backend nennt; eine ältere App ohne `darf.nachtragen` nur die Felder für danach.
   const imWarten = (f: Feld) => (datensatz?.darf?.nachtragen ? datensatz.darf.nachtragen.includes(f.name) : Boolean(f.nachher));
   // Zuständig und Fälligkeit nur, wenn das Formular sie fragt oder ein Wert da ist: ein Plan ohne sie zeigt sie nicht.
@@ -139,7 +137,8 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
       ))}
       {vorgang.bemerkung && <Angabe name="Bemerkung">{vorgang.bemerkung}</Angabe>}
       {vorgang.hinweis && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
-      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt") && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => jetzt(f) && f.sieht !== false && (!wertText(f, datensatz.angaben?.[f.name]) || nochNein(f)))} />}
+      {/* Auch nach einer Ablehnung, was zu ihr gehört („Brief raus“), und ein zu niedriger Betrag, über den keine spätere Stufe entschied: das Backend nennt sie. */}
+      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt" || (vorgang.status === "abgelehnt" && datensatz?.darf?.nachtragen)) && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => jetzt(f) && f.sieht !== false && (datensatz.darf?.nachtragen || !wertText(f, datensatz.angaben?.[f.name])))} angaben={datensatz.angaben} />}
       {/* Im Entwurf lässt sich jede Angabe aus „Neu“ berichtigen (Fremdtest 13 nach K38, Runde 1: es ging nur über die Schnittstelle). */}
       {vorgang.status === "in arbeit" && !vorgang.flow && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => !f.nachher && !f.nachNein && f.sieht !== false)} angaben={datensatz.angaben} />}
       {/* Nach einem Nein zur Klärung: der zweite Betrag (etwa die kleinere Gutschrift), bevor der Vorgang neu eingereicht wird. */}

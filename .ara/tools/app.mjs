@@ -1215,7 +1215,7 @@ function readmeAusprobieren(name, fields, blatt = null) {
   return [
     "1. Als Administrator die App einem oder zwei Konten freigeben (Verwaltung des Geräts).",
     `2. Den Teststand öffnen: \`node .ara/tools/app.mjs --device <gerät> --app ${name} --deploy\` spielt ihn ein und nennt die Adresse.`,
-    `3. Als erstes Konto unter „Neu“ das Formular ausfüllen und „Anlegen“: der Vorgang steht danach im Entwurf (oder gleich „Anlegen und an „${spalte}“ geben“). Ein Pflichtfeld, das fehlt, steht am Feld.`,
+    `3. Als ein Konto, das danach nicht selbst entscheidet (wer einreicht, entscheidet seinen Fall nie), unter „Neu“ das Formular ausfüllen und „Anlegen“: der Vorgang steht danach im Entwurf (oder gleich „Anlegen und an „${spalte}“ geben“). Ein Pflichtfeld, das fehlt, steht am Feld.`,
     fields.felder
       ? `4. Ein Dokument anhängen und die Karte auf dem Board in „${spalte}“ ziehen (oder im Blatt „An „${spalte}“ geben“): das reicht ihn ein. Die Freigabe zeigt links das Original, rechts die erkannten Felder.`
       : `4. Die Karte auf dem Board in „${spalte}“ ziehen (oder im Blatt „An „${spalte}“ geben“): das reicht ihn ein.`,
@@ -1595,7 +1595,7 @@ function readmeSichtSchreiben(app) {
   zeilen.push("- **Begründung**: was jemand zu seiner Entscheidung schreibt, steht danach am Vorgang unter „Notizen“; dort liest es, wer als Nächstes entscheidet.");
   // K37: die App schützt Begründung, Notiz und Anhang selbst, statt nur zu warnen (Fremdtests 11, 12 und 14 nach K36, Runde 4).
   if (regeln.length) {
-    zeilen.push("  Eine Begründung, eine Notiz oder ein Anhang, der sich auf ein eingeschränktes Feld bezieht, ist nur für, wer das Feld sieht, und für den, der ihn schrieb: das Backend lässt ihn für alle anderen weg. Dazu bezieht er sich, wenn er das Feld beim Namen oder seinen Betrag nennt, wenn er in einer Stufe entsteht, die über das Feld entscheidet, und von Geld spricht (ein Anhang dort immer), oder wenn man ihn ausdrücklich so anlegt. Am Eintrag steht dann „nur für, wer … sieht“, und der Grund an der Karte verweist auf die Notiz, statt die Begründung zu nennen.");
+    zeilen.push("  Eine Begründung, eine Notiz oder ein Anhang, der sich auf ein eingeschränktes Feld bezieht, ist nur für, wer das Feld sieht, und für den, der ihn schrieb: das Backend lässt ihn für alle anderen weg. Dazu bezieht er sich, wenn er das Feld beim Namen oder seinen Betrag nennt, wenn er in einer Stufe entsteht, die über das Feld entscheidet, und von Geld spricht, oder wenn man ihn ausdrücklich so anlegt. Am Eintrag steht dann „nur für, wer … sieht“, und der Grund an der Karte verweist auf die Notiz, statt die Begründung zu nennen.");
     zeilen.push("- **Klärung nach einem Nein**: ein eingeschränktes Feld trägt dort nur ein, wer es sieht und ändern darf. Gibt es einen Wert nach dem Nein, ändert sich nur er, und neu eingereicht kommt die Stufe wieder, sobald er über ihrer Schwelle liegt; sonst ändert sich kein Betrag, über den entschieden wurde, und die Stufe entscheidet auf demselben Weg noch einmal. Was erst nach der Freigabe eingetragen wird, geht in der Klärung nicht und danach nicht über den entschiedenen Betrag. Wer an einem Vorgang eine Stufe entschieden hat, entscheidet keine andere (vier Augen).");
   }
   const abschnitt = `## Wer was sieht\n\n${zeilen.join("\n")}\n`;
@@ -1636,10 +1636,10 @@ function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen
   // und wer welche Konten braucht, sagt der Plan (Fremdtest 12 nach K36: „einem oder zwei Konten“ reichte nicht bis zur Zustimmung).
   // Der Satz steht am Ende von Schritt 1: bis zum Zeilenende weg, auch in jeder älteren Fassung (Fremdtests 12 und 14 nach K36, Runde 4: doppelt).
   teil = teil.replace(/ Dann unter „[^“]+“ einen Eintrag anlegen[^\n]*/g, "");
-  if (konten.length) teil = teil.replace(/einem oder zwei Konten freigeben|den Konten freigeben, die der Plan nennt \([^)]*\)/, `den Konten freigeben, die der Plan nennt (${konten.join(", ")})`);
+  if (konten.length) teil = teil.replace(/einem oder zwei Konten freigeben|den Konten freigeben, die der Plan nennt \([^)]*\)(?:, und allen, die Fälle anlegen oder sehen sollen)?/, `den Konten freigeben, die der Plan nennt (${konten.join(", ")}), und allen, die Fälle anlegen oder sehen sollen`);
   const zuordnen = alleSehen.length
     ? ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn den Konten zuordnen, die nur ihre eigenen sehen: ohne Zuordnung legen sie keinen Vorgang an (${alleSehen.join(", ")} sehen jede, ohne zugeordnet zu sein).`
-    : ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn dem ersten Konto zuordnen: ohne Zuordnung legt es keinen Vorgang an.`;
+    : ` Dann unter „${wort.mehrzahl}“ einen Eintrag anlegen und ihn dem Konto zuordnen, das den Fall anlegt: ohne Zuordnung legt es keinen Vorgang an.`;
   if (mitAkten) teil = teil.replace(/^(1\. .*?)$/m, (z) => `${z}${zuordnen}`);
   // Nur was eine Entscheidung braucht (WARTET_AUF), nicht was erst zum Erledigen gehört („Erst wenn eingetragen“).
   const danach = new Set([...(staende?.ablauf ?? []), ...(staende?.aus ?? [])].flatMap((s) => s.erstWenn ?? []));
@@ -1706,7 +1706,9 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   // „nachtragen bei <Ausgang>“ nennt einen Ausgang einer Weiche; sonst nähme die App das Feld nie an.
   const worte = Object.values(weiterBlock(app.dir, "AUSGAENGE")).flatMap((je) => Object.values(je ?? {}).map((a) => a?.wort)).filter(Boolean);
   for (const f of felderDesPlans.filter((x) => x.nurWeg)) {
-    if (worte.length && !worte.some((w) => w.toLowerCase() === f.nurWeg.toLowerCase())) {
+    const wege = f.nurWeg.split(/\s*[,/;]\s*|\s+(?:oder|und|or|and)\s+/i).map((w) => w.trim().toLowerCase()).filter(Boolean);
+    const kennt = (w) => worte.some((x) => x.toLowerCase() === w);
+    if (worte.length && !kennt(f.nurWeg.toLowerCase()) && !(wege.length && wege.every(kennt))) {
       fehler.push(
         t(
           `"${f.bezeichnung}": "nachtragen bei ${f.nurWeg}" names no outcome of a switch (${worte.join(", ")}). Write the outcome as the switch names it.`,
@@ -1723,11 +1725,17 @@ function planteileAnwenden(app, file, planText, { pruefen = false } = {}) {
   const weiterQuelle = existsSync(weiterDatei) ? readFileSync(weiterDatei, "utf8") : "";
   const ersterFlow = /^export const ERSTER_FLOW = "([a-z0-9_]+)";/m.exec(weiterQuelle)?.[1] ?? null;
   const ersterEntscheider = ersterFlow ? new RegExp(`^export const ENTSCHEIDER = \\{[\\s\\S]*?^  ${ersterFlow}: [^\\n]*?//([^\\n]*)$`, "m").exec(weiterQuelle)?.[1] ?? "" : "";
+  const ersteKonten = [...planEntscheider(planText)].filter(([stufe]) => flowDerStufeIn(app.dir, stufe) === ersterFlow).flatMap(([, g]) => g.konten ?? []);
   for (const [name, r] of Object.entries(sicht?.regeln ?? {})) {
     const feld = felderDesPlans.find((f) => f.name === name);
-    if (!feld || !feld.pflicht || feld.nachher || feld.nachNein || !ersterEntscheider) continue;
+    if (!feld || !feld.pflicht || feld.nachher || feld.nachNein || (!ersterEntscheider && !ersteKonten.length)) continue;
     const wer = r.aendern?.length ? r.aendern : r.sehen ?? [];
-    if (wer.length && wer.every((rolle) => ersterEntscheider.toLowerCase().includes(rolle.toLowerCase()))) {
+    // Auch über die Konten: „Werkstattleitung: yilmaz“, und yilmaz entscheidet die erste Stufe (Fremdtest 15 nach K38, Runde 2).
+    const nurErste = (rolle) => {
+      const konten = sicht.rollen?.[rolle]?.konten ?? [];
+      return ersterEntscheider.toLowerCase().includes(rolle.toLowerCase()) || (konten.length > 0 && ersteKonten.length > 0 && konten.every((k) => ersteKonten.includes(k)));
+    };
+    if (wer.length && wer.every(nurErste)) {
       fehler.push(
         t(
           `${SICHT_KOPF.en}: "${feld.bezeichnung || name}" is required in "New", but only ${wer.join(", ")} may enter it, and they decide the first stage: they would have to submit themselves, and whoever submits never decides on the device; the deadline would only start once they had already looked at the case. If the value arises in their decision, write "nachtragen" in its "required" column; otherwise let whoever takes the case in enter it.`,

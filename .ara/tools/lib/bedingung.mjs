@@ -409,6 +409,9 @@ export function bedingungenSchreiben({ backendDir, flows, felder, spaet = [], wa
         text = text.replace(/^ {2}\/\/ Die Bedingungen der Stufen, die nur manchmal kommen, stehen hier\.\n/m, (m) => `${m}  // ${flow}: kommt nach dem neuen Formular. Noch zu schreiben, mit Test in test/.\n`);
       }
     } else if (bedingungImCode(text, flow)) {
+      // Darf das Feld jetzt leer bleiben („Pflicht nein“ statt „ja“), wartet der Vorgang auf es, auch wenn die Zeile schon steht
+      // (Fremdtest 15 nach K38, Runde 2: --build verlangte die Zeile in WARTET_AUF von Hand).
+      if (alt?.feld && plan.feld?.name === alt.feld && wartetAufFeld(plan.feld)) text = wartetAufEintragen(text, stelleVon(plan.nach, plan.ausgang), plan.feld.name);
       out.push({ flow, geschrieben: false, schon: true });
       continue;
     }

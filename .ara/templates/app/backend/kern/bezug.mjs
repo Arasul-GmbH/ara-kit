@@ -156,6 +156,10 @@ export function stufenBezug({ weiter = null, wartetAuf = {}, beiNein = {}, felde
      * vorher abstellen“ liest auch der Hausmeister, der danach arbeitet (Fremdtests 11, 12 und 14 nach K38, Runde 1).
      */
     felderDesTextes: (flow, text) => felderDerStufe(flow).filter((name) => !istZahl(name) || sprichtVonGeld(text)),
+    /** Die Stufen, deren Bedingung das Feld liest. */
+    stufenMit: (name) => [...jeBedingung].filter(([, namen]) => namen.has(name)).map(([flow]) => flow),
+    /** Kommt die Stufe `flow` gleich nach `nach` (`null`: beim Einreichen)? Sagt der Code es nicht wörtlich, dann nicht. */
+    kommtNach: (flow, nach) => Boolean(stellen.get(flow)?.has(nach === null ? null : stammVon(nach))),
     /** Die Felder, an denen die Bedingung der Stufe `flow` hängt, eingeschränkt oder nicht. */
     bedingungDerStufe: (flow) => [...(jeBedingung.get(stammVon(flow)) ?? [])],
     /** Die eingeschränkten Felder, auf die sich die Stufe `flow` bezieht; leer, wenn sie jeder sehen darf. */
@@ -178,15 +182,29 @@ export function stufenBezug({ weiter = null, wartetAuf = {}, beiNein = {}, felde
   };
 }
 
-const GELDBETRAG = /\d\s*(?:€|euro?\b)|(?:€|\beuro?)\s*\d/i;
-const GELD = /€|(?<!\p{L})(?:euro?|cent|geld\p{L}*|teuer\p{L}*|teur\p{L}*|billig\p{L}*|lohn(?:t|en)?|prozent|hälfte|zu\s+(?:viel|hoch|wenig)|höher\p{L}*|niedrig\p{L}*|weniger)(?!\p{L})|%|kost|preis|betrag|beträg|summe|anteil|rabatt|nachlass|günstig|budget|gutschr|erstatt|rechnung|angebot|voranschlag|tausend|hundert|(?<![\d.,])\d{1,3}(?:\.\d{3})+|(?<![\d.:]|(?:zimmer|raum|station|haus|wohnung|nummer|nr\.?|auftrag|vorgang|tour|telefon|durchwahl)\s*)\d{3,}(?!\d)|\d,\d{2}(?!\d)/iu;
+const GELDWORT = /€|%|(?<!\p{L})(?:euro?|cent|geld\p{L}*|teuer\p{L}*|teur\p{L}*|billig\p{L}*|lohnt|prozent|hälfte|drittel|zu\s+viel|kva?)(?!\p{L})|kost|preis|betrag|beträg|summe|anteil|rabatt|nachlass|günstig|budget|gutschr|erstatt|angebot|voranschlag|tausend|hundert|(?<![\d.,:/-])\d{1,3}(?:\.\d{3})+(?!\d)|(?<![\d.:/-])\d+,\d{2}(?!\d)/iu;
+/** Eine Zahl ab 100 ohne Währung: kein Geld hinter einem Wort, das etwas nummeriert, vor einer Einheit, als Jahr oder Telefonnummer. */
+const ZAHL = /(?<![\d.,:/-])(?<!\d\s)([1-9]\d{2,})(?![\d:/-]|[.,]\d|\s*\d|\s*(?:st(?:ü|ue)ck|stk|km|kilometer|kg|kilo|gramm|g|mm|cm|m|qm|m²|liter|l|ml|uhr|minuten|min|stunden|tage|grad|watt|paletten|kartons)(?!\p{L}))/giu;
+const NUMMERIERT = /(?:^|[^\p{L}])(?:\p{L}*(?:nummer|nr)\.?|patient(?:in)?|kundin|kunde|zimmer|raum|station|haus|wohnung|auftrag|vorgang|tour|telefon|tel\.?|durchwahl|lieferschein|seite|plz|halle|tor|fall|akte|artikel|charge|fahrzeug|kennzeichen|kilometerstand|lieferung|block|gebäude|etage|linie|platz|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|seit|jahr)\s*[:#]?\s*$/iu;
 
-/** Spricht ein Text von Geld? Eher einmal zu viel: eine Zahl ab 100, ein Wort wie „teuer“ oder „zu viel“ genügt. */
-export const sprichtVonGeld = (text) => GELD.test(String(text ?? ""));
+/**
+ * Spricht ein Text von Geld? Ein Wort dafür („teuer“, „Kosten“, „die Hälfte“), ein Betrag („1.400“, „12,50“, „750 Euro“) oder eine
+ * bloße Zahl ab 100 („Reparatur ca. 2500“). Nicht „Patient 4711“, „Auftrag 24-1187“ oder „Krone ist zu hoch“: solche Sätze sind die
+ * Anweisung für die, die danach arbeiten (Fremdtests 11, 13 und 15 nach K38, Runde 2).
+ */
+export function sprichtVonGeld(text) {
+  const satz = String(text ?? "");
+  if (GELDWORT.test(satz)) return true;
+  for (const m of satz.matchAll(ZAHL)) {
+    if (/^(?:19|20)\d{2}$/.test(m[1]) || NUMMERIERT.test(satz.slice(0, m.index))) continue;
+    return true;
+  }
+  return false;
+}
 
 /**
  * Erwähnt ein Text ein eingeschränktes Feld? Seine Bezeichnung („Schadenswert“) oder seinen Wert an diesem Vorgang
- * („800 Euro“ bei 80000 Cent). Ein Geldbetrag („wir übernehmen 750 Euro“) erwähnt jeden eingeschränkten Betrag, auch wenn er
+ * („800 Euro“ bei 80000 Cent). Spricht er sonst von Geld („wir übernehmen 750 Euro“, „Kunde zahlt die Hälfte“), erwähnt er jeden eingeschränkten Betrag, auch wenn er
  * an diesem Vorgang nicht steht (Fremdtest 15 nach K38, Runde 1). Zurück kommen die Namen der erwähnten Felder.
  */
 export function erwaehnteFelder(text, { felder = [], sicht = {}, angaben = {} } = {}) {
@@ -219,6 +237,6 @@ export function erwaehnteFelder(text, { felder = [], sicht = {}, angaben = {} } 
     if (formen.some((form) => new RegExp(`(^|[^0-9.,])${form.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^0-9])`).test(satz))) treffer.push(name);
   }
   // Ein Geldbetrag, der an keinem dieser Felder steht: dann kann er jedes von ihnen meinen.
-  if (!treffer.length && GELDBETRAG.test(satz)) return Object.keys(sicht ?? {}).filter((name) => (felder ?? []).find((f) => f.name === name)?.typ === "betrag");
+  if (!treffer.length && sprichtVonGeld(text)) return Object.keys(sicht ?? {}).filter((name) => (felder ?? []).find((f) => f.name === name)?.typ === "betrag");
   return treffer;
 }

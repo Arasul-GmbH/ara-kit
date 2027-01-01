@@ -31,14 +31,23 @@ const DATUM = /^\d{4}-\d{2}-\d{2}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TELEFON = /^\+?[\d][\d\s/()-]{3,30}$/;
 
-/** Eine Zahl, wie Menschen sie schreiben: „1.234,5“, „1234.5“, „12“. `null`, wenn es keine ist. */
+/**
+ * Eine Zahl, wie Menschen sie schreiben: „1.234,5“, „1234.5“, „3.200“, „1.800,-“, „12“. `null`, wenn es keine ist. Ein Punkt vor
+ * genau drei Ziffern trennt Tausender: „3.200“ war sonst 3,20 Euro, und die Zustimmung über 1.500 Euro kam nicht (Fremdtest 12
+ * nach K38, Runde 2).
+ */
 export function zahlLesen(roh) {
-  let text = String(roh ?? "").trim().replace(/\s|€|EUR/gi, "");
+  if (typeof roh === "number") return Number.isFinite(roh) ? roh : null;
+  let text = String(roh ?? "").trim().replace(/\s|€|EURO?/gi, "").replace(/[,.](?:-+|–)$/, "");
   if (!text) return null;
-  if (/,/.test(text)) text = text.replace(/\./g, "").replace(",", ".");
+  if (/^-?\d{1,3}(?:\.\d{3})+$/.test(text)) text = text.replace(/\./g, "");
+  else if (/,/.test(text)) text = text.replace(/\./g, "").replace(",", ".");
   const zahl = Number(text);
   return Number.isFinite(zahl) ? zahl : null;
 }
+
+/** Die Wege, die `nurWeg` nennt: „Garantie oder Kulanz“ sind zwei. */
+export const wegeAus = (nurWeg) => String(nurWeg ?? "").split(/\s*[,/;]\s*|\s+(?:oder|und|or|and)\s+/i).map((x) => x.trim()).filter(Boolean);
 
 /** Ist ein Wert leer? Eine Null ist ein Wert, „nein“ auch. */
 function leer(wert) {
@@ -68,13 +77,13 @@ export function wertLesen(feld, roh) {
     case "langtext":
       return { wert: text.slice(0, 4000) };
     case "zahl": {
-      const zahl = zahlLesen(text);
+      const zahl = zahlLesen(typeof roh === "number" ? roh : text);
       if (zahl === null) return { fehler: `${name}: „${text}“ ist keine Zahl.` };
       const grenze = grenzeVerletzt(feld, zahl, name);
       return grenze ? { fehler: grenze } : { wert: zahl };
     }
     case "betrag": {
-      const zahl = zahlLesen(text);
+      const zahl = zahlLesen(typeof roh === "number" ? roh : text);
       if (zahl === null) return { fehler: `${name}: „${text}“ ist kein Betrag in Euro.` };
       const grenze = grenzeVerletzt(feld, zahl, name);
       return grenze ? { fehler: grenze } : { wert: Math.round(zahl * 100) };

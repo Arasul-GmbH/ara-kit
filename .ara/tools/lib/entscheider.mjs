@@ -16,7 +16,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { t } from "./i18n.mjs";
 import { conditionalFlowName } from "./felder.mjs";
-import { firstClause, isOutside, kontoForm, namenAusBlatt, sheetDecisions } from "./process.mjs";
+import { firstClause, isOutside, kontoForm, nameDoppelt, namenAusBlatt, sheetDecisions } from "./process.mjs";
 
 export { kontoForm, namenAusBlatt };
 
@@ -37,6 +37,11 @@ export function antwortLesen(roh) {
     .split(/\s*[,;]\s*|\s+(?:und|oder|and|or)\s+/)
     .map((x) => x.trim().replace(/^[„"']|[“"']$/g, ""))
     .filter((x) => /^[A-Za-z0-9._@-]{1,100}$/.test(x));
+  // „kowalczyk. Nicht admin oder alle.“ gab das Konto „alle“, und jeder hätte entschieden (Fremdtest 13 nach K38, Runde 2): ein
+  // Wort, das kein Konto ist, oder Text mitten in der Zeile macht sie unlesbar, und der Plan hält an.
+  const keinKonto = /(?:^|[\s,;.(])(?:alle|jeder|jede|jedem|everybody|anyone|all|admin|administrator(?:en|s)?|nicht|not|offen|open|frage|question)(?=$|[\s,;.)])/i;
+  const ohneHinweis = antwort.replace(/\([^)]*\)/g, " ");
+  if (keinKonto.test(ohneHinweis)) return { art: "unlesbar", antwort };
   return konten.length ? { art: "konten", antwort, konten } : { art: "unlesbar", antwort };
 }
 
@@ -79,9 +84,11 @@ function stufenImHaus(sheet) {
   return sheetDecisions(sheet).filter((e) => e.entscheider && !isOutside(e.wer) && !nenntAdmins(e.wer));
 }
 
-function vorschlagText(e) {
-  const namen = namenAusBlatt(e.wer).map(kontoForm).filter(Boolean);
-  return namen.length ? namen.join(", ") : null;
+function vorschlagText(e, sheet) {
+  const namen = namenAusBlatt(e.wer);
+  // Heißen zwei im Blatt so („Frau Albers“ und „Herr Albers senior“), wäre „albers“ vielleicht das Konto der anderen.
+  if (namen.some((n) => nameDoppelt(sheet, n))) return null;
+  return namen.length ? namen.map(kontoForm).filter(Boolean).join(", ") : null;
 }
 
 /**
@@ -98,7 +105,7 @@ export function entscheiderFunde(sheet, { planText = null, weiterText = null, ap
   for (const e of stufenImHaus(sheet)) {
     const person = e.entscheider.art === "person";
     const wer = firstClause(e.wer).replace(/\s+/g, " ");
-    const vorschlag = vorschlagText(e);
+    const vorschlag = vorschlagText(e, sheet);
     const wasTun = person
       ? t(
           `Write the account of this one person into the line of "${e.stufe}" in the plan ("accounts on the device: <account>"${vorschlag ? `, e.g. "accounts on the device: Assumption: ${vorschlag}"` : ""}); if the house does not know the name yet, as an assumption the administrator confirms on the device`,
@@ -112,10 +119,11 @@ export function entscheiderFunde(sheet, { planText = null, weiterText = null, ap
       ? t(`according to the process sheet ${wer} decides it, one person`, `laut Prozessblatt entscheidet sie ${wer}, eine Person`)
       : t(`according to the process sheet ${wer} decides it, a role`, `laut Prozessblatt entscheidet sie ${wer}, eine Rolle`);
     const p = plan.get(e.stufe);
-    if (p && (p.art === "admin" || p.art === "alle" || (p.art === "offen" && streng))) {
+    if (p && (p.art === "admin" || p.art === "alle" || p.art === "unlesbar" || (p.art === "offen" && streng))) {
       const weit = {
         admin: t(`the plan gives it to "admin", so every administrator on the device decides it`, `der Plan gibt sie „admin“, also entscheidet jeder Administrator am Gerät`),
         alle: t(`the plan gives it to "alle", so everybody the app is released to decides it`, `der Plan gibt sie „alle“, also entscheidet jeder, dem die App freigegeben ist`),
+        unlesbar: t(`the plan's line does not say clearly which accounts ("${p.antwort}"); behind "accounts on the device:" stand only account names, with commas`, `die Zeile im Plan sagt nicht eindeutig, welche Konten („${p.antwort}“); hinter „Konten am Gerät:“ stehen nur Kontonamen, mit Komma`),
         offen: t(`the plan still says "open", and until it names the accounts everybody the app is released to decides it`, `im Plan steht noch „offen“, und bis er die Konten nennt, entscheidet jeder, dem die App freigegeben ist`),
       }[p.art];
       funde.push({ stufe: e.stufe, text: t(`Stage "${e.stufe}": ${blatt}, but ${weit}. ${wasTun}; ${weiter}.`, `Stufe „${e.stufe}“: ${blatt}, aber ${weit}. ${wasTun}; ${weiter}.`) });
@@ -160,6 +168,11 @@ export function kontenZuordnen(sheet, konten) {
     // Eine Person laut Blatt mit zwei Namen ist keine eindeutige Zuordnung.
     if (e.entscheider.art === "person" && namen.length > 1) {
       je.set(e.stufe, { offen: t(`the sheet names one person and several names (${namen.join(", ")})`, `das Blatt nennt eine Person und mehrere Namen (${namen.join(", ")})`) });
+      continue;
+    }
+    const doppelt = namen.find((n) => nameDoppelt(sheet, n));
+    if (doppelt) {
+      je.set(e.stufe, { offen: t(`two people in the sheet are called ${doppelt}; ask which account belongs to ${firstClause(e.wer)}`, `im Blatt heißen zwei Personen ${doppelt}; frag, welches Konto zu ${firstClause(e.wer)} gehört`) });
       continue;
     }
     const gefunden = [];

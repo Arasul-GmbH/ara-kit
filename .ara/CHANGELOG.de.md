@@ -30,6 +30,10 @@ Kontrakt: bis 17
 - **Wer eine Begründung liest, hängt an ihrem Inhalt.** Entscheidet eine Stufe über einen eingeschränkten Betrag, ist eine Begründung oder Notiz nur verborgen, wenn sie von Geld spricht; eine Anweisung für die Arbeit liest jeder, der den Fall sieht. Dafür zählt ein Betrag im Text jetzt auch, wenn der Schreibende das Feld nicht sieht.
 - **Ein Anhang kann in „Sicht je Feld“ stehen.** Nur wer dort steht, liest ihn und legt ihn dazu, egal wann er hochgeladen wird.
 - **Kleineres:** die Beschreibung der App nennt die Schwelle einer Stufe; ein Ausgang nennt die Stufe, die danach kommt; „gebucht: nein“ lässt einen Fall nicht mehr nach „Erledigt“ und kann „ja“ werden; Angaben im Entwurf lassen sich auf der Seite berichtigen; der Satz, warum eine Stufe neu angefragt ist, bleibt stehen.
+- **„3.200“ sind dreitausendzweihundert Euro.** Bisher las die App den Punkt als Komma, und die nächste Stufe entfiel.
+- **Ein zu niedrig eingetragener Betrag lässt sich nach oben berichtigen**, auch wenn die erste Stufe schon entschieden hat. Verlangt der richtige Betrag eine weitere Stufe, fragt die App sie an. Nach unten geht es nicht.
+- **Ein abgelehnter Fall kommt nach „Erledigt“**, sobald eingetragen ist, was zur Ablehnung gehört, etwa der Brief an den Kunden.
+- **Eine unklare Kontozeile hält an.** „kowalczyk, nicht alle“ gab die Stufe allen. Tragen zwei Menschen im Blatt denselben Nachnamen, schlägt das Kit kein Konto vor, es fragt.
 - **Öffnen zwei Menschen die Liste im selben Moment, fällt keine Stufe mehr aus.** Je Vorgang ändert sich der Stand Schritt für Schritt; bisher konnte er als genehmigt gelten, während die nächste Stufe gerade erst angefragt wurde. Ein Doppelklick reicht einmal ein.
 - **Kein Vorgang hängt mehr zwischen zwei Stufen.** War das Gerät kurz nicht erreichbar, fragt die App die Stufe von selbst noch einmal an, höchstens einmal in der Minute.
 - **Übergabeprotokoll:** Es hat jetzt eine Zeile für die Fernwartung und eine für Firewall und Aktualisierungen, und der Partner unterschreibt mit eigenem Namen. Die Leistungsbeschreibung nennt dieselbe Schutzmaßnahme in Abschnitt 8.

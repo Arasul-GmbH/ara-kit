@@ -46,7 +46,7 @@ import {
   Textarea,
   Werkzeug,
 } from "@marken";
-import { useFormular } from "../formular";
+import { useFormular, zahlAus } from "../formular";
 import {
   anhangAdresse,
   euro,
@@ -75,12 +75,6 @@ export const LEERE_ZEILE: Zeile = { text: "", menge: "1", preis: "" };
 /** Für wen ein Eintrag sichtbar ist, wenn er sich auf ein eingeschränktes Feld bezieht (das Backend filtert, K37). */
 function nurFuer(felder?: string[]): string {
   return felder?.length ? ` · nur für, wer ${felder.map((f) => `„${f}“`).join(", ")} sieht` : "";
-}
-
-/** „12,50“ oder „1.234,5“ als Zahl. Leer oder unlesbar ist `NaN`. */
-function zahlAus(text: string): number {
-  const sauber = text.trim().replace(/\./g, "").replace(",", ".");
-  return sauber ? Number(sauber) : Number.NaN;
 }
 
 export function zeileLesen(zeile: Zeile): Position {
@@ -399,7 +393,8 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
   ];
 
   // Der Knopf nennt die Stufe, wie das Board sie nennt („An „Prüfung“ geben“), nicht „Freigabe“ (Fremdtest 11 nach K34, Runde 4).
-  const hauptText = (s: Stufe) => (s.freigabe ? `An „${s.name}“ geben` : neben ? "Wieder aufnehmen" : s.name);
+  // Aus der Klärung geht er neu an die Stufe, die Nein sagte, oder weiter; welche es ist, sagt der Hinweis (Fremdtest 12 nach K38, Runde 2).
+  const hauptText = (s: Stufe) => (s.freigabe && neben?.klaerung ? "Neu einreichen" : s.freigabe ? `An „${s.name}“ geben` : neben ? "Wieder aufnehmen" : s.name);
   // Wartet der Vorgang, dann auf die Stufe, in deren Spalte er steht: die Freigabe oder eine spätere (Fremdtest 14 nach K35:
   // „wartet auf „Qualitätsleitung““, während die Geschäftsführerin entschied).
   const freigabeName = [...stufen.ablauf, ...stufen.aus].find((s) => s.id === d.stufe && (s.freigabe || s.wartet?.length))?.name ?? stufen.ablauf.find((s) => s.freigabe)?.name ?? "Freigabe";

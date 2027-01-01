@@ -193,7 +193,8 @@ export function formularAusPlan(planText) {
     if (NACHHER.test(String(pflicht ?? ""))) eintrag.nachher = true;
     // „nachtragen bei Kulanz“: das Feld gibt es nur auf diesem Weg (dem Ausgang einer Weiche), etwa die Gutschrift; auf einem anderen
     // nimmt die App es nicht an, und „Erst wenn eingetragen“ verlangt es dort nicht (Fremdtest 13 nach K36).
-    const weg = eintrag.nachher ? String(pflicht ?? "").match(/\b(?:bei|nur bei|for|only for)\s+[„"]?([^,;„“"]+?)[“"]?\s*$/i)?.[1]?.trim() : null;
+    // „bei Garantie oder Kulanz“ und „bei Garantie, Kulanz“ sind zwei Wege (Fremdtest 15 nach K38, Runde 2).
+    const weg = eintrag.nachher ? String(pflicht ?? "").match(/\b(?:bei|nur bei|for|only for)\s+(.+?)\s*$/i)?.[1]?.replace(/[„“”"]/g, "").trim() : null;
     if (weg) eintrag.nurWeg = weg;
     if (pflichtInRegel && wenn) regel = String(regel).replace(pflichtInRegel, "").replace(/^[\s,;.]+|[\s,;]+$/g, "") || "-";
     if (wenn) eintrag.pflichtWenn = { wert: wenn };

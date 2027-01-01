@@ -113,7 +113,7 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
       const rollen = rollenFuer(stufeVon(id), wege);
       return !rollen.length || (typeof seine.inRolle === "function" ? seine.inRolle(rollen) : true);
     };
-    const gefiltert = (d) => (d ? { ...d, angaben: seine.angaben(d.angaben), ...(d.darf ? { darf: { ...d.darf, nach: (d.darf.nach ?? []).filter((id) => darfZiehen(id, d.wege)) } } : {}) } : d);
+    const gefiltert = (d) => (d ? { ...d, angaben: seine.angaben(d.angaben), ...(d.darf ? { darf: { ...d.darf, nach: (d.darf.nach ?? []).filter((id) => darfZiehen(id, d.wege)), ...(d.darf.nachtragen ? { nachtragen: d.darf.nachtragen.filter((f) => seine.aendert(f)) } : {}) } } : {}) } : d);
 
     if (pfad === "/stufen" && methode === "GET") {
       json(antwort, 200, kern.stufen);
@@ -161,7 +161,9 @@ export function datensatzWege({ kern, sicht, einreichen, von, felder = () => ALL
       // einträgt und nicht sieht, setzte ihn während der Prüfung von 800 auf 50 Euro). Beim Anlegen bleibt das blinde Eintragen.
       const inKlaerung = vorgang.status === "in arbeit" && Boolean(vorgang.flow);
       const eingereicht = inKlaerung || vorgang.status === "wartet";
-      const blind = (feld) => eingereicht && seine.eingeschraenkt?.(feld) && !seine.sieht(feld);
+      // Nach der Entscheidung trägt man in ein leeres Feld auch blind ein; berichtigen nur, wer den Wert sieht.
+      const steht = vorgang.status === "genehmigt" ? (await kern.holen(vorgang))?.angaben ?? {} : {};
+      const blind = (feld) => (eingereicht || (steht[feld] !== undefined && steht[feld] !== null && steht[feld] !== "")) && seine.eingeschraenkt?.(feld) && !seine.sieht(feld);
       const angegeben = rumpf.angaben && typeof rumpf.angaben === "object" ? Object.keys(rumpf.angaben) : [];
       const verboten = [...new Set(seine.verboten(rumpf.angaben ?? {}))];
       const blinde = angegeben.filter((f) => blind(f) && !verboten.includes(f));
