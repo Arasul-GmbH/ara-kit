@@ -99,7 +99,7 @@ if (judged.stand === "missing") {
   console.log([t("A target outside works as well, for example when nobody changes the drive:", "Ein Ziel außer Haus geht auch, etwa wenn niemand den Datenträger wechselt:"), ...wayLines({ call })].join("\n"));
 } else if (settled(judged)) {
   if (judged.stand === "ok") record("yes", judged.text);
-  console.log(t("Nothing is open. Whether a backup comes back is only known once it has been fetched back: .ara/knowledge/off-site-backup.md", "Es ist nichts offen. Ob eine Sicherung zurückkommt, weiß man erst, wenn sie einmal zurückgeholt wurde: .ara/knowledge/off-site-backup.de.md"));
+  console.log(t("Nothing is open. Whether a backup comes back is only known once somebody has fetched it back with the procedure: .ara/knowledge/off-site-backup.md", "Es ist nichts offen. Ob eine Sicherung zurückkommt, weiß man erst, wenn sie einmal zurückgeholt wurde: .ara/knowledge/off-site-backup.de.md"));
 } else if (judged.findings.some((f) => ["failed", "stale", "waiting", "key"].includes(f.id))) {
   console.log(t(`The page in Arasul: ${PAGE}. Afterwards: ${call}`, `Die Seite in Arasul: ${PAGE}. Danach: ${call}`));
 }

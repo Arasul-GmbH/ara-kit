@@ -158,7 +158,8 @@ export function judgeOffsite({ facts, rented, declined = false, call, update }) 
     [stand, word] = ["waiting", t("waits for a decision", "wartet auf eine Entscheidung")];
     findings.push(finding("waiting", "achtung",
       t("At the target lie backups this server does not know, so it sends nothing.", "Am Ziel liegen Sicherungen, die dieser Server nicht kennt, darum schickt er nichts."),
-      t("If this server replaces an earlier one: fetch those back first, .ara/knowledge/off-site-backup.md, \"Back onto an empty server\". If not, the administrator chooses \"Ohne Zurückholen weiter sichern\" on that page.", "Ersetzt dieser Server einen früheren: erst zurückholen, .ara/knowledge/off-site-backup.de.md, „Zurück auf einen leeren Server“. Wenn nicht, wählt der Administrator auf der Seite „Ohne Zurückholen weiter sichern“.")));
+      t("If this server replaces an earlier one: fetch the backups of the old server back first, .ara/knowledge/off-site-backup.md, \"Back onto an empty server\".", "Ersetzt dieser Server einen früheren: erst zurückholen, .ara/knowledge/off-site-backup.de.md, „Zurück auf einen leeren Server“.") +
+        t(" If not, the administrator chooses \"Ohne Zurückholen weiter sichern\" on that page.", " Wenn nicht, wählt der Administrator auf der Seite „Ohne Zurückholen weiter sichern“.")));
   } else if (target.error && target.status !== "laeuft") {
     [stand, word] = ["failed", t("fails", "gestört")];
     const [what, next] = trouble(target.error.kind);
