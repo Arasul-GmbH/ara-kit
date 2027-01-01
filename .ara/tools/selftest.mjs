@@ -21206,18 +21206,6 @@ await checkAsync("K38: Die Bedingung einer Stufe lässt sich nicht umgehen: das 
     const { sichtAusPlan } = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "planteile.mjs")).href);
     const sicht = sichtAusPlan("## Sicht je Feld\n\n| Feld | Wer sieht es | Wer ändert es |\n| --- | --- | --- |\n| Kostenvoranschlag | Werkstattleitung | Werkstattleitung |\n\n- Konten der Rolle Werkstattleitung: yilmaz\n", [], [{ name: "kostenvoranschlag", bezeichnung: "Kostenvoranschlag" }]);
     assert(JSON.stringify(sicht?.regeln?.kostenvoranschlag?.sehen) === '["Werkstattleitung"]', `der Anhang in „Sicht je Feld“ gilt nicht: ${JSON.stringify(sicht)}`);
-    // (8) Was die Bauer in Runde 2 trafen: Text in der Kontozeile wird kein Konto „alle“, zwei Personen eines Namens bekommen keines
-    // vorgeschlagen, und „prüft, ob eine Nacharbeit reicht“ ist keine Ablehnung.
-    const ent = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "entscheider.mjs")).href);
-    const pro = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "process.mjs")).href);
-    for (const zeile of ["kowalczyk. Nicht admin oder alle.", "kowalczyk und alle", "kowalczyk, admin", "kowalczyk. Gefragt: wer es ist"]) assert(ent.antwortLesen(zeile).art === "unlesbar", `„${zeile}“ wird zu ${JSON.stringify(ent.antwortLesen(zeile))}`);
-    assert(JSON.stringify(ent.antwortLesen("Annahme: nowak, demir (nicht admin)").konten) === '["nowak","demir"]' && ent.antwortLesen("admin").art === "admin" && ent.antwortLesen("alle").art === "alle", "eine klare Kontozeile wird nicht mehr gelesen");
-    const albers = join(work, "albers.md");
-    writeFileSync(albers, BLATT_K35);
-    const blattAlbers = pro.parseSheet(albers);
-    const zugeordnet = ent.kontenZuordnen(blattAlbers, [{ name: "albers", anzeige: "Petra Albers" }, { name: "kowalczyk", anzeige: "" }]);
-    assert(pro.nameDoppelt(blattAlbers, "Albers") && !pro.nameDoppelt(blattAlbers, "Kowalczyk") && zugeordnet.get("Geschäftsführung")?.offen && zugeordnet.get("Schadensprüfung")?.konten?.[0] === "kowalczyk", `Herr Albers senior bekommt das Konto von Frau Albers: ${JSON.stringify([...zugeordnet])}`);
-    assert(pro.beiNeinArt("Frau Brückner prüft mit der Praxis, ob eine Nacharbeit reicht") === "klaeren" && pro.beiNeinArt("der Kunde bekommt eine Absage") === "abgelehnt" && pro.beiNeinArt("die Reklamation wird nicht bezahlt") === "abgelehnt", "ein Nein, das eine Klärung meint, wird zur Ablehnung oder umgekehrt");
     return "das Feld vor der Entscheidung statt des gebuchten, WARTET_AUF und Wert nach dem Nein, --build hält bei Code von Hand und beim Eilfall ohne Feld, --bedingung wählt das Feld";
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -21307,6 +21295,27 @@ Das Ausfüllen und Versenden der Mail an die Versicherung, die Buchung der Gutsc
 - Bis wann der Geschäftsführer über eine Gutschrift über 500 Euro entscheiden muss: keine Frist genannt.
 - Ob die Grenze von 500 Euro beim Schadenswert netto oder brutto gilt: nicht gesagt.
 `;
+
+await checkAsync("K38: Eine unklare Kontozeile, zwei Menschen gleichen Namens und ein Nein, das eine Klärung meint, gehen nicht still durch", async () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-k38-konten-"));
+  try {
+    // Was die Bauer in Runde 2 trafen: Text in der Kontozeile wird kein Konto „alle“, zwei Personen eines Namens bekommen keines
+    // vorgeschlagen, und „prüft, ob eine Nacharbeit reicht“ ist keine Ablehnung.
+    const ent = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "entscheider.mjs")).href);
+    const pro = await import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", "process.mjs")).href);
+    for (const zeile of ["kowalczyk. Nicht admin oder alle.", "kowalczyk und alle", "kowalczyk, admin", "kowalczyk. Gefragt: wer es ist"]) assert(ent.antwortLesen(zeile).art === "unlesbar", `„${zeile}“ wird zu ${JSON.stringify(ent.antwortLesen(zeile))}`);
+    assert(JSON.stringify(ent.antwortLesen("Annahme: nowak, demir (nicht admin)").konten) === '["nowak","demir"]' && ent.antwortLesen("admin").art === "admin" && ent.antwortLesen("alle").art === "alle", "eine klare Kontozeile wird nicht mehr gelesen");
+    const albers = join(work, "albers.md");
+    writeFileSync(albers, BLATT_K35);
+    const blattAlbers = pro.parseSheet(albers);
+    const zugeordnet = ent.kontenZuordnen(blattAlbers, [{ name: "albers", anzeige: "Petra Albers" }, { name: "kowalczyk", anzeige: "" }]);
+    assert(pro.nameDoppelt(blattAlbers, "Albers") && !pro.nameDoppelt(blattAlbers, "Kowalczyk") && zugeordnet.get("Geschäftsführung")?.offen && zugeordnet.get("Schadensprüfung")?.konten?.[0] === "kowalczyk", `Herr Albers senior bekommt das Konto von Frau Albers: ${JSON.stringify([...zugeordnet])}`);
+    assert(pro.beiNeinArt("Frau Brückner prüft mit der Praxis, ob eine Nacharbeit reicht") === "klaeren" && pro.beiNeinArt("der Kunde bekommt eine Absage") === "abgelehnt" && pro.beiNeinArt("die Reklamation wird nicht bezahlt") === "abgelehnt", "ein Nein, das eine Klärung meint, wird zur Ablehnung oder umgekehrt");
+    return "„kowalczyk. Nicht admin oder alle.“ hält an, Herr und Frau Albers bekommen kein Konto vorgeschlagen, „prüft, ob eine Nacharbeit reicht“ wird eine Klärung";
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
 
 const FELDER_K35 = `| Formular | Feld | Typ | Pflicht | Beispielwert | Prüfregel |
 | --- | --- | --- | --- | --- | --- |

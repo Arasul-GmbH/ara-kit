@@ -38,7 +38,7 @@ const TELEFON = /^\+?[\d][\d\s/()-]{3,30}$/;
  */
 export function zahlLesen(roh) {
   if (typeof roh === "number") return Number.isFinite(roh) ? roh : null;
-  let text = String(roh ?? "").trim().replace(/\s|€|EURO?/gi, "").replace(/[,.](?:-+|–)$/, "");
+  let text = String(roh ?? "").trim().replace(/\s|€|EURO?/gi, "").replace(/[,.](?:-+|\u2013)$/, "");
   if (!text) return null;
   if (/^-?\d{1,3}(?:\.\d{3})+$/.test(text)) text = text.replace(/\./g, "");
   else if (/,/.test(text)) text = text.replace(/\./g, "").replace(",", ".");
