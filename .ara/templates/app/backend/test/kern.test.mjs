@@ -1110,13 +1110,14 @@ test("K38: unter Muster 7 geht „nicht genannt“ vor „nicht zuständig“, u
   assert.match(fremd.hinweis, /entscheiden soll laut Plan brueckner/);
   assert.ok(gemeldet.some((e) => e.angaben?.grund === "nicht genannt"));
   assert.ok(!gemeldet.some((e) => e.angaben?.grund === "nicht mehr zuständig"));
-  // Wer laut Zuordnung nicht mehr zuständig ist, zählt weiter nicht (wie bisher, der Fall wartet auf ein neues Einreichen).
+  // Wer laut Zuordnung nicht mehr zuständig ist, zählt weiter nicht. Bis K38 blieb der Fall danach auf „ohne entscheidung“ liegen.
   ausgezogen.add("brueckner");
   w.stand.set("2", "genehmigt");
   w.ausgang.set("2", "labor");
   w.wer.set("2", "brueckner");
   const [weg] = await kern.auflisten();
-  assert.equal(weg.status, "ohne entscheidung");
+  assert.equal(weg.status, "wartet");
+  assert.match(weg.hinweis, /nicht mehr zuständig. Die Entscheidung zählt nicht; die Stufe ist neu angefragt/);
   assert.match(weg.hinweis, /nicht mehr zuständig/);
 });
 
@@ -1578,4 +1579,102 @@ test("K38: entscheidet ein nicht genanntes Konto und gibt der Plan den KI-Anbiet
   assert.match(v.hinweis, /zählt nicht.*Anbieter ist nicht freigegeben/);
   gesperrt = false;
   assert.equal((await kern.einreichen(1)).vorgang.status, "wartet", "danach lässt er sich neu einreichen");
+});
+
+/** Eine Klärung nach dem Nein der zweiten Stufe, deren Bedingung an einem Betrag hängt; `aus: true` heißt, das Gerät nimmt keinen Lauf an. */
+function mitBetrag({ klaerenAn = {} } = {}) {
+  const w = mitWeiche();
+  const lage = { aus: false, zeit: new Date("2027-01-04T09:00:00Z"), betrag: 50000 };
+  w.ablage.zurueckInArbeit = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow: f.flow, hinweis: f.hinweis }), w.ablage.zeilen.get(id));
+  w.ablage.aendern = async (id, f) => (w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), ...f }), w.ablage.zeilen.get(id));
+  w.ablage.entscheiderMerken = async (id, stufe, wer) => w.ablage.zeilen.set(id, { ...w.ablage.zeilen.get(id), entschieden_je: { ...(w.ablage.zeilen.get(id).entschieden_je ?? {}), [stufe]: wer } });
+  const anschluss = (flow) => {
+    const a = w.anschluss(flow);
+    return { ...a, flowStarten: async (...x) => (lage.aus ? { lauf: null, fehler: "Das Gerät war nicht erreichbar." } : a.flowStarten(...x)) };
+  };
+  const kern = vorgaenge({
+    ablage: w.ablage,
+    geraet: anschluss("freigabe"),
+    geraete: { freigabe_inhaber: anschluss("freigabe_inhaber") },
+    name: "Probe",
+    weiter: ({ nach }) => (nach === null ? "freigabe" : nach === "freigabe" && lage.betrag > 30000 ? "freigabe_inhaber" : null),
+    davor: (flow) => (flow === "freigabe_inhaber" ? ["freigabe"] : null),
+    beiNein: { freigabe_inhaber: "klaeren" },
+    klaerenAn,
+    jetzt: () => lage.zeit,
+  });
+  return { ...w, kern, lage };
+}
+
+test("K38: auch wenn der kleinere Betrag unter der Schwelle liegt, bleiben in der Klärung Titel und Text", async () => {
+  const { kern, lage, stand, ablage } = mitBetrag();
+  await kern.anlegen({ titel: "Flur", text: "nicht gewischt", von: "anna" });
+  await kern.einreichen(1);
+  stand.set("1", "genehmigt");
+  await kern.auflisten();
+  stand.set("2", "abgelehnt");
+  await kern.auflisten();
+  assert.equal(ablage.zeilen.get(1).status, "in arbeit");
+  lage.betrag = 25000;
+  assert.equal((await kern.aendern(1, { titel: "ein anderes Objekt" })).status, 409);
+  assert.equal((await kern.einreichen(1)).vorgang.flow, "freigabe_inhaber", "wer Nein sagte, sieht den kleineren Betrag");
+});
+
+test("K38: ist das Gerät zwischen zwei Stufen kurz nicht erreichbar, fragt die App die nächste Stufe selbst noch einmal an, höchstens einmal in der Minute", async () => {
+  const { kern, lage, stand, gestartet, ablage } = mitBetrag();
+  await kern.anlegen({ titel: "Flur", text: "", von: "anna" });
+  await kern.einreichen(1);
+  lage.aus = true;
+  stand.set("1", "genehmigt");
+  assert.equal((await kern.auflisten())[0].status, "ohne lauf");
+  lage.aus = false;
+  assert.equal((await kern.auflisten())[0].status, "ohne lauf", "in derselben Minute nicht");
+  lage.zeit = new Date(lage.zeit.getTime() + 61_000);
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "wartet");
+  assert.equal(v.flow, "freigabe_inhaber");
+  assert.deepEqual(gestartet, ["freigabe", "freigabe_inhaber"], "die erste Stufe wird nicht noch einmal gefragt");
+  // Ein Nachtrag, der die Stufe fällig macht, und das Gerät ist weg: ebenso.
+  ablage.zeilen.set(1, { ...ablage.zeilen.get(1), status: "genehmigt", flow: "freigabe", lauf: "1", bemerkung: "Satz" });
+  lage.aus = true;
+  assert.match((await kern.nachgetragen(1)).hinweis, /kam nicht zustande/);
+  lage.aus = false;
+  lage.zeit = new Date(lage.zeit.getTime() + 61_000);
+  assert.equal((await kern.auflisten())[0].status, "wartet");
+});
+
+test("K38: kommt beim neuen Einreichen nach der Klärung kein Lauf zustande, geht der Fall danach wieder denselben Weg", async () => {
+  for (const klaerenAn of [{}, { freigabe_inhaber: "weiter" }]) {
+    const { kern, lage, stand, ablage } = mitBetrag({ klaerenAn });
+    await kern.anlegen({ titel: "Flur", text: "", von: "anna" });
+    await kern.einreichen(1);
+    stand.set("1", "genehmigt");
+    await kern.auflisten();
+    stand.set("2", "abgelehnt");
+    await kern.auflisten();
+    const davor = ablage.zeilen.get(1).flow;
+    lage.aus = true;
+    assert.equal((await kern.einreichen(1)).status, 409);
+    assert.equal(ablage.zeilen.get(1).status, "in arbeit");
+    assert.equal(ablage.zeilen.get(1).flow, davor);
+    assert.equal((await kern.aendern(1, { titel: "ein anderes Objekt" })).status, 409);
+    lage.aus = false;
+    assert.equal((await kern.einreichen(1)).vorgang.flow, "freigabe_inhaber");
+  }
+});
+
+test("K38: in der Klärung bleiben Anhänge und Angaben, auch in einer App, in der keine Stufe immer kommt", async () => {
+  const { stufenBezug } = await import("../kern/bezug.mjs");
+  const weiter = 'async function weiter({ nach, angaben }) { if (nach === null && angaben.preis > 5) return "freigabe_a"; if (nach === "freigabe_a" && angaben.preis > 9) return "freigabe_b"; return null; }';
+  const felder = [{ name: "preis", typ: "betrag" }, { name: "kunde", bezeichnung: "Kunde", typ: "text" }];
+  const bezug = stufenBezug({ weiter, felder });
+  assert.deepEqual([bezug.davor("freigabe_a"), bezug.davor("freigabe_b"), bezug.davor("freigabe")], [[null], ["freigabe_a"], null]);
+  const zeile = { vorgang: 1, stufe: "entwurf", positionen: [], angaben: { preis: 10, kunde: "Schule Nord" } };
+  const ablage = { eines: async () => zeile, schreiben: async (d) => d, zaehlen: async () => new Map(), anhang: async () => ({ id: 1 }), entfernen: async () => true };
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular: { titel: "Neu", felder, angabenLesen: (a) => ({ angaben: { ...a } }), vollstaendig: () => true }, bezug, ersterFlow: null, eilig: {} });
+  const klaerung = (flow) => ({ id: 1, status: "in arbeit", flow, entschieden_je: { freigabe_a: "nowak" } });
+  assert.equal((await kern.speichern(klaerung("freigabe_b"), { angaben: { kunde: "Schule Süd" } })).status, 409);
+  assert.equal((await kern.entfernen(klaerung("freigabe_b"), 1)).status, 409);
+  assert.equal((await kern.speichern(klaerung("freigabe_a"), { angaben: { kunde: "Schule Süd" } })).status, 200, "nach dem Nein der ersten Stufe ändert sich der Fall");
+  assert.equal((await kern.entfernen(klaerung("freigabe_a"), 1)).status, 200);
 });

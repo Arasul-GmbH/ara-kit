@@ -123,6 +123,9 @@ export function darfAendern(vorgang) {
   return Boolean(vorgang) && vorgang.status === IN_ARBEIT;
 }
 
+/** Der Merker des Kerns: Vorgänge, für die gerade eine Stufe angefordert wird, und die Zeit des letzten eigenen Versuchs. */
+export const vorgangsMerker = () => ({ unterwegs: new Set(), versucht: new Map() });
+
 export function vorgaenge({
   ablage,
   geraet,
@@ -145,6 +148,11 @@ export function vorgaenge({
   klaerung = {},
   eilFall = async () => false,
   klaerenAn = {},
+  // Nach welchen Flows eine Stufe kommt, aus dem Code von `weiter` (`stufenBezug().davor`, kern/bezug.mjs), oder `null`: dann gilt nur die Frage an `weiter`.
+  davor = () => null,
+  // Was gerade läuft und wann die App zuletzt selbst nachfragte. Baut eine App den Kern je Anfrage (Muster Mandanten), gibt sie
+  // jedes Mal denselben Merker mit: sonst starteten zwei Abfragen zugleich dieselbe Stufe zweimal.
+  merker = vorgangsMerker(),
   frist = {},
   jetzt = () => new Date(),
   // Je Flow die Bezeichnungen der eingeschränkten Felder, auf die sich seine Stufe bezieht (`kern/bezug.mjs`, K37): ihre
@@ -221,7 +229,7 @@ export function vorgaenge({
   }
 
   /** Vorgänge, für die gerade die nächste Stufe angefordert wird: zwei Abfragen starten sie nicht doppelt. */
-  const unterwegs = new Set();
+  const { unterwegs, versucht: zuletztVersucht } = merker;
 
   /**
    * Einen Flow für einen Vorgang starten. Zurück kommt `{ lauf, fehler }` wie von `flowStarten`, oder
@@ -309,6 +317,10 @@ export function vorgaenge({
    */
   async function stufeDavor(vorgang, welcher) {
     const stufe = stammVon(welcher);
+    // Erst der Code und wer an diesem Vorgang entschied, dann die Werte: nach „Kleinere Gutschrift: 250 Euro“ nennt `weiter` die
+    // Stufe nicht mehr, und ohne diese Zeile galt das Ja davor als nicht mehr da (Titel und Text gingen auf).
+    const stand = ((await davor(stufe)) ?? []).filter((nach) => nach && vorgang.entschieden_je?.[nach]);
+    if (stand.length) return stand.at(-1);
     if ((await weiterNach(vorgang, null)) === stufe) return null;
     for (const kandidat of [flow, ...Object.keys(geraete)].filter((k) => !zwillinge[k])) {
       if (kandidat !== stufe && (await weiterNach(vorgang, kandidat)) === stufe) return kandidat;
@@ -435,7 +447,7 @@ export function vorgaenge({
         ...vorgang,
         status: "ohne entscheidung",
         entschieden_von: freigabe.entschieden_von,
-        hinweis: `${satz}; der Vorgang muss neu eingereicht werden.`,
+        hinweis: `${satz}; die Stufe wird neu angefragt, sobald das Gerät sie annimmt.`,
       });
     }
 
@@ -461,7 +473,7 @@ export function vorgaenge({
           ...vorgang,
           status: "ohne entscheidung",
           entschieden_von: freigabe.entschieden_von,
-          hinweis: `${freigabe.entschieden_von} hat entschieden und ist für diesen Vorgang nicht mehr zuständig. Die Entscheidung zählt nicht; der Vorgang muss neu eingereicht werden.`,
+          hinweis: `${freigabe.entschieden_von} hat entschieden und ist für diesen Vorgang nicht mehr zuständig. Die Entscheidung zählt nicht; die Stufe wird neu angefragt, sobald jemand zuständig ist.`,
         });
       }
     }
@@ -491,7 +503,7 @@ export function vorgaenge({
             unterwegs.delete(vorgang.id);
           }
         }
-        return await ablage.fortschreiben(vorgang.id, { ...vorgang, status: "ohne entscheidung", hinweis: `${satz}; der Vorgang muss neu eingereicht werden.` });
+        return await ablage.fortschreiben(vorgang.id, { ...vorgang, status: "ohne entscheidung", hinweis: `${satz}; die Stufe wird neu angefragt, sobald das Gerät sie annimmt.` });
       }
       if (typeof ablage.entscheiderMerken === "function" && vorgang.entschieden_je?.[stufe] !== freigabe.entschieden_von) {
         await ablage.entscheiderMerken(vorgang.id, stufe, freigabe.entschieden_von);
@@ -710,6 +722,40 @@ export function vorgaenge({
     return bemerkung === null ? vorgang : await ablage.fortschreiben(vorgang.id, { ...vorgang, bemerkung });
   }
 
+  /**
+   * Ein Vorgang, der zwischen zwei Stufen hängt: die nächste ist fällig, und ihr Lauf kam nicht zustande (das Gerät war kurz nicht
+   * erreichbar, es war noch kein Entscheider zugelassen). Niemand kann ihn einreichen, denn eingereicht ist er. Also fragt die App
+   * selbst noch einmal, bei jeder Auskunft, höchstens einmal in der Minute. Drei Stände:
+   *   „ohne lauf“ nach einem Ja: die Stufe danach; „ohne entscheidung“ nach einer Entscheidung, die nicht zählt: dieselbe Stufe;
+   *   „angabe fehlt“ oder „genehmigt“, wenn der Nachtrag eine Stufe fällig machte und sie nicht kam.
+   */
+  const HAENGT = "und die Stufe kam nicht zustande";
+  async function nocheinmal(vorgang, nachgetragen) {
+    const nachJa = vorgang.status === "ohne lauf" && vorgang.lauf && /die nächste Stufe .* kam nicht zustande/.test(vorgang.hinweis ?? "");
+    const nichtGezaehlt = vorgang.status === "ohne entscheidung" && vorgang.lauf && /Entscheidung zählt nicht/.test(vorgang.hinweis ?? "");
+    const nachNachtrag = ["genehmigt", ANGABE_FEHLT].includes(vorgang.status) && String(vorgang.hinweis ?? "").includes(HAENGT);
+    if (!(nachJa || nichtGezaehlt || nachNachtrag) || unterwegs.has(vorgang.id) || typeof ablage.weiterLaufen !== "function") return vorgang;
+    const uhr = new Date(jetzt()).getTime();
+    if (uhr - (zuletztVersucht.get(vorgang.id) ?? 0) < 60_000) return vorgang;
+    zuletztVersucht.set(vorgang.id, uhr);
+    if (nachNachtrag) return await nachgetragen(vorgang.id);
+    unterwegs.add(vorgang.id);
+    try {
+      const stand = vorgang.flow || flow;
+      const ziel = nichtGezaehlt ? stammVon(stand) : await weiterNach(vorgang, stand);
+      if (!ziel || (nachJa && ziel === stammVon(stand))) return vorgang;
+      const { lauf, flow: gestartet } = await starten({ ...vorgang, flow: ziel }, ziel, { ausKlaerung: nichtGezaehlt && imKlaerungsZwilling(vorgang) });
+      if (lauf === null) return vorgang;
+      zuletztVersucht.delete(vorgang.id);
+      await melde(vorgang, "eingereicht", vorgang.von, { lauf, flow: gestartet ?? ziel });
+      const neu = await mitFrist(await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? ziel }), gestartet ?? ziel);
+      // Warum die Stufe noch einmal fragt, bleibt am Vorgang stehen.
+      return nichtGezaehlt ? await ablage.fortschreiben(vorgang.id, { ...neu, hinweis: `${String(vorgang.hinweis).replace(/; die Stufe wird neu angefragt.*$/, "")}; die Stufe ist neu angefragt.` }) : neu;
+    } finally {
+      unterwegs.delete(vorgang.id);
+    }
+  }
+
   /** Wer einen wartenden Vorgang entscheidet, aus der Regel der App. */
   async function wer(vorgang) {
     const freigabe = mitEntscheider(await regel(vorgang, { flow: vorgang.flow || flow }), stammVon(vorgang.flow || flow));
@@ -737,7 +783,10 @@ export function vorgaenge({
           else await nachziehen(vorgang, freigaben);
         }
       }
-      const alle = await ablage.alle();
+      let alle = await ablage.alle();
+      let neu = false;
+      for (const vorgang of alle) if ((await nocheinmal(vorgang, (id) => this.nachgetragen(id))) !== vorgang) neu = true;
+      if (neu) alle = await ablage.alle();
       for (const vorgang of alle) {
         if (vorgang.status === "wartet") vorgang.entscheidet = await wer(vorgang);
         // Was eine Weiche gewählt hat, in Worten: „Prüfung: Labor (weiter mit Schritt 4 …)“.
@@ -780,7 +829,7 @@ export function vorgaenge({
         if (gesperrt && vorgang.status === ANGABE_FEHLT && typeof ablage.zurueckInArbeit === "function") {
           return await gesperrtZurueck(vorgang, danach, `Nach dem Nachtrag kommt „${nameVon(danach)}“, und die Stufe wurde noch nicht gefragt.`, fehler);
         }
-        if (lauf === null) return await ablage.fortschreiben(vorgang.id, { ...vorgang, hinweis: `Nach dem Nachtrag kommt „${nameVon(danach)}“, und die Stufe kam nicht zustande: ${fehler}` });
+        if (lauf === null) return await ablage.fortschreiben(vorgang.id, { ...vorgang, hinweis: `Nach dem Nachtrag kommt „${nameVon(danach)}“, ${HAENGT}: ${fehler}` });
         await melde(vorgang, "eingereicht", vorgang.von, { lauf, flow: gestartet ?? danach, nach: "nachtrag" });
         return await mitFrist(await ablage.weiterLaufen(vorgang.id, { lauf, flow: gestartet ?? danach }), gestartet ?? danach);
       } finally {
@@ -915,14 +964,21 @@ export function vorgaenge({
           fehler: null,
         };
       }
+      // Kommt kein Lauf zustande, steht wieder da, wohin der Fall aus der Klärung geht: sonst ginge er beim nächsten Einreichen an
+      // die Stufe davor, oder bliebe auf „ohne lauf“ liegen.
+      const ausDerKlaerung = neuAb !== undefined || nachKlaerung !== null;
+      const liegt = async (hinweis) =>
+        neuAb !== undefined && typeof ablage.zurueckInArbeit === "function"
+          ? await ablage.zurueckInArbeit(id, { flow: `weiter:${neuAb ?? ""}`, hinweis, fristBleibt: true })
+          : await ablage.fortschreiben(id, { ...vorgang, hinweis });
       const ausKlaerung = Boolean(nachKlaerung && klaerung[nachKlaerung] && vorgang.flow === klaerung[nachKlaerung]);
       const { lauf, fehler, regel: nachRegel, gesperrt, flow: gestartet = erster } = await starten(vorgang, erster, { ausKlaerung });
       if (gesperrt) {
         const satz = `${fehler} ${BLEIBT}`;
-        return { status: 409, vorgang: await ablage.fortschreiben(id, { ...vorgang, hinweis: satz }), fehler: satz };
+        return { status: 409, vorgang: await liegt(satz), fehler: satz };
       }
       if (nachRegel) {
-        return { status: 409, vorgang: await ablage.fortschreiben(id, { ...vorgang, hinweis: fehler }), fehler };
+        return { status: 409, vorgang: await liegt(fehler), fehler };
       }
       if (lauf !== null) {
         await melde(vorgang, "eingereicht", wer || vorgang.von, { lauf, ...(gestartet !== flow ? { flow: gestartet } : {}) });
@@ -939,6 +995,10 @@ export function vorgaenge({
       // Der Rahmen steht, der Lauf kam trotzdem nicht zustande. Das ist etwas
       // anderes als "ohne Arasul", und es wird auch anders benannt: sonst sucht
       // der Nächste den Fehler dort, wo keiner ist.
+      if (ausDerKlaerung) {
+        const satz = `${fehler} ${BLEIBT}`;
+        return { status: 409, vorgang: await liegt(satz), fehler: satz };
+      }
       return { status: 200, vorgang: await ablage.fortschreiben(id, { ...vorgang, status: "ohne lauf", hinweis: fehler }), fehler: null };
     },
   };

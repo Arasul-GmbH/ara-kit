@@ -71,7 +71,7 @@ import { blatt } from "./kern/blatt.mjs";
 import { FELDLISTEN } from "./kern/feldlisten.mjs";
 import { STUFEN, jeStufe } from "./kern/stufen.mjs";
 import { suchen, vorgangsQuelle } from "./kern/suche.mjs";
-import { vorgaenge as kern } from "./kern/vorgaenge.mjs";
+import { vorgaenge as kern, vorgangsMerker } from "./kern/vorgaenge.mjs";
 import { istEilig } from "./kern/eilfall.mjs";
 import { AUSGAENGE, BEI_NEIN, EILIG, ENTSCHEIDER, ERSTER_FLOW, FRIST, KLAEREN_AN, KLAERUNG, NAMEN, WARTET_AUF, weiter } from "./kern/weiter.mjs";
 import { FORMULAR } from "./kern/formular.mjs";
@@ -182,7 +182,10 @@ const wartetAufAngaben = async (vorgang, nach) => {
   const ausgang = nach ? vorgang?.ausgaenge?.[nach] : null;
   return [...new Set([...(WARTET_AUF[stelle] ?? []), ...(ausgang ? WARTET_AUF[`${stelle}:${ausgang}`] ?? [] : [])])].filter((name) => leer(angaben[name])).map((name) => FORMULAR.felder.find((f) => f.name === name)?.bezeichnung ?? name);
 };
+// Ein Merker für jeden Kern dieser App, auch wenn ein Muster ihn je Anfrage baut.
+const merker = vorgangsMerker();
 const vorgangsKern = kern({
+  merker,
   ablage: vorgangsAblage(db),
   geraet,
   name: NAME,
@@ -200,6 +203,7 @@ const vorgangsKern = kern({
   frist: FRIST,
   klaerenAn: KLAEREN_AN,
   klaerung: KLAERUNG,
+  davor: BEZUG.davor,
   eilFall,
   // Die Begründung einer Stufe mit eingeschränkter Sicht steht nur in der gefilterten Notiz, nicht am Vorgang (K37).
   geheim: geheimeFelder,

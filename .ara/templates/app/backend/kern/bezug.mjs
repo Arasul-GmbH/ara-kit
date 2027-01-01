@@ -111,6 +111,8 @@ export function stufenBezug({ weiter = null, wartetAuf = {}, beiNein = {}, felde
   const eingeschraenkt = new Set(Object.keys(sicht ?? {}));
   const je = new Map();
   const bedingung = new Set();
+  // Nach welcher Stufe eine Stufe kommt (`null`: beim Einreichen), wie der Code es sagt, unabhängig von den Werten eines Falls.
+  const stellen = new Map();
   const dazu = (flow, namen) => {
     for (const name of namen) {
       if (!eingeschraenkt.has(name)) continue;
@@ -119,7 +121,9 @@ export function stufenBezug({ weiter = null, wartetAuf = {}, beiNein = {}, felde
     }
   };
   // Was eine Bedingung liest, ist der Grund der Stufe, die sie zurückgibt.
-  for (const { flow, felder: gelesen } of bedingungenLesen(weiter)) {
+  for (const { flow, nach, felder: gelesen } of bedingungenLesen(weiter)) {
+    if (!stellen.has(flow)) stellen.set(flow, new Set());
+    stellen.get(flow).add(nach);
     for (const name of gelesen) bedingung.add(name);
     dazu(flow, gelesen);
   }
@@ -145,6 +149,15 @@ export function stufenBezug({ weiter = null, wartetAuf = {}, beiNein = {}, felde
     felderDerStufe: (flow) => (flow ? [...(je.get(stammVon(flow)) ?? [])] : []),
     /** Ob in dieser Stufe entsteht, was nicht jeder sieht. */
     eingeschraenkt: (flow) => Boolean(flow) && (je.get(stammVon(flow))?.size ?? 0) > 0,
+    /**
+     * Die Flows, nach deren Ja die Stufe `flow` kommt (`null`: beim Einreichen), oder `null`, wenn der Code es nicht wörtlich
+     * sagt. Gelesen wird der Code, nicht ein Fall: nach „Kleinere Gutschrift: 250 Euro“ käme die Zustimmung nicht mehr, und das
+     * Ja der Prüfung davor steht trotzdem.
+     */
+    davor: (flow) => {
+      const aus = flow ? stellen.get(stammVon(flow)) : null;
+      return aus && !aus.has(undefined) ? [...aus] : null;
+    },
     /** Die Felder, an denen eine Bedingung hängt, eingeschränkt oder nicht. */
     bedingungsFelder: [...bedingung],
     /** Alle eingeschränkten Felder, auf die sich irgendeine Stufe bezieht. */

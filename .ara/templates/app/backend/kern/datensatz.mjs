@@ -272,6 +272,9 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
     if (!f || vorgang.status !== "in arbeit") return false;
     if (f.startsWith("weiter:")) return f.length > "weiter:".length;
     if (klaerungsFlows.includes(f)) return false;
+    // Nach welcher Stufe diese kommt, sagt der Code von `weiter`, auch in einer App, in der keine Stufe immer kommt (ERSTER_FLOW `null`).
+    const davor = bezug?.davor?.(f) ?? null;
+    if (davor) return davor.every((nach) => nach !== null) || davor.some((nach) => nach !== null && vorgang.entschieden_je?.[nach]);
     return Boolean(ersterFlow) && !ersteStufeEntscheidet(vorgang);
   }
 
@@ -687,6 +690,8 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
 
     async entfernen(vorgang, id, { wer = null, sieht = null } = {}) {
       if (!darfAendern(vorgang)) return { status: 409, fehler: `Vorgang ${vorgang.id} ist eingereicht; seine Anhänge bleiben.` };
+      // In der Klärung, solange ein früheres Ja gilt, bleibt auch, worauf es sich stützte: der Kostenvoranschlag, das Foto.
+      if (fruehesJaBleibt(vorgang)) return { status: 409, fehler: `Die Anhänge von Vorgang ${vorgang.id} bleiben: die Stufe davor hat den Fall so genehmigt, und ihr Ja gilt weiter. Ein neuer Anhang kommt dazu.` };
       if (sieht && !(await kern.anhang(vorgang, id, { wer, sieht }))) return { status: 404, fehler: `Anhang ${id} gibt es an Vorgang ${vorgang.id} nicht.` };
       return (await ablage.entfernen(vorgang.id, id)) ? { status: 200, fehler: null } : { status: 404, fehler: `Anhang ${id} gibt es an Vorgang ${vorgang.id} nicht.` };
     },
