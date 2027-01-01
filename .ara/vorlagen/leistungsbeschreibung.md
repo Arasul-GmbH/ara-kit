@@ -27,8 +27,9 @@
 > **Werte kommen vom Gerät oder aus dem Spiegel, nie aus dieser Vorlage.** Die Tabelle
 > in Abschnitt 2 ist ein Beispiel und trägt ein Datum; hol sie frisch.
 >
-> **Stand der Durchsicht: 01.01.2027, gegen Arasul 0.16.0.** Ein älteres Gerät kann
-> weniger. Eine Zeile in Abschnitt 3, die es dort nicht gibt, streichst du.
+> **Stand der Durchsicht: 02.01.2027, gegen Arasul 0.17.0.** Ein älteres Gerät kann
+> weniger. Eine Zeile in Abschnitt 3, die es dort nicht gibt, streichst du. Der Löschweg
+> in Abschnitt 8 nennt seine Fassung selbst.
 
 ---
 
@@ -264,9 +265,14 @@ Das Urteil ist nicht rechtskräftig, Revision zum BGH zugelassen. -->
 - [ ] **Firewall und Aktualisierungen**: Die Firewall öffnet nur, was gebraucht
       wird. Betriebssystem und Arasul werden zeitnah aktualisiert
 - [ ] **Zutritt und Weitergabe**: Das Gerät steht geschützt. Vor Reparatur,
-      Rückgabe, Weitergabe oder Kündigung eines gemieteten Servers wird es mit dem
-      Skript zum Werksreset vollständig zurückgesetzt oder der Datenträger
-      entfernt. Das Zurücksetzen in der Oberfläche genügt dafür nicht
+      Rückgabe, Weitergabe oder Kündigung eines gemieteten Servers löscht der
+      Administrator in Arasul unter Verwaltung, Daten, "Vor Rückgabe oder Verkauf
+      alles löschen" (ab Arasul 0.17.0) und bewahrt den Bericht darüber auf. Auf
+      einem älteren Gerät, oder wenn die Oberfläche nicht mehr läuft, geschieht
+      das mit dem Skript zum Werksreset, oder der Datenträger wird entfernt.
+      "Inhalte zurücksetzen" und "Auslieferungszustand" genügen dafür nicht.
+      Kopien außerhalb des Geräts (Datenträger, Ziel der Sicherung außer Haus,
+      verbundene Rechner) löscht der Betreiber gesondert
 - [ ] **Ausgeschlossene Verwendungen** nach Ziffer 5 Absatz 4 der
       Endkundenbedingungen im Haus bekannt gemacht
 

@@ -3,7 +3,7 @@
 > bearbeiten**, jede Änderung wird beim nächsten Spiegeln
 > überschrieben. Wer etwas geändert haben will, sagt es Arasul.
 >
-> Quelle: `templates/legal/nachweise/datenverarbeitung.md` · Stand: 2027-01-01
+> Quelle: `templates/legal/nachweise/datenverarbeitung.md` · Stand: 2027-01-02
 
 # Nachweis: was das Gerät verarbeitet und was es nach außen gibt
 
@@ -114,9 +114,10 @@ Unterauftragsverarbeiter. Welcher Weg gewählt wurde, steht im Übergabeprotokol
 ## 6 Löschen und Herausgeben
 
 Die Daten liegen auf dem Gerät des Kunden. Er kann sie jederzeit herausgeben und
-löschen, ohne Arasul zu beteiligen. Vollständig löscht das Skript zum Werksreset
-auf dem Gerät. Das Zurücksetzen in der Oberfläche lässt Firmenordner und
-Sicherungen stehen. Kopien auf Datenträgern und am Speicher außer Haus löscht der
+löschen, ohne Arasul zu beteiligen. Vollständig löscht ab Fassung 0.17.0
+"Vor Rückgabe oder Verkauf alles löschen" in der Oberfläche, sonst das Skript zum
+Werksreset auf dem Gerät. Die beiden kleineren Wege in der Oberfläche lassen
+Firmenordner und Sicherungen stehen. Kopien auf Datenträgern und am Speicher außer Haus löscht der
 Betreiber dort.
 
 ## Quellen
@@ -125,7 +126,7 @@ Betreiber dort.
 | --- | --- | --- |
 | Netzbereiche, Messverfahren, Grenzen der Messung | Abnahme der Souveränität im Produkt, Kopfkommentar des Prüfskripts | 2026-08-25 |
 | Unterauftragsverarbeiter und Rechtsgrundlage | Vereinbarung zur Auftragsverarbeitung, Ziffer 7 | fortlaufend |
-| Datenarten, KI-Anbieter, Sicherung, Werksreset | Quelltext und Anleitung von Arasul 0.16.0 | 2027-01-01 |
+| Datenarten, KI-Anbieter, Sicherung, Werksreset | Quelltext und Anleitung von Arasul 0.16.0, Löschen 0.17.0 | 2027-01-01 |
 | Angaben zu Tailscale Inc. | `tailscale.com/legal/dpa` | 2026-08-24 |
 
 **Vor dem Vorzeigen:** Abschnitt 3 muss gemessen sein, und das Abrufdatum der

@@ -46,8 +46,8 @@ for a command: the kit's tools hand the session on among themselves and never sh
 ## What you use it for
 
 **Check and operate the interface of a customer device.** After the installation, look
-whether everything really runs. Test the chat with a real question instead of only querying
-the services. Make settings that exist only there.
+whether everything really runs. Start a flow or an app of the house and look at the result
+instead of only querying the services. Make settings that exist only there.
 
 **Collect evidence for the handover.** A screenshot of the running system says more at a
 later query than a log entry. Put them next to the handover document.

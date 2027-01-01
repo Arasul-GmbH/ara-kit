@@ -50,8 +50,8 @@ zeigen sie nie.
 ## Wofür du ihn benutzt
 
 **Die Oberfläche eines Kundengeräts prüfen und bedienen.** Nach der Installation
-nachsehen, ob wirklich alles läuft. Den Chat mit einer echten Frage testen, statt nur die
-Dienste abzufragen. Einstellungen vornehmen, die es nur dort gibt.
+nachsehen, ob wirklich alles läuft. Einen Flow oder eine App des Hauses starten und das
+Ergebnis ansehen, statt nur die Dienste abzufragen. Einstellungen vornehmen, die es nur dort gibt.
 
 **Belege für die Abnahme sammeln.** Ein Bildschirmfoto vom laufenden System sagt bei einer
 späteren Rückfrage mehr als ein Protokolleintrag. Leg sie neben das Abnahmedokument.

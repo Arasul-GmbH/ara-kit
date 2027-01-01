@@ -298,7 +298,7 @@ into no file and no procedure. What belongs to the stages:
    If the device belongs to a client, add `--customer <client>`: the checkout then asks for the
    client's company, and the licence names it.
 3. **Ask for the code.** After the payment it stands on the page, the same one comes by mail. The human
-   pastes it here into the chat.
+   pastes it here into the conversation.
 4. **The code goes in over the note, never over a command**, and you never repeat it in text. Write it
    with your file tool into `business/.installation-code`, nothing else in it, and call:
 
@@ -611,8 +611,8 @@ Only for a device that computes itself. Without local AI, "Without language mode
 **The installer fetches the default model itself, in the background.** It says so in one line,
 which model and where the progress goes, and the kit reads that line and repeats it in the next
 steps. **No second download is needed**: do not start one in the interface while the first one
-runs. The chat answers once the model is there. If the installer said it did not fetch one, or
-said nothing, the kit says that too, and the way below applies. The flows and the chat need the
+runs. Steps with AI in a flow answer once the model is there. If the installer said it did not fetch one, or
+said nothing, the kit says that too, and the way below applies. Flows with an AI step need the
 default model, so it belongs to phase 4 and not to the customer's first day.
 
 **Which one it is, the device says**, not the kit: in the interface under the models, logged in
@@ -640,8 +640,8 @@ divided by bandwidth, and schedule it before the handover, not during it. After 
 stays in memory for a while after each use and loads again at the next one, then again in
 seconds.
 
-**Evidence** is phase 5: the interface shows the model as present, and a real question in the chat
-gets a sensible answer.
+**Evidence** is phase 5: the interface shows the model as present, and a flow with an AI step
+gives a sensible result.
 
 ### A model from your own backup
 
@@ -719,7 +719,7 @@ copy, with `--password-ref` and `--login-user`; **every call below takes these t
 **An account with a second factor** is asked for a code after the password. At a terminal every one
 of these calls asks for it, hidden; the code from the app works, and so does a recovery code. You
 have no terminal, so the call stops and names the line the human runs themselves. Pass that line on
-as it is. **Never ask for the code in the chat**, and never advise switching the second factor off
+as it is. **Never ask for the code in the conversation**, and never advise switching the second factor off
 to get a computer connected. `--code-stdin` takes it from the first line of the input, for a
 password manager. Every code works once; after three wrong ones the kit stops, before the device
 locks this computer out. For rolling out apps the kit key is enough, it needs no code.

@@ -1,7 +1,7 @@
 # Verfahren: Diagnose
 
 > **Wann brauchst du das?** Wenn etwas nicht funktioniert, bei `/maintain` oder wenn
-> jemand „bei Müller geht der Chat nicht" sagt.
+> jemand „bei Müller kommen keine Freigaben mehr an“ sagt.
 
 ## Der Grundsatz
 
@@ -49,10 +49,10 @@ dem Gedächtnis zu verwenden.
 | Symptom | Wo du zuerst schaust |
 |---|---|
 | KI-Schritte sagen, es sei kein Modell da, alles andere läuft | Rechnet das Gerät selbst, über einen Anbieter oder gar nicht? `--contract` sagt es, sonst `ai: provider` in der Akte. Ohne lokale KI ist keine Störung. Hat der Administrator den Zugang zum Anbieter eingetragen (Verwaltung, KI-Zugang)? |
-| Antwortet gar nicht, das Gerät rechnet selbst | Läuft die Sprachverarbeitung? Ist ein Modell geladen? |
-| Antwortet leer oder unsinnig | Meist kein Modell geladen, sieht aus wie ein Denkfehler, ist ein fehlendes Modell |
-| Antwortet sehr langsam | Läuft die Berechnung auf der Grafikeinheit oder auf dem Hauptprozessor? |
-| Findet Dokumente nicht | Wurde das Dokument aufgenommen? Ist das Format überhaupt lesbar? |
+| Ein KI-Schritt antwortet nicht, das Gerät rechnet selbst | Läuft die Sprachverarbeitung? Ist ein Modell geladen? |
+| Ein KI-Schritt antwortet leer oder unsinnig | Meist kein Modell geladen, sieht aus wie ein Denkfehler, ist ein fehlendes Modell |
+| Ein KI-Schritt dauert sehr lange | Läuft die Berechnung auf der Grafikeinheit oder auf dem Hauptprozessor? |
+| Eine App oder ein Flow liest ein Dokument nicht | Kam die Datei in der App an, und ist das Format überhaupt lesbar? Was sagt der Lauf des Flows? |
 | Weboberfläche nicht erreichbar | Netzweg, Zertifikat, oder Dienst dahinter |
 | Eine App zeigt eine leere Seite oder ein 502 | **Zuerst** das Protokoll des Containers der App, ohne SSH: `node .ara/tools/app.mjs --device <gerät> --app <id> --logs` (`--live` für den Livestand). Verfahren: `deploy.de.md`, „Wenn die App im Teststand nicht läuft“ |
 | Ging gestern noch | Update, Neustart, Änderung im Kundennetz |

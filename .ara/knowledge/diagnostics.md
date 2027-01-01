@@ -1,7 +1,7 @@
 # Procedure: diagnosis
 
 > **When do you need this?** When something does not work, at `/maintain` or when somebody
-> says "the chat at Müller is broken".
+> says "at Müller the approvals no longer arrive".
 
 ## The principle
 
@@ -47,10 +47,10 @@ commands from memory.
 | Symptom | Where you look first |
 |---|---|
 | AI steps say no model is there, everything else runs | Does the device compute itself, over a provider or not at all? `--contract` says it, otherwise `ai: provider` in the file. No local AI is no fault. Has the administrator entered the access to the provider (administration, "KI-Zugang")? |
-| Answers not at all, the device computes itself | Is the language processing running? Is a model loaded? |
-| Answers empty or nonsensical | Usually no model loaded, looks like a reasoning fault, is a missing model |
-| Answers very slowly | Is the computation running on the graphics unit or on the main processor? |
-| Does not find documents | Was the document ingested? Is the format readable at all? |
+| An AI step gives no answer, the device computes itself | Is the language processing running? Is a model loaded? |
+| An AI step answers empty or nonsensical | Usually no model loaded, looks like a reasoning fault, is a missing model |
+| An AI step takes very long | Is the computation running on the graphics unit or on the main processor? |
+| An app or a flow does not read a document | Did the file arrive in the app, and is the format readable at all? What does the run of the flow say? |
 | Web interface unreachable | Network path, certificate, or the service behind it |
 | An app shows an empty page or a 502 | **First** the app's container log, no SSH: `node .ara/tools/app.mjs --device <device> --app <id> --logs` (`--live` for the live slot). Procedure: `deploy.md`, "When the app does not run in staging" |
 | Worked yesterday | Update, restart, change in the customer network |

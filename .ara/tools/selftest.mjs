@@ -646,6 +646,43 @@ check("Riegel lässt normale Arbeit durch", () => {
   return `${good.length} Fälle`;
 });
 
+check("Riegel: eigene Testklone unter /tmp dürfen weg, das Benutzerverzeichnis nie", () => {
+  const heim = "/Users/probe";
+  const kit = `${heim}/Code/ara-kit`;
+  const faelle = [
+    [0, "rm -rf /tmp/k38z/r3-11"],
+    [0, "rm -rf /tmp/probe && git clone -q . /tmp/probe/kit && ls ."],
+    [0, "rm -rf /private/tmp/probe /tmp/zwei; cd .."],
+    [0, 'rm -rf "$TMPDIR/ara-probe"'],
+    [0, "for i in 1 2; do rm -rf /tmp/st/k$i; git clone -q . /tmp/st/k$i; done; du -sh /"],
+    [0, "cd /tmp/probe && rm -rf kit"],
+    [0, `rm -rf ${kit}/apps/probe/frontend/dist`],
+    [0, "rm -rf ./build .ara/mirror 2>/dev/null"],
+    [2, "rm -rf ~/Documents"],
+    [2, "rm -r -f ~/Code"],
+    [2, 'rm -rf "$HOME/Code/ara-kit"'],
+    [2, "rm -rf ${HOME}"],
+    [2, `rm -rf ${heim}/Documents`],
+    [2, `rm -rf ${kit}`],
+    [2, "rm -rf /tmp/../Users/probe"],
+    [2, "rm -rf /tmp/probe ~/Documents"],
+    [2, "rm -rf /tmp/probe; rm -rf ~"],
+    [2, "rm -rf /tmp"],
+    [2, "rm -rf /tmp/*"],
+    [2, "rm -rf ."],
+    [2, "rm -rf ../.."],
+    [2, "rm -rf *"],
+    [2, "rm -rf ../anderes-repo"],
+    [2, "cd ~ && rm -rf Documents"],
+    [2, "sudo rm --recursive --force /home/arasul"],
+  ];
+  for (const [soll, command] of faelle) {
+    const run = tool("guard.mjs", [], JSON.stringify({ cwd: kit, tool_input: { command } }));
+    assert(run.status === soll, `${soll ? "nicht" : "fälschlich"} blockiert: ${command}`);
+  }
+  return `${faelle.length} Fälle`;
+});
+
 check("Riegel überlebt unbrauchbare Eingaben", () => {
   for (const input of ["", "kein json", "{}", '{"tool_input":{}}']) {
     const run = tool("guard.mjs", [], input);
@@ -4875,7 +4912,7 @@ check("Leistungsbeschreibung und Übergabeprotokoll gehören zusammen", () => {
     "Updateweg erklärt": [],
     "Verhalten bei Stromausfall erklärt": [],
     "Not-Aus für die Fernwartung gezeigt": ["Fernwartungszugang"],
-    "Werksreset erklärt, auch dass die Oberfläche nicht alles löscht": [],
+    'Löschen erklärt: nur "Vor Rückgabe oder Verkauf alles löschen" leert das Gerät, Kopien außerhalb bleiben': [],
   };
   const bereiche = zeilen(abschnitt(papier, "3 "), "Funktionsbereich");
   gleich(zeilen(abschnitt(protokoll, "Funktionsnachweise"), "Prüfpunkt"), Object.keys(VORFUEHRUNG), "Funktionsnachweise");
