@@ -139,7 +139,7 @@ hast, sagst du als ungeprüft an.
       sie ist die Beschaffenheit nicht vereinbart, § 434 Abs. 2 Nr. 2 BGB
 - [ ] Anlage 2 Endkundenbedingungen beigefügt **und** der Kunde vor Vertragsschluss
       darauf hingewiesen. Nachreichen hilft nicht, § 305 Abs. 2 BGB
-- [ ] Anlage 3 Drittlizenzen beigefügt und ihre Sperre beachtet
+- [ ] Anlage 3 Drittlizenzen beigefügt und ihr Hinweisblock am Anfang gelesen
 - [ ] Anlage 4 Nachweis KI-Einstufung beigefügt und das Abrufdatum der Rechtsquellen am
       Ende des Blattes geprüft. Recht ändert sich, das Blatt nicht von allein
 - [ ] Anlage 5 Nachweis Datenverarbeitung beigefügt und Abschnitt 3 entweder am Gerät
@@ -147,7 +147,7 @@ hast, sagst du als ungeprüft an.
 - [ ] Plattform mit `--platform` oder `--platform-tried` entschieden (das Werkzeug weigert sich sonst; Liste der erprobten: `.ara/tools/lib/tried-platforms.mjs`)?
 - [ ] Steht eine Plattform drin, die in der Leistungsbeschreibung nicht als erprobt
       geführt wird? Dann ist der Vorbehaltsabsatz zwingend, im Angebot **und** im
-      Kaufvertrag, § 444 BGB
+      Vertrag mit dem Kunden, § 444 BGB
 - [ ] Arasul-Abo als laufender Posten mit Stufe, Nutzergrenze und Preis für ein Jahr, nirgends „einmalig"; eigene Betreuung getrennt davon
 - [ ] Gültigkeitsdatum gesetzt und als `follow_up` in `customer.md` eingetragen
 - [ ] **`node .ara/tools/pdf.mjs` lief ohne `--force` durch.** Ein Angebot, das nur mit

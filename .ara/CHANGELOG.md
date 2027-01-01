@@ -13,6 +13,18 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.122.0 (2027-01-01)
+
+Contract: up to 17
+
+- **The annex Leistungsbeschreibung says what Arasul is today.** It described a chat, a search over documents and a knowledge graph that no longer exist. Now it names 22 functional areas, from the apps and their approvals to the backup off site, and what is expressly not owed.
+- **Connections to the outside stand there in full**, each with target, occasion and how it is avoided: update, looking for a new version, models, building an app, the addresses of each app, AI provider, backup off site, certificate, remote maintenance, terminal.
+- **The references to the contracts hit again.** Section 8 pointed to clause 10 in all three contracts, which is right only for the direct customer. End customer terms, offer and annexes now speak of the subscription and no longer of a purchase, and they know the rented server.
+- **`service-description.mjs` also fills in what the device computes with**: its own models, a provider by name, or no AI. If the device does not say so, the field stays open.
+- **`evidence.mjs` runs.** It broke off at every call with a customer. It now writes the annex whole, with the section for the picture evidence, and a line whose picture is missing or was changed falls back to "in Erprobung".
+- **The annex Drittlizenzen is new.** It lists what Arasul 0.16.0 contains and names what is not settled yet, among it PyMuPDF under the AGPL-3.0. Ask Arasul before you hand it to a customer.
+- **Papers already sent stay as they are.** For a new offer, produce the annexes anew and do not copy the old ones.
+
 ## 0.121.0 (2027-01-01)
 
 Contract: up to 17

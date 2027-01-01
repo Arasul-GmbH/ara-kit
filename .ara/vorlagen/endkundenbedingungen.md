@@ -1,4 +1,4 @@
-> **Endkundenbedingungen.** Fassung 3 vom 26.12.2026.
+> **Endkundenbedingungen.** Fassung 4 vom 01.01.2027.
 >
 > **Wozu dieses Dokument existiert.** Der Endkunde eines Partners hat mit Arasul
 > keinen Vertrag. Ihm gegenüber gelten deshalb weder AGB noch
@@ -12,6 +12,10 @@
 > Vertragsschluss erforderlich. Eine nachträgliche Einbeziehung, etwa erst beim
 > ersten Start des Geräts, trägt nicht. Der Partner ist dazu nach Ziffer 5a
 > seines Partnervertrages mit Arasul verpflichtet, mit Vertragsstrafe.
+>
+> **Neu in Fassung 4:** Ziffer 3 und 9, ein gemieteter Server gilt als Gerät und
+> Hardware des Kunden. Die Blöcke W1 bis W5 sind unverändert. Fassung 4 ist noch
+> nicht anwaltlich geprüft.
 >
 > **Neu in Fassung 3:** Ziffer 1, das Nutzungsrecht besteht für die Laufzeit des
 > Abos statt unbefristet, mit Nutzergrenze und einer Regel für das Ende. Fassung 3
@@ -79,7 +83,9 @@ benötigt mehrere Geräte.
 
 ## 3 Betrieb und Mitwirkung
 
-Das System läuft auf Hardware des Kunden in dessen Netz. Der Betrieb einschließlich
+Das System läuft auf Hardware des Kunden. Ein Server, den der Kunde bei einem
+Anbieter seiner Wahl mietet, gilt als Gerät und Hardware des Kunden; dessen Anbieter
+ist allein Vertragspartner des Kunden. Der Betrieb einschließlich
 Stromversorgung, Netzanbindung, physischer Sicherung und Zutrittskontrolle liegt
 allein beim Kunden. **Eine Verfügbarkeit wird nicht geschuldet und nicht
 zugesagt.**
@@ -90,7 +96,7 @@ Produkt enthaltene Sicherungsfunktion entbindet ihn davon nicht.
 
 ## 4 Entwicklungsstand und vereinbarte Beschaffenheit
 
-**Wortgleicher Block W1.** Steht im Kaufvertrag von Arasul unter Ziffer 7 und im
+**Wortgleicher Block W1.** Steht im Abo-Vertrag von Arasul unter Ziffer 7 und im
 Partnervertrag unter Ziffer 9. Nicht von Hand ändern.
 
 <!-- BAUSTEIN W1 -->
@@ -122,7 +128,7 @@ geändert werden oder entfallen.
 
 ## 5 Zweckbestimmung und ausgeschlossene Verwendungen
 
-**Wortgleicher Block W3.** Steht im Kaufvertrag von Arasul unter Ziffer 10 und im
+**Wortgleicher Block W3.** Steht im Abo-Vertrag von Arasul unter Ziffer 10 und im
 Partnervertrag unter Ziffer 11. Nicht von Hand ändern.
 
 <!-- BAUSTEIN W3 -->
@@ -177,7 +183,7 @@ Vereinbarungen ein.
 
 ## 6 Haftung
 
-**Wortgleicher Block W2.** Steht im Kaufvertrag von Arasul unter Ziffer 9 und im
+**Wortgleicher Block W2.** Steht im Abo-Vertrag von Arasul unter Ziffer 9 und im
 Partnervertrag unter Ziffer 10. Nicht von Hand ändern.
 
 **Diese Ziffer gilt auch zugunsten des Herstellers.** Der Kunde verzichtet
@@ -224,7 +230,7 @@ Vertreter, Mitarbeiter und Erfüllungsgehilfen.
 
 ## 7 Erweiterungen
 
-**Wortgleicher Block W4.** Steht im Kaufvertrag von Arasul unter Ziffer 11 und im
+**Wortgleicher Block W4.** Steht im Abo-Vertrag von Arasul unter Ziffer 11 und im
 Partnervertrag unter Ziffer 12. Nicht von Hand ändern.
 
 <!-- BAUSTEIN W4 -->
@@ -284,7 +290,7 @@ dieses Vertrages.
 
 ## 8 Komponenten Dritter
 
-**Wortgleicher Block W5.** Steht im Kaufvertrag von Arasul unter Ziffer 12 und im
+**Wortgleicher Block W5.** Steht im Abo-Vertrag von Arasul unter Ziffer 12 und im
 Partnervertrag unter Ziffer 13. Nicht von Hand ändern.
 
 <!-- BAUSTEIN W5 -->
@@ -301,8 +307,10 @@ Anforderung in Textform bereitgestellt.
 
 ## 9 Datenschutz
 
-Der Kunde betreibt das System eigenverantwortlich auf eigener Hardware. Weder
-Anbieter noch Hersteller sind insoweit Verantwortliche oder Auftragsverarbeiter.
+Der Kunde betreibt das System eigenverantwortlich auf eigener oder gemieteter
+Hardware. Weder Anbieter noch Hersteller sind insoweit Verantwortliche oder
+Auftragsverarbeiter. Mit dem Anbieter eines gemieteten Servers schließt der Kunde
+die Vereinbarung zur Auftragsverarbeitung selbst.
 
 Für Fernwartungs-, Fehlersuch- und Supportzugriffe, die der Kunde im Einzelfall
 anfordert, schließt er mit der zugreifenden Stelle eine Vereinbarung zur

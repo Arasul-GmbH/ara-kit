@@ -140,14 +140,14 @@ announce as unchecked.
       it the condition is not agreed, section 434(2) no. 2 BGB
 - [ ] Annex 2 Endkundenbedingungen attached **and** the customer pointed to it before the
       contract was concluded. Supplying it afterwards does not help, section 305(2) BGB
-- [ ] Annex 3 Drittlizenzen attached and its restriction observed
+- [ ] Annex 3 Drittlizenzen attached and the note block at its top read
 - [ ] Annex 4 Nachweis KI-Einstufung attached and the retrieval date of the legal sources at
       the end of the sheet checked. Law changes, the sheet does not change by itself
 - [ ] Annex 5 Nachweis Datenverarbeitung attached and section 3 either measured on the
       device or explicitly marked as still to be measured
 - [ ] Platform decided with `--platform` or `--platform-tried` (the tool refuses without; the list of tried ones: `.ara/tools/lib/tried-platforms.mjs`)?
 - [ ] Is a platform named in it that the service description does not carry as tried? Then
-      the reservation paragraph is mandatory, in the offer **and** in the sales contract,
+      the reservation paragraph is mandatory, in the offer **and** in the contract,
       section 444 BGB
 - [ ] Arasul subscription as a recurring item with stage, user limit and price for a year, nowhere "one-off"; own care apart from it
 - [ ] Validity date set and entered as `follow_up` in `customer.md`

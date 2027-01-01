@@ -26,16 +26,16 @@ Zwei Unternehmen schreiben Papier, und sie werden leicht verwechselt.
 | Nachweise zu KI-Einstufung und Datenverarbeitung | Arasul verfasst, der Partner legt sie bei | `.ara/nachweise/` |
 | Übergabeprotokoll | Partner und Kunde zeichnen | `.ara/vorlagen/uebergabeprotokoll.md` |
 | Rechnung an den Endkunden | **der Partner** | `.ara/vorlagen/rechnung.md`, Verfahren über `/invoice` |
-| Partnervertrag, Kaufvertrag, Vereinbarung zur Auftragsverarbeitung | **Arasul** | nicht im Kit |
+| Partnervertrag, Abo-Vertrag mit einem Direktkunden, Vereinbarung zur Auftragsverarbeitung | **Arasul** | nicht im Kit |
 
 Die drei letzten Zeilen sind der häufigste Irrtum. **Der Partnervertrag ist ein Papier,
 das der Partner von Arasul bekommt, keine Vorlage, die er ausfüllt.** Dasselbe gilt für
-den Kaufvertrag zwischen Arasul und einem Direktkunden und für die Vereinbarung zur
+den Abo-Vertrag zwischen Arasul und einem Direktkunden und für die Vereinbarung zur
 Auftragsverarbeitung nach Art. 28 DSGVO: dort ist Arasul der Auftragsverarbeiter, nicht
 der Partner. Wer eines davon im Kit sucht, sucht am falschen Ort und soll bei Arasul
 fragen.
 
-Der Kaufvertrag zwischen dem **Partner** und seinem Kunden ist Sache des Partners. Das
+Der Vertrag zwischen dem **Partner** und seinem Kunden ist Sache des Partners. Das
 Kit liefert ihn nicht, weil es nicht weiß, unter welchen Bedingungen der Partner
 verkauft. Was aus dem Angebot zwingend darin auftauchen muss, steht unten unter
 "Vorbehalte, die weiterwandern".
@@ -183,10 +183,15 @@ Sieben Schritte:
    nicht bekommt, und welche Erweiterungen bei der Übergabe installiert sind. Steht keine
    drin, schreibst du `keine`, nicht nichts.
 6. **Abschnitt 7 messen**, nicht abschreiben. Eine absolute Aussage über Verbindungen nach
-   außen ist mit einem einzigen Gegenbeispiel widerlegt.
+   außen ist mit einem einzigen Gegenbeispiel widerlegt. Die Zeilen bleiben alle stehen: was
+   nicht eingerichtet ist, heißt dort `nicht eingerichtet`. Von Hand trägst du den KI-Anbieter,
+   den Speicher der Sicherung, die Fernwartung und die Adressen jeder App ein.
 7. **Abschnitt 8 mit dem Kunden durchgehen.** Das sind Pflichten, die er selbst einrichtet,
    und er bestätigt sie im Übergabeprotokoll. Eine Liste, die er nie gelesen hat, hält bei
-   der Abnahme nicht.
+   der Abnahme nicht. Darunter ist der Kit-Schlüssel aus der Einrichtung: er wird widerrufen
+   und ersetzt, `.ara/knowledge/device.de.md`. Die Funktionsnachweise im Übergabeprotokoll
+   bringst du mit Abschnitt 3 überein; die Zeile „Dokumentensuche“ dort streichst du in deiner
+   Kopie, Arasul hat keine.
 
 Fehlt dir für einen Wert die Quelle, weil der Spiegel nicht erreichbar ist und kein Gerät
 antwortet: **sag es und schreib nichts hin.** Ein leeres Feld im Entwurf ist reparabel,
@@ -194,13 +199,13 @@ eine erfundene Fassungsnummer im unterschriebenen Papier nicht.
 
 ## Vorbehalte, die weiterwandern
 
-Zwei Dinge stehen im Angebot und müssen im Kaufvertrag des Partners noch einmal stehen.
+Zwei Dinge stehen im Angebot und müssen im Vertrag des Partners noch einmal stehen.
 Nur im Angebot genügt nicht, weil das Angebot mit der Annahme aufgeht und der Vertrag
 danach gilt.
 
 - **Nicht erprobte Plattform.** Ist die angebotene Plattform in der Leistungsbeschreibung
   nicht als `live` ausgewiesen, gehört der Vorbehalt in das Angebot **und** in den
-  Kaufvertrag. Ohne beides ist der Verkauf das Verschweigen eines offenbarungspflichtigen
+  Vertrag. Ohne beides ist der Verkauf das Verschweigen eines offenbarungspflichtigen
   Umstands, § 444 BGB, und die Haftungsbegrenzung trägt dann nicht.
 - **Vorserienstand.** Dass die Software laufend weiterentwickelt wird und was zum
   Zeitpunkt der Übergabe gilt, steht abschließend in der Leistungsbeschreibung. Der
