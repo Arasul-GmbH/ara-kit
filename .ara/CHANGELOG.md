@@ -13,6 +13,17 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.121.0 (2027-01-01)
+
+Contract: up to 17
+
+- **The backup of a rented server leaves it.** Once it is set up, `/device` says that the backup still lies on the same server and leads to a storage of the company, over SFTP or S3. The server needs Arasul 0.16.0, otherwise the update comes first.
+- **The new tool `offsite.mjs` only reads.** It says where things stand, what the administrator has ready and whether something arrived. A no is noted with `--decline`.
+- **Access data and recovery code never go into the conversation.** The administrator enters them in Arasul themselves. The output of the kit does not name address and user of the storage either.
+- **The maintenance report names a target that is missing, failing or out of date**, and a code nobody has confirmed as kept, each with the next step. It now reads the last backup over SSH, without a password.
+- **Devices in the company with a storage device get no notice**, they back up there as before.
+- **The way back onto an empty server stands in the new sheet** `off-site-backup`, together with the new server's own key and the own domain, which gets set up anew.
+
 ## 0.120.0 (2027-01-01)
 
 Contract: up to 17

@@ -77,6 +77,7 @@ import {
 } from "./lib/maintain.mjs";
 import { faultReport, fileFaultReport, helpLines } from "./lib/fault-report.mjs";
 import { kiSatz, kiStand } from "./lib/ki.mjs";
+import { isRented, judgeOffsite, lastBackup, OFFSITE_PROBE, PAGE, readOffsite } from "./lib/offsite.mjs";
 import { deviceClass, remindFree } from "./lib/telemetry.mjs";
 
 helpOnly(import.meta.url);
@@ -136,6 +137,9 @@ const unmeasured = [];
 let health = null;
 let facts = null;
 let sshInfo = { used: false, label: "", error: "" };
+/** Ob die Sicherung das Gerät verlässt, und was es über seine letzte sagt. `null` ohne SSH. */
+let offsite = null;
+let ownBackup = null;
 
 if (!arg["no-ssh"]) {
   let connection = null;
@@ -153,6 +157,17 @@ if (!arg["no-ssh"]) {
     if (run.status === 0) {
       facts = parseHealth(run.stdout);
       health = readHealth(facts);
+      const said = readOffsite(spawnSync("ssh", [...connection.args, "sh -s"], { input: OFFSITE_PROBE, encoding: "utf8" }).stdout);
+      const who = `${device.customer ? ` --customer ${device.customer}` : ""} --device ${device.device}`;
+      offsite = judgeOffsite({
+        facts: said,
+        rented: isRented(device.fields, said),
+        declined: device.fields.offsite === "declined",
+        call: `node .ara/tools/offsite.mjs${who}`,
+        update: `node .ara/tools/upgrade.mjs${who}`,
+      });
+      ownBackup = lastBackup(said);
+      if (offsite.stand === "unmeasured" && offsite.rented) missing.push(`${t("Backup outside", "Sicherung außer Haus")}: ${offsite.text}`);
       if (!health.complete) {
         missing.push(
           t(
@@ -335,7 +350,8 @@ if (link) {
   //
   // Fuer die Sicherung kennt das Kit keinen Pfad. Es sucht in der Liste, die das
   // Geraet selbst veroeffentlicht, und ruft nur, was dort steht.
-  backup = await fromTopic(link, ["sicherung", "backup"], t("Backup", "Sicherung"));
+  // Nennt er keinen, gilt, was das Gerät über SSH gesagt hat.
+  backup = await fromTopic(link, ["sicherung", "backup"], t("Backup", "Sicherung"), { quiet: Boolean(ownBackup) });
 
   // --- Welche Modelle am Geraet liegen ---
   //
@@ -358,6 +374,16 @@ if (link) {
   apiLogs = await fromTopic(link, ["protokoll", "log"], t("Logs", "Protokolle"), {
     quiet: Boolean(health?.logSource),
   });
+}
+
+if (ownBackup && backup.state !== "gelesen") backup = { state: "gelesen", text: ownBackup, endpoint: "" };
+if (!offsite && ["private", "public"].includes(device.fields.access)) {
+  missing.push(
+    t(
+      `Whether the backup leaves this rented server was not measured, that needs SSH. An administrator sees it in Arasul: ${PAGE}`,
+      `Ob die Sicherung diesen gemieteten Server verlässt, ist nicht gemessen, dafür braucht es SSH. Ein Administrator sieht es in Arasul: ${PAGE}`
+    )
+  );
 }
 
 /**
@@ -469,7 +495,7 @@ function describe(data) {
 const localAi = ki ? ki.art === "lokal" : device.fields.ai !== "provider";
 if (facts && !localAi) health = readHealth(facts, { localAi });
 
-const line = statusLine({ place, platform, apps, backup, health, ki: ki?.art ?? null, unmeasured });
+const line = statusLine({ place, platform, apps, backup, offsite, health, ki: ki?.art ?? null, unmeasured });
 
 if (!health && !link) {
   console.error(
@@ -487,6 +513,7 @@ const state = {
   platform,
   apps,
   backup,
+  offsite,
   models,
   ki,
   logs: apiLogs,
@@ -564,6 +591,11 @@ function render() {
   // wird nicht gedeutet, sondern angehaengt, wie es kam.
   for (const [key, value] of Object.entries(backup.data || {})) {
     if (value && typeof value === "object") out.push(`  - ${key}: ${JSON.stringify(value)}`);
+  }
+
+  if (offsite) {
+    out.push("", t("## Backup outside of the device", "## Sicherung außer Haus"), "", `- ${offsite.text}`);
+    if (offsite.findings.some((f) => !["missing", "too_old"].includes(f.id))) out.push(t(`- The page in Arasul for this: ${PAGE}`, `- Die Seite in Arasul dazu: ${PAGE}`));
   }
 
   out.push("", t("## Models on the device", "## Modelle am Gerät"), "");
@@ -671,9 +703,10 @@ function render() {
     );
   }
 
-  if (health?.findings.length) {
+  const findings = [...(health?.findings || []), ...(offsite?.findings || [])];
+  if (findings.length) {
     out.push("", t("## Noticed", "## Aufgefallen"), "");
-    for (const finding of health.findings) {
+    for (const finding of findings) {
       const level = finding.level === "achtung" ? t("**Attention**", "**Achtung**") : t("Note", "Hinweis");
       out.push(`- ${level}: ${finding.text}`);
     }

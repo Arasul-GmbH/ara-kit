@@ -71,7 +71,7 @@ Auf einem Linux-Server, der da ist, gekauft oder gemietet wird. `/device` fragt 
 richtet ihn ein. Die KI läuft am Gerät, wenn dessen Grafik sie trägt, sonst über einen Anbieter eurer Wahl.
 Hat so ein Gerät noch niemand erprobt, sagt Ara das und führt dich durch die Anpassung. Einen gemieteten Server
 nimmt sie zuerst in ein privates Netz, das nur deine Firma erreicht, und auf Wunsch weiter bis zu einer
-eigenen Adresse wie `https://arasul.eure-firma.de`.
+eigenen Adresse wie `https://arasul.eure-firma.de`. Sie führt dich auch zu einer Sicherung außerhalb davon.
 
 | | Blanker Server | Mit Arasul |
 |---|---|---|

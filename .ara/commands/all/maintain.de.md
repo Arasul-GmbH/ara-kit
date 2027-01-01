@@ -9,8 +9,8 @@ Lies `.ara/knowledge/maintenance-flow.de.md` und arbeite danach. Wissen, das die
 lädt: `.ara/knowledge/maintenance-flow.de.md`, `.ara/knowledge/security.de.md`,
 `.ara/knowledge/self-healing.de.md`, wenn etwas von Arasul nicht läuft,
 `.ara/knowledge/diagnostics.de.md` bei einer Störung, `.ara/knowledge/extensions.de.md` bei
-einer Erweiterung, `.ara/knowledge/platform-services.de.md`, wenn es um die Sicherung oder
-einen Dienst der Plattform geht, `.ara/knowledge/transfer.de.md`, wenn das Kit an den Kunden
+einer Erweiterung, `.ara/knowledge/off-site-backup.de.md`, wenn es um die Sicherung
+außerhalb eines gemieteten Servers geht, `.ara/knowledge/platform-services.de.md`, wenn es um einen Dienst der Plattform geht, `.ara/knowledge/transfer.de.md`, wenn das Kit an den Kunden
 geht, `.ara/knowledge/live-knowledge.de.md` für jeden Produktwert. Das Profil
 in `business/profile.md` liest du vorher.
 

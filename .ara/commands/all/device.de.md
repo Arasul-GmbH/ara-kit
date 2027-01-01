@@ -8,7 +8,7 @@ Gerät: **$1**
 Lies `.ara/knowledge/device.de.md` und arbeite danach. Wissen, das dieser Befehl lädt:
 `.ara/knowledge/device.de.md`, `.ara/knowledge/security.de.md`, `.ara/knowledge/server.de.md`, wenn der
 Server offen oder nicht erprobt ist, dazu erst nach dem Urteil
-und nur bei Bedarf `.ara/knowledge/own-address.de.md` für eine eigene Adresse im Browser, `.ara/knowledge/remote-access.de.md`, `.ara/knowledge/boot-and-flash.de.md`,
+und nur bei Bedarf `.ara/knowledge/own-address.de.md` für eine eigene Adresse im Browser, `.ara/knowledge/off-site-backup.de.md` für die Sicherung eines gemieteten Servers und den Weg zurück auf einen leeren, `.ara/knowledge/remote-access.de.md`, `.ara/knowledge/boot-and-flash.de.md`,
 `.ara/knowledge/identify-device.de.md`, das passende Blatt unter
 `.ara/knowledge/devices/`, `.ara/knowledge/flash-orin.de.md` bei einem Jetson AGX Orin
 ohne Linux, `.ara/knowledge/handover.de.md`, `.ara/knowledge/self-healing.de.md`, sobald

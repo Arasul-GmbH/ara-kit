@@ -251,7 +251,7 @@ export function needsParameter(path) {
  * „ungemessen" darin und wird nicht weggelassen: eine Zeile ohne Sicherung
  * liest sich sonst wie eine Zeile mit einer heilen Sicherung.
  */
-export function statusLine({ place, platform, apps, backup, health, ki = null, unmeasured = [] }) {
+export function statusLine({ place, platform, apps, backup, offsite = null, health, ki = null, unmeasured = [] }) {
   const parts = [];
   const unmessbar = t("unmeasured", "ungemessen");
 
@@ -280,10 +280,13 @@ export function statusLine({ place, platform, apps, backup, health, ki = null, u
 
   parts.push(t(`Backup: ${backup?.text || unmessbar}`, `Sicherung: ${backup?.text || unmessbar}`));
 
+  if (offsite?.short) parts.push(t(`Backup outside: ${offsite.short}`, `Sicherung außer Haus: ${offsite.short}`));
+
   if (!health) parts.push(t("state unmeasured", "Zustand ungemessen"));
   else {
-    const achtung = health.findings.filter((f) => f.level === "achtung").length;
-    const hinweise = health.findings.filter((f) => f.level === "hinweis").length;
+    const findings = [...health.findings, ...(offsite?.findings || [])];
+    const achtung = findings.filter((f) => f.level === "achtung").length;
+    const hinweise = findings.filter((f) => f.level === "hinweis").length;
     parts.push(
       achtung
         ? t(

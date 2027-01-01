@@ -16,7 +16,7 @@ import { request } from "node:https";
 import { isIP } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 import { domainToASCII } from "node:url";
-import { addressKind } from "./access.mjs";
+import { addressKind, PLACE_PROBE } from "./access.mjs";
 import { t } from "./i18n.mjs";
 import { stripAnsi } from "./install.mjs";
 import { day } from "./kit.mjs";
@@ -287,12 +287,7 @@ dir=""
 for c in $($d ps --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | sort -u) "$HOME/arasul" /opt/arasul; do
   [ -f "$c/arasul" ] && [ -f "$c/.env" ] && { dir="$c"; break; }
 done
-ip -o addr show scope global 2>/dev/null | awk '{ split($4, a, "/"); print $2, a[1] }' \\
-  | grep -vE '^(lo|docker[0-9]*|docker_gwbridge|br-[0-9a-f]+|veth[^ ]*|virbr[0-9]*) ' | while read -r line; do p net "$line"; done
-ip -o link show type wireguard 2>/dev/null | awk -F': ' '{ sub(/@.*/, "", $2); print $2 }' | while read -r line; do p wg "$line"; done
-[ -r /run/cloud-init/cloud-id ] && p cloud_id "$(head -1 /run/cloud-init/cloud-id)"
-p dmi_vendor "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)"
-p dmi_asset "$(cat /sys/class/dmi/id/chassis_asset_tag 2>/dev/null)"
+${PLACE_PROBE}
 p docker_server "$($d version --format '{{.Server.Version}}' 2>/dev/null)"
 p rights "$(docker ps >/dev/null 2>&1 && echo yes || echo no)"
 ${name ? `getent ahosts '${word(name)}' 2>/dev/null | awk '{ print $1 }' | sort -u | while read -r line; do p sees "$line"; done` : ":"}

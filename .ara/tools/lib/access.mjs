@@ -57,6 +57,14 @@ const HOSTERS = /amazon|google|hetzner|digitalocean|alibaba|vultr|linode|akamai|
 const NO_HOSTER = /^(none|nocloud.*|configdrive|ovf|vmware|maas|lxd|wsl|unknown)$/i;
 const PRIVATE_NETWORKS = /^(tailscale|zt|wg|wt)/;
 
+/** Was `placeOf` vom Gerät wissen muss, als Stück eines Prüfskripts mit `p <schlüssel> <wert>`. */
+export const PLACE_PROBE = `ip -o addr show scope global 2>/dev/null | awk '{ split($4, a, "/"); print $2, a[1] }' \\
+  | grep -vE '^(lo|docker[0-9]*|docker_gwbridge|br-[0-9a-f]+|veth[^ ]*|virbr[0-9]*) ' | while read -r line; do p net "$line"; done
+ip -o link show type wireguard 2>/dev/null | awk -F': ' '{ sub(/@.*/, "", $2); print $2 }' | while read -r line; do p wg "$line"; done
+[ -r /run/cloud-init/cloud-id ] && p cloud_id "$(head -1 /run/cloud-init/cloud-id)"
+p dmi_vendor "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)"
+p dmi_asset "$(cat /sys/class/dmi/id/chassis_asset_tag 2>/dev/null)"`;
+
 /**
  * Steht das Gerät im Internet, und hat es schon ein privates Netz? Aus den Befunden des Prüfskripts,
  * nach denselben Regeln wie der Installer (`scripts/lib/zugang.sh`), damit beide dasselbe sagen:

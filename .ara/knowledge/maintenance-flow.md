@@ -27,8 +27,8 @@ what is going on, and from that you recognise which of the four requests below i
 
 | Way | What it brings | What is missing without it |
 |---|---|---|
-| SSH, with the details from the device file | disk, memory, containers, failed services, logs | the whole state of the computer |
-| The interface, with the kit key | system version and contract version, apps with staging and live version, last backup | everything the platform knows about itself |
+| SSH, with the details from the device file | disk, memory, containers, failed services, logs, last backup and whether it leaves the device | the whole state of the computer |
+| The interface, with the kit key | system version and contract version, apps with staging and live version | everything the platform knows about itself |
 
 If one does not work, the report comes out of the other. **What is missing stands in it as a
 section of its own, and you say it along.** A report that keeps quiet about what was not measured
@@ -41,8 +41,7 @@ single command on the device `node .ara/tools/remote.mjs --customer <c> --check`
 
 The tool knows exactly one path, the contract. Every other one it looks up there. If it finds
 nothing on a point, the report says "dieses Gerät nennt dafür keinen Endpunkt, noch nicht am
-Gerät", and **that is the answer, not a gap you fill.** The last backup is exactly such a point
-today.
+Gerät", and **that is the answer, not a gap you fill.**
 
 The same holds for the apps. As long as the device names no endpoint that lists them, the kit
 asks for the ids it knows itself (the folders under `apps/`, or what you pass with `--apps`).
@@ -51,25 +50,17 @@ complete would be guessed.
 
 ### The last backup
 
-**It is measurable nevertheless, just not by the kit.** The question a customer asks after half a
-year has two parts: **does the device really back up**, and **when did a copy last lie outside the
-device**. Both are answered by a route of the interface:
+The question a customer asks after half a year has two parts: **does the device really back up**, and **when did a
+copy last lie outside the device**. Over SSH the report answers both, from the same place as the administration in
+Arasul (`GET /api/backup/status`, which demands a session as administrator and so does not stand in the contract).
 
-```
-GET /api/backup/status
-```
-
-It demands a session as administrator. No kit key opens it, so it does not stand in the contract,
-and the report says "das Gerät nennt dafür keinen Endpunkt". That does not mean no backup happens,
-it means the kit cannot measure it this way. If a route with a key ever gets added, the tool finds
-it by itself at the next run. Two ways, and you say which one you took:
-
-1. **In the browser on the device**, the human is logged in. You see the answer, so do they.
-2. **Over SSH**, with whatever is there on the device for it.
-
-A target outside is a disk or a share in the customer network, not a target in a cloud. If it is
-missing, the answer gives the reason, and that belongs in the conversation: a backup lying next to
-the device is gone too after water damage.
+- **A rented server** has no storage device. If a target outside is missing, fails, is out of date, or nobody has
+  confirmed that the recovery code is kept, that stands under "Noticed" with the next step. Procedure:
+  `.ara/knowledge/off-site-backup.md`. Access and code never go into this chat.
+- **A device in the company** has a USB drive for it. Without one the report says so in a line: a backup lying next
+  to the device is gone too after water damage.
+- **Without SSH** it stays unmeasured, and the report says so. Then an administrator looks in the browser,
+  page "Verwaltung → Daten → Sicherung".
 
 **Into a service description or a handover record goes only what you have seen**, with a date and
 with the way you saw it.
