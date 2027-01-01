@@ -15,6 +15,18 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.122.0 (2027-01-01)
+
+Kontrakt: bis 17
+
+- **Die Anlage Leistungsbeschreibung sagt, was Arasul heute ist.** Sie beschrieb einen Chat, eine Suche über Dokumente und einen Wissensgraphen, die es nicht mehr gibt. Jetzt nennt sie 22 Funktionsbereiche, von den Apps und ihrer Freigabe bis zur Sicherung außer Haus, und was ausdrücklich nicht geschuldet ist.
+- **Die Verbindungen nach außen stehen vollständig darin**, je mit Ziel, Anlass und dem Weg, sie zu vermeiden: Aktualisierung, Blick nach einer neuen Fassung, Modelle, Bau einer App, die Adressen jeder App, KI-Anbieter, Sicherung außer Haus, Zertifikat, Fernwartung, Terminal.
+- **Die Verweise auf die Verträge treffen wieder.** Abschnitt 8 verwies in allen drei Verträgen auf Ziffer 10, das stimmt nur beim Direktkunden. Endkundenbedingungen, Angebot und Anlagen sprechen jetzt vom Abo und nicht mehr vom Kauf, und sie kennen den gemieteten Server.
+- **`service-description.mjs` füllt auch, womit das Gerät rechnet**: eigene Modelle, ein Anbieter mit Namen oder keine KI. Sagt das Gerät es nicht, bleibt das Feld offen.
+- **`evidence.mjs` läuft.** Es brach bei jedem Aufruf mit einem Kunden ab. Jetzt schreibt es die Anlage ganz, samt dem Abschnitt mit den Bildnachweisen, und eine Zeile, deren Bild fehlt oder verändert wurde, fällt auf „in Erprobung“ zurück.
+- **Die Anlage Drittlizenzen ist neu.** Sie führt auf, was Arasul 0.16.0 enthält, und nennt, was noch nicht geklärt ist, darunter PyMuPDF unter der AGPL-3.0. Frag bei Arasul nach, bevor du sie einem Kunden gibst.
+- **Schon verschickte Papiere bleiben, wie sie sind.** Für ein neues Angebot erzeugst du die Anlagen neu und kopierst nicht die alten.
+
 ## 0.121.0 (2027-01-01)
 
 Kontrakt: bis 17

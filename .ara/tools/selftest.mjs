@@ -4686,13 +4686,15 @@ await checkAsync("Die Leistungsbeschreibung bekommt ihre Werte vom Geraet", asyn
   const reich = {
     ...KONTRAKT,
     arasul: "9.9.9-gespielt",
+    ki: { ...KONTRAKT.ki, stand: { betriebsart: "lokal", text: true, bild: true, einbettung: true } },
     endpunkte: [
       ...KONTRAKT.endpunkte,
       { verb: "GET", pfad: "/api/v1/external/apps", bereich: "app:deploy", was: "Welche Apps stehen auf dem Geraet" },
       { verb: "GET", pfad: "/api/v1/external/models", bereich: "llm:status", was: "Welche Modelle am Geraet sind" },
     ],
   };
-  const arm = { ...KONTRAKT, arasul: "9.9.9-gespielt" };
+  const arm = { ...KONTRAKT, arasul: "9.9.9-gespielt", ki: undefined };
+  const mitKi = (stand) => ({ ...arm, ki: { stand } });
   const lage = { kontrakt: reich };
 
   const server = createServer((request, response) => {
@@ -4743,6 +4745,7 @@ await checkAsync("Die Leistungsbeschreibung bekommt ihre Werte vom Geraet", asyn
     assert(/Softwarestand: 9\.9\.9-gespielt/.test(papier), "der Softwarestand steht nicht im Papier");
     assert(new RegExp(`Kontraktfassung des Geräts: ${KIT_CONTRACT_VERSION}`).test(papier), "die Kontraktfassung steht nicht im Papier");
     assert(/Sprachmodell bei der Übergabe: \*\*modell-gross:q4/.test(papier), "das Modell steht nicht in Abschnitt 5");
+    assert(/Womit das Gerät bei der Übergabe rechnet: \*\*eigene Modelle\*\*/.test(papier), "womit das Geraet rechnet, steht nicht in Abschnitt 5");
     assert(/installierte Erweiterungen: \*\*probeapp \(live 1\.2\.0\)/.test(papier), "die App steht nicht in Abschnitt 6");
     assert(/Gemessen am \d{4}-\d{2}-\d{2}/.test(papier), "im Papier steht nicht, wann gemessen wurde");
     assert(/ERHEBUNG .*Kit-Schlüssel ARASUL_KEY_SELFTEST/.test(papier), "die Herkunft der Werte fehlt");
@@ -4767,10 +4770,112 @@ await checkAsync("Die Leistungsbeschreibung bekommt ihre Werte vom Geraet", asyn
     const knappesPapier = readFileSync(datei, "utf8");
     assert(/\{Kennung und Fassung\}/.test(knappesPapier), "ein ungemessener Wert wurde erfunden");
     assert(!/\*\*keine\*\*/.test(knappesPapier), "eine leere Antwort wurde zu einem zugesagten keine");
+    assert(offen.has("Womit das Gerät rechnet"), "ohne Auskunft zur KI wird trotzdem etwas eingetragen");
+
+    // Anbieter mit Namen, Anbieter ohne Namen, gar keine KI.
+    for (const [stand, satz] of [
+      [{ betriebsart: "extern", text: true, anbieter: "Probe KI" }, /rechnet: \*\*KI-Anbieter Probe KI\*\*/],
+      [{ betriebsart: "extern", text: true }, /rechnet: \*\*\{eigene Modelle/],
+      [{ betriebsart: "ohne" }, /rechnet: \*\*keine KI\*\*[\s\S]*Übergabe: \*\*keines\*\*/],
+    ]) {
+      lage.kontrakt = mitKi(stand);
+      run = await toolAsync("service-description.mjs", ["--device", name, "--json", "--force"], env);
+      assert(run.status === 0, `Erhebung mit ki ${stand.betriebsart} fehlgeschlagen: ${run.stderr}`);
+      assert(satz.test(readFileSync(datei, "utf8")), `Abschnitt 5 stimmt nicht bei ${JSON.stringify(stand)}`);
+    }
     return "gemessen, geschrieben, Herkunft je Wert, Ungemessenes bleibt offen";
   } finally {
     server.close();
     rmSync(akte, { recursive: true, force: true });
+  }
+});
+
+check("Die Leistungsbeschreibung nennt nur, was es gibt, und verweist richtig", () => {
+  if (!PARTNER_MATERIAL) return OHNE_PARTNERWARE;
+  const lies = (datei) => readFileSync(join(ROOT, ".ara", "vorlagen", datei), "utf8");
+  const ohneKommentar = (text) => text.replace(/<!--[\s\S]*?-->/g, "");
+  const papier = ohneKommentar(lies("leistungsbeschreibung.md"));
+
+  // Was das Produkt nicht mehr hat, steht in keiner Anlage.
+  const weg = /Wissensgraph|Dokumentensuche|Chat-Oberfläche|\bRAG\b|n8n|MinIO|SearXNG|Qdrant|Promtail|\bLoki\b|Kaufvertrag/i;
+  for (const datei of ["leistungsbeschreibung.md", "drittlizenzen.md", "endkundenbedingungen.md", "angebot.md"]) {
+    const treffer = weg.exec(ohneKommentar(lies(datei)));
+    assert(!treffer, `${datei} nennt "${treffer?.[0]}"`);
+  }
+
+  // Die Verträge verweisen auf Abschnittsnummern.
+  const abschnitte = [...papier.matchAll(/^## (\d) (.+)$/gm)].map((m) => `${m[1]} ${m[2]}`);
+  assert(abschnitte.length === 9 && abschnitte.every((a, i) => a.startsWith(`${i + 1} `)), `Abschnitte: ${abschnitte.join(" | ")}`);
+  for (const [nummer, wort] of [[2, "Erprobung"], [3, "Reifegrad"], [6, "Erweiterungen"], [7, "Verbindungen nach außen"], [8, "Schutzmaßnahmen"]]) {
+    assert(abschnitte[nummer - 1].includes(wort), `Abschnitt ${nummer} handelt nicht mehr von "${wort}"`);
+  }
+
+  // Und die Anlagen auf Ziffern der Endkundenbedingungen.
+  const ziffer = (n) => new RegExp(`^##+ (?:Ziffer )?${n}[. ]+(.+)$`, "m").exec(lies("endkundenbedingungen.md"))?.[1] ?? "";
+  for (const [n, wort] of [[4, /Beschaffenheit/], [5, /Zweckbestimmung/], [7, /Erweiterungen/], [8, /Dritt/], [9, /Datenschutz/]]) {
+    assert(wort.test(ziffer(n)), `Ziffer ${n} der Endkundenbedingungen heißt "${ziffer(n)}"`);
+  }
+  assert(/Ziffer 5 Absatz 4/.test(papier) && /Ziffer 9\s+der Endkundenbedingungen/.test(papier), "ein Verweis auf die Endkundenbedingungen fehlt");
+
+  // Jede Verbindung nach außen nennt Ziel und Anlass, und keine der möglichen fehlt.
+  const verbindungen = papier.split("## 7 ")[1].split("## 8 ")[0];
+  for (const wort of ["api.github.com", "registry-1.docker.io", "registry.ollama.ai", "Externer KI-Anbieter", "Sicherung außer Haus", "letsencrypt", "Fernwartung", "Terminal", "Laufende App"]) {
+    assert(verbindungen.includes(wort), `Abschnitt 7 nennt "${wort}" nicht`);
+  }
+  for (const zeile of papier.split("\n").filter((z) => z.startsWith("|"))) {
+    assert(zeile.split("|").length === 5, `eine Zeile hat nicht drei Spalten: ${zeile.slice(0, 80)}`);
+  }
+  return `${abschnitte.length} Abschnitte, Verweise treffen`;
+});
+
+check("Die Bildnachweise tragen die Leistungsbeschreibung", () => {
+  if (!PARTNER_MATERIAL) return OHNE_PARTNERWARE;
+  const ort = mkdtempSync(join(tmpdir(), "ara-nachweis-"));
+  const kunden = join(ort, "kunden");
+  const spiegel = join(ort, "spiegel");
+  const geraet = join(kunden, "probe", "devices", "werk");
+  const env = { ARA_CUSTOMERS: kunden, ARA_MIRROR: spiegel };
+  const lauf = (...args) => tool("evidence.mjs", ["--customer", "probe", ...args], undefined, env);
+  try {
+    mkdirSync(geraet, { recursive: true });
+    mkdirSync(join(spiegel, "config", "platforms"), { recursive: true });
+    writeFileSync(join(spiegel, "config", "platforms", "orin-64.json"), JSON.stringify({ id: "orin-64", display_name: "Probeplattform", verification: "emulation" }));
+    cpSync(join(ROOT, ".ara", "templates", "customer.md"), join(kunden, "probe", "customer.md"));
+    writeFrontmatter(join(kunden, "probe", "customer.md"), { legal_name: "Probe GmbH" });
+    cpSync(join(ROOT, ".ara", "templates", "device.md"), join(geraet, "device.md"));
+    writeFrontmatter(join(geraet, "device.md"), { name: "werk", model: "Probegerät", serial: "SN-1", profile: "orin-64" });
+
+    // Ein Kopf genügt: geprüft wird die Größe aus dem PNG.
+    const png = Buffer.alloc(64);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]).copy(png);
+    png.write("IHDR", 12, "latin1");
+    png.writeUInt32BE(1400, 16);
+    png.writeUInt32BE(900, 20);
+    writeFileSync(join(ort, "bild.png"), png);
+    writeFileSync(join(ort, "abbild.md"), "Nachweis probe/werk https://geraet.example/nutzer Angemeldet als");
+    const beleg = ["--image", join(ort, "bild.png"), "--snapshot", join(ort, "abbild.md"), "--url", "https://geraet.example/nutzer", "--marker", "Angemeldet als"];
+    let run = lauf("--record", "--line", "1", ...beleg);
+    assert(run.status === 0, `Beleg nicht angenommen: ${run.stderr}${run.stdout}`);
+
+    run = lauf("--render");
+    assert(run.status === 0, `Anlage fehlt: ${run.stderr}${run.stdout}`);
+    const datei = join(geraet, `leistungsbeschreibung-${today()}.md`);
+    const papier = readFileSync(datei, "utf8");
+    assert(/^\| Anmeldung, Nutzer und Rollen \| abgenommen \| evidence\//m.test(papier), "die belegte Zeile trägt kein abgenommen");
+    assert((papier.match(/\| abgenommen \|/g) ?? []).length === 1, "eine Zeile ohne Bild trägt abgenommen");
+    assert(papier.indexOf("### 3a Bildnachweise") > 0 && papier.indexOf("### 3a") < papier.indexOf("## 4 Was"), "Abschnitt 3a fehlt");
+    assert(/^\| Probeplattform \| emulation \| nur nachgebildet/m.test(papier) && /\*\*emulation\*\*\./.test(papier), "die Plattform kommt nicht aus dem Spiegel");
+    assert(papier.includes("| Funktionsbereich | Reifegrad | Nachweis | Anmerkung |"), "der Kopf der Tabelle zählt eine Spalte zu wenig");
+    assert(!/\{Stufe\}/.test(papier.replace(/<!--[\s\S]*?-->/g, "")), "eine Zeile blieb ohne Stufe");
+
+    // Ein Bild, das sich nach der Prüfung ändert, trägt nichts mehr.
+    const bild = readdirSync(join(geraet, "evidence")).find((n) => n.endsWith(".png"));
+    writeFileSync(join(geraet, "evidence", bild), Buffer.concat([png, Buffer.from("x")]));
+    run = lauf("--render", "--force");
+    assert(run.status === 0 && !/\| abgenommen \|/.test(readFileSync(datei, "utf8")), "ein verändertes Bild trägt weiter ein abgenommen");
+    return "belegt, geschrieben, verändertes Bild fällt zurück";
+  } finally {
+    rmSync(ort, { recursive: true, force: true });
   }
 });
 
