@@ -13,6 +13,24 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.125.0 (2027-01-02)
+
+Contract: up to 17
+
+- **No case gets stuck any more.** From the clarification a way leads to "Abgelehnt", with a reason. An amount that is too low is corrected by whoever sees it and decides a stage as well; if nobody can, the kit says so at the plan. A tick on the wrong case can be taken back, and only whoever drags the case into the column that needs it may set it.
+- **"vor der Entscheidung" in the column Required.** A field or attachment (estimate, quote) may be missing on submitting, but after the yes the case goes on only with it. The card stands in "Wartet auf …" that long, and an emergency keeps its deadline.
+- **Deadline per column.** The table "States on the board" has a column "Deadline" ("3 Arbeitstage"), for "Rejected" too. After that the card says "überfällig". A rejection whose letter is missing counts as open.
+- **The card says what it is about:** two entries of the form, the file, with whom the case lies, who clarifies and what is missing. The device's search also finds entries of the form, but none the person searching does not see.
+- **The app recognises more exactly what is about money.** Measures and numbers no longer hide a note, "2 300 sind viel" does. For a PDF without a kind the app asks whether it holds amounts.
+- **Positions and their sum follow the visibility per field**, and the kit warns when an amount is hidden and the sum of the positions is not.
+- **"die Zugeordneten" as the accounts of a role:** whoever sees the file through their assignment, say the site manager of the site. Whoever sees every file creates a new one in the form "Neu", no longer only the management. If the form asks for the address the file already names, the kit points it out.
+- **The app's README** names who does not get the app, and pattern 7 only where it is built in. The request after a no names the value that counts now.
+- **`/init` no longer fills anything silently.** A default nobody chose stands in the profile under `defaults` and is named.
+- **The guard lets you delete your own folders in the place for temporary files** and keeps everything in the home directory, also by way of `..`, `$HOME` or in a call to a device.
+- **Service description, handover record and data processing** are at Arasul 0.17.0: the way of deletion "Vor Rückgabe oder Verkauf alles löschen". The device chat, which does not exist, is gone from the knowledge.
+
+An app from before keeps running. It gets the new rules when it is created anew from the scaffold.
+
 ## 0.124.0 (2027-01-01)
 
 Contract: up to 17

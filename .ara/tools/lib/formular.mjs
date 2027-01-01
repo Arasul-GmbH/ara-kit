@@ -56,10 +56,21 @@ const NACHHER = /\b(?:nachtragen|nachgetragen|später|spaeter|nach der freigabe|
  */
 const NACH_NEIN = /\b(?:nach (?:einem |dem )?nein|bei nein|after (?:a |the )?no|on no)\b/i;
 
+/**
+ * Wird der Wert gebraucht, bevor entschieden ist? „vor der Entscheidung“ in der Spalte Pflicht: „Neu“ fragt ihn nicht, nachgetragen
+ * wird er, solange die erste Stufe entscheidet, und ohne ihn geht der Fall nach ihrem Ja nicht weiter: die Schätzung des Technikers,
+ * der Kostenvoranschlag (Fremdtests 14 und 15 nach K38).
+ */
+const VOR_ENTSCHEIDUNG = /\b(?:vor der (?:ersten |eigentlichen )?entscheidung|before the (?:first )?decision|vor dem ja)\b/i;
+
+/** Ein Wert nach dem Nein, der „kleiner“ heißt: dass er unter dem abgelehnten liegt, prüft die App selbst (kern/nachdemnein.mjs, dieselben Worte). */
+const KLEINER = /(?<!\p{L})(?:kleiner|geringer|niedriger|günstiger|reduziert|gekürzt|verringert|anteil|beteiligung|teilbetrag|smaller|lower|reduced)\p{L}*/iu;
+const KLEINER_ALS = /(?<!\p{L})(?:(?:kleiner|geringer|niedriger|weniger|günstiger)\s+als|unter(?:halb)?|smaller than|lower than|less than|below)\s+(?!-?\d)[^,;.\d]+/iu;
+
 /** Pflicht? „ja“, „x“, „Pflicht“ sind ja; alles andere nein. „Pflicht bei Härtefall“ ist `pflichtWenn`. */
 function pflichtVon(zelle) {
   if (NACH_NEIN.test(String(zelle ?? ""))) return false;
-  if (bedingtePflicht(zelle) || NACHHER.test(String(zelle ?? ""))) return false;
+  if (bedingtePflicht(zelle) || NACHHER.test(String(zelle ?? "")) || VOR_ENTSCHEIDUNG.test(String(zelle ?? ""))) return false;
   return /^\s*(?:ja|yes|x|✓|✔|pflicht|required|muss|immer)\b/i.test(String(zelle ?? ""));
 }
 /** „Pflicht bei Härtefall“, „ja, wenn Härtefall“: der Wert, bei dem das Feld Pflicht ist, oder `null`. */
@@ -154,12 +165,22 @@ export function formularAusPlan(planText) {
   for (let [formular, feld, typWort, pflicht, beispiel, regel] of reihen) {
     if (formular !== titel || leer(feld)) continue;
     const bezeichnung = feld.replace(/\*\*/g, "").trim();
+    const vorher = VOR_ENTSCHEIDUNG.test(String(pflicht ?? ""));
     // Eine Datei ist kein Feld, aber ein Anhang des Formulars: „Neu“ fragt je Anhang nach Dateien, mit Pflicht, wie der Plan
     // sagt, und vor dem Einreichen prüft die App, dass ein Pflichtanhang da ist. Er kommt auch dazu, während entschieden wird
     // (Fremdtests 13 und 14 nach K35: Fotos und Frachtbrief mit Pflicht „ja“ konnten fehlen und kamen erst nach der Entscheidung).
     if (ANHANG.test(String(typWort ?? "").trim().toLowerCase())) {
       const name = slug(bezeichnung) || `anhang_${anhaenge.length + 1}`;
-      if (!anhaenge.some((a) => a.name === name)) anhaenge.push({ name, bezeichnung, pflicht: pflichtVon(pflicht), ...(leer(beispiel) ? {} : { beispiel: String(beispiel).trim() }) });
+      if (!anhaenge.some((a) => a.name === name)) anhaenge.push({ name, bezeichnung, pflicht: pflichtVon(pflicht), ...(vorher ? { vorEntscheidung: true } : {}), ...(leer(beispiel) ? {} : { beispiel: String(beispiel).trim() }) });
+      if (vorher) {
+        hinweise.push(
+          t(
+            `"${bezeichnung}" is a file that is needed before the decision: the case can be submitted without it, whoever decides sees that it is missing, and after the yes it goes on only once it is there.`,
+            `„${bezeichnung}“ ist eine Datei, die vor der Entscheidung da sein muss: eingereicht wird auch ohne sie, wer entscheidet, liest, dass sie fehlt, und nach dem Ja geht der Fall erst weiter, wenn sie da ist.`
+          )
+        );
+        continue;
+      }
       hinweise.push(
         t(
           `"${bezeichnung}" is a file: the form "Neu" asks for it as an attachment${pflichtVon(pflicht) ? ", required before the case is submitted" : ""}, and it can also be added while the stage decides.`,
@@ -192,10 +213,11 @@ export function formularAusPlan(planText) {
     if (nachNein) eintrag.nachNein = true;
     // „Der Anteil zählt dann statt der Reparaturkosten“: nur dann misst die Schwelle der Stufe diesen Wert (lib/bedingung.mjs).
     if (nachNein && ZAEHLT_STATT.test(String(planText))) eintrag.zaehltStatt = true;
-    const wenn = NACHHER.test(String(pflicht ?? "")) || nachNein ? null : (bedingtePflicht(pflicht) ?? (pflichtInRegel ? bedingtePflicht(pflichtInRegel) : null));
+    const wenn = NACHHER.test(String(pflicht ?? "")) || vorher || nachNein ? null : (bedingtePflicht(pflicht) ?? (pflichtInRegel ? bedingtePflicht(pflichtInRegel) : null));
     // Ein Feld, das erst nach der Freigabe entsteht (der neue Voranschlag, ob das Budget reicht), steht nicht im Formular „Neu“:
     // wer einreicht, könnte sonst selbst die Bedingung einer Stufe setzen (Fremdtest D nach PR 140).
-    if (NACHHER.test(String(pflicht ?? ""))) eintrag.nachher = true;
+    if (NACHHER.test(String(pflicht ?? "")) || vorher) eintrag.nachher = true;
+    if (vorher) eintrag.vorEntscheidung = true;
     // „nachtragen bei Kulanz“: das Feld gibt es nur auf diesem Weg (dem Ausgang einer Weiche), etwa die Gutschrift; auf einem anderen
     // nimmt die App es nicht an, und „Erst wenn eingetragen“ verlangt es dort nicht (Fremdtest 13 nach K36).
     // „bei Garantie oder Kulanz“ und „bei Garantie, Kulanz“ sind zwei Wege (Fremdtest 15 nach K38, Runde 2).
@@ -205,15 +227,18 @@ export function formularAusPlan(planText) {
     if (wenn) eintrag.pflichtWenn = { wert: wenn };
     // Grenzen aus der Prüfregel prüft die App; was sie nicht lesen kann, sagt das Kit, statt es still als Hilfe stehen zu lassen.
     if (!leer(regel) && typ !== "auswahl") {
-      const { grenzen, uebrig } = grenzenVon(regel);
+      // „kleiner als der Gutschriftbetrag“ an einem Wert nach dem Nein prüft die App; das Kit sagte, sie tue es nicht (Fremdtest 14 nach K38).
+      const selbst = nachNein && ["zahl", "betrag"].includes(typ) && KLEINER.test(bezeichnung) && KLEINER_ALS.test(regel);
+      const rest = selbst ? String(regel).replace(KLEINER_ALS, " ") : regel;
+      const { grenzen, uebrig } = grenzenVon(rest);
       if (["zahl", "betrag"].includes(typ)) for (const k of ["min", "max", "groesserAls", "kleinerAls"]) if (grenzen[k] !== undefined) eintrag[k] = grenzen[k];
       if (["text", "langtext", "email", "telefon"].includes(typ) && grenzen.maxLaenge) eintrag.maxLaenge = grenzen.maxLaenge;
       const genommen = ["min", "max", "groesserAls", "kleinerAls", "maxLaenge"].some((k) => eintrag[k] !== undefined);
-      if (uebrig || !genommen) {
+      if (uebrig || (!genommen && !selbst)) {
         hinweise.push(
           t(
-            `"${bezeichnung}": the check rule "${String(regel).trim()}" is ${genommen ? "only partly" : "not"} checked by the app${genommen ? "" : ""}; it stands as help at the field. If it must hold, that is code in backend/kern/formular.mjs.`,
-            `„${bezeichnung}“: die Prüfregel „${String(regel).trim()}“ prüft die App ${genommen ? "nur zum Teil" : "nicht"}; sie steht als Hilfe am Feld. Soll sie gelten, ist das Code in backend/kern/formular.mjs.`
+            `"${bezeichnung}": the check rule "${String(regel).trim()}" is ${genommen || selbst ? "only partly" : "not"} checked by the app${genommen ? "" : ""}; it stands as help at the field. If it must hold, that is code in backend/kern/formular.mjs.`,
+            `„${bezeichnung}“: die Prüfregel „${String(regel).trim()}“ prüft die App ${genommen || selbst ? "nur zum Teil" : "nicht"}; sie steht als Hilfe am Feld. Soll sie gelten, ist das Code in backend/kern/formular.mjs.`
           )
         );
       }
@@ -295,6 +320,9 @@ export function formularAbweichungen(plan, app) {
     if (Boolean(a.pflicht) !== Boolean(f.pflicht)) {
       funde.push(t(`"${f.bezeichnung}": required ${a.pflicht ? "yes" : "no"} in the form, ${f.pflicht ? "yes" : "no"} in the plan.`, `„${f.bezeichnung}“: Pflicht ${a.pflicht ? "ja" : "nein"} im Formular, ${f.pflicht ? "ja" : "nein"} im Plan.`));
     }
+    if (Boolean(a.vorEntscheidung) !== Boolean(f.vorEntscheidung)) {
+      funde.push(t(`"${f.bezeichnung}": needed before the decision ${a.vorEntscheidung ? "yes" : "no"} in the form, ${f.vorEntscheidung ? "yes" : "no"} in the plan.`, `„${f.bezeichnung}“: vor der Entscheidung nötig ${a.vorEntscheidung ? "ja" : "nein"} im Formular, ${f.vorEntscheidung ? "ja" : "nein"} im Plan.`));
+    }
     if (a.bezeichnung !== f.bezeichnung) funde.push(t(`"${f.bezeichnung}" is called "${a.bezeichnung}" in the form.`, `„${f.bezeichnung}“ heißt im Formular „${a.bezeichnung}“.`));
     if (f.typ === "auswahl" && !gleicheWerte(a.werte, f.werte)) {
       funde.push(t(`"${f.bezeichnung}": values ${(a.werte ?? []).join(", ")} in the form, ${f.werte.join(", ")} in the plan.`, `„${f.bezeichnung}“: Werte ${(a.werte ?? []).join(", ")} im Formular, ${f.werte.join(", ")} im Plan.`));
@@ -308,7 +336,7 @@ export function formularAbweichungen(plan, app) {
   for (const a of app.felder) {
     if (!imPlan.has(a.name)) funde.push(t(`"${a.bezeichnung || a.name}" is in the form and not in the plan.`, `„${a.bezeichnung || a.name}“ steht im Formular und nicht im Plan.`));
   }
-  const anh = (x) => JSON.stringify((x ?? []).map((a) => [a.name, Boolean(a.pflicht)]));
+  const anh = (x) => JSON.stringify((x ?? []).map((a) => [a.name, Boolean(a.pflicht), Boolean(a.vorEntscheidung)]));
   if (anh(plan.anhaenge) !== anh(app.anhaenge)) {
     funde.push(t(`The attachments of the form (${(app.anhaenge ?? []).map((a) => a.bezeichnung).join(", ") || "none"}) differ from the plan (${(plan.anhaenge ?? []).map((a) => `${a.bezeichnung}${a.pflicht ? ", required" : ""}`).join("; ") || "none"}).`, `Die Anhänge des Formulars (${(app.anhaenge ?? []).map((a) => a.bezeichnung).join(", ") || "keine"}) weichen vom Plan ab (${(plan.anhaenge ?? []).map((a) => `${a.bezeichnung}${a.pflicht ? ", Pflicht" : ""}`).join("; ") || "keine"}).`));
   }

@@ -14,6 +14,8 @@
  * (Zahl, Betrag in Euro), `maxLaenge` (Text); `pflichtWenn: { feld, wert }` macht ein Feld zur
  * Pflicht, wenn ein anderes diesen Wert hat („Pflicht bei Härtefall“). `nachher: true` heißt: das Feld
  * entsteht erst nach der Freigabe und wird am genehmigten Vorgang nachgetragen, nie beim Anlegen.
+ * `vorEntscheidung: true` (Pflicht „vor der Entscheidung“, auch an einem Anhang) heißt: wer entscheidet, braucht es; es wird
+ * nachgetragen, solange die erste Stufe entscheidet, und ohne es geht der Vorgang nach ihrem Ja nicht weiter.
  *
  * Die Typen: `text`, `langtext`, `zahl`, `betrag` (Euro, gespeichert in Cent), `datum`, `janein`,
  * `auswahl` (einer der `werte`), `email`, `telefon`. Sechs Namen haben ihren Platz in der
@@ -140,6 +142,14 @@ export function formular(daten) {
         if (wert !== null) angaben[feld.name] = wert;
       }
       return { angaben };
+    },
+
+    /** Was der Plan vor der Entscheidung verlangt und hier noch fehlt, in Worten; `gilt(feld)` lässt Felder eines anderen Wegs aus. */
+    vorEntscheidungFehlt(datensatz = {}, dateien = [], gilt = () => true) {
+      return [
+        ...eigene.filter((f) => f.vorEntscheidung && gilt(f) && leer((datensatz.angaben ?? {})[f.name])).map((f) => f.bezeichnung || f.name),
+        ...anhaenge.filter((a) => a.vorEntscheidung && !(dateien ?? []).some((d) => anhangArt(d.name, anhaenge)?.name === a.name)).map((a) => `${a.bezeichnung} (Anhang)`),
+      ];
     },
 
     /**

@@ -182,21 +182,35 @@ export function stufenBezug({ weiter = null, wartetAuf = {}, beiNein = {}, felde
   };
 }
 
-const GELDWORT = /€|%|(?<!\p{L})(?:euro?|cent|geld\p{L}*|teuer\p{L}*|teur\p{L}*|billig\p{L}*|lohnt|prozent|hälfte|drittel|zu\s+viel|kva?)(?!\p{L})|kost|preis|betrag|beträg|summe|anteil|rabatt|nachlass|günstig|budget|gutschr|erstatt|angebot|voranschlag|tausend|hundert|(?<![\d.,:/-])\d{1,3}(?:\.\d{3})+(?!\d)|(?<![\d.:/-])\d+,\d{2}(?!\d)/iu;
-/** Eine Zahl ab 100 ohne Währung: kein Geld hinter einem Wort, das etwas nummeriert, vor einer Einheit, als Jahr oder Telefonnummer. */
-const ZAHL = /(?<![\d.,:/-])(?<!\d\s)([1-9]\d{2,})(?![\d:/-]|[.,]\d|\s*\d|\s*(?:st(?:ü|ue)ck|stk|km|kilometer|kg|kilo|gramm|g|mm|cm|m|qm|m²|liter|l|ml|uhr|minuten|min|stunden|tage|grad|watt|paletten|kartons)(?!\p{L}))/giu;
-const NUMMERIERT = /(?:^|[^\p{L}])(?:\p{L}*(?:nummer|nr)\.?|patient(?:in)?|kundin|kunde|zimmer|raum|station|haus|wohnung|auftrag|vorgang|tour|telefon|tel\.?|durchwahl|lieferschein|seite|plz|halle|tor|fall|akte|artikel|charge|fahrzeug|kennzeichen|kilometerstand|lieferung|block|gebäude|etage|linie|platz|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|seit|jahr)\s*[:#]?\s*$/iu;
+const GELDWORT = /€|%|(?<!\p{L})(?:euro?|cent|geld\p{L}*|teuer\p{L}*|teur\p{L}*|billig\p{L}*|lohnt|prozent|hälfte|drittel|kva?)(?!\p{L})|kost|preis|betrag|beträg|summe|anteil(?!\p{L}*\s+(?:der|des)(?!\p{L}))|rabatt|nachlass|günstig|budget|gutschr|erstatt|angebot|voranschlag|tausend|hundert/iu;
+// „Zu viel“ allein meint den Betrag, „zu viel Spiel“ und „zu viel Druck“ die Arbeit.
+const ZU_VIEL = /(?<!\p{L})[Zz]u\s+viel(?!\p{L})(?!\s+\p{Lu})/u;
+// Worte, die nach Geld klingen und keines meinen: „kostenlos nacharbeiten“, „drei Hundertstel zu hoch“.
+const KEIN_GELD = /(?<!\p{L})kosten(?:los|frei|neutral)\p{L}*|\p{L}*(?:hundertstel|tausendstel|zehntel)\p{L}*/giu;
+// Ein Maß ist kein Betrag: „0,05 mm“, „70.000 Kilometer“, „200 x 300 cm“.
+const ZAHLWERT = "\\d+(?:[.,]\\d+)*(?:[ \\u00a0\\u202f]\\d{3}(?!\\d))*";
+const MASS = new RegExp(
+  `(?<![\\p{L}\\d])${ZAHLWERT}(?:\\s*(?:bis|x|×|[-\u2013/])\\s*${ZAHLWERT})*[\\s-]*(?:st(?:ü|ue)ck|stk|km|kilometer|kilometern|kg|kilo|kilogramm|gramm|g|tonnen?|mm|cm|dm|m|nm|µm|meter|metern|millimeter|millimetern|zentimeter|zentimetern|qm|m²|m³|qm²|liter|litern|l|ml|bar|volt|ampere|kw|kwh|watt|ps|zoll|°\\s*c?|grad|uhr|sekunden|minuten|min|stunden|std|h|tage|tagen|wochen|monate|monaten|jahre|jahren|paletten|kartons|seiten|umdrehungen)(?![\\p{L}²³])`,
+  "giu"
+);
+/** Eine Zahl ab 100, auch mit Punkt oder Leerzeichen als Tausendertrenner („1.400“, „2 300“), oder mit zwei Stellen nach dem Komma. */
+const ZAHL = /(?<![\d.,:/+-])(?<!\d\s)(?:([1-9]\d{0,2}(?:[. \u00a0\u202f]\d{3})+|[1-9]\d{2,})(?:,\d{1,2})?|\d+,\d{2})(?![\d:/-]|[.,]\d|\s*\d)/gu;
+const NUMMERIERT = /(?:^|[^\p{L}])(?:\p{L}*(?:nummer|nr|code|stand|raum|saal|zimmer|halle|klasse)\.?|patient(?:in)?|kundin|kunde|op|station|haus|wohnung|auftrag|vorgang|tour|telefon|tel\.?|durchwahl|lieferschein|seite|plz|tor|fall|akte|artikel|charge|fahrzeug|kennzeichen|laufleistung|lieferung|block|gebäude|etage|linie|platz|farbe|ral|modell|typ|serie|baujahr|maß|spalt|länge|breite|höhe|tiefe|durchmesser|radius|stärke|toleranz|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|seit|jahr)\s*[:#]?\s*$/iu;
+
+/** Ein Text ohne die Worte und Maße, die nach Geld aussehen und keines meinen. */
+const ohneMasse = (text) => String(text ?? "").replace(KEIN_GELD, " ").replace(MASS, " ");
 
 /**
  * Spricht ein Text von Geld? Ein Wort dafür („teuer“, „Kosten“, „die Hälfte“), ein Betrag („1.400“, „12,50“, „750 Euro“) oder eine
- * bloße Zahl ab 100 („Reparatur ca. 2500“). Nicht „Patient 4711“, „Auftrag 24-1187“ oder „Krone ist zu hoch“: solche Sätze sind die
- * Anweisung für die, die danach arbeiten (Fremdtests 11, 13 und 15 nach K38, Runde 2).
+ * bloße Zahl ab 100 („Reparatur ca. 2500“, „2 300 sind viel“). Nicht „Patient 4711“, „Auftrag 24-1187“, „Saal 214“, „0,05 mm“,
+ * „kostenlos“ oder „Krone ist zu hoch“: solche Sätze sind die Anweisung für die, die danach arbeiten (Fremdtests 11, 13 und 15 nach
+ * K38, Runde 2; 11, 14 und 15 in Runde 3).
  */
 export function sprichtVonGeld(text) {
-  const satz = String(text ?? "");
-  if (GELDWORT.test(satz)) return true;
+  const satz = ohneMasse(text);
+  if (GELDWORT.test(satz) || ZU_VIEL.test(satz)) return true;
   for (const m of satz.matchAll(ZAHL)) {
-    if (/^(?:19|20)\d{2}$/.test(m[1]) || NUMMERIERT.test(satz.slice(0, m.index))) continue;
+    if (/^(?:19|20)\d{2}$/.test(m[0]) || NUMMERIERT.test(satz.slice(0, m.index))) continue;
     return true;
   }
   return false;
@@ -208,7 +222,7 @@ export function sprichtVonGeld(text) {
  * an diesem Vorgang nicht steht (Fremdtest 15 nach K38, Runde 1). Zurück kommen die Namen der erwähnten Felder.
  */
 export function erwaehnteFelder(text, { felder = [], sicht = {}, angaben = {} } = {}) {
-  const satz = ` ${String(text ?? "").toLowerCase()} `;
+  const satz = ` ${String(text ?? "").replace(KEIN_GELD, " ").toLowerCase()} `;
   if (!satz.trim()) return [];
   const treffer = [];
   for (const name of Object.keys(sicht ?? {})) {

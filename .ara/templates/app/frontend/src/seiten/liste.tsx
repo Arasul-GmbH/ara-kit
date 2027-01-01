@@ -3,8 +3,10 @@
  *
  * Oben eine schmale Zeile Kennzahlen (`Kennzahlzeile`), nie Kacheln. Darunter
  * das `Board` der Bibliothek: am Rechner die Stufen als Spalten, unter 900 px
- * eine Liste mit den Stufen als Zwischenüberschrift. Eine Karte trägt nur
- * Titel und Nummer, dazu höchstens ein Etikett (die Frist). Gezogen wird über
+ * eine Liste mit den Stufen als Zwischenüberschrift. Eine Karte trägt
+ * Titel und Nummer, im Titel bis zu zwei Angaben, an denen man den Fall
+ * erkennt, darunter leise Nummer, Akte, bei wem er liegt und was fehlt,
+ * und ein Etikett (eilig, die Frist). Gezogen wird über
  * Zeiger-Ereignisse, mit der Maus nach 4 px, mit dem Finger nach 400 ms
  * Halten; das macht das Board selbst.
  *
@@ -29,7 +31,7 @@
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Board, Hauptkapsel, Input, Kennzahlzeile, Kopf, Label, Meldung, Suchauswahl, type BoardKarte, type BoardStufe } from "@marken";
+import { Board, Hauptkapsel, Input, Kennzahlzeile, Knopf, Kopf, Label, Meldung, Suchauswahl, type BoardKarte, type BoardStufe } from "@marken";
 import { AsyncBoundary } from "../rahmen/async-boundary";
 import { NeuLaden } from "../rahmen/neu-laden";
 import { ansichtAus, type Ansicht } from "../rahmen/seitenleiste";
@@ -50,7 +52,7 @@ import {
   type Stufen,
 } from "../datensaetze";
 import { DatensatzBlatt, GrundDialog } from "./datensatz";
-import { EIGENE_PLAETZE, useFormular, wertText, type Feld } from "../formular";
+import { EIGENE_PLAETZE, kernAngaben, useFormular, wertText, type Feld } from "../formular";
 
 function passt(vorgang: Vorgang, ansicht: Ansicht): boolean {
   if (ansicht === "offen") return vorgang.status === "wartet";
@@ -91,7 +93,7 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
   const felder = useFormular().data?.felder;
   // Ein Feld, das die Person nicht sehen darf, kommt vom Backend ohne Wert (`kern/sicht.mjs`); es steht hier gar nicht.
   const eigene = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name) && f.sieht !== false);
-  const eintragbar = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name) && f.aendert !== false);
+  const eintragbar = (felder ?? []).filter((f) => !EIGENE_PLAETZE.includes(f.name) && (f.aendert !== false || datensatz?.darf?.nachtragen?.includes(f.name)));
   // Was sich jetzt nachtragen lässt, sagt das Backend (`darf.nachtragen`); eine ältere App ohne diese Angabe bietet alles an.
   const jetzt = (f: Feld) => !datensatz?.darf?.nachtragen || datensatz.darf.nachtragen.includes(f.name);
   // Während entschieden wird: was das Backend nennt; eine ältere App ohne `darf.nachtragen` nur die Felder für danach.
@@ -136,9 +138,10 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
         </Angabe>
       ))}
       {vorgang.bemerkung && <Angabe name="Bemerkung">{vorgang.bemerkung}</Angabe>}
-      {vorgang.hinweis && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
+      {/* In der Klärung steht derselbe Satz schon unter „Grund“. */}
+      {vorgang.hinweis && vorgang.hinweis !== datensatz?.grund && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
       {/* Auch nach einer Ablehnung, was zu ihr gehört („Brief raus“), und ein zu niedriger Betrag, über den keine spätere Stufe entschied: das Backend nennt sie. */}
-      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt" || (vorgang.status === "abgelehnt" && datensatz?.darf?.nachtragen)) && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => jetzt(f) && f.sieht !== false && (datensatz.darf?.nachtragen || !wertText(f, datensatz.angaben?.[f.name])))} angaben={datensatz.angaben} />}
+      {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt" || (vorgang.status === "abgelehnt" && datensatz?.darf?.nachtragen)) && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => jetzt(f) && f.sieht !== false && (datensatz.darf?.nachtragen || !wertText(f, datensatz.angaben?.[f.name])))} angaben={datensatz.angaben} zurueck={datensatz.darf?.zuruecknehmen} />}
       {/* Im Entwurf lässt sich jede Angabe aus „Neu“ berichtigen (Fremdtest 13 nach K38, Runde 1: es ging nur über die Schnittstelle). */}
       {vorgang.status === "in arbeit" && !vorgang.flow && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => !f.nachher && !f.nachNein && f.sieht !== false)} angaben={datensatz.angaben} />}
       {/* Nach einem Nein zur Klärung: der zweite Betrag (etwa die kleinere Gutschrift), bevor der Vorgang neu eingereicht wird. */}
@@ -159,9 +162,9 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
 /**
  * Was erst nach der Freigabe entsteht (ein neuer Kostenvoranschlag), in ein leeres Feld nachtragen.
  * Was genehmigt wurde, bleibt; hängt an dem Wert eine Stufe (`kern/weiter.mjs`), wartet der Vorgang
- * danach wieder auf sie.
+ * danach wieder auf sie. Was das Backend unter `darf.zuruecknehmen` nennt (ein Haken am falschen Fall), lässt sich wieder leeren.
  */
-function Nachtragen({ vorgang, leer, angaben }: { vorgang: number; leer: Feld[]; angaben?: Record<string, unknown> }) {
+function Nachtragen({ vorgang, leer, angaben, zurueck }: { vorgang: number; leer: Feld[]; angaben?: Record<string, unknown>; zurueck?: string[] }) {
   const [name, setName] = useState(leer[0]?.name ?? "");
   const [wert, setWert] = useState("");
   const speichern = useSpeichern();
@@ -189,7 +192,12 @@ function Nachtragen({ vorgang, leer, angaben }: { vorgang: number; leer: Feld[];
         <Input id="nachtragen-wert" type={feld.typ === "datum" ? "date" : "text"} value={wert} placeholder={bisher ? `bisher ${bisher}` : feld.bezeichnung} onChange={(e) => setWert(e.target.value)} />
       )}
       {speichern.isError && <p className="text-ui-sm">{(speichern.error as Error).message}</p>}
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {bisher && zurueck?.includes(feld.name) && (
+          <Knopf kennzeichen="zuruecknehmen" gesperrt={speichern.isPending} onKlick={() => speichern.mutate({ vorgang, angaben: { [feld.name]: null } }, { onSuccess: () => setWert("") })}>
+            {`„${bisher}“ zurücknehmen`}
+          </Knopf>
+        )}
         <Hauptkapsel typ="absenden" kennzeichen="nachtragen" gesperrt={speichern.isPending || !wert}>
           {speichern.isPending ? (bisher ? "Wird berichtigt …" : "Wird nachgetragen …") : `${feld.bezeichnung} ${tun}`}
         </Hauptkapsel>
@@ -203,7 +211,8 @@ function Kennzahlen({ datensaetze, stufen }: { datensaetze: Datensatz[]; stufen:
   const ende = new Set([stufen.ablauf.at(-1)?.id, ...stufen.aus.filter((s) => s.abgelehnt).map((s) => s.id)]);
   // Die Freigabe und die Spalten der Stufen danach: überall dort wird entschieden.
   const entscheidend = new Set(stufen.ablauf.filter((s) => s.freigabe || s.wartet?.length).map((s) => s.id));
-  const offen = datensaetze.filter((d) => !ende.has(d.stufe));
+  // Offen ist auch eine Zurückweisung, deren Brief noch nicht raus ist: das Backend sagt je Fall, was fehlt (Fremdtest 14 nach K38).
+  const offen = datensaetze.filter((d) => !ende.has(d.stufe) || (d.offen?.length ?? 0) > 0);
   const ueberfaellig = offen.filter((d) => kartenFrist(d) === "ueberfaellig").length;
   return (
     <Kennzahlzeile
@@ -227,6 +236,7 @@ export function Vorgaenge() {
   const datensaetze = useDatensaetze((vorgaenge.data ?? []).map((v) => `${v.id}:${v.status}`).join(","));
   const stufen = useStufen();
   const auswahl = useAuswahl();
+  const felder = useFormular().data?.felder ?? [];
   const verschieben = useVerschieben();
   const [grund, setGrund] = useState<{ vorgang: number; stufe: Stufe } | null>(null);
   const [hervor, setHervor] = useState<string | null>(null);
@@ -304,8 +314,14 @@ export function Vorgaenge() {
                   // Wartet die Entscheidung auf einen Nachtrag, sagt es die Karte: sonst sähe der Fall aus, als läge er noch bei der Stufe
                   // (Fremdtest 12 nach K36). Mit Muster 7 nennt sie die Akte, über die man den Fall sucht („Lindenstraße 12“).
                   const nachtrag = vorgang.status === "angabe fehlt" ? "wartet auf Nachtrag" : "";
-                  const etikett = [vorgang.akte_name ?? "", bei ? `bei ${bei}` : "", nachtrag, kartenEtikett(d)].filter(Boolean).join(" · ");
-                  return { id: String(vorgang.id), stufe: d.stufe, titel: vorgang.titel, nummer: `Nr. ${vorgang.id}`, etikett: etikett || undefined };
+                  const fehlt = d.offen?.length ? `offen: ${d.offen.join(", ")}` : "";
+                  const klaert = d.klaert?.length ? `klärt: ${d.klaert.join(", ")}` : "";
+                  // Der gewählte Ausgang erst nach der Entscheidung, und nicht, wenn die Spalte ihn schon sagt.
+                  const weg = ["genehmigt", "angabe fehlt"].includes(vorgang.status) ? (d.wege ?? []).join(", ") : "";
+                  // Das Etikett ist kurz: woran der Fall eilt und bis wann. Alles andere steht als leise Zeile unter dem Titel.
+                  const etikett = [d.eilig ?? "", kartenEtikett(d)].filter(Boolean).join(" · ");
+                  const zeile = [`Nr. ${vorgang.id}`, vorgang.akte_name ?? "", weg, bei ? `bei ${bei}` : "", klaert, fehlt || nachtrag].filter(Boolean).join(" · ");
+                  return { id: String(vorgang.id), stufe: d.stufe, titel: [vorgang.titel, ...kernAngaben(felder, d.angaben, `${vorgang.titel} ${d.eilig ?? ""}`)].join(" · "), nummer: zeile, etikett: etikett || undefined };
                 });
               return (
                 <>

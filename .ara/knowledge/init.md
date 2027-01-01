@@ -138,7 +138,7 @@ The whole way, rounds 2 to 9, you take when the human wants it or starts as a pa
 - Access: where secrets lie, which SSH key, whether the browser may start by itself.
 - The backup of their own work, and whether a first device is at hand.
 
-"Enough" in the free text ends the rounds at once. The profile is written with what is known. What is open stays empty, is named in the closing, and the next `/init` asks exactly those points. An empty field is better than an invented one. With an answer file there is no interview, the tool reports the gaps in the profile.
+"Enough" in the free text ends the rounds at once. The profile is written with what is known. What is open stays empty, is named in the closing, and the next `/init` asks exactly those points. An empty field is better than an invented one. With an answer file there is no interview: the tool reports the gaps in the profile and names every default it set. They stand in the profile under `defaults` until a human confirms them; ask, then take the field out there.
 
 ### Round 1: technical check, without asking
 

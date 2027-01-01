@@ -37,7 +37,8 @@ where:
 - `backend/kern/suche.mjs`: the rules above, without database and without HTTP, with tests in
   `backend/test/`.
 - `backend/ablage/vorgaenge.mjs`, `suchen(begriff, grenze)`: the same query as the list, only with
-  the search text in title and text.
+  the search text in title and text. A specialist app also searches the entries of the form (`angabenQuelle`),
+  but never in a field the person searching does not see.
 - `backend/server.mjs`: the route `GET suche` and the list `suchquellen`, one source per list.
 - `app.json`: the entry in `agent`.
 

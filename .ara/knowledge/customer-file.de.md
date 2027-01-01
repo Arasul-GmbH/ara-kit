@@ -197,5 +197,5 @@ damit ältere Dokumente ihren Bezug behalten.
   welchem Namen das Geheimnis abgelegt ist.
 - **Ungeprüfte Produktwerte.** Modellnamen, Ports und Versionen erst eintragen, wenn sie
   vom Gerät bestätigt sind (`.ara/knowledge/live-knowledge.de.md`).
-- **Kundendaten vom Gerät.** Dokumente, Chatverläufe und Datenbankinhalte bleiben beim
+- **Kundendaten vom Gerät.** Dokumente, die Vorgänge der Apps und Datenbankinhalte bleiben beim
   Kunden.

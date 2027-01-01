@@ -36,7 +36,8 @@ Sie hat die Suche schon: `node .ara/tools/app.mjs --app <name> --new` legt sie a
 - `backend/kern/suche.mjs`: die Regeln oben, ohne Datenbank und ohne HTTP, mit Tests in
   `backend/test/`.
 - `backend/ablage/vorgaenge.mjs`, `suchen(begriff, grenze)`: dieselbe Abfrage wie die Liste, nur mit
-  dem Suchtext in Titel und Text.
+  dem Suchtext in Titel und Text. Dazu sucht eine Fach-App in den Angaben des Formulars (`angabenQuelle`),
+  aber nie in einem Feld, das der Suchende nicht sieht.
 - `backend/server.mjs`: die Route `GET suche` und die Liste `suchquellen`, eine Quelle je Liste.
 - `app.json`: der Eintrag in `agent`.
 

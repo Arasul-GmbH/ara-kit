@@ -15,6 +15,24 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.125.0 (2027-01-02)
+
+Kontrakt: bis 17
+
+- **Kein Fall bleibt mehr stecken.** Aus der Klärung führt ein Weg nach „Abgelehnt“, mit Grund. Einen zu niedrigen Betrag berichtigt auch, wer ihn sieht und eine Stufe entscheidet; kann es niemand, sagt das Kit es beim Plan. Ein Haken am falschen Fall lässt sich zurücknehmen, und setzen darf ihn nur, wer den Fall in die Spalte zieht, die ihn verlangt.
+- **„Vor der Entscheidung“ in der Spalte Pflicht.** Ein Feld oder Anhang (Schätzung, Kostenvoranschlag) darf beim Einreichen fehlen, aber nach dem Ja geht der Fall erst damit weiter. Die Karte steht so lange in „Wartet auf …“, und ein Notfall behält seine Frist.
+- **Frist je Spalte.** Die Tabelle „Stände am Board“ hat eine Spalte „Frist“ („3 Arbeitstage“), auch für „Abgelehnt“. Danach trägt die Karte „überfällig“. Eine Zurückweisung, deren Brief fehlt, zählt als offen.
+- **Die Karte sagt, worum es geht:** zwei Angaben aus dem Formular, die Akte, bei wem der Fall liegt, wer klärt und was fehlt. Die Suche des Geräts findet auch Angaben aus dem Formular, aber keine, die der Suchende nicht sieht.
+- **Was mit Geld zu tun hat, erkennt die App genauer.** Maße und Nummern in einer Notiz verbergen sie nicht mehr, „2 300 sind viel“ schon. Bei einem PDF ohne Art fragt die App, ob Beträge darin stehen.
+- **Positionen und Summe folgen der Sicht je Feld**, und das Kit warnt, wenn ein Betrag verborgen ist und die Summe der Positionen nicht.
+- **„Die Zugeordneten“ als Konten einer Rolle:** wer die Akte über seine Zuordnung sieht, etwa die Objektleitung des Objekts. Eine neue Akte legt im Formular „Neu“ an, wer jede Akte sieht, nicht mehr nur die Verwaltung. Fragt das Formular die Adresse, die die Akte schon nennt, weist das Kit darauf hin.
+- **Die README der App** nennt, wer die App nicht bekommt, und Muster 7 nur noch, wo es eingebaut ist. Die Anfrage nach einem Nein nennt den Wert, der jetzt zählt.
+- **`/init` füllt nichts mehr still.** Eine Vorgabe, die niemand gewählt hat, steht im Profil unter `defaults` und wird genannt.
+- **Der Riegel lässt eigene Ordner im Ablageort für Zwischendateien löschen** und hält alles im Benutzerverzeichnis fest, auch über `..`, `$HOME` oder in einem Aufruf ans Gerät.
+- **Leistungsbeschreibung, Übergabeprotokoll und Datenverarbeitung** stehen auf Arasul 0.17.0: der Löschweg „Vor Rückgabe oder Verkauf alles löschen“. Aus dem Wissen ist der Chat des Geräts verschwunden, den es nicht gibt.
+
+Eine App von vorher läuft weiter. Die neuen Regeln bekommt sie, wenn sie aus der Vorlage neu angelegt wird.
+
 ## 0.124.0 (2027-01-01)
 
 Kontrakt: bis 17

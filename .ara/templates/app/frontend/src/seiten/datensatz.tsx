@@ -30,6 +30,7 @@ import {
   Hauptkapsel,
   Icon,
   Input,
+  Knopf,
   Label,
   Meldung,
   Notizen,
@@ -74,7 +75,7 @@ export const LEERE_ZEILE: Zeile = { text: "", menge: "1", preis: "" };
 
 /** Für wen ein Eintrag sichtbar ist, wenn er sich auf ein eingeschränktes Feld bezieht (das Backend filtert, K37). */
 function nurFuer(felder?: string[]): string {
-  return felder?.length ? ` · nur für, wer ${felder.map((f) => `„${f}“`).join(", ")} sieht` : "";
+  return felder?.length ? ` · nur für alle, die ${felder.map((f) => `„${f}“`).join(" oder ")} sehen` : "";
 }
 
 export function zeileLesen(zeile: Zeile): Position {
@@ -272,16 +273,22 @@ function Bearbeiten({ vorgang, datensatz, auswahl, zuletzt, schliessen }: { vorg
   const [zeilen, setZeilen] = useState<Zeile[]>(datensatz.positionen.length ? datensatz.positionen.map(alsZeile) : [{ ...LEERE_ZEILE }]);
   const [fehler, setFehler] = useState<string | null>(null);
   const inhalt = datensatz.darf.aendern;
+  // Nur, was das Formular fragt oder was schon dasteht: ein Plan ohne Positionen bekommt hier keine.
+  const felder = useFormular().data?.felder;
+  const fragt = (name: string) => !felder || felder.some((f) => (f.name === name || f.typ === name) && f.sieht !== false && f.aendert !== false);
+  const mitPositionen = fragt("positionen") || datensatz.positionen.length > 0;
+  const mitZustaendig = fragt("zustaendig") || Boolean(datensatz.zustaendig);
+  const mitFaellig = fragt("faellig") || Boolean(datensatz.faellig);
 
   const absenden = (e: React.FormEvent) => {
     e.preventDefault();
     const { positionen, fehler: falsch } = positionenAus(zeilen);
-    if (inhalt && falsch) {
+    if (inhalt && mitPositionen && falsch) {
       setFehler(falsch);
       return;
     }
     speichern.mutate(
-      { vorgang: vorgang.id, zustaendig, faellig: faellig || null, ...(inhalt ? { auswahl: wahl || null, positionen } : {}) },
+      { vorgang: vorgang.id, ...(mitZustaendig ? { zustaendig } : {}), ...(mitFaellig ? { faellig: faellig || null } : {}), ...(inhalt && auswahl?.eintraege.length ? { auswahl: wahl || null } : {}), ...(inhalt && mitPositionen ? { positionen } : {}) },
       { onSuccess: schliessen }
     );
   };
@@ -294,23 +301,29 @@ function Bearbeiten({ vorgang, datensatz, auswahl, zuletzt, schliessen }: { vorg
             {speichern.error instanceof Error ? speichern.error.message : "Die App hat keine Verbindung zum Gerät."}
           </Meldung>
         )}
-        {inhalt && auswahl && (
+        {inhalt && auswahl && auswahl.eintraege.length > 0 && (
           <div className="flex flex-col gap-2">
             <Label htmlFor="bearbeiten-auswahl">{auswahl.titel}</Label>
             <AuswahlFeld id="bearbeiten-auswahl" auswahl={auswahl} zuletzt={zuletzt} wert={wahl} aufWert={setWahl} />
           </div>
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="bearbeiten-zustaendig">Zuständig</Label>
-            <Input id="bearbeiten-zustaendig" value={zustaendig} maxLength={120} onChange={(e) => setZustaendig(e.target.value)} />
+        {(mitZustaendig || mitFaellig) && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {mitZustaendig && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="bearbeiten-zustaendig">Zuständig</Label>
+                <Input id="bearbeiten-zustaendig" value={zustaendig} maxLength={120} onChange={(e) => setZustaendig(e.target.value)} />
+              </div>
+            )}
+            {mitFaellig && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="bearbeiten-faellig">Fällig am</Label>
+                <Input id="bearbeiten-faellig" type="date" value={faellig} onChange={(e) => setFaellig(e.target.value)} />
+              </div>
+            )}
           </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="bearbeiten-faellig">Fällig am</Label>
-            <Input id="bearbeiten-faellig" type="date" value={faellig} onChange={(e) => setFaellig(e.target.value)} />
-          </div>
-        </div>
-        {inhalt ? (
+        )}
+        {inhalt && !mitPositionen ? null : inhalt ? (
           <div className="flex flex-col gap-2">
             <Label>Positionen</Label>
             <PositionenEingabe zeilen={zeilen} aufZeilen={setZeilen} fehler={fehler} />
@@ -354,6 +367,8 @@ export interface DatensatzBlattProps {
 export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, personen, daten, schliessen, verschieben }: DatensatzBlattProps) {
   const [bereich, setBereich] = useState<Bereich>("daten");
   const [bearbeiten, setBearbeiten] = useState(false);
+  // Ein PDF ohne Art, von jemandem, der die Beträge sieht: er sagt, ob welche darin stehen (Fremdtest 11 nach K38).
+  const [pdfFrage, setPdfFrage] = useState<File | null>(null);
   const [datei, setDatei] = useState<{ id: number; name: string; art: "pdf" | "bild" } | null>(null);
   // Das Blatt gleitet zu; bis dahin zeigt es den letzten Inhalt weiter, statt leer zu werden.
   const letzter = useRef<{ vorgang: Vorgang; datensatz: Datensatz } | null>(null);
@@ -373,6 +388,12 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
   // entschieden wird (Fremdtests 13 und 14 nach K35).
   const planAnhaenge = (formularDaten?.anhaenge ?? []).filter((a) => a.aendert !== false);
 
+  const geheimeBetraege = (formularFelder ?? []).some((f) => f.typ === "betrag" && f.eingeschraenkt && f.sieht !== false);
+  const dazulegen = (neu: File) => {
+    if (neu.type === "application/pdf" && geheimeBetraege) setPdfFrage(neu);
+    else anhaengen.mutate({ datei: neu });
+  };
+
   const x = letzter.current;
   if (!x) return null;
   const { vorgang: v, datensatz: d } = x;
@@ -383,6 +404,10 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
     stufen.ablauf.find((s, i) => i > iAblauf && erlaubt(s)) ??
     (neben ? stufen.ablauf.find((s) => erlaubt(s)) : undefined);
   const daneben = stufen.aus.filter(erlaubt);
+  // „Bearbeiten“ nur, wenn es dort etwas zu ändern gibt.
+  const fragt = (name: string) => !formularFelder || formularFelder.some((f) => (f.name === name || f.typ === name) && f.sieht !== false && f.aendert !== false);
+  const bearbeitbar =
+    fragt("zustaendig") || fragt("faellig") || Boolean(d.zustaendig) || Boolean(d.faellig) || (d.darf.aendern && (fragt("positionen") || d.positionen.length > 0 || (auswahl?.eintraege.length ?? 0) > 0));
   const wartet = v.status === "wartet";
 
   const bereiche = [
@@ -429,7 +454,7 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
                 />
               ))}
               <span className="ara-ds__rechts">
-                <Werkzeug symbol={<Icon symbol={Pencil} />} beschriftung="Bearbeiten" onClick={() => setBearbeiten(true)} data-kennzeichen="bearbeiten" />
+                {bearbeitbar && <Werkzeug symbol={<Icon symbol={Pencil} />} beschriftung="Bearbeiten" onClick={() => setBearbeiten(true)} data-kennzeichen="bearbeiten" />}
               </span>
             </div>
           </div>
@@ -453,7 +478,7 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
                         <div key={a.name} className="flex flex-col gap-1">
                           <Label htmlFor={`anhang-${a.name}`}>
                             {a.bezeichnung}{" "}
-                            <span className="text-ui-xs font-normal text-muted-foreground">{da ? "angehängt" : a.pflicht ? "Pflicht, fehlt noch" : "freiwillig"}</span>
+                            <span className="text-ui-xs font-normal text-muted-foreground">{da ? "angehängt" : a.pflicht ? "Pflicht, fehlt noch" : a.vorEntscheidung ? "vor der Entscheidung nötig, fehlt noch" : "freiwillig"}</span>
                           </Label>
                           <Input
                             id={`anhang-${a.name}`}
@@ -480,7 +505,7 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
                     unterzeile: `${a.von} · ${wann(a.am)}${nurFuer(a.nur_fuer)}`,
                   }))}
                   beiOeffnen={(a) => setDatei({ id: Number(a.id), name: a.name, art: a.art === "pdf" ? "pdf" : "bild" })}
-                  beiHinzufuegen={wartet && !planAnhaenge.length ? undefined : (liste) => liste[0] && anhaengen.mutate({ datei: liste[0] })}
+                  beiHinzufuegen={wartet && !planAnhaenge.length ? undefined : (liste) => liste[0] && dazulegen(liste[0])}
                   annehmen="image/*,application/pdf"
                   hinzufuegenText="Datei anhängen"
                   fotoText="Foto aufnehmen"
@@ -507,6 +532,34 @@ export function DatensatzBlatt({ vorgang, datensatz, stufen, auswahl, zuletzt, p
       </Blatt>
 
       {bearbeiten && <Bearbeiten vorgang={v} datensatz={d} auswahl={auswahl} zuletzt={zuletzt} schliessen={() => setBearbeiten(false)} />}
+
+      {pdfFrage && (
+        <Dialogform offen beiSchliessen={() => setPdfFrage(null)} titel="Stehen Beträge in diesem PDF?" groesse="klein">
+          <div className="flex flex-col gap-3" data-kennzeichen="pdf-frage">
+            <p className="text-ui-sm">{pdfFrage.name}: Ein Kostenvoranschlag oder eine Rechnung liest nur, wer die Beträge sieht. Eine Anleitung oder ein Protokoll lesen alle mit dem Vorgang.</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Knopf
+                kennzeichen="pdf-fuer-alle"
+                onKlick={() => {
+                  anhaengen.mutate({ datei: pdfFrage, fuerAlle: true });
+                  setPdfFrage(null);
+                }}
+              >
+                Keine Beträge, für alle
+              </Knopf>
+              <Hauptkapsel
+                kennzeichen="pdf-geschuetzt"
+                onKlick={() => {
+                  anhaengen.mutate({ datei: pdfFrage });
+                  setPdfFrage(null);
+                }}
+              >
+                Nur, wer Beträge sieht
+              </Hauptkapsel>
+            </div>
+          </div>
+        </Dialogform>
+      )}
 
       {datei && (
         <Dialogform offen beiSchliessen={() => setDatei(null)} titel={datei.name} groesse="gross">

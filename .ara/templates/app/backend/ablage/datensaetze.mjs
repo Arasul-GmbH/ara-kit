@@ -17,6 +17,8 @@
  */
 
 const NEIN = "#nein";
+/** Seit wann der Datensatz in seiner Stufe steht (`seit`), für die Frist einer Spalte; wie `nein` neben den Angaben. */
+const SEIT = "#seit";
 const FELDER = "vorgang, stufe, grund, auswahl, zustaendig, faellig, positionen, angaben, geaendert";
 
 function alsListe(text) {
@@ -40,8 +42,8 @@ function alsAngaben(text) {
 
 function alsDatensatz(zeile) {
   if (!zeile) return null;
-  const { [NEIN]: nein = null, ...angaben } = alsAngaben(zeile.angaben);
-  return { ...zeile, vorgang: Number(zeile.vorgang), positionen: alsListe(zeile.positionen), angaben, nein };
+  const { [NEIN]: nein = null, [SEIT]: seit = null, ...angaben } = alsAngaben(zeile.angaben);
+  return { ...zeile, vorgang: Number(zeile.vorgang), positionen: alsListe(zeile.positionen), angaben, nein, seit };
 }
 
 function alsNotiz(zeile) {
@@ -87,7 +89,7 @@ export function datensatzAblage(db) {
         JSON.stringify(datensatz.positionen ?? []),
         new Date().toISOString(),
         datensatz.vorgang,
-        JSON.stringify({ ...(datensatz.angaben ?? {}), ...(datensatz.nein ? { [NEIN]: datensatz.nein } : {}) }),
+        JSON.stringify({ ...(datensatz.angaben ?? {}), ...(datensatz.nein ? { [NEIN]: datensatz.nein } : {}), ...(datensatz.seit ? { [SEIT]: datensatz.seit } : {}) }),
       ];
       const geaendert = await db.ausfuehren(
         `UPDATE datensaetze
@@ -122,9 +124,15 @@ export function datensatzAblage(db) {
      */
     async zaehlen() {
       const zahlen = new Map();
+      // Die Namen der Anhänge dazu: ihre Art steht vorn („Kostenvoranschlag: scan.pdf“), und daran sieht die Karte, ob einer fehlt.
+      for (const zeile of await db.abfrage("SELECT vorgang, name FROM anhaenge")) {
+        const da = zahlen.get(Number(zeile.vorgang)) ?? { notizen: [], anhaenge: [], namen: [] };
+        da.namen.push(zeile.name);
+        zahlen.set(Number(zeile.vorgang), da);
+      }
       for (const art of ["notizen", "anhaenge"]) {
         for (const zeile of await db.abfrage(`SELECT vorgang, von, nur_fuer, COUNT(*) AS anzahl FROM ${art} GROUP BY vorgang, von, nur_fuer`)) {
-          const da = zahlen.get(Number(zeile.vorgang)) ?? { notizen: [], anhaenge: [] };
+          const da = zahlen.get(Number(zeile.vorgang)) ?? { notizen: [], anhaenge: [], namen: [] };
           da[art].push({ von: zeile.von, nur_fuer: alsListe(zeile.nur_fuer), anzahl: Number(zeile.anzahl) });
           zahlen.set(Number(zeile.vorgang), da);
         }

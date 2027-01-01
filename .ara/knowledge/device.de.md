@@ -310,7 +310,7 @@ schreibst sie in keine Akte und kein Verfahren. Zu den Stufen gehört:
    Gehört das Gerät einem Kunden, häng `--customer <kunde>` an: die Kasse fragt dann nach dessen
    Firma, und die Lizenz lautet auf sie.
 3. **Bitte um den Code.** Nach der Zahlung steht er auf der Seite, derselbe kommt per Mail. Der
-   Mensch fügt ihn hier in den Chat ein.
+   Mensch fügt ihn hier ins Gespräch ein.
 4. **Der Code geht über den Eingangszettel hinein, nie über einen Befehl**, und du wiederholst ihn
    nie im Text. Schreib ihn mit deinem Dateiwerkzeug nach `business/.installation-code`, sonst
    nichts hinein, und ruf auf:
@@ -642,9 +642,9 @@ Nur für ein Gerät, das selbst rechnet. Ohne lokale KI gilt „Ohne Sprachmodel
 **Der Installer holt das Standardmodell selbst, im Hintergrund.** Er sagt es in einer
 Zeile, welches Modell und wohin der Fortschritt geht, und das Kit liest diese Zeile und
 wiederholt sie in den nächsten Schritten. **Ein zweiter Download ist nicht nötig**: stoß in
-der Oberfläche keinen an, solange der erste läuft. Der Chat antwortet, sobald das Modell da
-ist. Sagt der Installer, dass er keines geholt hat, oder sagt er nichts, sagt das Kit auch
-das, und es gilt der Weg unten. Die Flows und der Chat brauchen das Standardmodell, also
+der Oberfläche keinen an, solange der erste läuft. Schritte mit KI in einem Flow antworten, sobald das
+Modell da ist. Sagt der Installer, dass er keines geholt hat, oder sagt er nichts, sagt das Kit auch
+das, und es gilt der Weg unten. Flows mit einem KI-Schritt brauchen das Standardmodell, also
 gehört es in Phase 4 und nicht in den ersten Tag beim Kunden.
 
 **Welches es ist, sagt das Gerät**, nicht das Kit: in der Oberfläche unter den Modellen,
@@ -673,8 +673,8 @@ Schätze die Zeit als Größe durch Bandbreite und plane sie vor der Übergabe e
 währenddessen. Danach bleibt das Modell nach jeder Nutzung eine Weile im Speicher und lädt
 bei der nächsten wieder, dann wieder in Sekunden.
 
-**Nachweis** ist Phase 5: die Oberfläche zeigt das Modell als vorhanden, und eine echte
-Frage im Chat bekommt eine sinnvolle Antwort.
+**Nachweis** ist Phase 5: die Oberfläche zeigt das Modell als vorhanden, und ein Flow
+mit einem KI-Schritt liefert ein sinnvolles Ergebnis.
 
 ### Ein Modell aus der eigenen Sicherung
 
@@ -754,7 +754,7 @@ beiden Schalter**.
 **Ein Konto mit zweitem Faktor** wird nach dem Passwort nach einem Code gefragt. Am Terminal fragt
 jeder dieser Aufrufe danach, verdeckt; der Code aus der App geht, ein Wiederherstellungscode auch.
 Du hast kein Terminal, darum hält der Aufruf an und nennt die Zeile, die der Mensch selbst
-ausführt. Gib sie so weiter. **Frag nie im Chat nach dem Code**, und rate nie, den zweiten Faktor
+ausführt. Gib sie so weiter. **Frag nie im Gespräch nach dem Code**, und rate nie, den zweiten Faktor
 auszuschalten, um einen Rechner zu verbinden. `--code-stdin` nimmt ihn aus der ersten Zeile der
 Eingabe, für einen Passwortmanager. Jeder Code gilt einmal; nach drei falschen hört das Kit auf,
 bevor das Gerät diesen Rechner sperrt. Zum Ausrollen von Apps genügt der Kit-Schlüssel, er braucht

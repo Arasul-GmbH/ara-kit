@@ -81,7 +81,7 @@ A customer device stands in somebody else's company network and processes somebo
 data.
 
 - **Touch nothing that does not belong to the task.** No curious looks into customer
-  documents, no database queries without cause, no reading chat histories.
+  documents, no database queries without cause, no reading the cases and notes in the apps.
 - **Copy nothing off the device** apart from what the task needs. Log excerpts yes, customer
   data no.
 - **Remote access is an agreement**, not a given. If it is unclear whether the customer has

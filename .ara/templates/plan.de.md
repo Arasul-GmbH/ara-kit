@@ -47,7 +47,7 @@ Eine Zeile je Seite. Nichts hier ist geraten: was nicht beantwortet wurde, steht
 
 ## Felder je Formular
 
-Eine Zeile je Feld. Pflicht: ja, nein, „bei <Wert>“, „nach Nein“ (ein zweiter Betrag nach einem Nein) oder „nachtragen“ (entsteht erst nach der
+Eine Zeile je Feld. Pflicht: ja, nein, „bei <Wert>“, „nach Nein“ (ein zweiter Betrag nach einem Nein), „vor der Entscheidung“ (eingereicht wird ohne, nach dem Ja geht es erst damit weiter) oder „nachtragen“ (entsteht erst nach der
 Freigabe, etwa ein neuer Voranschlag); „nachtragen bei <Ausgang>“, wenn es das Feld nur auf einem Weg gibt (etwa die Gutschrift bei Kulanz). Prüfregel: „höchstens 12 Zeichen“, „zwischen 1 und 100“,
 „nicht negativ“, „größer als 0“; eine Auswahl: „eins aus: A, B, C“.
 
@@ -56,12 +56,12 @@ Freigabe, etwa ein neuer Voranschlag); „nachtragen bei <Ausgang>“, wenn es d
 
 ## Stände am Board
 
-Eine Zeile je Spalte des Boards, in der Reihenfolge des Ablaufs: Stand, Art, was dort geschieht.
+Eine Zeile je Spalte des Boards, in der Reihenfolge des Ablaufs. „Frist“: bis wann ein Fall aus der Spalte weiter sein soll.
 Art: „Anfang“, „Freigabe“ (genau eine), „danach“, „daneben“ oder „abgelehnt“ (genau eine). Das Kit
 schreibt daraus das Board.
 
-| Stand | Art | Was dort geschieht |
-| --- | --- | --- |
+| Stand | Art | Was dort geschieht | Wer zieht hierher | Erst wenn eingetragen | Frist |
+| --- | --- | --- | --- | --- | --- |
 
 ## Buttons je Rolle
 

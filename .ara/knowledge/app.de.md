@@ -89,7 +89,7 @@ nichts darin wurde geraten.
    Seitenleiste führt.
 2. **Felder je Formular.** Je Formular, je Feld: die Beschriftung, wie der Mensch sie kennt, der
    Typ (Text, Langtext, Zahl, Betrag, Datum, Ja/Nein, Auswahl mit Werten, E-Mail, Telefon; eine Datei ist ein Anhang, Typ „Anhang“, Pflicht, wenn ohne sie niemand entscheidet), Pflicht oder freiwillig, ein Beispielwert,
-   die Prüfregel (Bereich, Format, „Ende nicht vor Beginn"; ein Auswahlwert mit „oder“ in Anführungszeichen). Ein zweiter Betrag nach einem Nein: Pflicht „nach Nein“. Ein Feld nur auf einem Weg (die Gutschrift nur bei Kulanz): Pflicht „nachtragen bei <Ausgang>“; zieht je Weg ein anderer Mensch in eine Spalte, unter „Wer zieht hierher“ „Objektleitung bei Nachreinigung; Buchhaltung bei Gutschrift“. Welche Felder der Freigebende sieht
+   die Prüfregel (Bereich, Format, „Ende nicht vor Beginn"; ein Auswahlwert mit „oder“ in Anführungszeichen). Ein zweiter Betrag nach einem Nein: Pflicht „nach Nein“. Was da sein muss, bevor es nach dem Ja weitergeht (Schätzung, Kostenvoranschlag), auch als Anhang: „vor der Entscheidung“. Ein Feld nur auf einem Weg (die Gutschrift nur bei Kulanz): Pflicht „nachtragen bei <Ausgang>“; zieht je Weg ein anderer Mensch in eine Spalte, unter „Wer zieht hierher“ „Objektleitung bei Nachreinigung; Buchhaltung bei Gutschrift“. Welche Felder der Freigebende sieht
    und welche der Einreichende nach dem Absenden nicht mehr ändern darf. Das erste Formular wird
    bei `--plan-aktiv` das Formular „Neu“ der App; `--build` hält beide zusammen.
 3. **Buttons je Rolle.** Ein Raster aus Rolle und Seite: welcher Button da ist, was er tut, in
@@ -104,7 +104,7 @@ nichts darin wurde geraten.
 
 Dazu aus dem Blatt: **Stände am Board** (eine Zeile je Spalte; `--plan-aktiv` schreibt
 `kern/stufen.mjs`; je Spalte nach der Entscheidung frag, **wer einen Fall dorthin zieht** und **was
-vorher eingetragen sein muss**) und **Sicht je Feld** (wer welches Feld sieht und einträgt, Konten je Rolle; das
+vorher eingetragen sein muss** und **bis wann er weiter sein soll**, Spalte „Frist“) und **Sicht je Feld** (wer welches Feld sieht und einträgt, Konten je Rolle, mit Akte je Haus auch „die Zugeordneten“; das
 Backend filtert, `kern/sicht.mjs`, auch Begründungen, Notizen und Anhänge zu einem solchen Feld, `kern/bezug.mjs`).
 Frag es, sobald ein Betrag oder eine Gesundheitsangabe im Formular steht.
 

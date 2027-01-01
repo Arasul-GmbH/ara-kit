@@ -17,6 +17,8 @@
  *               eine Stufe weiter
  *   `klaerung`  höchstens eine Stufe daneben: dorthin legt ein Nein, das zur Klärung zurückgibt, den Fall, mit dem
  *               Satz dazu. Von Hand zieht niemand hierher
+ *   `frist`     bis wann ein Fall aus dieser Spalte weiter sein soll (`{ arbeitstage: 3 }` oder `{ minuten: 60 }`, ab dem Tag, an
+ *               dem er hineinkam), aus der Spalte „Frist“ im Plan: danach trägt die Karte „überfällig“
  *   `abgelehnt` genau eine Stufe daneben: dorthin rückt ein Vorgang, den das Gerät abgelehnt hat,
  *               mit der Begründung als Grund (nach einer abgelaufenen Frist fragt die App die Stufe neu an). Von Hand zieht
  *               niemand hierher
@@ -51,18 +53,24 @@ export const STUFEN = {
  *   `namen`     je Flow die Bezeichnung (NAMEN in kern/weiter.mjs); jeder Flow dort ist eine Stufe
  *   `erster`    der Flow der ersten Stufe (ERSTER_FLOW), er hat die Spalte der Freigabe
  *   `zwillinge` Flow zu dem Flow, dessen Zwilling er ist (eilig, nach der Klärung): er steht in dessen Spalte
+ *   `nachtrag`  die Bezeichnungen der Angaben, auf die eine Entscheidung warten kann („Kostenvoranschlag“): gleich hinter der
+ *               Freigabe steht dann die Spalte „Wartet auf …“, für Fälle, bei denen die Stufe entschieden hat und die Angabe fehlt.
+ *               Bis Kit 0.124.0 blieben sie in der Spalte der Stufe, als hätte sie noch zu tun (Fremdtests 11 bis 14 nach K38)
  */
-export function jeStufe(stufen, { namen = {}, erster = null, zwillinge = {} } = {}) {
+export function jeStufe(stufen, { namen = {}, erster = null, zwillinge = {}, nachtrag = [] } = {}) {
   const i = stufen.ablauf.findIndex((s) => s.freigabe);
   if (i < 0) return stufen;
   const freigabe = stufen.ablauf[i];
   const stamm = (flow) => zwillinge[flow] ?? flow;
   const ids = new Set([...stufen.ablauf, ...stufen.aus].map((s) => s.id));
   const spalten = [];
+  const warten = [...new Set(nachtrag)];
+  if (warten.length && !ids.has("wartet_auf_angabe")) spalten.push({ id: "wartet_auf_angabe", name: warten.length === 1 ? `Wartet auf ${warten[0]}` : "Wartet auf Nachtrag", wartet: [], nachtrag: true });
+  const davor = spalten.length;
   for (const [flow, name] of Object.entries(namen)) {
     if (zwillinge[flow] || flow === erster) continue;
     // Ohne Stufe, die immer kommt, heißt die Spalte der Freigabe wie die erste bedingte: sie ist dann diese.
-    if (!erster && !spalten.length && name === freigabe.name) continue;
+    if (!erster && spalten.length === davor && name === freigabe.name) continue;
     if (spalten.some((s) => s.name === name) || name === freigabe.name) continue;
     const id = ids.has(flow) ? `stufe_${flow}` : flow;
     ids.add(id);

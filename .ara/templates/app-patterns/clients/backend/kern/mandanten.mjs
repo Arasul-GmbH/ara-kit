@@ -78,6 +78,13 @@ export function mandanten({ ablage, verwaltung, alleSehen = false, ueberall = []
    */
   const sicht = (wer) => ({ benutzer: wer?.benutzer ?? null, alle: (Boolean(alleSehen) && darfVerwalten(wer)) || (Boolean(wer?.benutzer) && gruppe.has(wer.benutzer)) });
 
+  /**
+   * Eine neue Akte legt an, wer verwaltet, und wer laut Plan alle sieht: das Büro, das eine Meldung für ein neues Haus aufnimmt,
+   * wartet sonst auf den Administrator (Fremdtest 12 nach K38). Wer nur Zugeordnetes sieht, sähe seine neue Akte selbst nicht.
+   * Zuordnen bleibt bei der Verwaltung.
+   */
+  const darfAnlegen = (wer) => darfVerwalten(wer) || sicht(wer).alle;
+
   /** Der Satz, warum jemand nicht verwaltet. Er nennt die Rolle, nicht die Person. */
   const nichtVerwaltung = () =>
     verwaltung
@@ -108,7 +115,7 @@ export function mandanten({ ablage, verwaltung, alleSehen = false, ueberall = []
     /** Was ein Mensch an Mandanten sieht, ob er verwaltet, und ob er alle sieht. */
     async uebersicht(wer) {
       const seine = sicht(wer);
-      return { mandanten: await ablage.sichtbare(seine), verwaltung: darfVerwalten(wer), alle: seine.alle };
+      return { mandanten: await ablage.sichtbare(seine), verwaltung: darfVerwalten(wer), alle: seine.alle, darf_anlegen: darfAnlegen(wer) };
     },
 
     /** Alles für die Verwaltungsseite: Mandanten, gesehene Konten, Zuordnungen. */
@@ -127,7 +134,7 @@ export function mandanten({ ablage, verwaltung, alleSehen = false, ueberall = []
     },
 
     async anlegen(wer, { name }) {
-      if (!darfVerwalten(wer)) return nichtVerwaltung();
+      if (!darfAnlegen(wer)) return nichtVerwaltung();
       const sauber = String(name || "").trim().slice(0, 120);
       if (!sauber) return { status: 400, fehler: `Ohne Namen gibt es ${mit("kein", "akk")}.` };
       const mandant = await ablage.anlegen({ name: sauber, von: wer.benutzer });

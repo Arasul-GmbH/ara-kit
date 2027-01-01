@@ -646,6 +646,43 @@ check("Riegel lässt normale Arbeit durch", () => {
   return `${good.length} Fälle`;
 });
 
+check("Riegel: eigene Testklone unter /tmp dürfen weg, das Benutzerverzeichnis nie", () => {
+  const heim = "/Users/probe";
+  const kit = `${heim}/Code/ara-kit`;
+  const faelle = [
+    [0, "rm -rf /tmp/k38z/r3-11"],
+    [0, "rm -rf /tmp/probe && git clone -q . /tmp/probe/kit && ls ."],
+    [0, "rm -rf /private/tmp/probe /tmp/zwei; cd .."],
+    [0, 'rm -rf "$TMPDIR/ara-probe"'],
+    [0, "for i in 1 2; do rm -rf /tmp/st/k$i; git clone -q . /tmp/st/k$i; done; du -sh /"],
+    [0, "cd /tmp/probe && rm -rf kit"],
+    [0, `rm -rf ${kit}/apps/probe/frontend/dist`],
+    [0, "rm -rf ./build .ara/mirror 2>/dev/null"],
+    [2, "rm -rf ~/Documents"],
+    [2, "rm -r -f ~/Code"],
+    [2, 'rm -rf "$HOME/Code/ara-kit"'],
+    [2, "rm -rf ${HOME}"],
+    [2, `rm -rf ${heim}/Documents`],
+    [2, `rm -rf ${kit}`],
+    [2, "rm -rf /tmp/../Users/probe"],
+    [2, "rm -rf /tmp/probe ~/Documents"],
+    [2, "rm -rf /tmp/probe; rm -rf ~"],
+    [2, "rm -rf /tmp"],
+    [2, "rm -rf /tmp/*"],
+    [2, "rm -rf ."],
+    [2, "rm -rf ../.."],
+    [2, "rm -rf *"],
+    [2, "rm -rf ../anderes-repo"],
+    [2, "cd ~ && rm -rf Documents"],
+    [2, "sudo rm --recursive --force /home/arasul"],
+  ];
+  for (const [soll, command] of faelle) {
+    const run = tool("guard.mjs", [], JSON.stringify({ cwd: kit, tool_input: { command } }));
+    assert(run.status === soll, `${soll ? "nicht" : "fälschlich"} blockiert: ${command}`);
+  }
+  return `${faelle.length} Fälle`;
+});
+
 check("Riegel überlebt unbrauchbare Eingaben", () => {
   for (const input of ["", "kein json", "{}", '{"tool_input":{}}']) {
     const run = tool("guard.mjs", [], input);
@@ -4875,7 +4912,7 @@ check("Leistungsbeschreibung und Übergabeprotokoll gehören zusammen", () => {
     "Updateweg erklärt": [],
     "Verhalten bei Stromausfall erklärt": [],
     "Not-Aus für die Fernwartung gezeigt": ["Fernwartungszugang"],
-    "Werksreset erklärt, auch dass die Oberfläche nicht alles löscht": [],
+    'Löschen erklärt: nur "Vor Rückgabe oder Verkauf alles löschen" leert das Gerät, Kopien außerhalb bleiben': [],
   };
   const bereiche = zeilen(abschnitt(papier, "3 "), "Funktionsbereich");
   gleich(zeilen(abschnitt(protokoll, "Funktionsnachweise"), "Prüfpunkt"), Object.keys(VORFUEHRUNG), "Funktionsnachweise");
@@ -18904,8 +18941,10 @@ const FACH_APP_LADESATZ = {
  * fragt; ohne den Satz dazu ging die Sicht je Feld in allen drei Fremdtests nach K34 verloren.
  * Seit 0.115.0 20.400: die Frage, ob Inhalte an einen KI-Anbieter gehen dürfen, und was ohne KI gilt, kosten
  * rund 380 Tokens, und der Satz stand schon bei 19.996. Ohne sie gehen Inhalte hinaus, die niemand freigab.
+ * Seit 0.125.0 20.600: „vor der Entscheidung“, die Frist je Spalte und „die Zugeordneten“ (K52) kosten rund 120 Tokens, und der
+ * englische Satz stand bei 20.398. Ohne sie fehlt der Kostenvoranschlag wieder, und nach der Entscheidung hat kein Fall eine Frist.
  */
-const FACH_APP_GRENZE = 20400;
+const FACH_APP_GRENZE = 20600;
 
 check("Der Ladesatz von /app fuer eine Fach-App bleibt unter 19.000 Tokens, in beiden Sprachen", () => {
   // Bis 0.36.0 las /app fuer eine Fach-App rund 31.000 Tokens, davon ein
@@ -19413,6 +19452,18 @@ await checkAsync("Update und Befehle laufen in einem Fork ohne Upstream", async 
     assert(/^## Was ich vorhabe\n\nDas Gerät/m.test(read("business/profile.md")), "Unternehmen: Prosa nicht eingesetzt");
     assert(!/<!--[\s\S]*Wo du hin willst/.test(read("business/profile.md")), "Unternehmen: Vorlagenkommentar steht noch im Profil");
     assert(/Technikstand dieses Rechners\n\nStand \d{4}-\d{2}-\d{2}:/.test(read("business/profile.md")), "Unternehmen: Technikstand fehlt");
+    // K52: was niemand gewählt hat, füllt /init nicht still: die Vorgabe steht unter `defaults`, und der Abschluss nennt sie.
+    const volleAntworten = JSON.parse(readFileSync(join(ROOT, ".ara", "templates", "init-answers-company.de.json"), "utf8"));
+    const { detail_level: _weg, first_device_state: _offen, ...knapp } = volleAntworten;
+    write("business/knapp.json", JSON.stringify(knapp));
+    run = await forkTool("init.mjs", ["--answers", join(fork, "business", "knapp.json"), "--force"]);
+    assert(run.status === 0 && /^defaults: "?detail_level"?\s*$/m.test(read("business/profile.md")) && /^detail_level: medium$/m.test(read("business/profile.md")), `eine Vorgabe steht nicht als Vorgabe im Profil: ${run.stdout}${run.stderr}${read("business/profile.md").slice(0, 900)}`);
+    assert(/^first_device_state:\s*(?:""|#.*)?$/m.test(read("business/profile.md")), `ob ein Gerät da ist, hat niemand gesagt, und das Profil behauptet es: ${read("business/profile.md").match(/^first_device_state.*$/m)?.[0]}`);
+    const gezeigt = (await forkTool("init.mjs", ["--show"])).stdout;
+    assert(/detail_level medium/.test(`${run.stdout}${gezeigt}`), `/init nennt die Vorgabe nicht, die niemand gewählt hat: ${run.stdout}${gezeigt}`);
+    rmSync(join(fork, "business", "knapp.json"));
+    run = await forkTool("init.mjs", ["--answers", join(ROOT, ".ara", "templates", "init-answers-company.de.json"), "--force"]);
+    assert(run.status === 0 && !/^defaults: "?\w/m.test(read("business/profile.md")), `mit allen Antworten bleibt eine Vorgabe stehen: ${run.stdout}${run.stderr}`);
     assert(has(".claude/commands/device.md"), "Unternehmen: Befehle nicht angelegt");
     assert(!has(".claude/commands/customer.md"), "Unternehmen: bekommt den Kundenbefehl");
     // /init hat die Partnerware weggeraeumt, und ein Update bringt sie einem
@@ -21411,7 +21462,7 @@ await checkAsync("K35: Sicht je Feld und Board aus dem Plan, Nein als Ausgang an
     const als = (benutzer) => sicht.feldSicht({ benutzer }, { entscheider: ENTSCHEIDER });
     assert(JSON.stringify(als("dispo1").angaben(angaben)) === '{"kunde":"Frischmarkt"}' && als("dispo1").aendert("geschaetzter_schadenswert") && JSON.stringify(als("dispo1").verboten({ gutschrift: 1 })) === '["gutschrift"]', `die Disposition sieht den Betrag oder darf die Gutschrift eintragen: ${JSON.stringify(sicht.SICHT)}`);
     assert(JSON.stringify(als("petersen").angaben(angaben)) === JSON.stringify(angaben) && als("j.albers").aendert("gutschrift") && !als("petersen").aendert("gutschrift"), `Buchhaltung oder Prokuristin sehen und ändern nicht, was der Plan sagt: ${JSON.stringify(sicht.ROLLEN)}`);
-    assert(/felder: \(anfrage\) => feldSicht\(geraet\.angemeldet\(anfrage\.headers\)/.test(readFileSync(join(dir, "backend", "server.mjs"), "utf8")), "das Backend filtert nicht nach der Anmeldung des Geräts");
+    assert(/felder: \(anfrage\) => sichtVon\(geraet\.angemeldet\(anfrage\.headers\)\)/.test(readFileSync(join(dir, "backend", "server.mjs"), "utf8")) && /const sichtVon = \(wer\) => feldSicht\(wer, \{ entscheider: ENTSCHEIDER \}\)/.test(readFileSync(join(dir, "backend", "server.mjs"), "utf8")), "das Backend filtert nicht nach der Anmeldung des Geräts");
 
     // Der Plan ist die Quelle: eine andere Spalte im Plan hält den Bau an, bis --formular sie schreibt.
     const aktiv = join(dir, "plans", "aktiv", readdirSync(join(dir, "plans", "aktiv"))[0]);
@@ -21451,6 +21502,135 @@ await checkAsync("K35: Sicht je Feld und Board aus dem Plan, Nein als Ausgang an
     if (merker === null) rmSync(stateFile, { force: true });
     else writeFileSync(stateFile, merker);
   }
+});
+
+// K52: die übrigen Funde aus den Probeläufen zu K38, je Fund ein fester Fall. Was die App tut, prüft backend/test/kern.test.mjs der
+// Vorlage („K52: …“); hier steht, was das Kit aus dem Plan liest, schreibt, sagt und in die README setzt.
+await checkAsync("K52: vor der Entscheidung, Frist je Spalte, Abgelehnt aus der Klärung, die Zugeordneten und wer die App nicht bekommt, aus dem Plan gelesen", async () => {
+  const lib = (datei) => import(pathToFileURL(join(ROOT, ".ara", "tools", "lib", datei)).href);
+  const form = await lib("formular.mjs");
+  const teile = await lib("planteile.mjs");
+  const kopf = "## Felder je Formular\n\n| Formular | Feld | Typ | Pflicht | Beispiel | Regel |\n| --- | --- | --- | --- | --- | --- |\n";
+  const plan = `${kopf}| Meldung | Wohnung | Text | ja | - | - |\n| Meldung | Schätzung | Betrag | vor der Entscheidung | 450 | größer als 0 |\n| Meldung | Kostenvoranschlag | Anhang | vor der Entscheidung | kv.pdf | - |\n| Meldung | Gutschrift | Betrag | nachtragen | - | - |\n| Meldung | Kleinere Gutschrift | Betrag | nach Nein | - | kleiner als Gutschrift |\n| Meldung | Anteil | Betrag | nein | - | kleiner als Gutschrift |\n`;
+  const gelesen = form.formularAusPlan(plan);
+  const feld = (name) => gelesen.felder.find((f) => f.name === name);
+  assert(!gelesen.fehler.length && feld("schaetzung").nachher && feld("schaetzung").vorEntscheidung && !feld("gutschrift").vorEntscheidung, `„vor der Entscheidung“ wird am Feld nicht gelesen: ${JSON.stringify(gelesen)}`);
+  assert(JSON.stringify(gelesen.anhaenge.map((a) => [a.name, a.vorEntscheidung])) === '[["kostenvoranschlag",true]]', `„vor der Entscheidung“ wird am Anhang nicht gelesen: ${JSON.stringify(gelesen.anhaenge)}`);
+  assert(form.formularAusPlan(plan.replaceAll("vor der Entscheidung", "before the decision")).felder.find((f) => f.name === "schaetzung").vorEntscheidung, "„before the decision“ wird nicht gelesen");
+  assert(!gelesen.hinweise.some((h) => /Kleinere Gutschrift/.test(h)) && gelesen.hinweise.some((h) => /Anteil/.test(h)), `das Kit sagt „kleiner als“ werde nicht geprüft, wo die App es prüft, oder schweigt, wo sie es nicht tut: ${JSON.stringify(gelesen.hinweise)}`);
+  const ohneMerkmal = { ...gelesen, felder: gelesen.felder.map(({ vorEntscheidung, ...f }) => f), anhaenge: gelesen.anhaenge.map(({ vorEntscheidung, ...a }) => a) };
+  assert(!form.formularAbweichungen(gelesen, gelesen).length && form.formularAbweichungen(gelesen, ohneMerkmal).length === 2, `weicht „vor der Entscheidung“ ab, hält der Bau nicht an: ${JSON.stringify(form.formularAbweichungen(gelesen, ohneMerkmal))}`);
+
+  const board = (frist, ende = "| Abgelehnt | abgelehnt | nein | - | - | eine Woche |\n") => `## Stände am Board\n\n| Stand | Art | Was dort geschieht | Wer zieht hierher | Erst wenn eingetragen | Frist |\n|---|---|---|---|---|---|\n| Entwurf | Anfang | neu | - | - | - |\n| Bewertung | Freigabe | prüft | - | - | - |\n| Gemeldet | danach | bei der Versicherung | - | - | ${frist} |\n| Erledigt | danach | fertig | - | - | - |\n| In Klärung | daneben | nach einem Nein | - | - | - |\n${ende}`;
+  const mit = teile.staendeAusPlan(board("3 Arbeitstage"));
+  const spalte = (x, name) => [...x.staende.ablauf, ...x.staende.aus].find((s) => s.name === name);
+  assert(!mit.fehler.length && JSON.stringify(spalte(mit, "Gemeldet").frist) === '{"arbeitstage":3}' && spalte(mit, "Abgelehnt").frist && !spalte(mit, "Erledigt").frist, `die Frist je Spalte wird nicht gelesen: ${JSON.stringify(mit)}`);
+  assert(teile.staendeAusPlan(board("demnächst")).fehler.some((f) => /demnächst/.test(f)), "eine unlesbare Frist wird still übergangen");
+  assert(teile.staendeAbweichungen(mit.staende, mit.staende).length === 0 && teile.staendeAbweichungen(mit.staende, teile.staendeAusPlan(board("5 Arbeitstage")).staende).length === 1, "eine andere Frist im Plan hält den Bau nicht an");
+  const ohneSpalte = teile.staendeAusPlan(board("-", ""), { wege: { klaeren: true, ausKlaerung: true, ablehnen: true } });
+  assert(!ohneSpalte.fehler.length && spalte(ohneSpalte, "Abgelehnt")?.abgelehnt && ohneSpalte.hinweise.some((h) => /Abgelehnt/.test(h)), `aus der Klärung führt keine Spalte nach „Abgelehnt“: ${JSON.stringify(ohneSpalte)}`);
+  assert(spalte(teile.staendeAusPlan(board("-"), { wege: { klaeren: true, ausKlaerung: true, ablehnen: true } }), "Abgelehnt"), "das Board streicht „Abgelehnt“, obwohl die Klärung dorthin führt");
+
+  const sicht = teile.sichtAusPlan("## Sicht je Feld\n\n| Feld | Wer sieht es | Wer ändert es |\n| --- | --- | --- |\n| Gutschrift | Objektleitung | Objektleitung |\n\n- Konten der Rolle Objektleitung: die Zugeordneten\n", gelesen.felder);
+  assert(sicht.rollen.Objektleitung?.zugeordnet === true && !sicht.offen.length, `„die Zugeordneten“ wird nicht gelesen: ${JSON.stringify(sicht)}`);
+  for (const [satz, wer] of [["Mechaniker sehen nichts in der App.", "Mechaniker"], ["Fahrer bekommen keinen Zugang.", "Fahrer"], ["Büro sieht alles, Mechaniker sehen nichts.", "Mechaniker"], ["Die Disposition sieht nicht den Schadenswert.", ""], ["Niemand sieht nichts.", ""]]) {
+    assert(teile.ohneZugangAusText(satz).join() === wer, `„${satz}“: gelesen als ${JSON.stringify(teile.ohneZugangAusText(satz))}`);
+  }
+  return "Feld und Anhang vor der Entscheidung, „kleiner als“ ohne falschen Hinweis, Frist je Spalte mit Fehler und Abweichung, Abgelehnt aus der Klärung, die Zugeordneten, wer die App nicht bekommt";
+});
+
+await checkAsync("K52: eine App aus dem Blatt: Frist und Kostenvoranschlag stehen in App und README, die Hinweise zum Plan kommen, und Muster 7 nur mit Muster 7", async () => {
+  const work = mkdtempSync(join(tmpdir(), "ara-k52-"));
+  const env = { ARA_LANGUAGE: "de" };
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const merker = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  const name = "selftest-k52-schaden";
+  const dir = join(ROOT, "apps", name);
+  try {
+    const blatt = join(work, "transportschaeden.md");
+    writeFileSync(blatt, BLATT_K35);
+    let run = tool("app.mjs", ["--app", name, "--new", "--prozess", blatt], "", env);
+    assert(run.status === 0, `--new --prozess scheitert: ${run.stdout}${run.stderr}`);
+    const offen = join(dir, "plans", "offen", readdirSync(join(dir, "plans", "offen"))[0]);
+    beantworten(offen);
+    felderEinsetzen(offen, `${FELDER_K35.trimEnd()}\n| Neuer Schaden | Ersatzteile | Positionen | nein | - | - |\n| Neuer Schaden | Voranschlag | Anhang | vor der Entscheidung | kv.pdf | - |\n`);
+    kontenEinsetzen(offen, ["kowalczyk", "albers.senior"]);
+    const konten = { Schadenssachbearbeitung: "die Zugeordneten", Prokuristin: "j.albers", Geschäftsführer: "albers.senior", Buchhaltung: "petersen", Disposition: "dispo1, dispo2" };
+    writeFileSync(
+      offen,
+      readFileSync(offen, "utf8")
+        .replace(/- Konten der Rolle (\S+): offen[^\n]*/g, (_, r) => `- Konten der Rolle ${r}: ${konten[r] ?? "offen"}`)
+        .replace(/^(\| Geschätzter Schadenswert|\| Schadenswert) \| [^|]* \| [^|]* \|$/m, (_, f) => `${f} | Prokuristin, Geschäftsführer, Buchhaltung, Schadenssachbearbeitung | Disposition |`)
+        .replace("| Erledigt | danach |", "| Gemeldet | danach | bei der Versicherung | - | - | 3 Arbeitstage |\n| Erledigt | danach |")
+    );
+    run = tool("app.mjs", ["--app", name, "--plan-aktiv", basename(offen), "--keine-fragen"], "", env);
+    assert(run.status === 0, `--plan-aktiv scheitert: ${run.stdout}${run.stderr}`);
+    const gesagt = `${run.stdout}${run.stderr}`;
+    assert(/niemand sieht es und trägt es ein/.test(gesagt), `das Kit warnt nicht, dass den Schadenswert niemand berichtigen kann: ${gesagt}`);
+    assert(/„Ersatzteile“ trägt Preise und eine Summe, die jeder mit Zugang liest/.test(gesagt), `das Kit warnt nicht vor der offenen Summe der Positionen: ${gesagt}`);
+    assert(/sind „die Zugeordneten“, und diese App kennt keine Akten/.test(gesagt), `„die Zugeordneten“ ohne Muster 7 fällt nicht auf: ${gesagt}`);
+    const stufen = readFileSync(join(dir, "backend", "kern", "stufen.mjs"), "utf8");
+    assert(/name: "Gemeldet"[^\n]*frist: \{\s*"?arbeitstage"?:\s*3\s*\}/.test(stufen), `die Frist steht nicht am Board der App: ${stufen}`);
+    const formular = JSON.parse(readFileSync(join(dir, "backend", "kern", "formular.json"), "utf8"));
+    assert(formular.anhaenge?.some((a) => a.name === "voranschlag" && a.vorEntscheidung), `der Voranschlag vor der Entscheidung fehlt in der App: ${JSON.stringify(formular.anhaenge)}`);
+    const readme = readFileSync(join(dir, "README.md"), "utf8");
+    assert(/\*\*Wer die App nicht bekommt\*\*: Fahrer\./.test(readme), `die README sagt nicht, dass die Fahrer die App nicht bekommen: ${readme.match(/Wer die App nicht[^\n]*/)?.[0]}`);
+    assert(!/Muster 7/.test(readme), `die README einer App ohne Muster 7 nennt Muster 7: ${readme.match(/[^\n]*Muster 7[^\n]*/)?.[0]}`);
+    assert(/3 Arbeitstage/.test(readme) && /Voranschlag/.test(readme) && /geht es nicht weiter, zieht ihn mit einem Grund nach „Abgelehnt“/.test(readme), `die README nennt Frist, Voranschlag oder den Weg aus der Klärung nicht: ${readme.match(/## Wer was sieht[\s\S]*?(?=\n## )/)?.[0]}`);
+    assert(!/gehört nicht dazu: [-*] /.test(readme), "die README beginnt den Ausschluss mit einem Listenstrich mitten im Satz");
+
+    // Das Haus steht als Akte am Fall und noch einmal als Feld „Adresse“ (Fremdtest 12).
+    const aktiv = join(dir, "plans", "aktiv", readdirSync(join(dir, "plans", "aktiv"))[0]);
+    writeFileSync(aktiv, `${readFileSync(aktiv, "utf8").replace("| Neuer Schaden | Ware |", "| Neuer Schaden | Adresse | Text | nein | Parkweg 3 | - |\n| Neuer Schaden | Ware |").replace(/^(.*Die Akte heißt im Haus: ).*$/m, "$1das Haus, die Häuser")}`);
+    if (!/Die Akte heißt im Haus: das Haus/.test(readFileSync(aktiv, "utf8"))) writeFileSync(aktiv, `${readFileSync(aktiv, "utf8").trimEnd()}\n\nDie Akte heißt im Haus: das Haus, die Häuser\n`);
+    run = tool("app.mjs", ["--app", name, "--add-pattern", "clients"], "", env);
+    assert(run.status === 0, `Muster 7 kommt nicht dazu: ${run.stdout}${run.stderr}`);
+    run = tool("app.mjs", ["--app", name, "--formular"], "", env);
+    assert(run.status === 0 && /„Adresse“ fragt, was „Haus“ an jedem Vorgang schon sagt/.test(`${run.stdout}${run.stderr}`), `die doppelte Adresse fällt nicht auf: ${run.stdout}${run.stderr}`);
+    return "drei Hinweise zum Plan, Frist am Board, Voranschlag vor der Entscheidung, README nennt Fahrer ohne App, Frist und Weg aus der Klärung, ohne Muster 7; mit Muster 7 die doppelte Adresse";
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (merker === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, merker);
+  }
+});
+
+await checkAsync("K52: Karte und Oberfläche: kurzes Etikett, Eilmerkmal in der Grundform, neue Akte fürs Büro, der wahre Satz zur Akte", async () => {
+  const vorlage = join(ROOT, ".ara", "templates", "app");
+  const { eilName } = await import(pathToFileURL(join(vorlage, "backend", "kern", "eilfall.mjs")).href);
+  const felder = [{ name: "hygienebereich", bezeichnung: "Hygienebereich", typ: "janein" }];
+  assert(eilName("Hygienebereichen", { felder, angaben: { hygienebereich: "ja" } }) === "Hygienebereich", "die Karte zeigt das gebeugte Wort des Blattes");
+  assert(eilName("Notfall", { felder: [{ name: "art", bezeichnung: "Dringlichkeit", typ: "auswahl", werte: ["Notfall Wasser", "normal"] }], angaben: { art: "Notfall Wasser" } }) === "Notfall Wasser", "die Karte zeigt nicht den gewählten Wert");
+  // Ob eine Begründung von Geld spricht, misst die App an dem, was der Mensch schrieb, nicht am Namen des Ausgangs („Gutschrift“).
+  const server = readFileSync(join(vorlage, "backend", "server.mjs"), "utf8");
+  const { sprichtVonGeld } = await import(pathToFileURL(join(vorlage, "backend", "kern", "bezug.mjs")).href);
+  assert(sprichtVonGeld("„Gutschrift“. Begründung: Flur nachwischen") && !sprichtVonGeld("Flur nachwischen") && /felderDesTextes\(angaben\.flow \?\? vorgang\.flow, angaben\.begruendung\), \.\.\.erwaehnteFelder\(angaben\.begruendung,/.test(server), "der Name des Ausgangs verbirgt jede Begründung an „Gutschrift“");
+  const liste = readFileSync(join(vorlage, "frontend", "src", "seiten", "liste.tsx"), "utf8");
+  // Das Etikett ist eine Pille: nur was eilt und bis wann. Akte, Ausgang, bei wem und was fehlt stehen in der leisen Zeile.
+  assert(/const etikett = \[d\.eilig \?\? "", kartenEtikett\(d\)\]/.test(liste) && /const zeile = \[`Nr\. [^\]]*akte_name[^\]]*klaert[^\]]*fehlt/.test(liste) && /kernAngaben\(felder, d\.angaben/.test(liste), "die Karte nennt Wohnung, Akte, wer klärt oder was fehlt nicht");
+  assert(/\.ara-board__karte \{\s*max-height: none;/.test(readFileSync(join(vorlage, "frontend", "src", "stil.css"), "utf8")), "die Karte schneidet ab, was darin steht");
+  const akten = readFileSync(join(ROOT, ".ara", "templates", "app-patterns", "clients", "frontend", "src", "seiten", "mandanten.tsx"), "utf8");
+  assert(!/nur die Zugeordneten/.test(akten) && /wer eine Stufe entscheidet und wer laut Plan alles sieht/.test(akten) && /darf_anlegen/.test(akten), "das Formular sagt, nur die Zugeordneten sähen den Vorgang, oder bietet keine neue Akte an");
+  const { mandanten } = await import(pathToFileURL(join(ROOT, ".ara", "templates", "app-patterns", "clients", "backend", "kern", "mandanten.mjs")).href);
+  const angelegt = [];
+  const kern = mandanten({ ablage: { anlegen: async (x) => (angelegt.push(x), { id: 1, ...x }), mandantAnlegen: async (x) => (angelegt.push(x), { id: 1, ...x }), sichtbare: async () => [] }, verwaltung: "admin", ueberall: ["buero"] });
+  const darf = async (benutzer, rolle = "user") => (await kern.uebersicht({ benutzer, rolle })).darf_anlegen;
+  assert((await darf("buero")) && (await darf("chef", "admin")) && !(await darf("hausmeister1")), "eine neue Akte legt nicht an, wer alle sieht, oder jeder");
+  return "Hygienebereich statt Hygienebereichen, kurzes Etikett, leise Zeile, Karte wächst, neue Akte für Büro und Verwaltung, nicht für den Hausmeister";
+});
+
+check("K52: kein Chat des Geräts im Wissen, und die Leistungsbeschreibung nennt den Löschweg aus Arasul 0.17.0", () => {
+  const lies = (...teile) => readFileSync(join(ROOT, ...teile), "utf8");
+  const wissen = join(ROOT, ".ara", "knowledge");
+  for (const datei of ["browser.md", "browser.de.md", "diagnostics.md", "diagnostics.de.md", "device.md", "device.de.md"]) {
+    if (existsSync(join(wissen, datei))) assert(!/\bchat/i.test(lies(".ara", "knowledge", datei)), `${datei} spricht von einem Chat`);
+  }
+  assert(!/\bchat/i.test(lies(".agents", "skills", "diagnostics", "SKILL.md")), "der Skill diagnostics spricht von einem Chat");
+  for (const datei of readdirSync(wissen).filter((f) => f.endsWith(".md"))) assert(!/Chatverl|chat histor/i.test(lies(".ara", "knowledge", datei)), `${datei} nennt Chatverläufe, das Gerät hat keine`);
+  const leistung = lies(".ara", "vorlagen", "leistungsbeschreibung.md").replace(/\s+/g, " ");
+  assert(/"Vor Rückgabe oder Verkauf alles löschen" \(ab Arasul 0\.17\.0\)/.test(leistung) && /genügen dafür nicht/.test(leistung), "die Leistungsbeschreibung nennt den Löschweg aus 0.17.0 nicht");
+  return "sechs Blätter und der Skill ohne Chat, kein Chatverlauf im Wissen, Löschweg in der Leistungsbeschreibung";
 });
 
 // K36: Kontrakt 17 (Begründung zum Ausgang, keine Weiche mit „Ablehnen“ ohne Nein), Spalte je Stufe, Anhänge aus dem Plan,
@@ -21511,7 +21691,7 @@ await checkAsync("K37: Klärung nur für wer sieht und ändern darf, kein Umgehe
     const ts = readFileSync(join(dir, "frontend", "src", "freigaben.ts"), "utf8");
     assert(/export const OHNE_FRIST: string\[\] = \["geschaeftsfuehrung"\];/.test(ts) && /frist: fristVon\(anfrage, fristen\)/.test(ts) && /frist_bis/.test(ts), `die Freigabeseite kennt die Stufe ohne Frist nicht: ${ts.match(/OHNE_FRIST[^\n]*/)?.[0]}`);
     const readme = readFileSync(join(dir, "README.md"), "utf8");
-    assert(/nur für, wer das Feld sieht/.test(readme) && /\*\*Klärung nach einem Nein\*\*/.test(readme) && !/einen solchen Betrag nicht in die Begründung schreiben/.test(readme), "die README beschreibt die Rechte an Begründung und Klärung nicht");
+    assert(/nur für alle, die das Feld sehen/.test(readme) && /\*\*Klärung nach einem Nein\*\*/.test(readme) && !/einen solchen Betrag nicht in die Begründung schreiben/.test(readme), "die README beschreibt die Rechte an Begründung und Klärung nicht");
 
     // Das Backend der App, mit den Kopfzeilen der Anmeldung wie am Gerät.
     const backend = join(dir, "backend");

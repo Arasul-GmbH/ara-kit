@@ -43,7 +43,14 @@ import { Freigabe, Knopf, Kopf, Liste, ListenEintrag, Meldung, Leerzustand, type
 import { AsyncBoundary } from "../rahmen/async-boundary";
 import { NeuLaden } from "../rahmen/neu-laden";
 import { useAblehnen, useBeiAnderen, useBestaetigen, useFreigaben, useUebernehmen } from "../freigaben";
+import { useDatensaetze } from "../datensaetze";
 import { mitNamen, pruefen, useFeldlisten } from "../feldlisten";
+
+/** Die Nummer des Vorgangs aus dem Titel der Freigabe („Vorgang 17 von anna“, so nennt ihn das Backend beim Start), oder `null`. */
+function vorgangAus(titel: string): number | null {
+  const m = /\bVorgang (\d+)\b/.exec(titel);
+  return m ? Number(m[1]) : null;
+}
 
 export function Freigaben() {
   const [suche, setSuche] = useSearchParams();
@@ -57,6 +64,11 @@ export function Freigaben() {
   const [gesehen, setzeGesehen] = useState<string | null>(null);
   const [meldung, setzeMeldung] = useState<{ art: "erfolg" | "fehler" | "warnung"; text: string } | null>(null);
   const gewaehlt = suche.get("freigabe");
+  // Was der Plan vor der Entscheidung verlangt und an dem geöffneten Fall noch fehlt: wer entscheidet, liest es, bevor er klickt.
+  const datensaetze = useDatensaetze().data ?? [];
+  const offene = freigaben.data?.find((eintrag) => String(eintrag.id) === gewaehlt);
+  const nummer = offene ? vorgangAus(offene.titel) : null;
+  const fehltNoch = nummer === null ? [] : (datensaetze.find((d) => d.vorgang === nummer)?.offen ?? []);
 
   const waehlen = (id: FreigabeEintrag["id"] | null) => {
     const naechste = new URLSearchParams(suche);
@@ -85,6 +97,11 @@ export function Freigaben() {
           Diese Freigabe gibt es nicht mehr, oder sie wartet nicht auf Sie. Hier steht, was auf Ihre Entscheidung wartet.
         </Meldung>
       )}
+      {fehltNoch.length > 0 && (
+        <Meldung art="hinweis" kennzeichen="freigabe-fehlt">
+          Zu Vorgang {nummer} fehlt noch: {fehltNoch.join(", ")}. Eintragen oder anhängen lässt es sich in der Übersicht am Vorgang; ohne es geht er nach Ihrem Ja nicht weiter.
+        </Meldung>
+      )}
       <AsyncBoundary
         abfrage={freigaben}
         laedt="Die Freigaben werden geholt"
@@ -92,7 +109,8 @@ export function Freigaben() {
       >
         {(eintraege) => (
           <Freigabe
-            eintraege={eintraege.map((eintrag) => mitNamen(eintrag, listen))}
+            // Was eilt, steht oben (das Backend schreibt „Eilig:“ vor den Titel); sonst bleibt die Reihenfolge des Geräts.
+            eintraege={[...eintraege].sort((a, b) => Number(b.titel.startsWith("Eilig:")) - Number(a.titel.startsWith("Eilig:"))).map((eintrag) => mitNamen(eintrag, listen))}
             // Eine Adresse, die auf eine längst entschiedene Freigabe zeigt, führt zur Liste.
             gewaehlt={eintraege.some((eintrag) => String(eintrag.id) === gewaehlt) ? gewaehlt : null}
             beiWahl={waehlen}

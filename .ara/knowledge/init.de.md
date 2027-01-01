@@ -139,7 +139,7 @@ Den ganzen Weg, die Runden 2 bis 9, nimmst du, wenn der Mensch ihn will oder als
 - Zugang: wo Geheimnisse liegen, welcher SSH-Schlüssel, ob der Browser von selbst starten darf.
 - Die Sicherung der eigenen Arbeit, und ob ein erstes Gerät bereitsteht.
 
-„Genug" im Freitext beendet die Runden sofort. Das Profil wird mit dem Bekannten geschrieben. Was offen ist, bleibt leer, wird im Abschluss genannt, und das nächste `/init` fragt genau diese Punkte. Ein leeres Feld ist besser als ein erfundenes. Mit einer Antwortdatei gibt es kein Interview, das Werkzeug meldet die Lücken im Profil.
+„Genug" im Freitext beendet die Runden sofort. Das Profil wird mit dem Bekannten geschrieben. Was offen ist, bleibt leer, wird im Abschluss genannt, und das nächste `/init` fragt genau diese Punkte. Ein leeres Feld ist besser als ein erfundenes. Mit einer Antwortdatei gibt es kein Interview: das Werkzeug meldet die Lücken im Profil und nennt jede Vorgabe, die es gesetzt hat. Sie stehen im Profil unter `defaults`, bis ein Mensch sie bestätigt; frag danach und nimm das Feld dann dort heraus.
 
 ### Runde 1: Technikcheck, ohne zu fragen
 

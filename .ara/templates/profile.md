@@ -22,6 +22,7 @@ first_device:             # model of the first device, empty if none is coming
 first_device_state:       # present | ordered | none
 users:                    # how many people will work with Arasul, you included; decides the stage of the subscription
 first_app:                # one sentence: what the first app should do
+defaults:                 # defaults nobody chose, comma separated; /init asks about them
 created:
 ---
 

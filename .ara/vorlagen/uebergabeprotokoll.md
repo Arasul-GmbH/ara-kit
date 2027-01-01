@@ -3,7 +3,7 @@
 > bearbeiten**, jede Änderung wird beim nächsten Spiegeln
 > überschrieben. Wer etwas geändert haben will, sagt es Arasul.
 >
-> Quelle: `templates/uebergabeprotokoll.md` · Stand: 2027-01-01
+> Quelle: `templates/uebergabeprotokoll.md` · Stand: 2027-01-02
 
 # Übergabeprotokoll
 
@@ -72,7 +72,7 @@ Jede Zeile wird vor Ort gezeigt und abgezeichnet. Nicht gezeigt heißt nicht erf
 | Updateweg erklärt | { } | {erklärt an} |
 | Verhalten bei Stromausfall erklärt | { } | {erklärt} |
 | Not-Aus für die Fernwartung gezeigt | { } | {vorgeführt} |
-| Werksreset erklärt, auch dass die Oberfläche nicht alles löscht | { } | {erklärt} |
+| Löschen erklärt: nur "Vor Rückgabe oder Verkauf alles löschen" leert das Gerät, Kopien außerhalb bleiben | { } | {erklärt} |
 
 **Jede Zeile, die hier abgezeichnet wird, muss in der Anlage
 "Leistungsbeschreibung" Abschnitt 3 auf "abgenommen" stehen, und umgekehrt.** Ein

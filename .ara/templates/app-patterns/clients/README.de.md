@@ -26,7 +26,7 @@ der Filter steht im WHERE, ein fremder Vorgang existiert also nicht, ohne Namen 
 für die Verwaltung, und die nur für eine Rolle in `freigaben.rollen` und `koepfe.rollen`. Eine
 Zuordnung mit `entscheidet` entscheidet, die anderen sehen nur. **Nennt der Plan für eine Stufe Konten**
 (`ENTSCHEIDER` in `kern/weiter.mjs`, etwa die Qualitätsleitung, die jede Reklamation entscheidet), entscheiden
-diese Konten in jeder Akte und sehen jede (`ueberall`), ohne einzeln zugeordnet zu sein. Ändern und Einreichen eines
+diese Konten in jeder Akte und sehen jede (`ueberall`), ohne einzeln zugeordnet zu sein. Eine neue Akte legt an, wer jede sieht (Verwaltung und diese Konten), auch gleich im Formular „Neu“. Ändern und Einreichen eines
 eingereichten Vorgangs bekommen 409.
 
 **Die Dateien**: die Migrationen `030` (Mandanten, gesehene Konten, Zuordnungen, `mandant` an den
