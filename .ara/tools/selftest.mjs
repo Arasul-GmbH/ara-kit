@@ -20541,7 +20541,7 @@ await checkAsync("Fremdtest 6 und 7 nach PR 141: ohne Stufe immer kein freigabe,
     assert(aktiv.status === 0 && /nicht vom Kit geschrieben: welches Feld vom Typ Betrag gemeint ist, ist nicht eindeutig \(kosten \(Kosten\), rabatt \(Rabatt\)\)/.test(aktiv.stdout), `(e) bei zwei Beträgen rät das Kit oder schweigt: ${aktiv.stdout}`);
     ohneBau(gDir);
     run = tool("app.mjs", ["--app", garten, "--build"], "", env);
-    assert(run.status !== 0 && /gibt ihn nie zurück/.test(run.stderr) && /angaben\.<feld> > 200000\) return "freigabe_kalkulation"/.test(run.stderr) && /nach === null/.test(run.stderr), `(e) --build sagt nicht genau, was zu schreiben ist: ${run.stdout}${run.stderr}`);
+    assert(run.status !== 0 && /gibt ihn nie zurück/.test(run.stderr) && /--formular --bedingung freigabe_kalkulation=<feld>/.test(run.stderr) && /nach === null && typeof angaben\.kosten === "number" && angaben\.kosten > 200000\) return "freigabe_kalkulation"/.test(run.stderr) && /WARTET_AUF/.test(run.stderr), `(e) --build sagt nicht genau, was zu schreiben ist: ${run.stdout}${run.stderr}`);
 
     // Fremdtest 7: Budget immer mit Erkennung, Vorstand über 1.000 Euro in der Monatssitzung.
     const v = join(work, "foerderantraege.md");

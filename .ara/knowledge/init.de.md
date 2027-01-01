@@ -326,10 +326,9 @@ Schritt, wenn Angebote anstehen.
    - Ins Profil kommt nur der **Name**, nie der Schlüssel selbst.
 
 3. **Browser.** Das Kit bringt einen mit, damit du Weboberflächen selbst bedienen kannst:
-   das Dashboard eines Geräts prüfen, den Chat mit einer echten Frage testen,
-   Bildschirmfotos für die Abnahme machen. Er startet beim ersten Zugriff von selbst.
-   Erklär das in zwei Sätzen und frag, ob es so recht ist. Wer es nicht will, sagt das
-   einmal, `browser: no` im Profil, und du fragst nicht wieder.
+   das Dashboard eines Geräts prüfen, Bildschirmfotos für die Abnahme machen. Er
+   startet beim ersten Zugriff von selbst. Erklär das in zwei Sätzen und frag, ob es so recht ist.
+   Wer es nicht will, sagt das einmal, `browser: no` im Profil, und du fragst nicht wieder.
    Verfahren: `.ara/knowledge/browser.de.md`
 
 4. **GitHub.** Prüf mit `gh auth status`, ob die Kommandozeile angemeldet ist. Damit

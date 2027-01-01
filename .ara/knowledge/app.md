@@ -35,7 +35,7 @@ Look whether the work has a process sheet, the page `/process` writes about how 
   rebuilds the app, keeping the plan. **A stage that comes only in some cases** is built
   as a flow of its own (`--bedingt`, `flows/freigabe_<stage>.md`); its condition goes into
   `backend/kern/weiter.mjs`, tested with and without it: until then **`--build` stops**. Field and
-  threshold ("over 1,000 euros") the kit writes itself at `--plan-aktiv`, with test.
+  threshold ("over 1,000 euros") the kit writes itself at `--plan-aktiv`, with test; if two amounts fit: `--formular --bedingung <flow>=<field>`.
   **A branch** (outcomes, contract 16): the kit writes `ausgaenge`, `ausgang === "…"` with test,
   `ENTSCHEIDER` from "accounts on the device" (per stage; never "admin" or "alle" for a
   person or role of the sheet) and the urgent twin `<flow>_eilig.md`.

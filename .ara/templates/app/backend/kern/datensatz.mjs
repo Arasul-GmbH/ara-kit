@@ -35,12 +35,6 @@ import { darfAendern } from "./vorgaenge.mjs";
 import { erwaehnteFelder } from "./bezug.mjs";
 import { EILIG, ERSTER_FLOW } from "./weiter.mjs";
 
-/** Entscheidet gerade die erste Stufe (oder ihr Zwilling für eilige Fälle)? Dann ist über die Angaben noch nichts entschieden. */
-function ersteStufeEntscheidet(vorgang) {
-  if (!vorgang.flow || !ERSTER_FLOW) return false;
-  return vorgang.flow === ERSTER_FLOW || EILIG?.[ERSTER_FLOW]?.flow === vorgang.flow;
-}
-
 /** So groß darf ein Anhang sein. Ein Foto vom Handy passt, ein Film nicht. */
 export const ANHANG_GRENZE_BYTES = 2_000_000;
 /** Was als Anhang angenommen wird: Bilder, die jeder Browser zeigt, und PDF. */
@@ -79,7 +73,9 @@ export function positionenLesen(roh) {
 /** Ohne Formular (eine App von vor 0.104.0): keine Angaben, und vollständig ist jeder Vorgang. */
 const OHNE_FORMULAR = { titel: "Neuer Vorgang", felder: [], angabenLesen: () => ({ angaben: {} }), vollstaendig: () => true };
 
-export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {}, klaerungsFlows = [], wartetAuf = null, ausgaenge = {}, sicht = null, bezug = null, eingeschraenkt = {}, stufenBei = null }) {
+export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, melden = () => {}, nachgetragen = async () => {}, klaerungsFlows = [], wartetAuf = null, ausgaenge = {}, sicht = null, bezug = null, eingeschraenkt = {}, stufenBei = null, ersterFlow = ERSTER_FLOW, eilig = EILIG }) {
+  /** Entscheidet gerade die erste Stufe (oder ihr Zwilling für eilige Fälle)? Dann ist über die Angaben noch nichts entschieden. */
+  const ersteStufeEntscheidet = (vorgang) => Boolean(vorgang.flow && ersterFlow) && (vorgang.flow === ersterFlow || eilig?.[ersterFlow]?.flow === vorgang.flow);
   const ablauf = stufen.ablauf;
   const freigabeIndex = ablauf.findIndex((stufe) => stufe.freigabe);
   const freigabe = ablauf[freigabeIndex];
@@ -276,7 +272,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
     if (!f || vorgang.status !== "in arbeit") return false;
     if (f.startsWith("weiter:")) return f.length > "weiter:".length;
     if (klaerungsFlows.includes(f)) return false;
-    return Boolean(ERSTER_FLOW) && !ersteStufeEntscheidet(vorgang);
+    return Boolean(ersterFlow) && !ersteStufeEntscheidet(vorgang);
   }
 
   /**

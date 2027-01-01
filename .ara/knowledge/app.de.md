@@ -36,7 +36,7 @@ heute läuft (`.ara/knowledge/process.de.md`): `node .ara/tools/process.mjs --li
   **Eine Stufe, die nur in manchen Fällen kommt**, wird als eigener Flow gebaut
   (`--bedingt`, `flows/freigabe_<stufe>.md`); seine Bedingung steht in `backend/kern/weiter.mjs`,
   nach dem Ja davor, mit einem Test mit und ohne sie: bis dahin **hält `--build` an**. Feld und
-  Schwelle („über 1.000 Euro“) schreibt das Kit bei `--plan-aktiv` selbst, mit Test.
+  Schwelle („über 1.000 Euro“) schreibt das Kit bei `--plan-aktiv` selbst, mit Test; passen zwei Beträge: `--formular --bedingung <flow>=<feld>`.
   **Eine Weiche** (Ausgänge, Kontrakt 16): das Kit schreibt `ausgaenge`, `ausgang === "…"` mit Test,
   `ENTSCHEIDER` aus „Konten am Gerät“ (je Stufe; nie „admin“ oder „alle“ für Person
   oder Rolle des Blattes) und den eiligen Zwilling `<flow>_eilig.md`.

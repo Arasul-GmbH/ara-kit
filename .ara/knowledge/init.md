@@ -318,8 +318,8 @@ the next step when offers are coming up.
    - Only the **name** goes into the profile, never the key itself.
 
 3. **Browser.** The kit brings one along, so that you can operate web interfaces yourself: check a
-   device's dashboard, test the chat with a real question, take screenshots for the handover. It
-   starts by itself on first access. Explain that in two sentences and ask whether that is all right.
+   device's dashboard, take screenshots for the handover. It starts by itself on
+   first access. Explain that in two sentences and ask whether that is all right.
    Whoever does not want it says so once, `browser: no` in the profile, and you do not ask again.
    Procedure: `.ara/knowledge/browser.md`
 

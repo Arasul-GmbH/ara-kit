@@ -1531,7 +1531,7 @@ test("K38: solange die erste Stufe entscheidet, hält keine Berichtigung eine sp
   const zeilen = new Map([[1, { vorgang: 1, stufe: "freigabe", positionen: [], angaben: { dach: "ja", bestand: 5 } }]]);
   const ablage = { alle: async () => [...zeilen.values()], eines: async (id) => zeilen.get(id) ?? null, schreiben: async (d) => (zeilen.set(d.vorgang, { ...d }), d), zaehlen: async () => new Map() };
   const stufenBei = async (_, a) => [...(a.dach === "ja" ? ["beirat"] : []), ...(typeof a.bestand === "number" && a.bestand < 10 ? ["einkauf"] : [])];
-  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular, wartetAuf: [], bezug: { bedingungsFelder: ["dach", "bestand"], felderDerStufe: () => [] }, stufenBei });
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular, wartetAuf: [], bezug: { bedingungsFelder: ["dach", "bestand"], felderDerStufe: () => [] }, stufenBei, ersterFlow: "freigabe", eilig: {} });
   const wartet = { id: 1, status: "wartet", flow: "freigabe" };
   for (const angaben of [{ dach: "nein" }, { dach: "" }, { bestand: 50 }]) {
     const antwort = await kern.speichern(wartet, { angaben });
