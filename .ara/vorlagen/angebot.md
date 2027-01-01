@@ -146,9 +146,8 @@ Kunde kann in diesem Fall vom Vertrag zurücktreten.
 streichen:}
 Die Plattform "{Plattform}" ist bislang nicht auf echter Hardware erprobt worden.
 Für diese Plattform wird keine bestimmte Leistungsfähigkeit, Kompatibilität
-oder Funktionsfähigkeit der Arasul-Software zugesichert. Der Kunde erwirbt sie
-in Kenntnis dieses Umstands. Derselbe Vorbehalt gehört in den Kaufvertrag, den
-du mit dem Kunden schließt.
+oder Funktionsfähigkeit der Arasul-Software zugesichert. Der Kunde schließt den
+Vertrag in Kenntnis dieses Umstands.
 
 Die Software erzeugt Ausgaben mit statistischen Verfahren. Ausgaben können
 unrichtig sein, auch wenn sie plausibel wirken. Eine Zusicherung der inhaltlichen
@@ -183,7 +182,7 @@ PRÜFLISTE, VOR DEM VERSENDEN ABARBEITEN:
       Beschaffenheit nicht vereinbart
 - [ ] Anlage 2 "Endkundenbedingungen" beigefügt UND der Kunde ausdrücklich
       darauf hingewiesen, vor Vertragsschluss. § 305 Abs. 2 BGB
-- [ ] Anlage 3 "Drittlizenzen" beigefügt und ihre Sperre beachtet
+- [ ] Anlage 3 "Drittlizenzen" beigefügt und ihr Hinweisblock am Anfang gelesen
 - [ ] Anlage 4 "Nachweis KI-Einstufung" beigefügt und das Abrufdatum der
       Rechtsquellen am Ende des Blattes geprüft. Recht ändert sich, das Blatt
       nicht von allein
@@ -194,7 +193,7 @@ PRÜFLISTE, VOR DEM VERSENDEN ABARBEITEN:
 - [ ] Plattform und Erprobungsstand frisch aus dem Spiegel, nicht abgeschrieben
 - [ ] Steht eine Plattform drin, die in der Leistungsbeschreibung nicht als
       erprobt geführt wird? Dann ist der Vorbehaltsabsatz unter "Vorbehalte"
-      ZWINGEND drin und derselbe Vorbehalt im Kaufvertrag mit dem Kunden ebenso.
+      ZWINGEND drin und derselbe Vorbehalt im Vertrag mit dem Kunden ebenso.
       Ohne beides ist der Verkauf das Verschweigen eines
       offenbarungspflichtigen Umstands, § 444 BGB
 - [ ] Arasul-Abo als laufender Posten: Stufe, Nutzergrenze, Preis für ein Jahr.

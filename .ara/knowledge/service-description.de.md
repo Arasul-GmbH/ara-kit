@@ -55,7 +55,7 @@ node .ara/tools/mirror.mjs --refresh
 Daraus kommen die Funktionsbereiche und die Liste der Zielplattformen mit ihrem Stand
 der Erprobung. **Übernimm den Stand der Erprobung wörtlich.** Steht eine Plattform nicht
 auf `live`, hat sie nie auf echter Hardware gelaufen, und das gehört in das Angebot und
-in Ziffer 2a des Vertrages. Ohne diesen Hinweis verschweigst du einen Umstand, den der
+in den Vertrag mit dem Kunden. Ohne diesen Hinweis verschweigst du einen Umstand, den der
 Kunde kennen müsste.
 
 ### 2. Das Gerät befragen
@@ -68,6 +68,7 @@ Das Werkzeug legt die Anlage an und trägt ein, was das Gerät über seine Schni
 beantwortet, mit der Quelle je Wert:
 
 - Der Softwarestand und die Kontraktfassung, aus dem Kontrakt des Geräts
+- Womit es rechnet: eigene Modelle, ein Anbieter mit Namen oder keine KI
 - Welche Sprachmodelle dort liegen, mit ihrer Kennung
 - Welche Apps darauf stehen, mit ihrem Stand, für Abschnitt 6
 

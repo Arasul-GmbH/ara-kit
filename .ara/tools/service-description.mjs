@@ -178,6 +178,17 @@ function appsValue() {
 }
 
 /**
+ * Womit das Gerät rechnet, in den Worten der Vorlage. Ein Anbieter ohne Namen bleibt offen: wohin
+ * Inhalte gehen, muss im unterschriebenen Papier stehen.
+ */
+function computesWith() {
+  const ki = state.ki;
+  if (ki?.art === "lokal") return "eigene Modelle";
+  if (ki?.art === "ohne") return "keine KI";
+  return ki?.art === "extern" && ki.anbieter ? `KI-Anbieter ${ki.anbieter}` : null;
+}
+
+/**
  * Die Felder der Vorlage, die aus einer Messung kommen.
  *
  * Je Feld der Platzhalter, wie er in der Vorlage steht, der gemessene Wert und
@@ -221,10 +232,17 @@ const FIELDS = [
     section: "Kopf",
   },
   {
+    name: "Womit das Gerät rechnet",
+    find: "{eigene Modelle | KI-Anbieter mit\nNamen | keine KI}",
+    value: computesWith(),
+    source: "Kontrakt des Geräts, Feld ki.stand",
+    section: "Abschnitt 5",
+  },
+  {
     name: "Sprachmodell",
     find: "{Kennung und Fassung}",
-    value: models.length ? models.join(", ") : null,
-    source: state.models?.endpoint ? `das Gerät, ${state.models.endpoint}` : "das Gerät",
+    value: models.length ? models.join(", ") : state.ki?.art === "ohne" ? "keines" : null,
+    source: !models.length ? "Kontrakt des Geräts, Feld ki.stand" : state.models?.endpoint ? `das Gerät, ${state.models.endpoint}` : "das Gerät",
     section: "Abschnitt 5",
   },
   {
@@ -259,6 +277,11 @@ for (const field of FIELDS) {
 /** Warum ein Wert fehlt. Ein Satz, der stimmt, statt eines leeren Feldes. */
 function whyMissing(field) {
   if (field.name === "Gerät") return "in der Geräteakte stehen weder model noch serial";
+  if (field.name === "Womit das Gerät rechnet") {
+    return state.ki?.art === "extern"
+      ? "das Gerät rechnet über einen Anbieter und nennt seinen Namen nicht"
+      : "der Kontrakt des Geräts nennt es nicht";
+  }
   if (field.name === "Sprachmodell") {
     return state.models?.text
       ? `das Gerät hat keine Kennung genannt: ${state.models.text}`

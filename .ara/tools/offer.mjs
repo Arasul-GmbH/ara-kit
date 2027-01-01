@@ -278,8 +278,8 @@ text = text
   .replace(/dir nachgereicht\./, "Ihnen nachgereicht.");
 
 // Plattform-Vorbehalt: nur mit --platform im Angebot, gestrichen nur mit --platform-tried.
-text = text.replace(/\{Nur wenn Position 1[\s\S]*?\}\n(Die Plattform "\{Plattform\}"[\s\S]*?Kaufvertrag, den\s+du mit dem Kunden schließt\.)\n\n/, (_, body) =>
-  platform ? `${body.replace("{Plattform}", platform).replace(/ Derselbe Vorbehalt[\s\S]*$/, "")}\n\n` : ""
+text = text.replace(/\{Nur wenn Position 1[\s\S]*?\}\n(Die Plattform "\{Plattform\}"[\s\S]*?in Kenntnis dieses Umstands\.)\n\n/, (_, body) =>
+  platform ? `${body.replace("{Plattform}", platform)}\n\n` : ""
 );
 
 // Zahlung

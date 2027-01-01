@@ -56,7 +56,7 @@ node .ara/tools/mirror.mjs --refresh
 
 Out of it come the functional areas and the list of target platforms with their trial level. **Take
 the trial level word for word.** If a platform does not stand at `live`, it has never run on real
-hardware, and that belongs into the offer and into clause 2a of the contract. Without that notice you
+hardware, and that belongs into the offer and into the contract with the customer. Without that notice you
 conceal a circumstance the customer would need to know.
 
 ### 2. Ask the device
@@ -69,6 +69,7 @@ The tool creates the annex and enters what the device answers over its interface
 value:
 
 - The software version and the contract version, out of the device's contract
+- What it computes with: its own models, a provider by name, or no AI
 - Which language models lie there, with their ids
 - Which apps stand on it, with their version, for section 6
 

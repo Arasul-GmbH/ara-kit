@@ -28,11 +28,11 @@ Absender, seine USt-IdNr. und seine Unterschrift, und ein Partner füllt sie nic
 | Papier | Wer schließt es |
 | --- | --- |
 | Partnervertrag | Arasul und der Partner. Der Partner **bekommt** ihn |
-| Kaufvertrag | Arasul und ein Direktkunde |
+| Vertrag über die Nutzung im Abo | Arasul und ein Direktkunde |
 | Vereinbarung zur Auftragsverarbeitung | Arasul ist dort der Auftragsverarbeiter, nicht der Partner |
 | Arasuls eigenes Angebot | Arasul an seinen Kunden |
 
-Wer eines davon braucht, fragt bei Arasul. **Den Kaufvertrag zwischen dem Partner und
+Wer eines davon braucht, fragt bei Arasul. **Den Vertrag zwischen dem Partner und
 seinem Kunden liefert das Kit nicht**, weil es nicht weiß, unter welchen Bedingungen der
 Partner verkauft. Was aus dem Angebot zwingend darin auftauchen muss, steht in
 `.ara/knowledge/paperwork.md` unter "Vorbehalte, die weiterwandern".

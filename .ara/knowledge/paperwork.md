@@ -29,15 +29,15 @@ Two companies write paper, and they are easily mixed up.
 | Nachweise on AI classification and data processing | Arasul writes them, the partner attaches them | `.ara/nachweise/` |
 | Übergabeprotokoll | partner and customer sign | `.ara/vorlagen/uebergabeprotokoll.md` |
 | Invoice to the end customer | **the partner** | `.ara/vorlagen/rechnung.md`, procedure with `/invoice` |
-| Partner contract, sales contract, data processing agreement | **Arasul** | not in the kit |
+| Partner contract, subscription contract with a direct customer, data processing agreement | **Arasul** | not in the kit |
 
 The last three lines are the most frequent mistake. **The partner contract is a paper the partner
-receives from Arasul, not a template they fill in.** The same holds for the sales contract between
+receives from Arasul, not a template they fill in.** The same holds for the subscription contract between
 Arasul and a direct customer and for the data processing agreement under Art. 28 GDPR: there Arasul
 is the processor, not the partner. Whoever looks for one of those in the kit is looking in the wrong
 place and should ask Arasul.
 
-The sales contract between the **partner** and their customer is the partner's business. The kit
+The contract between the **partner** and their customer is the partner's business. The kit
 does not deliver it, because it does not know under which terms the partner sells. What has to
 appear in it from the offer stands below under "Reservations that travel on".
 
@@ -178,9 +178,14 @@ Seven steps:
    which extensions are installed at the handover. If none stands there, you write `keine`, not
    nothing.
 6. **Measure section 7**, do not copy it. An absolute statement about connections to the outside is
-   refuted by a single counter-example.
+   refuted by a single counter-example. All lines stay: what is not set up says
+   `nicht eingerichtet` there. By hand you enter the AI provider, the storage of the backup, remote
+   access and the addresses of every app.
 7. **Go through section 8 with the customer.** Those are duties they set up themselves, and they
    confirm them in the Übergabeprotokoll. A list they never read does not hold at the acceptance.
+   Among them is the kit key from the setup: it gets revoked and replaced, `.ara/knowledge/device.md`.
+   Bring the functional evidence in the Übergabeprotokoll in line with section 3; strike the line
+   "Dokumentensuche" in your copy, Arasul has none.
 
 If you are missing the source for a value because the mirror is not reachable and no device answers:
 **say so and write nothing down.** An empty field in a draft can be repaired, an invented version
@@ -188,12 +193,12 @@ number in the signed paper cannot.
 
 ## Reservations that travel on
 
-Two things stand in the offer and have to stand once more in the partner's sales contract. Only in
+Two things stand in the offer and have to stand once more in the partner's contract. Only in
 the offer is not enough, because the offer is absorbed by the acceptance and the contract applies
 afterwards.
 
 - **Untried platform.** If the offered platform is not marked as `live` in the
-  Leistungsbeschreibung, the reservation belongs into the offer **and** into the sales contract.
+  Leistungsbeschreibung, the reservation belongs into the offer **and** into the contract.
   Without both the sale is the concealment of a circumstance subject to disclosure, section 444 BGB,
   and the limitation of liability does not carry then.
 - **Pre-series state.** That the software is being developed continuously and what applies at the
