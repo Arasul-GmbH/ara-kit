@@ -101,7 +101,11 @@ Administrator keinen zweiten Faktor hat, hält das Kit an. Schalte den Zugang ni
 
 ### Die Sicherung
 
-**Außerhalb des Servers.** Die Platte eines gemieteten Servers sichert sich nicht selbst.
+**Außerhalb des Servers.** Arasul sichert nachts, aber auf dieselbe Platte. Ist der Server weg, ist die Sicherung
+mit weg. Steht die erste Anmeldung, führ weiter zu einem Ziel außerhalb:
+`node .ara/tools/offsite.mjs --device <gerät>`, Verfahren in `.ara/knowledge/off-site-backup.de.md`. Den Zugang
+zum Speicher trägt der Administrator selbst in Arasul ein, nie in diesem Chat. Dort steht auch der Weg zurück auf
+einen leeren Server.
 
 ## Kaufen
 

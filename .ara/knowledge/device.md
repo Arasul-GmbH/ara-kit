@@ -52,7 +52,7 @@ The rule is in `AGENTS.md`, "Every command asks to full depth". Read what the de
 - What it is for: which workload, how many people, which apps. That decides the verdict.
 - Where Arasul is going to run: a server is there, rent, buy, or through Arasul (`--where`). Asked also when this computer would do.
 - The verdict and what follows from it, and separately whether language models run on the device or through a provider.
-- On a rented server: whether the company already has a private network and who otherwise creates the account for it, and the backup outside of the server. Once everything stands, one time: private network (recommended) or an own address.
+- On a rented server: whether the company already has a private network and who otherwise creates the account for it, and where the backup outside of the server goes (`.ara/knowledge/off-site-backup.md`). Once everything stands, one time: private network (recommended) or an own address.
 - Arasul: whether an installation code already exists, and otherwise which stage fits. Asked once, a no stays noted.
 - How far the setup is: the phase in the runsheet.
 - For the first employee: who, and with which role.

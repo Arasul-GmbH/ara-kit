@@ -9,7 +9,8 @@ Read `.ara/knowledge/maintenance-flow.md` and work along it. Knowledge this comm
 `.ara/knowledge/maintenance-flow.md`, `.ara/knowledge/security.md`,
 `.ara/knowledge/self-healing.md` when something of Arasul does not run,
 `.ara/knowledge/diagnostics.md` for a fault, `.ara/knowledge/extensions.md` for an
-extension, `.ara/knowledge/platform-services.md` when it is about the backup or a service
+extension, `.ara/knowledge/off-site-backup.md` when it is about the backup outside of a
+rented server, `.ara/knowledge/platform-services.md` when it is about a service
 of the platform, `.ara/knowledge/transfer.md` when the kit goes to the customer,
 `.ara/knowledge/live-knowledge.md` for every product value. You read the
 profile in `business/profile.md` beforehand.

@@ -18,6 +18,7 @@ address:                  # IP oder Name im Kundennetz, darüber läuft SSH
 api_base:                 # Schnittstelle, wenn sie nicht unter address liegt, z.B. hinter einem Tunnel
 access:                   # Server im Internet: private (nur im privaten Netz) oder public (eigene Adresse), sonst leer. Von device.mjs und address.mjs eingetragen
 domain:                   # eigene Adresse im Internet, von address.mjs eingetragen. declined: nicht gewünscht
+offsite:                  # Sicherung außerhalb eines gemieteten Servers: yes, sobald sie ankommt und der Code verwahrt ist, declined, wenn nicht gewünscht. Von offsite.mjs eingetragen
 ssh_user:                 # Anmeldename auf dem Gerät
 ssh_port:                 # nach der Härtung der neue Port
 ssh_key:                  # Name des Schlüssels in ~/.ssh, ohne Pfad

@@ -100,7 +100,11 @@ administrator has no second factor, the kit stops. Never switch the access by ha
 
 ### The backup
 
-**Outside of the server.** The disk of a rented server does not back itself up.
+**Outside of the server.** Arasul backs up at night, but onto the same disk. If the server is lost, the backup is
+lost with it. Once the first login is done, lead on to a target outside:
+`node .ara/tools/offsite.mjs --device <device>`, procedure in `.ara/knowledge/off-site-backup.md`. The
+administrator enters access and storage in Arasul themselves, never in this chat. There also stands the way back
+onto an empty server.
 
 ## Buying
 

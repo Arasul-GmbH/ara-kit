@@ -53,7 +53,7 @@ Die Regel steht in `AGENTS.md`, „Every command asks to full depth". Was das Ge
 - Wozu es dient: welche Last, wie viele Leute, welche Apps. Das entscheidet das Urteil.
 - Worauf Arasul laufen soll: ein Server ist da, mieten, kaufen, oder über Arasul (`--where`). Gefragt auch dann, wenn dieser Rechner reichen würde.
 - Das Urteil und was daraus folgt, und getrennt davon, ob Sprachmodelle am Gerät laufen oder über einen Anbieter.
-- Bei einem gemieteten Server: ob die Firma schon ein privates Netz hat und wer sonst das Konto dafür anlegt, und die Sicherung außerhalb. Steht alles, einmal: privates Netz (empfohlen) oder eine eigene Adresse.
+- Bei einem gemieteten Server: ob die Firma schon ein privates Netz hat und wer sonst das Konto dafür anlegt, und wohin die Sicherung außerhalb geht (`.ara/knowledge/off-site-backup.de.md`). Steht alles, einmal: privates Netz (empfohlen) oder eine eigene Adresse.
 - Arasul: ob schon ein Installationscode da ist, und sonst, welche Stufe passt. Einmal gefragt, ein Nein bleibt vermerkt.
 - Wie weit die Einrichtung ist: die Phase im Laufzettel.
 - Für den ersten Mitarbeiter: wer, und mit welcher Rolle.

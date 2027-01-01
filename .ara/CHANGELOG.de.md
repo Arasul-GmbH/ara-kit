@@ -15,6 +15,17 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.121.0 (2027-01-01)
+
+Kontrakt: bis 17
+
+- **Die Sicherung eines gemieteten Servers verlässt ihn.** Ist er eingerichtet, sagt `/device`, dass sie noch auf demselben Server liegt, und führt zu einem Speicher der Firma, über SFTP oder S3. Der Server braucht Arasul 0.16.0, sonst kommt zuerst die Aktualisierung.
+- **Das neue Werkzeug `offsite.mjs` liest nur.** Es sagt, wo es steht, was der Administrator bereithält und ob etwas ankam. Ein Nein wird mit `--decline` notiert.
+- **Zugangsdaten und Wiederherstellungscode kommen nie ins Gespräch.** Der Administrator trägt sie selbst in Arasul ein. Die Ausgabe des Kits nennt auch Adresse und Benutzer des Speichers nicht.
+- **Der Wartungsbericht nennt ein Ziel, das fehlt, gestört oder veraltet ist**, und einen Code, den niemand als verwahrt bestätigt hat, je mit dem nächsten Schritt. Die letzte Sicherung liest er jetzt über SSH, ohne Passwort.
+- **Geräte in der Firma mit Datenträger bekommen keinen Hinweis**, sie sichern dorthin wie bisher.
+- **Der Weg zurück auf einen leeren Server steht im neuen Blatt** `off-site-backup`, samt dem eigenen Schlüssel des neuen Servers und der eigenen Domain, die neu eingerichtet wird.
+
 ## 0.120.0 (2027-01-01)
 
 Kontrakt: bis 17

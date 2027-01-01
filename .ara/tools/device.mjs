@@ -373,6 +373,7 @@ import {
   withSshPort,
 } from "./lib/access.mjs";
 import { ownAddressStep } from "./lib/address.mjs";
+import { judgeOffsite, OFFSITE_PROBE, offsiteStep, readOffsite } from "./lib/offsite.mjs";
 
 const TEMPLATE = localized(join(ROOT, ".ara", "templates", "device.md"));
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
@@ -3138,6 +3139,15 @@ function nextSteps() {
           `Der Wiederherstellungscode der Sicherungen: der Mensch liest ihn am Gerät in ${arasul.recoveryFile}, im Ordner von Arasul, schreibt ihn ab und bewahrt ihn außerhalb des Geräts auf. Ohne ihn öffnet sich keine Sicherung mehr, wenn das Gerät verloren geht. Das Kit zeigt ihn nicht an.`
         )
       );
+    }
+    // Ein gemieteter Server sichert auf dieselbe Platte, bis jemand ein Ziel außerhalb einträgt. Ein
+    // Gerät in der Firma wird dafür nicht gefragt: dort steckt ein Datenträger.
+    if (run.transport === "ssh" && (site.rented || ["private", "public"].includes(access?.access))) {
+      const who = `${customer ? ` --customer ${customer}` : ""} --device ${name}`;
+      const call = `node .ara/tools/offsite.mjs${who}`;
+      const declined = existing.offsite === "declined";
+      const said = spawnSync("ssh", [...sshArgs, "sh -s"], { input: OFFSITE_PROBE, encoding: "utf8" });
+      steps.push(...offsiteStep(judgeOffsite({ facts: readOffsite(said.stdout), rented: true, declined, call, update: `node .ara/tools/upgrade.mjs${who}` }), { declined, call }));
     }
     // Das Gerät läuft schon. Was jetzt fehlt, ist der Schlüssel, mit dem das Kit
     // Apps darauf rollt, und danach der Kontrakt: er sagt, ob beide zueinander passen.

@@ -8,7 +8,7 @@ Device: **$1**
 Read `.ara/knowledge/device.md` and work along it. Knowledge this command loads:
 `.ara/knowledge/device.md`, `.ara/knowledge/security.md`, `.ara/knowledge/server.md` when the server is open
 or untried, plus, only after the verdict and
-only when needed, `.ara/knowledge/own-address.md` for an own address in the browser, `.ara/knowledge/remote-access.md`, `.ara/knowledge/boot-and-flash.md`,
+only when needed, `.ara/knowledge/own-address.md` for an own address in the browser, `.ara/knowledge/off-site-backup.md` for the backup of a rented server and the way back onto an empty one, `.ara/knowledge/remote-access.md`, `.ara/knowledge/boot-and-flash.md`,
 `.ara/knowledge/identify-device.md`, the matching sheet under `.ara/knowledge/devices/`,
 `.ara/knowledge/flash-orin.md` for a Jetson AGX Orin without a Linux,
 `.ara/knowledge/handover.md`, `.ara/knowledge/self-healing.md` once Arasul runs,

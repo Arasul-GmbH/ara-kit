@@ -26,8 +26,8 @@ Freitext, was los ist, und daraus erkennst du, welches der vier Anliegen unten e
 
 | Weg | Was er bringt | Was ohne ihn fehlt |
 |---|---|---|
-| SSH, mit den Daten aus der Geräteakte | Platte, Speicher, Container, fehlgeschlagene Dienste, Protokolle | der ganze Zustand des Rechners |
-| Die Schnittstelle, mit dem Kit-Schlüssel | Systemversion und Kontraktstand, Apps mit Test- und Livestand, letzte Sicherung | alles, was die Plattform von sich weiß |
+| SSH, mit den Daten aus der Geräteakte | Platte, Speicher, Container, fehlgeschlagene Dienste, Protokolle, letzte Sicherung und ob sie das Gerät verlässt | der ganze Zustand des Rechners |
+| Die Schnittstelle, mit dem Kit-Schlüssel | Systemversion und Kontraktstand, Apps mit Test- und Livestand | alles, was die Plattform von sich weiß |
 
 Geht einer nicht, entsteht der Bericht aus dem anderen. **Was fehlt, steht als eigener
 Abschnitt darin, und den sagst du dazu.** Ein Bericht, der verschweigt, was nicht gemessen
@@ -42,7 +42,7 @@ zweite. Für einen einzelnen Befehl auf dem Gerät bleibt
 Das Werkzeug kennt genau einen Pfad, den Kontrakt. Jeden anderen schlägt es dort nach.
 Findet es zu einem Punkt nichts, steht im Bericht "dieses Gerät nennt dafür keinen
 Endpunkt, noch nicht am Gerät", und **das ist die Antwort, nicht eine Lücke, die du
-füllst.** Die letzte Sicherung ist heute genau so ein Punkt.
+füllst.**
 
 Dasselbe gilt für die Apps. Solange das Gerät keinen Endpunkt nennt, der sie aufzählt,
 fragt das Kit nach den Kennungen, die es selbst kennt (die Ordner unter `apps/`, oder was
@@ -51,26 +51,18 @@ das. Eine Liste, die er vollständig nennen würde, wäre geraten.
 
 ### Die letzte Sicherung
 
-**Sie ist trotzdem messbar, nur nicht vom Kit.** Die Frage, die ein Kunde nach einem halben
-Jahr stellt, hat zwei Teile: **sichert das Gerät wirklich**, und **wann lag zuletzt eine Kopie
-außerhalb des Geräts**. Beide beantwortet ein Weg der Oberfläche:
+Die Frage, die ein Kunde nach einem halben Jahr stellt, hat zwei Teile: **sichert das Gerät wirklich**, und **wann
+lag zuletzt eine Kopie außerhalb des Geräts**. Über SSH beantwortet der Bericht beide, aus derselben Quelle wie die
+Verwaltung in Arasul (`GET /api/backup/status`, verlangt eine Sitzung als Administrator und steht darum nicht im
+Kontrakt).
 
-```
-GET /api/backup/status
-```
-
-Er verlangt eine Sitzung als Administrator. Kein Kit-Schlüssel öffnet ihn, er steht darum
-nicht im Kontrakt, und der Bericht sagt „das Gerät nennt dafür keinen Endpunkt". Das heißt
-nicht, dass nicht gesichert wird, sondern dass das Kit es auf diesem Weg nicht messen kann.
-Kommt einmal ein Weg mit Schlüssel dazu, findet ihn das Werkzeug beim nächsten Lauf von
-selbst. Zwei Wege, und du sagst, welchen du gegangen bist:
-
-1. **Im Browser am Gerät**, der Mensch ist angemeldet. Du siehst die Antwort, er auch.
-2. **Über SSH**, mit dem, was am Gerät dafür da ist.
-
-Ein Ziel außerhalb ist eine Platte oder eine Freigabe im Kundennetz, kein Ziel in einer
-Cloud. Fehlt es, sagt die Antwort den Grund, und der gehört ins Gespräch: eine Sicherung,
-die neben dem Gerät liegt, ist nach einem Wasserschaden auch weg.
+- **Ein gemieteter Server** hat keinen Datenträger. Fehlt ein Ziel außer Haus, ist es gestört oder veraltet, oder hat
+  niemand bestätigt, dass der Wiederherstellungscode verwahrt ist, steht das unter „Aufgefallen“, mit dem nächsten
+  Schritt. Verfahren: `.ara/knowledge/off-site-backup.de.md`. Zugang und Code kommen nie in diesen Chat.
+- **Ein Gerät in der Firma** hat dafür einen USB-Datenträger. Fehlt er, sagt der Bericht es in einer Zeile: eine
+  Sicherung, die neben dem Gerät liegt, ist nach einem Wasserschaden auch weg.
+- **Ohne SSH** bleibt es ungemessen, und der Bericht sagt das. Dann sieht ein Administrator im Browser nach,
+  Seite „Verwaltung → Daten → Sicherung“.
 
 **In eine Leistungsbeschreibung oder ein Übergabeprotokoll kommt nur, was du gesehen
 hast**, mit Datum und mit dem Weg, auf dem du es gesehen hast.

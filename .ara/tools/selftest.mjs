@@ -216,6 +216,7 @@ import { pack, parse as parseCarry, unpack } from "./lib/carry.mjs";
 import { FREE_END, FREE_OFFER, PLANS, REFUND, YEAR_IN_MONTHS, recommendPlan } from "./lib/plans.mjs";
 import { buildInquiry, chooseLocalAi, failureReport } from "./lib/server.mjs";
 import * as ADR from "./lib/address.mjs";
+import * as OFF from "./lib/offsite.mjs";
 import { hardeningLeft, withSshPort, accessFrom, accessOptions, addressKind, moveUser, newUserFrom, placeOf, usablePrivate } from "./lib/access.mjs";
 import { keychainAvailable } from "./lib/secrets.mjs";
 
@@ -10295,7 +10296,7 @@ await checkAsync("Mietserver: von root und einer öffentlichen Adresse bis zur e
       join(bin, "ssh"),
       `#!/bin/sh\necho "$*" | tr '\\n' ' ' >> "${join(work, "ssh.log")}"; echo >> "${join(work, "ssh.log")}"\nfor last; do :; done\n` +
         `case "$*" in *root@*) [ -e "${join(work, "fertig")}" ] && { echo "root@203.0.113.10: Permission denied (publickey)." >&2; exit 255; } ;; esac\n` +
-        `if [ "$last" = "sh -s" ]; then case "$(cat)" in *"tailscale up"*) cat "${join(work, "netz")}" ;; *) cat "${join(work, "befunde")}"; [ -e "${join(work, "fertig")}" ] && cat "${join(work, "danach")}"; echo @done=ja ;; esac; exit 0; fi\n` +
+        `if [ "$last" = "sh -s" ]; then case "$(cat)" in *"tailscale up"*) cat "${join(work, "netz")}" ;; *sicherungsdienst*) cat "${join(work, "ausser-haus")}" 2>/dev/null ;; *) cat "${join(work, "befunde")}"; [ -e "${join(work, "fertig")}" ] && cat "${join(work, "danach")}"; echo @done=ja ;; esac; exit 0; fi\n` +
         `HOME="${heim}" exec sh -c "$last"\n`
     );
     const env = { ...pfadVorn(bin), ARA_ENV_FILE: join(work, "env"), ARA_DEVICES: join(work, "devices"), ARA_CUSTOMERS: join(work, "customers"), ARA_MIRROR: join(work, "spiegel") };
@@ -10325,6 +10326,8 @@ await checkAsync("Mietserver: von root und einer öffentlichen Adresse bis zur e
     // 3. Installieren: die Schalter aus 0.11.0, danach als arasul weiter, Adresse aus der Ausgabe.
     writeFileSync(muster, installerSagt("private.txt"));
     writeFileSync(join(work, "danach"), `@docker_names=dashboard-backend reverse-proxy\n@access=privat\n@bind_address=${netz}\n`);
+    const sicherung = (ziel) => writeFileSync(join(work, "ausser-haus"), `@backend=yes\n@state=${JSON.stringify({ last: {}, disk: { copied: false }, target: ziel })}\n@offsite=done\n`);
+    sicherung({ set: false });
     run = merke(await lauf("--install", "arasul"));
     assert(existsSync(join(heim, "gelesen")), `der Installer lief nicht: ${run.stdout}${run.stderr}`);
     assert(readFileSync(join(heim, "gelesen"), "utf8").trim() === "privat true nein", `der Installer las andere Schalter: ${readFileSync(join(heim, "aufruf"), "utf8")}`);
@@ -10332,6 +10335,7 @@ await checkAsync("Mietserver: von root und einer öffentlichen Adresse bis zur e
     assert(a.ssh_user === "arasul" && a.access === "private" && a.api_base === `https://${netz}` && a.address === "203.0.113.10" && a.status === "installed", `die Akte stimmt nicht: ${JSON.stringify(a)}`);
     assert(a.ssh_port === sshPortFrom(installerSagt("private.txt")), `der Port fehlt: ${a.ssh_port}`);
     assert(run.stdout.includes(`https://${netz}/`) && /erste Anmeldung/.test(run.stdout), `die erste Anmeldung fehlt: ${run.stdout}`);
+    assert(/Sicherung liegt auf demselben Server/.test(run.stdout) && /offsite\.mjs --device vps/.test(run.stdout), `nach der Einrichtung fehlt die Sicherung außer Haus: ${run.stdout}`);
     assert(!/https?:\/\/203\.0\.113\.10/.test(run.stdout), "die öffentliche Adresse steht als Adresse von Arasul da");
     const gewuerfelt = readFileSync(join(heim, "aufruf"), "utf8").match(/--passwort (\S+)/)[1];
     assert(gewuerfelt.length > 8 && !gesagt.join("").includes(gewuerfelt) && !/aras_beispiel|AAAA-BBBB/.test(gesagt.join("")) && /außerhalb des Geräts auf/.test(gesagt.join("")), "ein Geheimnis steht in der Ausgabe");
@@ -10346,6 +10350,13 @@ await checkAsync("Mietserver: von root und einer öffentlichen Adresse bis zur e
     writeFileSync(join(work, "danach"), `@docker_names=dashboard-backend\n@access=privat\n@bind_address=${netz}\n`);
     merke(await lauf());
     assert(akte().api_base === `https://${netz}`, "die Adresse wird später nicht nachgelesen");
+
+    // Ist das Ziel fertig, oder will die Firma keines, sagt ein späterer Blick dazu nichts mehr.
+    sicherung({ set: true, kind: "sftp", status: "ok", last: new Date().toISOString(), key: true });
+    assert(!/offsite\.mjs/.test(merke(await lauf()).stdout), "ein fertiges Ziel wird weiter angemahnt");
+    sicherung({ set: false });
+    writeFrontmatter(join(work, "devices", "vps", "device.md"), { offsite: "declined" });
+    assert(!/offsite\.mjs/.test(merke(await lauf()).stdout), "nach einem Nein fragt das Kit wieder");
 
     // 5. Öffentlich hat das Kit an keiner Stelle vorgeschlagen.
     for (const text of gesagt) assert(!/zugang oeffentlich|--zugang o|öffentlich machen|öffentlich erreichbar machen/i.test(text), `öffentlich wird vorgeschlagen:\n${text}`);
@@ -10611,6 +10622,159 @@ await checkAsync("Eigene Adresse: vom privaten Netz ins Internet und zurück, oh
   } finally {
     dns.close();
     aussen.close();
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// --- Die Sicherung außer Haus (K49) ----------------------------------------------------------
+
+/** Was `status()` am Gerät antwortet, in der Form der API-Referenz von Arasul 0.16.0. */
+const SICHERUNG = (ziel, ausserhalb = {}) => ({
+  sichertWirklich: true,
+  letzteSicherung: { status: "completed", zeitpunkt: new Date(Date.now() - 3 * 36e5).toISOString(), veraltet: false },
+  ausserhalb: { vorhanden: false, zeitpunkt: null, letzterVersuch: "kein_ziel", datentraeger: { angesteckt: false }, ...ausserhalb },
+  ...(ziel === undefined ? {} : { ziel }),
+});
+const ZIEL = (mehr = {}) => ({
+  eingerichtet: true,
+  seit: "2027-01-01T10:00:00+00:00",
+  ziel: { art: "sftp", host: "ablage.geheim.example", port: 22, benutzer: "geheimbenutzer", pfad: "geheimpfad", fingerabdruck: "SHA256:geheimabdruck", anmeldung: "passwort" },
+  status: "ok",
+  laeuftSeit: null,
+  letzte: { zeitpunkt: new Date(Date.now() - 36e5).toISOString(), stand: null, dauerSekunden: 41 },
+  staende: 2,
+  fehler: null,
+  veraltet: false,
+  aufraeumenOffen: false,
+  schluesselVerwahrt: true,
+  ...mehr,
+});
+const STOERUNG = (art) => ({ status: "fehler", fehler: { art, text: "TEXT-DES-GERAETS", zeitpunkt: "2027-01-02T02:04:00+00:00", seit: "2027-01-02T02:04:00+00:00" } });
+
+await checkAsync("Sicherung außer Haus: vom fehlenden Ziel bis fertig, und der Wartungsbericht nennt jede Störung", async () => {
+  // Gegen Attrappen für ssh und Docker. Das Prüfskript läuft wirklich, auch der Teil, der im Container
+  // läuft: `docker exec` startet node in einem Ordner, in dem der Dienst des Geräts nachgestellt ist.
+  if (WINDOWS) return "übersprungen, die Attrappen brauchen eine POSIX-Shell";
+  const work = mkdtempSync(join(tmpdir(), "ara-ausserhaus-"));
+  try {
+    const bin = join(work, "bin");
+    const geraet = join(work, "geraet");
+    const dienst = join(work, "backend", "src", "services", "betrieb");
+    for (const n of [bin, geraet, dienst, join(work, "devices", "vps"), join(work, "devices", "buero"), join(work, "customers")]) mkdirSync(n, { recursive: true });
+    const akteDatei = (name) => join(work, "devices", name, "device.md");
+    writeFileSync(akteDatei("vps"), "---\nname: vps\naddress: 203.0.113.10\nssh_user: arasul\naccess: private\n---\n\n## Prüfungen\n");
+    writeFileSync(akteDatei("buero"), "---\nname: buero\naddress: 192.168.1.20\nssh_user: arasul\n---\n\n## Prüfungen\n");
+    const akte = (name = "vps") => readFrontmatter(akteDatei(name)).fields;
+    writeFileSync(join(dienst, "sicherungsdienst.js"), `console.log("info: eine Protokollzeile davor");\nexports.status = async () => JSON.parse(require("node:fs").readFileSync(${JSON.stringify(join(work, "stand.json"))}, "utf8"));\n`);
+    ausfuehrbar(join(bin, "ssh"), `#!/bin/sh\n[ -e "${join(work, "stumm")}" ] && { echo "Connection refused" >&2; exit 255; }\nfor last; do :; done\nPATH="${geraet}:$PATH" exec sh -c "$last"\n`);
+    ausfuehrbar(
+      join(geraet, "docker"),
+      `#!/bin/sh\ncase "$1" in\n  exec) shift 3; cd "${join(work, "backend")}" && exec "${process.execPath}" "$@" ;;\n  ps) case "$*" in *compose.service=dashboard-backend*) [ -e "${join(work, "aus")}" ] || echo dashboard-backend ;; esac ;;\nesac\n`
+    );
+    for (const n of ["ip", "systemctl", "journalctl"]) ausfuehrbar(join(geraet, n), "#!/bin/sh\nexit 0\n");
+    const env = { ...pfadVorn(bin), ARA_DEVICES: join(work, "devices"), ARA_CUSTOMERS: join(work, "customers") };
+    const stand = (antwort) => writeFileSync(join(work, "stand.json"), JSON.stringify(antwort));
+    const gesagt = [];
+    const ruf = async (werkzeug, geraetName, ...mehr) => {
+      const run = await toolAsync(werkzeug, ["--device", geraetName, ...mehr], env);
+      gesagt.push(run.stdout + run.stderr);
+      return { ...run, alles: run.stdout + run.stderr };
+    };
+    const lauf = (...mehr) => ruf("offsite.mjs", "vps", ...mehr);
+    const bericht = (name = "vps") => ruf("maintain.mjs", name, "--no-api");
+    const auffaellig = (text) => (text.split("## Aufgefallen")[1] || "").split("## Was fehlt")[0];
+
+    // 1. Ein älteres Arasul am gemieteten Server: die Wahrheit, und erst die Aktualisierung.
+    stand(SICHERUNG(undefined));
+    let run = await lauf();
+    assert(run.status === 0 && /auf demselben Server/.test(run.alles) && /upgrade\.mjs --device vps/.test(run.alles) && !/Ziel einrichten/.test(run.alles), `ältere Fassung: ${run.alles}`);
+
+    // 2. Kein Ziel: der Weg dahin, Schritt für Schritt, ohne nach einem Zugang zu fragen.
+    stand(SICHERUNG({ eingerichtet: false }));
+    run = await lauf();
+    for (const soll of [/auf demselben Server/, /Interview-Werkzeug/, /SFTP/, /S3/, /Fingerabdruck/, /Verwaltung → Daten → Sicherung → Ziel außer Haus/, /Code anzeigen/, /nie in diesen Chat/, /--decline/]) assert(soll.test(run.alles), `auf dem Weg fehlt ${soll}: ${run.alles}`);
+    run = await bericht();
+    assert(/Achtung.*auf demselben Server/.test(auffaellig(run.stdout)) && /offsite\.mjs --device vps/.test(run.stdout) && /Sicherung außer Haus: fehlt/.test(run.stdout.split("\n")[0]), `der Bericht verschweigt das fehlende Ziel: ${run.stdout}`);
+    assert(/Sicherung: am Gerät \d{4}-/.test(run.stdout.split("\n")[0]), `die letzte Sicherung fehlt: ${run.stdout}`);
+    assert(!/Störungsbericht/.test(run.stdout), "ein fehlendes Ziel schreibt einen Störungsbericht für Arasul");
+
+    // 3. Eingetragen, der Code offen, noch nichts angekommen.
+    stand(SICHERUNG(ZIEL({ status: "laeuft", letzte: null, staende: null, schluesselVerwahrt: false })));
+    run = await lauf();
+    assert(/noch nichts/.test(run.alles) && /läuft, je nach Leitung/.test(run.alles) && /OFFEN: Niemand hat bestätigt/.test(run.alles) && !/Es ist nichts offen/.test(run.alles) && !akte().offsite, `gilt zu früh als fertig: ${run.alles}`);
+
+    // 4. Jede Störung aus der Referenz, und eine, die das Kit nicht kennt: ein Satz und ein nächster Schritt.
+    const arten = ["hostschluessel", "anmeldung", "nicht_erreichbar", "ordner", "voll", "abgelehnt", "zeitlimit", "repo_unlesbar", "schluessel_fehlt", "zugang_unlesbar", "kein_stand", "abgebrochen", "etwas_neues", "constructor"];
+    const saetze = new Set();
+    for (const art of arten) {
+      const urteil = OFF.judgeOffsite({ facts: { state: { last: {}, disk: {}, target: { set: true, kind: "s3", status: "fehler", last: null, key: true, error: { kind: art, since: "2027-01-02T02:04:00Z" } } } }, rented: true, call: "RUF", update: "UPDATE" });
+      assert(urteil.stand === "failed" && urteil.findings.length === 1 && urteil.findings[0].level === "achtung" && !/undefined|null/.test(urteil.findings[0].text), `${art}: ${JSON.stringify(urteil)}`);
+      saetze.add(urteil.findings[0].text);
+    }
+    assert(saetze.size === arten.length - 1, `zwei Störungen klingen gleich: ${[...saetze].join("\n")}`);
+    stand(SICHERUNG(ZIEL(STOERUNG("anmeldung"))));
+    run = await bericht();
+    assert(/Achtung.*scheitert seit 2027-01-0\d.*lehnt die Anmeldung ab/.test(auffaellig(run.stdout)) && /außer Haus: SFTP, gestört/.test(run.stdout.split("\n")[0]) && /Ziel außer Haus$/m.test(run.stdout), `die Störung fehlt im Bericht: ${run.stdout}`);
+
+    // 5. Veraltet, wartend, Code nicht verwahrt.
+    stand(SICHERUNG(ZIEL({ veraltet: true })));
+    assert(/Achtung.*mehr als 48 Stunden/.test(auffaellig((await bericht()).stdout)), "ein veraltetes Ziel fehlt im Bericht");
+    stand(SICHERUNG(ZIEL({ status: "wartet", letzte: null })));
+    assert(/Achtung.*die dieser Server nicht kennt/.test(auffaellig((await bericht()).stdout)), "ein wartendes Ziel fehlt im Bericht");
+    stand(SICHERUNG(ZIEL({ schluesselVerwahrt: false })));
+    run = await bericht();
+    assert(/Achtung.*Wiederherstellungscode außerhalb/.test(auffaellig(run.stdout)) && /nicht als verwahrt bestätigt/.test(run.stdout.split("\n")[0]), `der offene Code fehlt im Bericht: ${run.stdout}`);
+    run = await lauf();
+    assert(!/Es ist nichts offen/.test(run.alles) && !akte().offsite, `ohne verwahrten Code gilt es als fertig: ${run.alles}`);
+
+    // 6. Fertig. Die Akte hält es fest, einmal, und der Bericht hat nichts auszusetzen.
+    stand(SICHERUNG(ZIEL()));
+    await lauf();
+    run = await lauf();
+    assert(/Es ist nichts offen/.test(run.alles) && akte().offsite === "yes" && readFileSync(akteDatei("vps"), "utf8").match(/· Sicherung außer Haus/g).length === 1, `fertig: ${run.alles}`);
+    run = await bericht();
+    assert(!/Achtung/.test(run.stdout) && /SFTP, zuletzt angekommen/.test(run.stdout.split("\n")[0]), `ein heiles Ziel fällt auf: ${run.stdout}`);
+
+    // 7. Das Gerät in der Firma: mit Datenträger, auch abgezogen, ohne alles und in alter Fassung. Nie ein Befund.
+    const stick = { vorhanden: true, zeitpunkt: new Date(Date.now() - 5 * 36e5).toISOString(), letzterVersuch: "kopiert", datentraeger: { angesteckt: true } };
+    const alt = { ...stick, zeitpunkt: "2026-09-01T02:00:00Z", datentraeger: { angesteckt: false } };
+    for (const [was, antwort] of [["Datenträger", SICHERUNG({ eingerichtet: false }, stick)], ["abgezogen", SICHERUNG({ eingerichtet: false }, alt)], ["alte Fassung", SICHERUNG(undefined, stick)], ["nichts", SICHERUNG({ eingerichtet: false })], ["alt und nichts", SICHERUNG(undefined)]]) {
+      stand(antwort);
+      run = await bericht("buero");
+      assert(run.status === 0 && !/Achtung|demselben Server|offsite\.mjs/.test(run.stdout), `${was}: ein falscher Hinweis: ${run.stdout}`);
+    }
+    // Ein gemieteter Server mit frischer Kopie auf einem Datenträger ist versorgt, mit einer von September nicht.
+    stand(SICHERUNG({ eingerichtet: false }, stick));
+    assert(!/Achtung/.test((await bericht()).stdout), "ein Mietserver mit Datenträger bekommt einen falschen Hinweis");
+    stand(SICHERUNG({ eingerichtet: false }, alt));
+    assert(/Achtung.*demselben Server/.test((await bericht()).stdout), "eine Kopie von September gilt als Sicherung außer Haus");
+
+    // 8. Was nicht zu lesen war, heißt ungemessen und nicht heil.
+    writeFileSync(join(work, "aus"), "");
+    run = await bericht();
+    assert(/außer Haus: ungemessen/.test(run.stdout) && /Sicherung außer Haus:/.test(run.stdout.split("## Was fehlt")[1]), `ungemessen: ${run.stdout}`);
+    assert((await lauf()).status === 1, "ohne Auskunft endet das Werkzeug mit Erfolg");
+    rmSync(join(work, "aus"));
+    writeFileSync(join(work, "stumm"), "");
+    run = await lauf();
+    assert(run.status === 1 && /Keine Verbindung/.test(run.alles) && /Verwaltung →/.test(run.alles), `ohne SSH: ${run.alles}`);
+    rmSync(join(work, "stumm"));
+
+    // 9. Nein heißt nein: nur noch ein Hinweis im Bericht.
+    stand(SICHERUNG({ eingerichtet: false }));
+    assert((await lauf("--decline")).status === 0 && akte().offsite === "declined", "das Nein steht nicht in der Akte");
+    run = await bericht();
+    assert(!/Achtung/.test(run.stdout) && /Hinweis.*gegen ein Ziel entschieden/.test(auffaellig(run.stdout)), `nach dem Nein: ${run.stdout}`);
+
+    // Weder Adresse, Benutzer, Ordner noch ein Satz des Geräts kommen in eine Ausgabe, auch nicht in die für Programme.
+    stand(SICHERUNG(ZIEL(STOERUNG("voll"))));
+    await lauf("--json");
+    await ruf("maintain.mjs", "vps", "--no-api", "--json");
+    assert(!/ablage\.geheim|geheimbenutzer|geheimpfad|geheimabdruck|TEXT-DES-GERAETS/.test(gesagt.join("")), "Angaben zum Ziel stehen in der Ausgabe");
+    const englisch = await toolAsync("offsite.mjs", ["--device", "vps"], { ...env, ARA_LANGUAGE: "en" });
+    assert(/The target is full/.test(englisch.stdout), `englisch: ${englisch.stdout}${englisch.stderr}`);
+    return "alte Fassung, fehlt, erste Übertragung, 14 Störungen, veraltet, wartet, Code offen, fertig, fünf Geräte in der Firma, Nein";
+  } finally {
     rmSync(work, { recursive: true, force: true });
   }
 });
