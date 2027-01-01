@@ -103,7 +103,6 @@ All under `.ara/tools/`, each procedure names its calls. For building an app:
 | `process.mjs` | A process sheet: create it, check it, read off what `/app` takes from it |
 | `app.mjs` | An app: scaffold, plan, build, and with `--device` contract, check, staging, live, back (with `--new --prozess <sheet>` out of a process sheet) |
 | `device.mjs` | Device file, SSH, hardware, verdict, installation, licence; the kit key also without SSH, over an administrator account (`--deploy-key --via https`) |
-| `address.mjs` | The own address of a rented server on the internet: check name, DNS entry and second factors, switch, certificate, way back |
 | `feedback.mjs` | The feedback on an app: its own key, fetch and order, a screenshot only where allowed, set the state on the device |
 | `remote.mjs` | Run a command on a device. **Always address devices through it**, never with your own `ssh`: it takes the connection from the device file. `device.mjs` is the one exception |
 | `secrets.mjs` | Store secrets and look up what is set, never showing a value |

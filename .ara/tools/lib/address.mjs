@@ -19,6 +19,7 @@ import { domainToASCII } from "node:url";
 import { addressKind } from "./access.mjs";
 import { t } from "./i18n.mjs";
 import { stripAnsi } from "./install.mjs";
+import { day } from "./kit.mjs";
 
 // --- Der Name --------------------------------------------------------------------
 
@@ -413,7 +414,7 @@ export function fromOutside(name, address, { timeout = 10_000 } = {}) {
           ok: answer.statusCode < 400,
           status: answer.statusCode,
           issuer: certificate.issuer?.O || certificate.issuer?.CN || "",
-          until: certificate.valid_to ? new Date(certificate.valid_to).toISOString().slice(0, 10) : "",
+          until: certificate.valid_to ? day(0, new Date(certificate.valid_to)) : "",
         });
       }
     );

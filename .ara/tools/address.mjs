@@ -279,7 +279,9 @@ if (name) {
 }
 if (facts.knows === "yes") {
   const people = peopleLines(facts);
-  const title = t("Every administrator has a second factor, nobody a start password", "Jeder Administrator hat einen zweiten Faktor, niemand ein Startpasswort");
+  const title = people?.length && isPublic
+    ? t("Somebody still has something to do; until then Arasul lets them no further after the login", "Jemand hat noch etwas zu tun; bis dahin lässt Arasul diese Person nach der Anmeldung nicht weiter")
+    : t("Every administrator has a second factor, nobody a start password", "Jeder Administrator hat einen zweiten Faktor, niemand ein Startpasswort");
   if (people === null) {
     check("people", title, false, [t("The database of the server does not answer, so it is open who has a second factor. Nothing gets opened. /maintain looks for the cause.", "Die Datenbank des Servers antwortet nicht, darum ist offen, wer einen zweiten Faktor hat. Geöffnet wird nichts. /maintain sucht die Ursache.")]);
   } else {
@@ -302,7 +304,7 @@ if (arg.json && !arg.open) {
 }
 
 say(t(`# Own address: ${place}`, `# Eigene Adresse: ${place}`), "", t(`- Today: ${stand}`, `- Heute: ${stand}`));
-for (const c of checks) say(`- ${c.ok ? t("done", "erledigt") : t("OPEN", "OFFEN")}: ${c.title}`, ...c.lines.filter(() => !c.ok || c.id === "dns" || c.id === "people").map((line) => `  ${line}`));
+for (const c of checks) say(`- ${!c.ok ? t("OPEN", "OFFEN") : c.id === "people" && c.lines.length ? t("note", "Hinweis") : t("done", "erledigt")}: ${c.title}`, ...c.lines.filter(() => !c.ok || c.id === "dns" || c.id === "people").map((line) => `  ${line}`));
 if (outside) say(`- ${outsideLine(outside, facts.domain)}`);
 say("");
 
