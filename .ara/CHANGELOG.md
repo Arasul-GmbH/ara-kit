@@ -24,7 +24,7 @@ Contract: up to 17
 - **A condition waits for its value.** A stage "over 500 euros" no longer falls away because the amount is still missing, and after a no it reads the amount entered after the no. This is also checked for conditions written by hand.
 - **If two amounts fit, you name the field:** `app.mjs --app <app> --formular --bedingung <flow>=<field>`. The kit then writes condition, waiting and test itself.
 - **What was approved stays as it was approved.** In the clarification after the no of a later stage, title, text, choice, positions and the fields of the stage before are locked; only the value after the no changes. While the first stage decides, no correction makes a later stage fall away.
-- **Handover record:** it now has a line for remote maintenance, and the partner signs in their own name.
+- **Handover record:** it now has a line for remote maintenance and one for firewall and updates, and the partner signs in their own name. The Leistungsbeschreibung names the same protective measure in section 8.
 - **Apps that already exist run on unchanged.** They get the new rules with the new scaffold; `--check` names what is missing.
 
 ## 0.123.0 (2027-01-01)

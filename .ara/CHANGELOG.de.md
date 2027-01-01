@@ -26,7 +26,7 @@ Kontrakt: bis 17
 - **Eine Bedingung wartet auf ihren Wert.** Eine Stufe „über 500 Euro“ entfällt nicht mehr, weil der Betrag noch fehlt, und nach einem Nein liest sie den Betrag, der nach dem Nein eingetragen wird. Geprüft wird das auch an Bedingungen, die von Hand geschrieben sind.
 - **Passen zwei Beträge, nennst du das Feld:** `app.mjs --app <app> --formular --bedingung <flow>=<feld>`. Bedingung, Warten und Test schreibt das Kit dann selbst.
 - **Was genehmigt ist, bleibt, wie es genehmigt wurde.** In der Klärung nach dem Nein einer späteren Stufe sind Titel, Text, Auswahl, Positionen und die Felder der Stufe davor gesperrt, nur der Wert nach dem Nein ändert sich. Solange die erste Stufe entscheidet, lässt keine Berichtigung eine spätere Stufe wegfallen.
-- **Übergabeprotokoll:** Es hat jetzt eine Zeile für die Fernwartung, und der Partner unterschreibt mit eigenem Namen.
+- **Übergabeprotokoll:** Es hat jetzt eine Zeile für die Fernwartung und eine für Firewall und Aktualisierungen, und der Partner unterschreibt mit eigenem Namen. Die Leistungsbeschreibung nennt dieselbe Schutzmaßnahme in Abschnitt 8.
 - **Apps, die es schon gibt, laufen unverändert weiter.** Die neuen Regeln bekommen sie mit dem neuen Gerüst; `--check` nennt, was fehlt.
 
 ## 0.123.0 (2027-01-01)

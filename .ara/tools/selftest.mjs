@@ -4893,6 +4893,7 @@ check("Leistungsbeschreibung und Übergabeprotokoll gehören zusammen", () => {
     "Schlüssel der Einrichtung abgelöst": "Kit-Schlüssel der Einrichtung widerrufen und ersetzt",
     Datensicherung: "Sicherungsprotokoll wird wöchentlich geprüft",
     Wiederherstellungscode: "Wiederherstellungscode getrennt vom Gerät verwahrt",
+    "Firewall und Aktualisierungen": "Firewall öffnet nur, was gebraucht wird; Betriebssystem und Arasul werden zeitnah aktualisiert",
     "Zutritt und Weitergabe": "Zutritt geschützt, Vorgehen vor Rückgabe oder Kündigung bekannt",
     "Ausgeschlossene Verwendungen": "Ausgeschlossene Verwendungen im Haus bekannt gemacht",
   };
