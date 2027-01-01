@@ -1678,3 +1678,23 @@ test("K38: in der Klärung bleiben Anhänge und Angaben, auch in einer App, in d
   assert.equal((await kern.speichern(klaerung("freigabe_a"), { angaben: { kunde: "Schule Süd" } })).status, 200, "nach dem Nein der ersten Stufe ändert sich der Fall");
   assert.equal((await kern.entfernen(klaerung("freigabe_a"), 1)).status, 200);
 });
+
+test("K38: öffnen mehrere die Liste im selben Augenblick, startet die nächste Stufe einmal, und der Vorgang gilt nicht ohne sie als genehmigt", async () => {
+  const { kern, stand, gestartet, ablage } = mitBetrag();
+  // Eine Ablage wie die echte: jede Antwort ist ein eigener Stand und kommt etwas später.
+  const spaeter = () => new Promise((f) => setTimeout(f, 2));
+  for (const n of ["wartende", "alle", "eines", "fortschreiben", "weiterLaufen"]) {
+    const davor = ablage[n];
+    ablage[n] = async (...a) => (await spaeter(), structuredClone(await davor(...a)));
+  }
+  await kern.anlegen({ titel: "Flur", text: "", von: "anna" });
+  // Zweimal geklickt ist einmal eingereicht.
+  const zweimal = await Promise.all([kern.einreichen(1), kern.einreichen(1)]);
+  assert.deepEqual(zweimal.map((a) => a.status).sort(), [200, 409]);
+  stand.set("1", "genehmigt");
+  await Promise.all([1, 2, 3, 4, 5].map(() => kern.auflisten()));
+  const [v] = await kern.auflisten();
+  assert.equal(v.status, "wartet");
+  assert.equal(v.flow, "freigabe_inhaber");
+  assert.deepEqual(gestartet, ["freigabe", "freigabe_inhaber"]);
+});
