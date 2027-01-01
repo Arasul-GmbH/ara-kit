@@ -16,25 +16,69 @@
  * bestätigen sollte, weil es keinen Rückweg gibt.
  */
 
+import { homedir, tmpdir } from "node:os";
+import { posix } from "node:path";
+
+const glatt = (pfad) => posix.normalize(pfad).replace(/(?<=.)\/+$/, "");
+/** Wo Wegwerfbares liegt: die Ordner für Temporäres, auch unter dem langen Namen am Mac. */
+const TEMPORAER = ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp", tmpdir().replace(/\\/g, "/")].map(glatt).filter((p) => p !== "/");
+const unter = (pfad, ordner) => pfad.startsWith(`${ordner}/`) && pfad !== `${ordner}/*`;
+const HEIM = /^(?:~|\$\{?HOME\b\}?)/;
+const mitTmp = (pfad) => pfad.replace(/^\$\{?TMPDIR\b\}?/, "/tmp/.");
+
 /**
- * Steht die Wurzel oder das Benutzerverzeichnis als Ziel im Befehl? Gelesen wird in
- * Wörtern ohne Anführungszeichen, damit `--command "rm -rf /"` nicht an dem Zeichen
- * hinter dem Schrägstrich vorbeigeht. `/` und `~` zählen überall, `.`, `..`, `/*` und
- * `$HOME` nur als letztes Wort, wie bisher.
+ * Löscht ein rekursives `rm` in diesem Befehl die Wurzel oder etwas im Benutzerverzeichnis? Gelesen werden nur die Ziele des
+ * `rm` selbst, bis zum nächsten `;`, `&`, `|` oder Zeilenende. Bis 0.124.0 zählte das letzte Wort des ganzen Befehls: ein
+ * Testklon unter `/tmp`, nach dessen Löschen noch `ls .` kam, galt als Löschen im Benutzerverzeichnis.
+ *
+ *   - Unter einem Ordner für Temporäres (`/tmp/<name>`) darf gelöscht werden; der Ordner selbst nicht, und nicht über `..` hinaus.
+ *   - `/`, `~`, `$HOME`, jedes `/Users/<name>` und `/home/<name>` samt allem darunter bleibt stehen, auch in Anführungszeichen
+ *     und im Text für ein Gerät (`remote.mjs --command "…"`).
+ *   - Was unter dem Arbeitsordner liegt (`./build`, `.ara/mirror`), ist normale Arbeit, auch absolut geschrieben. Der
+ *     Arbeitsordner selbst (`.`, `*`) und was darüber liegt (`..`) nicht. Ein `cd` davor wechselt den Arbeitsordner.
  */
-function wurzelAlsZiel(befehl) {
-  const woerter = befehl
-    .split(/[\s;&|]+/)
-    .map((wort) => wort.replace(/^["'`(]+|["'`)]+$/g, ""))
-    .filter(Boolean);
-  if (woerter.some((wort) => wort === "/" || wort === "~")) return true;
-  return ["$HOME", "/*", ".", ".."].includes(woerter[woerter.length - 1]);
+function loeschtZuViel(befehl, cwd) {
+  let hier = cwd;
+  for (const teil of befehl.split(/[;&|\n]+/)) {
+    const worte = teil
+      .trim()
+      .split(/\s+/)
+      .map((w) => w.replace(/^["'`(]+|["'`)]+$/g, ""))
+      .filter(Boolean);
+    const cd = worte.indexOf("cd");
+    if (cd >= 0) {
+      const wohin = mitTmp(worte[cd + 1] ?? "~");
+      hier = /^[/~$]/.test(wohin) ? wohin : posix.join(hier, wohin);
+    }
+    const rm = worte.findIndex((w) => /(?:^|\/)rm$/.test(w));
+    if (rm < 0) continue;
+    const danach = worte.slice(rm + 1);
+    if (!danach.some((w) => /^-[a-zA-Z]*[rR]|^--recursive$/.test(w))) continue;
+    if (danach.some((w) => !w.startsWith("-") && zielZuViel(mitTmp(w.replace(/["']/g, "")), hier))) return true;
+  }
+  return false;
+}
+
+/** Ein Ziel des `rm`, gelesen im Arbeitsordner `hier`. Eine andere Variable als `$HOME` kennt hier niemand: sie zählt nicht. */
+function zielZuViel(ziel, hier) {
+  if (HEIM.test(ziel)) return true;
+  if (ziel.startsWith("$")) return false;
+  const absolut = ziel.startsWith("/");
+  const allesHier = /^\.{0,2}(?:\/\.{0,2})*\*?$/.test(ziel);
+  if (!absolut && /^[~$]/.test(hier)) return allesHier || HEIM.test(hier);
+  const voll = glatt(absolut ? ziel : posix.join(hier, ziel));
+  if (TEMPORAER.some((t) => unter(voll, t))) return false;
+  if (voll === "/" || allesHier || TEMPORAER.some((t) => voll === t || voll === `${t}/*`)) return true;
+  const heim = glatt(homedir());
+  const arbeit = glatt(hier);
+  if (arbeit !== heim && arbeit !== "/" && unter(voll, arbeit)) return false;
+  return /^\/(?:Users|home|root)(?:\/|$)/.test(voll) || voll === heim || unter(voll, heim);
 }
 
 const REGELN = [
   {
-    muster: /\brm\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*[rR][a-zA-Z]*f|rm\s+-f[a-zA-Z]*[rR]/,
-    zusatz: wurzelAlsZiel,
+    muster: /\brm\s/,
+    zusatz: loeschtZuViel,
     grund: "Rekursives Löschen an der Wurzel oder im Benutzerverzeichnis.",
   },
   {
@@ -94,10 +138,10 @@ const REGELN = [
   },
 ];
 
-function pruefe(befehl) {
+function pruefe(befehl, cwd) {
   for (const regel of REGELN) {
     if (!regel.muster.test(befehl)) continue;
-    if (regel.zusatz && !regel.zusatz(befehl)) continue;
+    if (regel.zusatz && !regel.zusatz(befehl, cwd)) continue;
     return regel.grund;
   }
   return null;
@@ -124,7 +168,7 @@ const rohBefehl = eingabe?.tool_input?.command;
 const befehl = Array.isArray(rohBefehl) ? rohBefehl.join(" ") : rohBefehl;
 if (typeof befehl !== "string" || befehl.length === 0) process.exit(0);
 
-const grund = pruefe(befehl);
+const grund = pruefe(befehl, typeof eingabe?.cwd === "string" && eingabe.cwd ? eingabe.cwd : process.cwd());
 if (grund) {
   process.stderr.write(
     `Riegel: Befehl blockiert.\n${grund}\n\n` +
