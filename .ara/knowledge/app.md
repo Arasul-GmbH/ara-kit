@@ -147,18 +147,17 @@ Speak plainly (`AGENTS.md`, "Plain language"): a technical word gets one sentenc
    wrong with an entry that does not fit, and which sites the app reaches.
 3. **Which model per flow.** Say first what a model is: "the program that reads and writes text.
    A bigger one is slower and more careful, a small one is quick." Per place where a model works,
-   propose a kind of model for the task and say why, and say the administrator can switch it on the
+   propose a kind of model and say why, and that the administrator can switch it on the
    device later without the app breaking. **No model name from memory**: what the device has
    comes from `--contract`, the catalogue from the mirror. The suggestion stands in the header of
    the flow file; the plan lists flow, task, suggestion and reason under `Models per flow`. How long
    a request waits when many ask at once, `--contract` says under `last`: say it in seconds.
    **If a model works anywhere, ask whether the contents may go to a provider**, even when the device
    computes itself today: the app may move. "If your device computes over a provider one day, the whole
-   receipt goes there, with names and amounts. Is that allowed?" Options: *No, a human fills in the
+   receipt goes there, with names and amounts. Allowed?" Options: *No, a human fills in the
    fields there (default)*; *Yes, for this app*. The answer goes into the plan under `AI over a
-   provider`; `--plan-aktiv` writes it into the app, and without a yes the deployment onto a device with a
-   provider stops. `kein KI-Schritt` holds there only if no flow and no route needs AI, otherwise `--deploy`
-   names the place. Say with it: the provider writes the closing sentence of a pure approval too.
+   provider`, `--plan-aktiv` writes it into the app. On a device with a provider `--deploy` stops without
+   a yes, or if `kein KI-Schritt` is untrue. The provider writes the closing sentence of approvals too: say so.
 
 **"Enough" does not drop the three questions above.** What stays open becomes the safe default and is said aloud:
 administrator and employees, nothing goes out, not to an AI provider either, the suggestion of the flow's header.

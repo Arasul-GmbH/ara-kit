@@ -118,5 +118,4 @@ builds on a memory on the device builds on nothing.
 The app asks while running (`geraet.betriebsart()`), because the administrator can change it. Without AI
 a flow that only calls tools, such as an approval, runs to the end; its result is what the steps return.
 Any other flow (`ki.regeln`) stops, and so does every flow if `ki.stand` lacks `flows_ohne_ki`; the case
-goes back into work. `--check` names the flows. Over a provider the details and results of a pure approval
-go out too, for the closing sentence.
+goes back into work. `--check` names the flows.
