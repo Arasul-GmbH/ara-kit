@@ -72,6 +72,19 @@ export function eilMerkmal(wort, felder = []) {
   return (fragen.length ? fragen : beste).map(({ rang, ...g }) => g);
 }
 
+/**
+ * Wie die Karte den eiligen Fall nennt: die Bezeichnung des Felds („Hygienebereich“, das Blatt sagt gebeugt „bei Hygienebereichen“)
+ * oder der gewählte Wert der Auswahl; sonst das Wort des Blattes.
+ */
+export function eilName(wort, { felder = [], angaben = {} } = {}) {
+  const bezeichnung = (name) => (felder ?? []).find((f) => f.name === name)?.bezeichnung;
+  for (const m of eilMerkmal(wort, felder)) {
+    if (m.art === "ja" && istJa(angaben?.[m.feld])) return bezeichnung(m.feld) ?? wort;
+    if (m.art === "wert" && m.werte.some((w) => alsKennung(w) === alsKennung(angaben?.[m.feld]))) return String(angaben[m.feld]);
+  }
+  return wort;
+}
+
 /** Ist der Fall eilig? `angaben` je Feld, wie der Datensatz sie trägt. */
 export function istEilig(wort, { felder = [], angaben = {} } = {}) {
   const merkmale = eilMerkmal(wort, felder);

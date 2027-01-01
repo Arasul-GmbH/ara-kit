@@ -125,11 +125,34 @@
   max-width: 96rem;
 }
 
-/* Eine Karte mit zweizeiligem Titel, Nummer und Fristetikett braucht rund
-   106 px; Marken 6.1.0 deckelt sie bei 96 px und schneidet die zweite
-   Titelzeile an. Bis die Bibliothek das selbst trägt, hier etwas mehr Raum. */
+/* Eine Karte trägt zwei Zeilen Titel, darunter Nummer, Akte und bei wem der
+   Fall liegt, und das Etikett. Marken 6.1.0 deckelt sie bei 96 px und
+   schnitte davon ab; hier wächst sie mit dem, was darin steht. Am Handy
+   bekommt die leise Zeile ihre eigene Zeile unter dem Titel, statt ihn auf
+   ein Wort zusammenzudrücken. */
 .ara-board__karte {
-  max-height: 120px;
+  max-height: none;
+}
+
+.ara-board__nummer {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 899px) {
+  .ara-board__karte {
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    padding-block: 8px;
+  }
+
+  .ara-board__titel {
+    flex: 1 1 100%;
+  }
+
+  .ara-board__nummer {
+    flex: 1 1 0;
+    min-width: 0;
+  }
 }
 
 /* Die Positionen im Formular: Leistung breit, Menge und Preis schmal, das

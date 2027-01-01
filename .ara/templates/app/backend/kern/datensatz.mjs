@@ -35,7 +35,7 @@ import { darfAendern } from "./vorgaenge.mjs";
 import { erwaehnteFelder, sprichtVonGeld } from "./bezug.mjs";
 import { EILIG, ERSTER_FLOW } from "./weiter.mjs";
 import { wegeAus } from "./formular.mjs";
-import { istEilig } from "./eilfall.mjs";
+import { eilName, istEilig } from "./eilfall.mjs";
 import { bisWann } from "./frist.mjs";
 import { nachEinemNein } from "./vorgaenge.mjs";
 
@@ -458,7 +458,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       frist_bis: ["wartet", "in arbeit", "angabe fehlt"].includes(vorgang.status) ? vorgang.frist_bis ?? null : bisWann([...ablauf, ...stufen.aus].find((s) => s.id === stufe)?.frist, gespeichert?.seit),
       offen: offenVon(vorgang, gespeichert, stufe, dateien),
       // Das Wort, an dem der Fall eilig ist („Notfall“), und wer in der Klärung einträgt (die Rollen aus dem Plan), für die Karte.
-      eilig: Object.values(eilig ?? {}).map((z) => z?.wort).find((wort) => wort && istEilig(wort, { felder: formular.felder ?? [], angaben: gespeichert?.angaben ?? {} })) ?? null,
+      eilig: Object.values(eilig ?? {}).map((z) => z?.wort).filter((wort) => wort && istEilig(wort, { felder: formular.felder ?? [], angaben: gespeichert?.angaben ?? {} })).map((wort) => eilName(wort, { felder: formular.felder ?? [], angaben: gespeichert?.angaben ?? {} }))[0] ?? null,
       klaert: vorgang.status === "in arbeit" && vorgang.flow ? klaerende(vorgang) : [],
       positionen,
       summe_cent: summeCent(positionen),

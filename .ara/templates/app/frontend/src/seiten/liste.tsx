@@ -5,7 +5,8 @@
  * das `Board` der Bibliothek: am Rechner die Stufen als Spalten, unter 900 px
  * eine Liste mit den Stufen als Zwischenüberschrift. Eine Karte trägt
  * Titel und Nummer, im Titel bis zu zwei Angaben, an denen man den Fall
- * erkennt, und ein Etikett (eilig, bei wem, was fehlt, die Frist). Gezogen wird über
+ * erkennt, darunter leise Nummer, Akte, bei wem er liegt und was fehlt,
+ * und ein Etikett (eilig, die Frist). Gezogen wird über
  * Zeiger-Ereignisse, mit der Maus nach 4 px, mit dem Finger nach 400 ms
  * Halten; das macht das Board selbst.
  *
@@ -137,7 +138,8 @@ function Angaben({ vorgang, datensatz, auswahlTitel = "Auswahl" }: { vorgang: Vo
         </Angabe>
       ))}
       {vorgang.bemerkung && <Angabe name="Bemerkung">{vorgang.bemerkung}</Angabe>}
-      {vorgang.hinweis && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
+      {/* In der Klärung steht derselbe Satz schon unter „Grund“. */}
+      {vorgang.hinweis && vorgang.hinweis !== datensatz?.grund && <Angabe name="Hinweis">{vorgang.hinweis}</Angabe>}
       {/* Auch nach einer Ablehnung, was zu ihr gehört („Brief raus“), und ein zu niedriger Betrag, über den keine spätere Stufe entschied: das Backend nennt sie. */}
       {(vorgang.status === "genehmigt" || vorgang.status === "angabe fehlt" || (vorgang.status === "abgelehnt" && datensatz?.darf?.nachtragen)) && datensatz && <Nachtragen vorgang={vorgang.id} leer={eintragbar.filter((f) => jetzt(f) && f.sieht !== false && (datensatz.darf?.nachtragen || !wertText(f, datensatz.angaben?.[f.name])))} angaben={datensatz.angaben} zurueck={datensatz.darf?.zuruecknehmen} />}
       {/* Im Entwurf lässt sich jede Angabe aus „Neu“ berichtigen (Fremdtest 13 nach K38, Runde 1: es ging nur über die Schnittstelle). */}
@@ -316,8 +318,10 @@ export function Vorgaenge() {
                   const klaert = d.klaert?.length ? `klärt: ${d.klaert.join(", ")}` : "";
                   // Der gewählte Ausgang erst nach der Entscheidung, und nicht, wenn die Spalte ihn schon sagt.
                   const weg = ["genehmigt", "angabe fehlt"].includes(vorgang.status) ? (d.wege ?? []).join(", ") : "";
-                  const etikett = [d.eilig ?? "", vorgang.akte_name ?? "", weg, bei ? `bei ${bei}` : "", klaert, fehlt || nachtrag, kartenEtikett(d)].filter(Boolean).join(" · ");
-                  return { id: String(vorgang.id), stufe: d.stufe, titel: [vorgang.titel, ...kernAngaben(felder, d.angaben, `${vorgang.titel} ${d.eilig ?? ""}`)].join(" · "), nummer: `Nr. ${vorgang.id}`, etikett: etikett || undefined };
+                  // Das Etikett ist kurz: woran der Fall eilt und bis wann. Alles andere steht als leise Zeile unter dem Titel.
+                  const etikett = [d.eilig ?? "", kartenEtikett(d)].filter(Boolean).join(" · ");
+                  const zeile = [`Nr. ${vorgang.id}`, vorgang.akte_name ?? "", weg, bei ? `bei ${bei}` : "", klaert, fehlt || nachtrag].filter(Boolean).join(" · ");
+                  return { id: String(vorgang.id), stufe: d.stufe, titel: [vorgang.titel, ...kernAngaben(felder, d.angaben, `${vorgang.titel} ${d.eilig ?? ""}`)].join(" · "), nummer: zeile, etikett: etikett || undefined };
                 });
               return (
                 <>
