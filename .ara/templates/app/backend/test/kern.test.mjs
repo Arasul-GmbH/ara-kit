@@ -1954,7 +1954,7 @@ test("K52: aus der Klärung nach einem Nein geht es nach „Abgelehnt“, nur mi
   const gemeldet = [];
   const kern = vorgaenge({ ablage, geraet: anschluss("freigabe"), flow: "freigabe", name: "Probe", weiter: ({ nach }) => (nach === null ? "freigabe" : null), beiNein: { freigabe: "klaeren" }, ausgaenge: { pruefung: { gutschrift: { wort: "Gutschrift" }, ablehnung: { wort: "Zurückweisung", nein: true } } }, nachNeinFelder: () => ["Kleinere Gutschrift"], melden: async (e) => gemeldet.push(e.was) });
   await kern.anlegen({ titel: "Palette", text: "", von: "anna" });
-  assert.equal((await kern.klaerungAblehnen(1, { wer: "anna", grund: "will nicht" })).status, 409, "ein Entwurf ist keine Klärung");
+  assert.equal((await kern.nachNeinAblehnen(1, { wer: "anna", grund: "will nicht" })).status, 409, "ein Entwurf ist keine Klärung");
   await kern.einreichen(1);
   stand.set("1", "abgelehnt");
   const [v] = await kern.auflisten();
@@ -1962,8 +1962,8 @@ test("K52: aus der Klärung nach einem Nein geht es nach „Abgelehnt“, nur mi
   setze(1, { entschieden_je: { freigabe: "gf" }, ausgaenge: { pruefung: "gutschrift" } });
   assert.ok(nachEinemNein(ablage.zeilen.get(1)));
   assert.equal(nachEinemNein({ ...ablage.zeilen.get(1), entschieden_je: {} }), false, "eine abgelaufene Frist ist kein Nein");
-  assert.equal((await kern.klaerungAblehnen(1, { wer: "anna", grund: " " })).status, 400);
-  const { status, vorgang } = await kern.klaerungAblehnen(1, { wer: "anna", grund: "Kunde nimmt keine kleinere Gutschrift." });
+  assert.equal((await kern.nachNeinAblehnen(1, { wer: "anna", grund: " " })).status, 400);
+  const { status, vorgang } = await kern.nachNeinAblehnen(1, { wer: "anna", grund: "Kunde nimmt keine kleinere Gutschrift." });
   assert.equal(status, 200);
   assert.equal(vorgang.status, "abgelehnt");
   assert.equal(vorgang.begruendung, "Kunde nimmt keine kleinere Gutschrift.");

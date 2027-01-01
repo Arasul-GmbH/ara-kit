@@ -40,8 +40,8 @@
     {
       "file": "backend/server.mjs",
       "optional": true,
-      "replace": "  ablehnen: (anfrage, id, wer, grund) => vorgangsKern.klaerungAblehnen(id, { wer, grund }),\n",
-      "with": "  ablehnen: (anfrage, id, wer, grund) => vorgangsKernJeSicht(mandantenFall.sicht(geraet.angemeldet(anfrage.headers))).klaerungAblehnen(id, { wer, grund }),\n",
+      "replace": "  ablehnen: (anfrage, id, wer, grund) => vorgangsKern.nachNeinAblehnen(id, { wer, grund }),\n",
+      "with": "  ablehnen: (anfrage, id, wer, grund) => vorgangsKernJeSicht(mandantenFall.sicht(geraet.angemeldet(anfrage.headers))).nachNeinAblehnen(id, { wer, grund }),\n",
       "hand": "die App kennt noch kein Ablehnen aus der Klärung (Vorlage ab Kit 0.125.0). Zieht sie es nach, geht es über `vorgangsKernJeSicht` in der Sicht dessen, der ablehnt; der Kern ohne Namen sieht mit diesem Muster keinen Vorgang."
     },
     {

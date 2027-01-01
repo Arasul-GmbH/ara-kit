@@ -775,7 +775,7 @@ export function datensatz({ ablage, stufen, auswahl, formular = OHNE_FORMULAR, m
       }
 
       const satz = String(grund ?? "").trim().slice(0, 500);
-      // Aus der Klärung abgelehnt: den Stand des Vorgangs ändert sein Kern, mit dem Grund (kern/vorgaenge.mjs, `klaerungAblehnen`).
+      // Aus der Klärung abgelehnt: den Stand des Vorgangs ändert sein Kern, mit dem Grund (kern/vorgaenge.mjs, `nachNeinAblehnen`).
       if (ziel === abgelehnt?.id && vorgang.status === "in arbeit") {
         if (!satz) return { status: 400, datensatz: null, vorgang, fehler: `Für „${nameVon(ziel)}“ fehlt der Grund.` };
         if (typeof ablehnen !== "function") return { status: 409, datensatz: null, vorgang, fehler: `Unter „${abgelehnt.name}“ steht ein Vorgang, wenn die Freigabe abgelehnt wurde.` };

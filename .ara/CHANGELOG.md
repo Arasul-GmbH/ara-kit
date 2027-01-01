@@ -26,7 +26,7 @@ Contract: up to 17
 - **"die Zugeordneten" as the accounts of a role:** whoever sees the file through their assignment, say the site manager of the site. Whoever sees every file creates a new one in the form "Neu", no longer only the management. If the form asks for the address the file already names, the kit points it out.
 - **The app's README** names who does not get the app, and pattern 7 only where it is built in. The request after a no names the value that counts now.
 - **`/init` no longer fills anything silently.** A default nobody chose stands in the profile under `defaults` and is named.
-- **The guard lets you delete your own folders under `/tmp`** and keeps everything in the home directory, also by way of `..`, `$HOME` or in a call to a device.
+- **The guard lets you delete your own folders in the place for temporary files** and keeps everything in the home directory, also by way of `..`, `$HOME` or in a call to a device.
 - **Service description, handover record and data processing** are at Arasul 0.17.0: the way of deletion "Vor Rückgabe oder Verkauf alles löschen". The device chat, which does not exist, is gone from the knowledge.
 
 An app from before keeps running. It gets the new rules when it is created anew from the scaffold.

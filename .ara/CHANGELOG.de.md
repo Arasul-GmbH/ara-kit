@@ -28,7 +28,7 @@ Kontrakt: bis 17
 - **„Die Zugeordneten“ als Konten einer Rolle:** wer die Akte über seine Zuordnung sieht, etwa die Objektleitung des Objekts. Eine neue Akte legt im Formular „Neu“ an, wer jede Akte sieht, nicht mehr nur die Verwaltung. Fragt das Formular die Adresse, die die Akte schon nennt, weist das Kit darauf hin.
 - **Die README der App** nennt, wer die App nicht bekommt, und Muster 7 nur noch, wo es eingebaut ist. Die Anfrage nach einem Nein nennt den Wert, der jetzt zählt.
 - **`/init` füllt nichts mehr still.** Eine Vorgabe, die niemand gewählt hat, steht im Profil unter `defaults` und wird genannt.
-- **Der Riegel lässt eigene Ordner unter `/tmp` löschen** und hält alles im Benutzerverzeichnis fest, auch über `..`, `$HOME` oder in einem Aufruf ans Gerät.
+- **Der Riegel lässt eigene Ordner im Ablageort für Zwischendateien löschen** und hält alles im Benutzerverzeichnis fest, auch über `..`, `$HOME` oder in einem Aufruf ans Gerät.
 - **Leistungsbeschreibung, Übergabeprotokoll und Datenverarbeitung** stehen auf Arasul 0.17.0: der Löschweg „Vor Rückgabe oder Verkauf alles löschen“. Aus dem Wissen ist der Chat des Geräts verschwunden, den es nicht gibt.
 
 Eine App von vorher läuft weiter. Die neuen Regeln bekommt sie, wenn sie aus der Vorlage neu angelegt wird.

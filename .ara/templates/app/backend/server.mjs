@@ -255,7 +255,7 @@ const datensaetze = datensatzWege({
   sicht: () => vorgangsAblage(db),
   einreichen: (anfrage, id, wer) => vorgangsKern.einreichen(id, { wer }),
   // Aus der Klärung nach einem Nein nach „Abgelehnt“, mit Grund.
-  ablehnen: (anfrage, id, wer, grund) => vorgangsKern.klaerungAblehnen(id, { wer, grund }),
+  ablehnen: (anfrage, id, wer, grund) => vorgangsKern.nachNeinAblehnen(id, { wer, grund }),
   von: (anfrage) => geraet.angemeldet(anfrage.headers).benutzer,
   // Wer welches Feld sieht und ändert (kern/sicht.mjs, aus dem Plan): wer es ist, sagen die Kopfzeilen des Geräts.
   felder: (anfrage) => sichtVon(geraet.angemeldet(anfrage.headers)),

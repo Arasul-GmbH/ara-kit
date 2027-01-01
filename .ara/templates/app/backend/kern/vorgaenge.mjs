@@ -865,7 +865,7 @@ export function vorgaenge({
    * (Fremdtests 13 und 15 nach K38: der Fall hing in der Klärung, neu einreichen war der einzige Weg). Nur mit Grund, und nur, wenn
    * eine Stufe Nein gesagt hat; eine abgelaufene Frist ist kein Nein.
    */
-  async function klaerungAblehnenJetzt(id, { wer = null, grund = "" } = {}) {
+  async function nachNeinAblehnenJetzt(id, { wer = null, grund = "" } = {}) {
     let vorgang = await ablage.eines(id);
     if (!vorgang) return { status: 404, vorgang: null, fehler: `Vorgang ${id} gibt es nicht.` };
     if (!nachEinemNein(vorgang, stammVon)) return { status: 409, vorgang, fehler: `Vorgang ${id} ist nicht in der Klärung nach einem Nein; ablehnen geht nur über die Freigabe.` };
@@ -1113,6 +1113,6 @@ export function vorgaenge({
     einreichen: (id, { wer = null } = {}) => nacheinander(id, () => einreichenJetzt(id, { wer })),
 
     /** Aus der Klärung nach einem Nein ablehnen, mit Grund. Zurück kommt `{ status, vorgang, fehler }` wie beim Einreichen. */
-    klaerungAblehnen: (id, { wer = null, grund = "" } = {}) => nacheinander(id, () => klaerungAblehnenJetzt(id, { wer, grund })),
+    nachNeinAblehnen: (id, { wer = null, grund = "" } = {}) => nacheinander(id, () => nachNeinAblehnenJetzt(id, { wer, grund })),
   };
 }
