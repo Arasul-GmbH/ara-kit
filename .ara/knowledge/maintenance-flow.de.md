@@ -133,7 +133,8 @@ Drei Dinge misst er **nicht**, und die bleiben deine Aufgabe:
   wiederhergestellt wurde, ist eine Vermutung. Das ist eine Übung, kein Messwert.
 - **Der Produktstand gegen den Spiegel.** `node .ara/tools/mirror.mjs --show` sagt, womit
   installiert wurde. Ob es einen neueren gibt, sagt `--refresh`.
-- **Fernzugriff von außen**, nicht nur, ob deine bestehende Sitzung noch offen ist.
+- **Fernzugriff von außen**, nicht nur, ob deine bestehende Sitzung noch offen ist. Hat der Server eine
+  eigene Adresse, prüft `node .ara/tools/address.mjs --device <gerät>` sie samt Zertifikat.
 
 Ergebnis in den Verlauf, auch wenn alles in Ordnung war. Ein Verlauf mit regelmäßigen
 Einträgen ist bei einer Verlängerung mehr wert als jedes Verkaufsgespräch.

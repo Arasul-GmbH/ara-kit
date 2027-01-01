@@ -15,6 +15,17 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.119.0 (2027-01-01)
+
+Kontrakt: bis 17
+
+- **Ein gemieteter Server bekommt auf Wunsch eine eigene Adresse**, etwa `https://arasul.eure-firma.de`, mit einem Zertifikat, dem jeder Browser vertraut. Ara bietet es einmal an, wenn die Einrichtung im privaten Netz steht. Für den Anfang bleibt das private Netz die Empfehlung, und ein Nein wird notiert. Der Server braucht Arasul 0.15.0, sonst kommt zuerst die Aktualisierung.
+- **Das neue Werkzeug `address.mjs` prüft erst und öffnet dann.** Es nennt den DNS-Eintrag genau, den die Firma bei ihrem Anbieter setzt, und sieht nach, ob er stimmt. Einen Zugang zum Anbieter braucht es nicht.
+- **Niemand wird ausgesperrt.** Umgeschaltet wird erst, wenn jeder Administrator einen zweiten Faktor hat und niemand mehr ein Startpasswort. Wem etwas fehlt, steht mit Namen da.
+- **Vor dem Ja steht, was sich ändert**: der Server steht im Internet, Administratoren brauchen eine Authenticator-App, der Name steht in öffentlichen Verzeichnissen, IPv6 braucht Docker ab 28.
+- **Jeder Halt nennt den nächsten Schritt**, auch eine Firewall beim Hoster oder ein Zertifikat, das nicht kam. Am Ende prüft das Kit die Adresse über das Internet.
+- **Zurück ins private Netz geht es mit einem Aufruf**, `--back`. Gibt es keines mehr, hält er an, statt alle auszusperren.
+
 ## 0.118.0 (2027-01-01)
 
 Kontrakt: bis 17

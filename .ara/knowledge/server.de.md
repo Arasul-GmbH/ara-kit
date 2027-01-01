@@ -91,9 +91,13 @@ Der Mensch öffnet die private Adresse im Browser, an einem Rechner im privaten 
 dem Startpasswort an. Arasul verlangt sofort ein neues. Prüf danach von außen, mit einem Handy im
 Mobilfunk und ohne das private Netz, dass unter der öffentlichen Adresse keine Seite antwortet.
 
-**Öffentlich erreichbar schlägst du nie vor.** Solange irgendwo noch ein Startpasswort gilt, wäre es eine
-offene Tür. Verlangt der Mensch es von sich aus, sag das zuerst, und lies am Gerät nach, was Arasul dafür
-voraussetzt: es prüft die Startpasswörter selbst und weigert sich, solange eines gilt.
+### Auf Wunsch: eine eigene Adresse
+
+**Im privaten Netz zu bleiben ist für den Anfang die Empfehlung.** Steht die Einrichtung und hat der
+Administrator sein eigenes Passwort, biete einmal an, dass Arasul auch unter einem Namen der Firma antworten
+kann: `node .ara/tools/address.mjs --device <gerät>`, Verfahren in `.ara/knowledge/own-address.de.md`. Der
+Server steht dann im Internet. Vorher geht es nicht: solange irgendwo noch ein Startpasswort gilt oder ein
+Administrator keinen zweiten Faktor hat, hält das Kit an. Schalte den Zugang nie von Hand um.
 
 ### Die Sicherung
 

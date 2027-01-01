@@ -16,7 +16,8 @@ location:                 # room, building
 hostname:
 address:                  # IP or name in the customer network, SSH runs over it
 api_base:                 # interface, when it does not sit under address, e.g. behind a tunnel
-access:                   # private when Arasul answers only in the private network (server on the internet), otherwise empty. Entered by device.mjs
+access:                   # server on the internet: private (only in the private network) or public (own address), otherwise empty. Entered by device.mjs and address.mjs
+domain:                   # own address on the internet, entered by address.mjs. declined: not wanted
 ssh_user:                 # login name on the device
 ssh_port:                 # the new port after the hardening
 ssh_key:                  # name of the key in ~/.ssh, without a path

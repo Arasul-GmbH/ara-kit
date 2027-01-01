@@ -52,7 +52,7 @@ The rule is in `AGENTS.md`, "Every command asks to full depth". Read what the de
 - What it is for: which workload, how many people, which apps. That decides the verdict.
 - Where Arasul is going to run: a server is there, rent, buy, or through Arasul (`--where`). Asked also when this computer would do.
 - The verdict and what follows from it, and separately whether language models run on the device or through a provider.
-- On a rented server: whether the company already has a private network and who otherwise creates the account for it, and the backup outside of the server.
+- On a rented server: whether the company already has a private network and who otherwise creates the account for it, and the backup outside of the server. Once everything stands, one time: private network (recommended) or an own address.
 - Arasul: whether an installation code already exists, and otherwise which stage fits. Asked once, a no stays noted.
 - How far the setup is: the phase in the runsheet.
 - For the first employee: who, and with which role.
@@ -686,7 +686,9 @@ not belong in the file.
 
 **On a rented server the kit enters `api_base` itself**, with the private address, and `access: private`
 along with it. If it does not answer, this computer is mostly not in the private network. Never replace
-the address with the public one: Arasul does not answer there on purpose.
+the address with the public one: Arasul does not answer there on purpose. If the company wants a name of its
+own on the internet, that only goes through `.ara/knowledge/own-address.md`; the file then says `access:
+public` and the name.
 
 ## The first employee and the first permission
 

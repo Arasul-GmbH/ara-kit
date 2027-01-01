@@ -133,7 +133,8 @@ Three things it does **not** measure, and those stay your job:
   exercise, not a measurement.
 - **The product version against the mirror.** `node .ara/tools/mirror.mjs --show` says what was
   installed with. Whether there is a newer one, `--refresh` says.
-- **Remote access from outside**, not just whether your existing session is still open.
+- **Remote access from outside**, not just whether your existing session is still open. If the server has an
+  address of its own, `node .ara/tools/address.mjs --device <device>` checks it and its certificate.
 
 Result into the history, even if everything was in order. A history with regular entries is worth
 more at an extension than any sales conversation.

@@ -69,7 +69,9 @@ Mit Arasul schaltest du selbst live, und eine App sieht nur, für wen sie freige
 
 Auf einem Linux-Server, der da ist, gekauft oder gemietet wird. `/device` fragt danach, prüft ihn und
 richtet ihn ein. Die KI läuft am Gerät, wenn dessen Grafik sie trägt, sonst über einen Anbieter eurer Wahl.
-Hat so ein Gerät noch niemand erprobt, sagt Ara das und führt dich durch die Anpassung.
+Hat so ein Gerät noch niemand erprobt, sagt Ara das und führt dich durch die Anpassung. Einen gemieteten Server
+nimmt sie zuerst in ein privates Netz, das nur deine Firma erreicht, und auf Wunsch weiter bis zu einer
+eigenen Adresse wie `https://arasul.eure-firma.de`.
 
 | | Blanker Server | Mit Arasul |
 |---|---|---|

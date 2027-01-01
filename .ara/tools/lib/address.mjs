@@ -482,6 +482,26 @@ export function lastWords(output, count = 4) {
   return stripAnsi(String(output || "")).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(-count).map((line) => `  ${line.slice(0, 400)}`);
 }
 
+// --- Das Angebot in `/device` ---------------------------------------------------------------------
+
+/**
+ * Nach der Einrichtung im privaten Netz, einmal: Es gibt diesen Weg. Empfohlen wird er nicht, und wer
+ * nein sagt, hört davon nicht wieder (`domain: declined`).
+ */
+export function ownAddressStep({ access, reached, domain, device, customer = null }) {
+  const call = `node .ara/tools/address.mjs${customer ? ` --customer ${customer}` : ""} --device ${device}`;
+  if (access?.access === "public") {
+    return [t(`This server is open on the internet${domain ? `, https://${domain}/` : ""}. Does the address work from outside, and the way back: ${call}`, `Dieser Server ist im Internet offen${domain ? `, https://${domain}/` : ""}. Ob die Adresse von außen geht, und der Weg zurück: ${call}`)];
+  }
+  if (access?.access !== "private" || !reached || domain === "declined") return [];
+  return [
+    t(
+      `On request: an address of its own in the browser, such as https://arasul.your-company.com, without the certificate warning and without the private network. For the beginning staying in the private network is recommended. Ask once. Yes: ${call}. No: ${call} --decline`,
+      `Auf Wunsch: eine eigene Adresse im Browser, etwa https://arasul.eure-firma.de, ohne Warnung vor dem Zertifikat und ohne das private Netz. Für den Anfang ist empfohlen, im privaten Netz zu bleiben. Frag einmal. Ja: ${call}. Nein: ${call} --decline`
+    ),
+  ];
+}
+
 // --- Was die Firma vorher wissen muss -------------------------------------------------------------
 
 /** Vor der Zustimmung, Wort für Wort. Die Empfehlung für den Anfang bleibt das private Netz. */
