@@ -647,7 +647,7 @@ export function vorgaenge({
     const nurFuer = () => geheimHier;
     const offeneBegruendung = (stufe) => (nurFuer(stufe).length ? null : freigabe.begruendung || null);
     const grundTeil = (stufe, vor) =>
-      !freigabe.begruendung ? "" : nurFuer(stufe).length ? `; die Begründung steht unter „Notizen“, für wer ${nurFuer(stufe).map((x) => `„${x}“`).join(", ")} sieht` : `${vor}${String(freigabe.begruendung).trim().replace(/[.!?]+$/, "")}`;
+      !freigabe.begruendung ? "" : nurFuer(stufe).length ? `; die Begründung steht unter „Notizen“ (sichtbar für alle, die ${nurFuer(stufe).map((x) => `„${x}“`).join(" oder ")} sehen)` : `${vor}${String(freigabe.begruendung).trim().replace(/[.!?]+$/, "")}`;
     // Nein an einer Weiche, deren einer Ausgang „Ablehnung“ heißt: das Nein ist dieser Ausgang (`BEI_NEIN` „ausgang:<kennung>“).
     // Der Vorgang ist entschieden, mit der Begründung, und es geht weiter wie nach diesem Ausgang; sonst stünden „Ablehnen“
     // und „Ablehnung“ als zwei Knöpfe nebeneinander (Fremdtest 13 nach K34, Runde 4).
@@ -889,7 +889,7 @@ export function vorgaenge({
         status: "abgelehnt",
         entschieden_von: wer,
         begruendung: nurFuer.length ? null : satz,
-        bemerkung: `Nach der Klärung abgelehnt${nurFuer.length ? `; die Begründung steht unter „Notizen“, für wer ${nurFuer.map((x) => `„${x}“`).join(", ")} sieht` : ""}.`,
+        bemerkung: `Nach der Klärung abgelehnt${nurFuer.length ? `; die Begründung steht unter „Notizen“ (sichtbar für alle, die ${nurFuer.map((x) => `„${x}“`).join(" oder ")} sehen)` : ""}.`,
         hinweis: null,
       }),
       fehler: null,

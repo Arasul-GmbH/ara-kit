@@ -143,7 +143,7 @@ export function MandantWahl({ wert, aufWert }: { wert: string; aufWert: (wert: s
         }
       </AsyncBoundary>
       {abfrage.data?.darf_anlegen && (
-        <div className="flex flex-col gap-2">
+        <div className="mt-3 flex flex-col gap-2">
           <Label htmlFor="mandant-neu">{`${neu()}, falls ${er()} fehlt`}</Label>
           <div className="flex gap-2">
             <Input

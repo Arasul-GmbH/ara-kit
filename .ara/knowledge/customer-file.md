@@ -192,5 +192,5 @@ older documents keep their reference.
   device file only says under `secret_ref` under which name the secret is stored.
 - **Unchecked product values.** Only enter model names, ports and versions once they are
   confirmed by the device (`.ara/knowledge/live-knowledge.md`).
-- **Customer data from the device.** Documents, chat histories and database contents stay with
+- **Customer data from the device.** Documents, the cases of the apps and database contents stay with
   the customer.

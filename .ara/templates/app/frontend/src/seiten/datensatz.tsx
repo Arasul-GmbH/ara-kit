@@ -75,7 +75,7 @@ export const LEERE_ZEILE: Zeile = { text: "", menge: "1", preis: "" };
 
 /** Für wen ein Eintrag sichtbar ist, wenn er sich auf ein eingeschränktes Feld bezieht (das Backend filtert, K37). */
 function nurFuer(felder?: string[]): string {
-  return felder?.length ? ` · nur für, wer ${felder.map((f) => `„${f}“`).join(", ")} sieht` : "";
+  return felder?.length ? ` · nur für alle, die ${felder.map((f) => `„${f}“`).join(" oder ")} sehen` : "";
 }
 
 export function zeileLesen(zeile: Zeile): Position {

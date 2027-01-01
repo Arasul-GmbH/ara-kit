@@ -83,7 +83,7 @@ bevor du wechselst.
 Ein Kundengerät steht in einem fremden Firmennetz und verarbeitet fremde Daten.
 
 - **Nichts anfassen, was nicht zur Aufgabe gehört.** Keine neugierigen Blicke in
-  Kundendokumente, keine Datenbankabfragen ohne Anlass, keine Chatverläufe lesen.
+  Kundendokumente, keine Datenbankabfragen ohne Anlass, keine Vorgänge und Notizen der Apps lesen.
 - **Nichts vom Gerät herunterkopieren** außer dem, was für die Aufgabe nötig ist.
   Protokollauszüge ja, Kundendaten nein.
 - **Fernzugriff ist eine Vereinbarung**, keine Selbstverständlichkeit. Wenn unklar ist, ob

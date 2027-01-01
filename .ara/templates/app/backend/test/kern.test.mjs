@@ -1219,7 +1219,7 @@ test("K37: die Begründung einer Stufe mit eingeschränkter Sicht steht nicht in
   const [v] = await kern.auflisten();
   assert.equal(v.status, "in arbeit");
   assert.doesNotMatch(`${v.hinweis} ${v.bemerkung ?? ""} ${v.begruendung ?? ""}`, /800/, "der Grund an der Karte nennt den Betrag nicht");
-  assert.match(v.hinweis, /die Begründung steht unter „Notizen“, für wer „Schadenswert“ sieht/);
+  assert.match(v.hinweis, /die Begründung steht unter „Notizen“ \(sichtbar für alle, die „Schadenswert“ sehen\)/);
   assert.ok(gemeldet.some((e) => e.was === "abgelehnt" && e.angaben?.begruendung === "zu teuer, 800 Euro" && e.angaben?.flow === "freigabe_zustimmung"), "die Begründung geht mit der Stufe an den Mitschreiber, der sie als gefilterte Notiz ablegt");
 });
 
@@ -1969,6 +1969,24 @@ test("K52: aus der Klärung nach einem Nein geht es nach „Abgelehnt“, nur mi
   assert.equal(vorgang.begruendung, "Kunde nimmt keine kleinere Gutschrift.");
   assert.equal(ablage.zeilen.get(1).ausgaenge.pruefung, "ablehnung");
   assert.ok(gemeldet.includes("abgelehnt"));
+});
+
+test("K52: die zweite Anfrage nach einem Nein nennt den Wert, der jetzt zählt, und die erste nicht", async () => {
+  const { ablage, stand, anschluss } = zweiStufen();
+  const setze = (id, was) => (ablage.zeilen.set(id, { ...ablage.zeilen.get(id), ...was }), ablage.zeilen.get(id));
+  ablage.zurueckInArbeit = async (id, { hinweis, flow = null }) => setze(id, { status: "in arbeit", lauf: null, flow, hinweis });
+  ablage.entscheiderMerken = async (id, flow, wer) => setze(id, { entschieden_je: { ...ablage.zeilen.get(id).entschieden_je, [flow]: wer } });
+  const geraet = anschluss("freigabe");
+  const titel = [];
+  const starten = geraet.flowStarten;
+  geraet.flowStarten = async (args, mehr) => (titel.push(mehr?.titel ?? ""), starten(args, mehr));
+  const kern = vorgaenge({ ablage, geraet, flow: "freigabe", name: "Probe", weiter: ({ nach }) => (nach === null ? "freigabe" : null), beiNein: { freigabe: "klaeren" }, nachNeinFelder: () => ["Anteil am Schaden"] });
+  await kern.anlegen({ titel: "Palette", text: "", von: "anna" });
+  await kern.einreichen(1);
+  stand.set("1", "abgelehnt");
+  await kern.auflisten();
+  await kern.einreichen(1);
+  assert.deepEqual(titel, ["Vorgang 1 von anna", "Vorgang 1 von anna, nach dem Nein: jetzt zählt „Anteil am Schaden“"]);
 });
 
 test("K52: am Board führt die Klärung nach „Abgelehnt“ für den, der sie führt oder eine Stufe entscheidet", async () => {

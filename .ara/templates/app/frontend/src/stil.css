@@ -138,6 +138,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Bricht das Etikett um, bleibt es ein Feld mit runden Ecken. */
+.ara-board__etikett {
+  border-radius: 9px;
+}
+
 @media (max-width: 899px) {
   .ara-board__karte {
     flex-wrap: wrap;

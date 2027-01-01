@@ -695,7 +695,7 @@ function createApp(name) {
   });
   for (const state of ["offen", "aktiv", "erledigt"]) ensureDir(join(dir, "plans", state));
   // Was das Blatt ausdrücklich ausschließt, steht in der README unter „Was sie nicht kann“, nicht die Zeile der Vorlage.
-  const ausgeschlossen = sheet ? sheet.sheet.text("excluded").replace(/\s+/g, " ").trim() : "";
+  const ausgeschlossen = sheet ? sheet.sheet.text("excluded").replace(/^\s*[-*]\s+/gm, "").replace(/\s+/g, " ").trim() : "";
   if (ausgeschlossen) {
     const readmeFile = join(dir, "README.md");
     const readme = readFileSync(readmeFile, "utf8");
@@ -1616,7 +1616,7 @@ function readmeSichtSchreiben(app) {
   zeilen.push("- **Begründung**: was jemand zu seiner Entscheidung schreibt, steht danach am Vorgang unter „Notizen“; dort liest es, wer als Nächstes entscheidet.");
   // K37: die App schützt Begründung, Notiz und Anhang selbst, statt nur zu warnen (Fremdtests 11, 12 und 14 nach K36, Runde 4).
   if (regeln.length) {
-    zeilen.push("  Eine Begründung, eine Notiz oder ein Anhang, der sich auf ein eingeschränktes Feld bezieht, ist nur für, wer das Feld sieht, und für den, der ihn schrieb: das Backend lässt ihn für alle anderen weg. Dazu bezieht er sich, wenn er das Feld beim Namen oder seinen Betrag nennt, wenn er in einer Stufe entsteht, die über das Feld entscheidet, und von Geld spricht, oder wenn man ihn ausdrücklich so anlegt. Am Eintrag steht dann „nur für, wer … sieht“, und der Grund an der Karte verweist auf die Notiz, statt die Begründung zu nennen. Ein PDF ohne Art, das jemand anhängt, der die Beträge sieht, gilt als eines mit Beträgen; die App fragt dabei, ob es für alle ist.");
+    zeilen.push("  Eine Begründung, eine Notiz oder ein Anhang, der sich auf ein eingeschränktes Feld bezieht, ist nur für alle, die das Feld sehen, und für den, der ihn schrieb: das Backend lässt ihn für alle anderen weg. Dazu bezieht er sich, wenn er das Feld beim Namen oder seinen Betrag nennt, wenn er in einer Stufe entsteht, die über das Feld entscheidet, und von Geld spricht, oder wenn man ihn ausdrücklich so anlegt. Am Eintrag steht dann „nur für alle, die … sehen“, und der Grund an der Karte verweist auf die Notiz, statt die Begründung zu nennen. Ein PDF ohne Art, das jemand anhängt, der die Beträge sieht, gilt als eines mit Beträgen; die App fragt dabei, ob es für alle ist.");
     zeilen.push("- **Klärung nach einem Nein**: ein eingeschränktes Feld trägt dort nur ein, wer es sieht und ändern darf. Gibt es einen Wert nach dem Nein, ändert sich nur er, und neu eingereicht kommt die Stufe wieder, sobald er über ihrer Schwelle liegt; sonst ändert sich kein Betrag, über den entschieden wurde, und die Stufe entscheidet auf demselben Weg noch einmal. Was erst nach der Freigabe eingetragen wird, geht in der Klärung nicht und danach nicht über den entschiedenen Betrag. Wer an einem Vorgang eine Stufe entschieden hat, entscheidet keine andere (vier Augen).");
   }
   const abschnitt = `## Wer was sieht\n\n${zeilen.join("\n")}\n`;
