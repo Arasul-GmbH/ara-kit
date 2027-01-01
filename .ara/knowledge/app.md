@@ -157,7 +157,8 @@ Speak plainly (`AGENTS.md`, "Plain language"): a technical word gets one sentenc
    receipt goes there, with names and amounts. Is that allowed?" Options: *No, a human fills in the
    fields there (default)*; *Yes, for this app*. The answer goes into the plan under `AI over a
    provider`; `--plan-aktiv` writes it into the app, and without a yes the deployment onto a device with a
-   provider stops.
+   provider stops. `kein KI-Schritt` holds there only if no flow and no route needs AI, otherwise `--deploy`
+   names the place. Say with it: the provider writes the closing sentence of a pure approval too.
 
 **"Enough" does not drop the three questions above.** What stays open becomes the safe default and is said aloud:
 administrator and employees, nothing goes out, not to an AI provider either, the suggestion of the flow's header.

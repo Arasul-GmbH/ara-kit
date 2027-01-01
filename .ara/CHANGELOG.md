@@ -13,6 +13,14 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.117.0 (2027-01-01)
+
+Contract: up to 17
+
+- **Plan and flows say the same about AI.** If the plan says "no AI step" and a flow or a route needs AI after all, `--deploy` stops on a device with a provider and names the place. With "ja" in the plan it runs through. On devices with their own AI and without AI nothing changes.
+- **The kit says beforehand what goes out even without an AI step.** Over a provider, that provider writes the closing sentence of every flow, a pure approval too, from its details and results, such as who decided. `--check` and `--deploy` name the flows before anything is deployed. Whoever does not want that answers "nein" in the plan.
+- **`--install docker` only sets Docker Compose back where it is needed.** Arasul from 0.12.1 on also runs with Compose 5. The kit reads in the fetched artifact whether it needs the older one, and otherwise leaves Compose as Docker delivers it.
+
 ## 0.116.0 (2027-01-01)
 
 Contract: up to 17

@@ -163,6 +163,8 @@ bekommt beim ersten Mal einen Satz.
    Beleg dorthin, mit Namen und Beträgen. Darf das sein?“ Optionen: *Nein, dann füllt dort ein Mensch die
    Felder aus (Vorgabe)*; *Ja, bei dieser App*. Die Antwort kommt in den Plan unter `KI über einen Anbieter`;
    `--plan-aktiv` schreibt sie in die App, und ohne ein Ja hält das Einspielen an einem Gerät mit Anbieter an.
+   `kein KI-Schritt` trägt dort nur, wenn kein Flow und keine Route eine KI braucht, sonst nennt `--deploy`
+   die Stelle. Sag dazu: den Schlusssatz eines Flows schreibt der Anbieter auch bei einer reinen Freigabe.
 
 **„Genug" lässt die drei Fragen oben nicht fallen.** Was offen bleibt, wird zur sicheren Vorgabe und laut
 gesagt: Admin und Mitarbeiter, nichts geht hinaus, auch nicht an einen KI-Anbieter, der Vorschlag aus dem Kopf des Flows.

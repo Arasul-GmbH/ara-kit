@@ -129,7 +129,7 @@ import { ROOT, adminSession, ensureDir, fail, helpOnly, now, parseArgs, readDevi
 import { stopInCloud } from "./lib/cloud.mjs";
 import { localized, t } from "./lib/i18n.mjs";
 import { call, reason } from "./lib/arasul.mjs";
-import { kiAnwenden, kiFindings, kiHints, kiSection, kiStellen } from "./lib/ki.mjs";
+import { kiAnwenden, kiFindings, kiHints, kiSection, kiStellen, schlusssatzHinaus } from "./lib/ki.mjs";
 import { einmalWiederholen, liveKonflikt, netzSatz } from "./lib/fassung.mjs";
 import { connect, withContract } from "./lib/link.mjs";
 import { suggestSymbol, suggestSymbols, symbolFindings, symbolFits } from "./lib/symbole.mjs";
@@ -3695,7 +3695,10 @@ if (arg.deploy !== undefined) {
     console.log(reportManifest(relative(ROOT, dir) || dir, result, delivery));
     fail(t("\nNothing deployed. First the manifest, then the device.", "\nNichts eingespielt. Erst das Manifest, dann das Gerät."));
   }
-  const kurzHinweise = kurz ? await shortHints(dir, manifest, result) : [];
+  // Was auch ohne KI-Schritt an einen Anbieter geht, steht vor dem Paket da und nicht erst im Bericht danach.
+  const hinaus = schlusssatzHinaus(contract, dir);
+  const kurzHinweise = kurz ? (await shortHints(dir, manifest, result)).filter((satz) => satz !== hinaus) : [];
+  if (kurz && hinaus) console.log(hinaus);
   if (!kurz) {
     console.log(umlautSection(dir, manifest).join("\n"));
     const hints = await packageHints(dir, manifest);

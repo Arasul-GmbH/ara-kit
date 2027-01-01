@@ -9,7 +9,9 @@
  *   "ja"               Inhalte dürfen an den Anbieter gehen
  *   "nein"             sie bleiben im Haus: bei einem Anbieter liest und fragt
  *                      kein Modell, und kein Flow startet
- *   "kein KI-Schritt"  die App gibt keinem Modell Inhalte
+ *   "kein KI-Schritt"  kein Schritt braucht ein Modell. Rechnet das Gerät über einen
+ *                      Anbieter, schreibt der trotzdem den Schlusssatz jedes Flows,
+ *                      aus dessen Angaben und den Ausgaben der Schritte
  *   null               es hat noch niemand geantwortet
  *
  * Bei allem außer "ja" gibt die App einem Anbieter kein Dokument und keine

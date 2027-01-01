@@ -118,7 +118,9 @@ why, and that the administrator may switch it on the device. No model name from 
 Always filled. A device without its own AI can compute over a provider: what the app gives a model
 then goes to them. May it? The first line reads "- Answer: ja", "- Answer: nein" or
 "- Answer: kein KI-Schritt" (yes, no, no AI step). Below it: what would go out, personal data named,
-and who decided. With "nein" a human fills in the fields there.
+and who decided. With "nein" a human fills in the fields there. "kein KI-Schritt" holds if every flow
+only calls tools, such as an approval; the provider still writes the closing sentence then, from the
+flow's details and results.
 
 ## Where a flow is needed
 

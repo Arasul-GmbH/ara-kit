@@ -118,7 +118,9 @@ Vorschlag, der Grund, und dass der Admin es am Gerät umstellen darf. Kein Model
 Immer ausgefüllt. Ein Gerät ohne eigene KI kann über einen Anbieter rechnen: was die App einem Modell
 gibt, geht dann an ihn. Darf das sein? Die erste Zeile heißt „- Antwort: ja“, „- Antwort: nein“ oder
 „- Antwort: kein KI-Schritt“. Darunter: was hinausginge, Personenbezogenes benannt, und wer es
-entschieden hat. Bei „nein“ füllt dort ein Mensch die Felder aus.
+entschieden hat. Bei „nein“ füllt dort ein Mensch die Felder aus. „Kein KI-Schritt“ gilt, wenn jeder Flow
+nur Werkzeuge ruft, etwa eine Freigabe; auch dann schreibt der Anbieter den Schlusssatz, aus den
+Angaben und Ergebnissen des Flows.
 
 ## Wo ein Flow gebraucht wird
 
