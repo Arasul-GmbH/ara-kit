@@ -23,7 +23,9 @@ Contract: up to 17
 - **An urgent case follows the field of the form.** "Bei einem Auto, das nicht mehr fährt" is asked at the yes/no field or the choice for it, also when the field asks the other way round. A text that happens to read the same no longer makes a case urgent. If no field fits, `--build` and `--check` say so.
 - **A condition waits for its value.** A stage "over 500 euros" no longer falls away because the amount is still missing, and after a no it reads the amount entered after the no. This is also checked for conditions written by hand.
 - **If two amounts fit, you name the field:** `app.mjs --app <app> --formular --bedingung <flow>=<field>`. The kit then writes condition, waiting and test itself.
-- **What was approved stays as it was approved.** In the clarification after the no of a later stage, title, text, choice, positions and the fields of the stage before are locked; only the value after the no changes. While the first stage decides, no correction makes a later stage fall away.
+- **What was approved stays as it was approved.** In the clarification after the no of a later stage, title, text, choice, positions, attachments and the fields of the stage before are locked; only the value after the no changes. While the first stage decides, no correction makes a later stage fall away.
+- **Two people opening the list at the same moment no longer skip a stage.** Each case changes its state one step at a time; before, it could count as approved while the next stage was only just being requested. A double click submits once.
+- **A case no longer hangs between two stages.** If the device was briefly unreachable, the app requests the stage again by itself, at most once a minute.
 - **Handover record:** it now has a line for remote maintenance and one for firewall and updates, and the partner signs in their own name. The Leistungsbeschreibung names the same protective measure in section 8.
 - **Apps that already exist run on unchanged.** They get the new rules with the new scaffold; `--check` names what is missing.
 
