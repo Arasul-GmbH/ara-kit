@@ -3,7 +3,7 @@
 > bearbeiten**, jede Änderung wird beim nächsten Spiegeln
 > überschrieben. Wer etwas geändert haben will, sagt es Arasul.
 >
-> Quelle: `templates/legal/nachweise/datenverarbeitung.md` · Stand: 2026-08-26
+> Quelle: `templates/legal/nachweise/datenverarbeitung.md` · Stand: 2027-01-01
 
 # Nachweis: was das Gerät verarbeitet und was es nach außen gibt
 
@@ -19,25 +19,34 @@
 > **Dieses Blatt ist ein Gerüst.** Ein ausgefülltes Blatt ohne Messung ist
 > schlimmer als keines, weil ihm geglaubt wird.
 >
-> Stand des Gerüsts: 2026-08-25
+> Stand des Gerüsts: 2027-01-01, gegen Arasul 0.16.0
 
 ## 1 Was auf dem Gerät verarbeitet wird
 
 | Datenart | Wo verarbeitet | Wo gespeichert |
 | --- | --- | --- |
-| Hochgeladene Dokumente und ihre Inhalte | ausschließlich auf dem Gerät | auf dem Gerät, in den Datenordnern der Anlage |
-| Fragen, Antworten, Gesprächsverläufe | ausschließlich auf dem Gerät | auf dem Gerät |
+| Inhalte der Apps, jede mit eigener Datenbank | auf dem Gerät | auf dem Gerät |
+| Dateien im Firmenordner | auf dem Gerät und auf den Rechnern, die abgleichen | auf dem Gerät und auf diesen Rechnern |
+| Abläufe mit Eingaben, Ausgaben und Freigaben | auf dem Gerät, KI-Schritte siehe unten | auf dem Gerät |
 | Benutzerkonten und Anmeldedaten | ausschließlich auf dem Gerät | auf dem Gerät |
 | Protokolle des Betriebs | ausschließlich auf dem Gerät | auf dem Gerät |
+| Sicherungen, verschlüsselt | auf dem Gerät | auf dem Gerät, dazu am Datenträger, an der Freigabe im Netz oder am Speicher, den der Betreiber einträgt |
 
-Das Sprachmodell läuft auf der Hardware des Betreibers. Für eine Antwort verlässt
-kein Inhalt das Gerät.
+Steht das Gerät bei einem Vermieter, liegen die Daten in dessen Rechenzentrum. Mit
+ihm schließt der Betreiber eine eigene Vereinbarung zur Auftragsverarbeitung.
+
+**Womit das Gerät rechnet: `{eigene Modelle | KI-Anbieter mit Namen | keine KI}`.**
+Mit eigenen Modellen verlässt für eine Antwort kein Inhalt das Gerät. Mit einem
+KI-Anbieter geht an ihn, was eine App oder ein Ablauf dem Modell gibt. Ein Ablauf
+ohne KI-Schritt, etwa eine reine Freigabe, schickt ihm nichts.
 
 ## 2 Was ausdrücklich nicht eingerichtet ist
 
 | Funktion | Zustand bei Auslieferung |
 | --- | --- |
-| Anbindung externer Modelle oder Dienste | **nicht eingerichtet.** Optional, und wer sie einrichtet, ist dafür allein verantwortlich, siehe Ziffer 5 des Vertrages |
+| KI-Anbieter | **nicht eingerichtet.** Optional, und wer ihn einrichtet, ist dafür verantwortlich |
+| Sicherung an einen Speicher außer Haus | **nicht eingerichtet.** Optional, geht nur verschlüsselt hinaus |
+| Verbindungen einer App nach außen | nur zu Adressen, die in ihrer Beschreibung stehen |
 | Übermittlung von Nutzungsdaten an Arasul | findet nicht statt |
 | Fernwartungszugang | nur wenn im Übergabeprotokoll ausdrücklich vereinbart |
 
@@ -61,9 +70,10 @@ kein Inhalt das Gerät.
 ./scripts/test/ausgang-lauscher.sh stand
 ```
 
-Gemessen wird **im Betrieb, nicht im Leerlauf**: parallel läuft die Kernkette
-(Dokument hochladen, Frage stellen, Antwort mit Quelle), und währenddessen wird
-alle zwei Sekunden nachgesehen, wohin die Dienste verbunden sind.
+Gemessen wird **im Betrieb, nicht im Leerlauf**: parallel arbeitet jemand mit
+einer App, und ein Ablauf läuft durch. Währenddessen wird alle zwei Sekunden
+nachgesehen, wohin die Dienste verbunden sind. Ein eingetragener KI-Anbieter oder
+Speicher erscheint dabei und gehört in die Tabelle.
 
 Als **innen** gelten die privaten Netzbereiche 10/8, 172.16/12, 192.168/16,
 127/8, 169.254/16 sowie der Bereich 100.64/10 des Vermittlungsnetzes. Alles
@@ -104,8 +114,10 @@ Unterauftragsverarbeiter. Welcher Weg gewählt wurde, steht im Übergabeprotokol
 ## 6 Löschen und Herausgeben
 
 Die Daten liegen auf dem Gerät des Kunden. Er kann sie jederzeit herausgeben und
-löschen, ohne Arasul zu beteiligen. Ein Werksreset setzt das Gerät zurück; das
-Verfahren und seine Abnahme sind Teil der technischen Dokumentation.
+löschen, ohne Arasul zu beteiligen. Vollständig löscht das Skript zum Werksreset
+auf dem Gerät. Das Zurücksetzen in der Oberfläche lässt Firmenordner und
+Sicherungen stehen. Kopien auf Datenträgern und am Speicher außer Haus löscht der
+Betreiber dort.
 
 ## Quellen
 
@@ -113,7 +125,7 @@ Verfahren und seine Abnahme sind Teil der technischen Dokumentation.
 | --- | --- | --- |
 | Netzbereiche, Messverfahren, Grenzen der Messung | Abnahme der Souveränität im Produkt, Kopfkommentar des Prüfskripts | 2026-08-25 |
 | Unterauftragsverarbeiter und Rechtsgrundlage | Vereinbarung zur Auftragsverarbeitung, Ziffer 7 | fortlaufend |
-| Externe Modelle nicht eingerichtet | Kaufvertrag, Ziffer 10 Absatz 5 | fortlaufend |
+| Datenarten, KI-Anbieter, Sicherung, Werksreset | Quelltext und Anleitung von Arasul 0.16.0 | 2027-01-01 |
 | Angaben zu Tailscale Inc. | `tailscale.com/legal/dpa` | 2026-08-24 |
 
 **Vor dem Vorzeigen:** Abschnitt 3 muss gemessen sein, und das Abrufdatum der

@@ -3,18 +3,24 @@
 > bearbeiten**, jede Änderung wird beim nächsten Spiegeln
 > überschrieben. Wer etwas geändert haben will, sagt es Arasul.
 >
-> Quelle: `templates/uebergabeprotokoll.md` · Stand: 2026-08-25
+> Quelle: `templates/uebergabeprotokoll.md` · Stand: 2027-01-01
 
 # Übergabeprotokoll
 
-> Vorlage für die Abnahme nach einer Geräteauslieferung.
+> Vorlage für die Abnahme nach der Einrichtung, am Gerät im Haus oder am gemieteten
+> Server.
 > **Jede Zeile braucht einen Nachweis, nicht eine Behauptung. Ein Eintrag ohne
 > Nachweis ist wertlos.**
+>
+> **Fassung 4 vom 01.01.2027.** Die Funktionsnachweise folgen Abschnitt 3 der
+> Leistungsbeschreibung gegen Arasul 0.16.0: ohne Dokumentensuche, KI nur, wenn
+> eingerichtet. Neu bei den Schutzmaßnahmen: Kit-Schlüssel, Sicherung,
+> Wiederherstellungscode, Weitergabe.
 >
 > **Fassung 3 vom 24.08.2026.** Neu: die übergebenen Anlagen stehen als eigene
 > Positionen, der Entwicklungsstand wird bestätigt, und die Schutzmaßnahmen nach
 > Abschnitt 8 der Leistungsbeschreibung bekommen eine eigene Tabelle. Ohne diese
-> Bestätigung ist Ziffer 10 Absatz 3 der Verträge nicht erfüllt.
+> Bestätigung ist Absatz 3 des Vertragsblocks W3 nicht erfüllt.
 >
 > **Fassung 2 vom 22.08.2026.** Vorher sagte der Abnahmeabschnitt "zur Kenntnis
 > genommen". Das ist keine Abnahmeerklärung nach § 640 BGB, und daran hängen
@@ -51,17 +57,20 @@ Jede Zeile wird vor Ort gezeigt und abgezeichnet. Nicht gezeigt heißt nicht erf
 
 | Prüfpunkt | Erfüllt | Nachweis |
 | --- | --- | --- |
-| Gerät erreichbar im Kundennetz | { } | {IP, Screenshot} |
-| Anmeldung mit Administratorkonto | { } | {vorgeführt} |
-| Sprachmodell antwortet auf eine Testfrage | { } | {vorgeführt} |
-| Dokumentensuche findet ein Testdokument | { } | {vorgeführt} |
+| Gerät erreichbar im Kundennetz, im privaten Netz oder unter eigener Adresse | { } | {Adresse, Screenshot} |
+| Anmeldung mit Administratorkonto und zweitem Faktor | { } | {vorgeführt} |
+| Ein Mitarbeiter sieht nur die Apps, die ihm freigegeben sind | { } | {vorgeführt} |
+| Ein Ablauf hält an einer Freigabe an und läuft nach dem Ja weiter | { } | {vorgeführt} |
+| KI antwortet in einer App oder einem Ablauf, nur wenn eingerichtet | { } | {vorgeführt, oder "nicht eingerichtet"} |
+| Firmenordner gleicht ab, nur wenn eingerichtet | { } | {vorgeführt, oder "nicht eingerichtet"} |
 | {Angebundenes System} liefert Daten | { } | {vorgeführt} |
 | {Erster Ablauf} läuft durch | { } | {vorgeführt} |
 | Datensicherung läuft und wurde einmal zurückgespielt | { } | {vorgeführt, Datum} |
+| Eine Kopie liegt außerhalb des Geräts | { } | {Datenträger oder Speicher, Datum} |
 | Updateweg erklärt | { } | {erklärt an} |
 | Verhalten bei Stromausfall erklärt | { } | {erklärt} |
 | Not-Aus für die Fernwartung gezeigt | { } | {vorgeführt} |
-| Werksreset erklärt | { } | {erklärt} |
+| Werksreset erklärt, auch dass die Oberfläche nicht alles löscht | { } | {erklärt} |
 
 **Jede Zeile, die hier abgezeichnet wird, muss in der Anlage
 "Leistungsbeschreibung" Abschnitt 3 auf "abgenommen" stehen, und umgekehrt.** Ein
@@ -90,10 +99,15 @@ Der Betreiber bestätigt, die Schutzmaßnahmen nach Abschnitt 8 der Anlage
 | Sachkundige Person je Vorgang benannt | { } | {Name, Rolle} |
 | Unterweisung durchgeführt | { } | {Datum, Teilnehmer} |
 | Rückfallebene je unterstütztem Vorgang | { } | {benannt} |
-| Eigene Anmeldung je Person, kein geteiltes Passwort | { } | {vorgeführt} |
+| Eigene Anmeldung je Person, kein geteiltes Passwort, zweiter Faktor für Administratoren | { } | {vorgeführt} |
+| Kit-Schlüssel der Einrichtung widerrufen und ersetzt | { } | {vorgeführt} |
+| Sicherungsprotokoll wird wöchentlich geprüft | { } | {Name} |
+| Wiederherstellungscode getrennt vom Gerät verwahrt | { } | {Ort, nicht der Code} |
+| Zutritt geschützt, Vorgehen vor Rückgabe oder Kündigung bekannt | { } | {erklärt an} |
 | Ausgeschlossene Verwendungen im Haus bekannt gemacht | { } | {Datum} |
 
-Ohne diese Bestätigung ist Ziffer 10 Absatz 3 des Vertrages nicht erfüllt, und
+Ohne diese Bestätigung ist die Regelung des Vertrages zu den Schutzmaßnahmen nicht
+erfüllt, und
 der Hinweis auf die Fehlbarkeit von Ausgaben steht allein. Nach OLG Hamm,
 Urteil vom 12.05.2026, 4 UKl 3/25, trägt ein solcher Hinweis allein nicht.
 

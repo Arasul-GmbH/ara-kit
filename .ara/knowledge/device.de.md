@@ -246,8 +246,8 @@ Die Phasen des Laufzettels und was in jeder gilt:
   Netzabsicherung, Fernzugriff nach `.ara/knowledge/remote-access.de.md`. Ändert sich Port
   oder Anmeldename: sofort in `device.md` nachziehen.
 - **5 Nachweis.** Prüfliste in `.ara/knowledge/handover.de.md`. Dienste gesund auch nach
-  Neustart, eine echte Anfrage liefert eine sinnvolle Antwort, ein Testdokument wird
-  wiedergefunden, Fernzugriff von außerhalb des Netzes. Der letzte Punkt wird am
+  Neustart, ein echter Fall mit KI liefert eine sinnvolle Antwort, wo KI eingerichtet ist, ein Ablauf
+  hält an seiner Freigabe an und läuft weiter, Fernzugriff von außerhalb des Netzes. Der letzte Punkt wird am
   häufigsten übersprungen, Mobilfunk reicht zum Prüfen.
 - **6 Abnahme.** `handover.md` aus dem Laufzettel, Kurzanleitung aus
   `.ara/templates/quickstart.md`, Zugänge übergeben, Not-Aus zeigen. `status: live` und

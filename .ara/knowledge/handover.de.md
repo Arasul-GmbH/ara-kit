@@ -25,23 +25,24 @@ Jeder Punkt bekommt eines von drei Ergebnissen: **erfüllt**, **nicht erfüllt**
 
 ### 2. Die Kernfunktion antwortet fachlich
 
-- Eine echte Frage aus dem Arbeitsalltag des Kunden, keine Testphrase.
+- Ein echter Fall aus dem Arbeitsalltag des Kunden, in einer App oder einem Ablauf mit KI-Schritt,
+  keine Testphrase. Einen Chat hat Arasul nicht.
 - Die Antwort muss inhaltlich brauchbar sein. Ein System, das mit einer leeren oder
   offensichtlich unsinnigen Antwort reagiert, hat meist gar kein Modell geladen.
 - Antwortzeit notieren. Der Kunde wird sie mit dem vergleichen, was er aus der Cloud kennt
  , besser, er hört die Zahl vom Partner als dass er sie selbst entdeckt.
 
 **Rechnet das Gerät über einen Anbieter**, gilt dieselbe Probe, und in den Laufzettel kommt, welcher es ist.
-**Ist keine KI eingerichtet**, entfällt dieser Punkt und der nächste, mit dem Grund „ohne KI vereinbart“ statt
-„nicht geprüft“. Geprüft wird dann, dass eine App ihre Felder von Hand annimmt und eine Freigabe bis zum Ende
-entschieden wird; eine ältere Fassung, deren Kontrakt kein `flows_ohne_ki` nennt, braucht dafür KI. Dokumente nach ihrem Inhalt
-durchsuchen geht nur mit KI am Gerät selbst.
+**Ist keine KI eingerichtet**, entfällt dieser Punkt, mit dem Grund „ohne KI vereinbart“ statt
+„nicht geprüft“. Geprüft wird dann, dass eine App ihre Felder von Hand annimmt.
 
-### 3. Dokumente werden gefunden
+### 3. Apps und Freigaben arbeiten
 
-- Ein Testdokument aufnehmen, das dem entspricht, was der Kunde wirklich hat.
-- Danach eine Frage stellen, deren Antwort nur in diesem Dokument steht.
-- Testdokument danach wieder entfernen, wenn es nicht zum Kunden gehört.
+- Mit dem Konto eines Mitarbeiters anmelden: Er sieht nur die Apps, die ihm freigegeben sind.
+- Einen Ablauf starten, der auf eine Freigabe wartet. Er hält an und läuft nach dem Ja weiter. Eine
+  ältere Fassung, deren Kontrakt kein `flows_ohne_ki` nennt, braucht dafür KI.
+- Ist der Firmenordner eingerichtet: eine Datei am Rechner ablegen und am Gerät wiederfinden.
+- Testfälle und Testdateien danach wieder entfernen.
 
 ### 4. Der Fernzugriff funktioniert von außen
 

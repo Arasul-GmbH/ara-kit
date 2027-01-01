@@ -25,23 +25,24 @@ Every point gets one of three results: **met**, **not met**, **not checked**. Th
 
 ### 2. The core function answers in substance
 
-- A real question from the customer's working day, not a test phrase.
+- A real case from the customer's working day, in an app or a flow with an AI step, not a test
+  phrase. Arasul has no chat.
 - The answer has to be usable in content. A system that reacts with an empty or obviously
   nonsensical answer usually has no model loaded at all.
 - Note the response time. The customer will compare it with what they know from the cloud;
   better they hear the number from the partner than discover it themselves.
 
 **If the device computes over a provider**, the same test holds, and the runsheet says which one it is. **If
-no AI is set up**, this point and the next fall away, with the reason "agreed without AI" instead of "not
-checked". What is checked then is that an app takes its fields by hand and that an approval is decided to the end;
-on an older version, which names no `flows_ohne_ki` in its contract, approvals need AI. Searching documents by their content
-works only with AI on the device itself.
+no AI is set up**, this point falls away, with the reason "agreed without AI" instead of "not
+checked". What is checked then is that an app takes its fields by hand.
 
-### 3. Documents are found
+### 3. Apps and approvals work
 
-- Ingest a test document that matches what the customer really has.
-- Then ask a question whose answer stands only in that document.
-- Remove the test document afterwards if it does not belong to the customer.
+- Log in with the account of an employee: they see only the apps released to them.
+- Start a flow that waits for an approval. It stops and goes on after the yes. An older version,
+  which names no `flows_ohne_ki` in its contract, needs AI for that.
+- If the company folder is set up: put a file there on a computer and find it on the device.
+- Remove test cases and test files afterwards.
 
 ### 4. Remote access works from outside
 

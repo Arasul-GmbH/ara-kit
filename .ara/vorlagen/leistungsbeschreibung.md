@@ -127,7 +127,7 @@ Gerät an dieses Ziel gelaufen ist und einmal zurückgeholt wurde. -->
 | Eigene Adresse im Internet | {Stufe} | eigene Domain mit öffentlichem Zertifikat; nur, wenn eingerichtet |
 | Fernwartungszugang | {Stufe} | nur, wenn eingerichtet, siehe Abschnitt 7; für jeden Zugriff gilt die Vereinbarung zur Auftragsverarbeitung nach Ziffer 9 der Endkundenbedingungen |
 | Auskunft und Löschung je Person | {Stufe} | die gespeicherten Angaben zu einem Konto als JSON-Datei; was eine App in ihrer eigenen Datenbank hält, beauskunftet die App |
-| Zurücksetzen des Geräts | {Stufe} | in der Oberfläche bleiben die Dateien im Firmenordner und die Sicherungen stehen; vollständig nur mit dem Skript auf dem Gerät, siehe Abschnitt 8 |
+| Zurücksetzen des Geräts | {Stufe} | in der Oberfläche bleiben die Dateien im Firmenordner und die Sicherungen stehen; vollständig nur mit dem Skript auf dem Gerät, siehe Abschnitt 8; geladene Sprachmodelle bleiben auch dann |
 
 ## 4 Was ausdrücklich nicht Vertragsgegenstand ist
 
@@ -202,14 +202,14 @@ nur in den folgenden Fällen auf:
 | Anlass | Ziel | Wann, und wie es sich vermeiden lässt |
 | --- | --- | --- |
 | Installation und Einspielen einer neuen Fassung | www.arasul.de (Installation), github.com, registry-1.docker.io; baut das Gerät Programmteile selbst, auch die Paketquellen von Debian, Ubuntu, Alpine, npm und PyPI, für die NVIDIA-Laufzeit nvidia.github.io | nur, wenn jemand installiert oder aktualisiert, oder nachts, wenn der Administrator das eingeschaltet hat |
-| Nach einer neuen Fassung sehen | api.github.com | wenn ein Administrator die Oberfläche oder die Verwaltung öffnet, wenn das Ara-Kit danach fragt und nachts, wenn eingeschaltet; kein Schalter, an der Firewall zu sperren |
+| Nach einer neuen Fassung sehen | api.github.com; übermittelt wird die installierte Fassung | wenn ein Administrator die Oberfläche oder die Verwaltung öffnet, wenn das Ara-Kit danach fragt und nachts, wenn eingeschaltet; kein Schalter, an der Firewall zu sperren |
 | Sprachmodell laden | registry.ollama.ai, huggingface.co, hf.co | bei der Installation mit lokaler KI und wenn ein Administrator ein Modell lädt |
 | App einspielen | registry-1.docker.io und die Paketquellen, die ihre Bauanleitung nennt | nur beim Einspielen; der Bau läuft nicht über den Ausgang je App |
 | Laufende App | {Adressen aus der Beschreibung jeder App, oder "keine"} | nur diese Adressen; ohne Eintrag erreicht eine App das Internet nicht |
 | Externer KI-Anbieter | {Anbieter und Adresse, oder "nicht eingerichtet"} | nur, wenn eingetragen; dorthin geht, was eine App oder ein Ablauf dem Modell gibt |
 | Sicherung außer Haus | {Speicher des Betreibers, oder "nicht eingerichtet"} | nur, wenn eingetragen; verschlüsselt, bevor sie das Gerät verlässt |
 | Zertifikat für die eigene Domain | acme-v02.api.letsencrypt.org | nur mit eigener Domain; ihr Name steht danach in öffentlichen Verzeichnissen |
-| Fernwartung | {Vermittlungsnetz, direkt im Netz des Kunden, oder "nicht eingerichtet"} | nur, wenn eingerichtet; der Betreiber schaltet sie in der Verwaltung ab |
+| Fernwartung | {Vermittlungsnetz, direkt im Netz des Kunden, oder "nicht eingerichtet"} | nur, wenn eingerichtet; der Betreiber schaltet sie in der Verwaltung ab. Das Programm für das Vermittlungsnetz kommt bei der Einrichtung von tailscale.com |
 | Terminal im Browser | jede Adresse, die die angemeldete Person aufruft, etwa ihr Coding-Agent | nur, wenn eingerichtet |
 | Warnungen und Lebenszeichen an eine fremde Adresse | {Adresse, oder "nicht eingerichtet"} | im Auslieferungszustand aus; die Oberfläche hat dafür kein Feld |
 | {weitere, aus der Geräteprüfung} | {Ziel} | {wann, und wie abschaltbar} |
@@ -259,7 +259,8 @@ Das Urteil ist nicht rechtskräftig, Revision zum BGH zugelassen. -->
       prüfen, Fehlschläge unverzüglich melden, mindestens einmal eine
       Wiederherstellung erproben
 - [ ] **Wiederherstellungscode** der Sicherung getrennt vom Gerät verwahrt. Ohne
-      ihn lässt sich keine Sicherung öffnen, auch nicht durch Arasul
+      ihn lässt sich die Sicherung auf keinem anderen Gerät öffnen, auch nicht
+      durch Arasul
 - [ ] **Zutritt und Weitergabe**: Das Gerät steht geschützt. Vor Reparatur,
       Rückgabe, Weitergabe oder Kündigung eines gemieteten Servers wird es mit dem
       Skript zum Werksreset vollständig zurückgesetzt oder der Datenträger
@@ -296,9 +297,22 @@ VOR DEM VERSENDEN ABARBEITEN:
       leer. "abgenommen" nur, wenn es im Übergabeprotokoll auch abgezeichnet
       wird. Eine Zeile, die hier "abgenommen" trägt und dort nicht vorgeführt
       wird, ist ein Widerspruch zu deinen Lasten
-- [ ] Übergabeprotokoll passend gemacht: Abschnitt 3 hat mehr Zeilen als die
-      Funktionsnachweise dort. Für jede abgenommene Zeile steht dort eine; die
-      Zeile "Dokumentensuche" streichst du in deiner Kopie, die Software hat keine
+- [ ] Übergabeprotokoll passend gemacht: Für jede abgenommene Zeile steht dort
+      ein Funktionsnachweis, der sie vorführt. "Erklärt" ist nicht vorgeführt.
+      Diese Bereiche haben dort keinen. Trägt einer davon "abgenommen", ergänzt du
+      in deiner Kopie eine Zeile für ihn:
+      * Apps einspielen, testen und live schalten
+      * Rückmeldungen zu Apps
+      * Text aus Dokumenten und Bildern lesen
+      * Schnittstelle mit Schlüsseln
+      * Terminal im Browser
+      * Aktualisierung der Software
+      * Überwachung und Selbstheilung
+      * Auskunft und Löschung je Person
+      * Zurücksetzen des Geräts
+- [ ] Übergabeprotokoll, Fernwartung: Der Nachweis Datenverarbeitung, Abschnitt 2
+      und 5, verweist für den gewählten Weg dorthin. Trag in deiner Kopie ein, ob
+      sie direkt, über das Vermittlungsnetz oder gar nicht eingerichtet ist
 - [ ] Abschnitt 5: womit das Gerät rechnet, Modellkennung und Fassung vom Gerät
       gelesen
 - [ ] Abschnitt 6: installierte Erweiterungen aufgeführt, oder ausdrücklich
