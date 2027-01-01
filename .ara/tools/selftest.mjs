@@ -10373,12 +10373,15 @@ check("Eigene Adresse: Name, Eintrag und jede Absage nennen den nächsten Schrit
     ["urn:ietf:params:acme:error:dns :: NXDOMAIN", "dns"],
     ["urn:ietf:params:acme:error:connection :: Timeout during connect (likely firewall problem)", "connection"],
     ["urn:ietf:params:acme:error:unauthorized :: Cannot negotiate ALPN", "other"],
+    // Wortgleich aus dem Lauf gegen Arasul 0.15.0 vom 01.01.2027, der Aussteller war aus.
+    ["cannot get ACME client get directory at 'https://203.0.113.10:14000/dir': unable to communicate with the API server: error: dial tcp 203.0.113.10:14000: connect: connection refused", "issuer"],
     ["Der Reverse Proxy ist nicht umgestellt: ./arasul logs reverse-proxy", "proxy"],
     ["nichts", "unknown"],
   ]) {
     const warum = ADR.certificateFailure(satz);
     assert(warum.id === id && /danach|warten|dann/i.test(warum.text), `„${satz}“: ${JSON.stringify(warum)}`);
   }
+  assert(ADR.lastWords("\x1b[0;31m[ERROR]\x1b[0m kein Zertifikat\n Container reverse-proxy Recreated\n Container reverse-proxy Started\n\n").join() === "  [ERROR] kein Zertifikat", "die Zeilen von Docker verdecken, was der Server sagt");
   // Ein Befehl am Gerät nimmt nur geprüfte Wörter.
   for (const boese of ["a;b", "$(id)", "a b", "`id`"]) {
     let hielt = false;
@@ -10389,7 +10392,7 @@ check("Eigene Adresse: Name, Eintrag und jede Absage nennen den nächsten Schrit
   for (const wort of [/im Internet/, /Authenticator-App/, /öffentlichen Verzeichnissen/, /Docker ab 28, dieser Server hat 27\.3\.1/, /private Netz die Empfehlung/, /ZURUECK/]) assert(wort.test(hinweis), `vor dem Ja fehlt ${wort}`);
   const angebot = (mehr) => ADR.ownAddressStep({ access: { access: "private" }, reached: true, domain: "", device: "vps", ...mehr }).length;
   assert(angebot({}) === 1 && !angebot({ domain: "declined" }) && !angebot({ reached: false }) && !angebot({ access: null }) && !angebot({ access: { access: "company" } }), "das Angebot kommt zur falschen Zeit");
-  return "Name, zehn Lagen im DNS, sieben Absagen, Hinweise, Angebot";
+  return "Name, zehn Lagen im DNS, acht Absagen, Hinweise, Angebot";
 });
 
 await checkAsync("Eigene Adresse: vom privaten Netz ins Internet und zurück, ohne jemanden auszusperren", async () => {

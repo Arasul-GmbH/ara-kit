@@ -207,7 +207,7 @@ export function judgeEntry(name, found, server, { docker = "", acme = "" } = {})
         wrong.length === right.length
           ? t(`${name} points to ${shown} today, not to this server (${entry.value}).`, `${name} zeigt heute auf ${shown}, nicht auf diesen Server (${entry.value}).`)
           : t(`${name} points to this server and to ${shown} as well. Then it is chance where somebody ends up.`, `${name} zeigt auf diesen Server und außerdem auf ${shown}. Dann ist es Zufall, wo jemand landet.`),
-        t("First clarify what answers there. If it is the company's website or something else in use: take another name, arasul.… for example. If a service sits in front (at Cloudflare the orange cloud), switch it to \"DNS only\" for this name.", "Klär zuerst, was dort antwortet. Ist es die Website der Firma oder etwas anderes, das gebraucht wird: nimm einen anderen Namen, etwa arasul.… Sitzt ein Dienst davor (bei Cloudflare die orange Wolke), stell ihn für diesen Namen auf „Nur DNS“."),
+        t("First clarify what answers there. If it is the company's website or something else in use: take another name that nothing uses yet. If a service sits in front (at Cloudflare the orange cloud), switch it to \"DNS only\" for this name.", "Klär zuerst, was dort antwortet. Ist es die Website der Firma oder etwas anderes, das gebraucht wird: nimm einen anderen Namen, den noch nichts benutzt. Sitzt ein Dienst davor (bei Cloudflare die orange Wolke), stell ihn für diesen Namen auf „Nur DNS“."),
         t("If the entry is old and nobody needs it any more, it has to read:", "Ist der Eintrag alt und braucht ihn niemand mehr, muss er so lauten:"),
         ...entryLines(entry, name),
       ],
@@ -458,7 +458,11 @@ export function certificateFailure(output) {
   if (/acme:error:dns|NXDOMAIN|zeigt noch nirgendwohin/i.test(said)) {
     return { id: "dns", text: t("The name has not got around everywhere yet. Wait an hour, then the same command again.", "Der Name hat sich noch nicht überall herumgesprochen. Eine Stunde warten, dann derselbe Befehl noch einmal.") };
   }
-  if (/acme:error:connection|timeout during connect|connection refused/i.test(said)) {
+  // Der Server kommt nicht zum Aussteller. Das ist die andere Richtung als `acme:error:connection`.
+  if (!/acme:error:/i.test(said) && /get directory|dial tcp|no such host|i\/o timeout/i.test(said)) {
+    return { id: "issuer", text: t("The server does not reach the issuer of the certificate. Mostly the issuer is down or the hoster blocks the way out. Wait an hour, then the same command again; if it stays, ask the hoster whether outgoing calls on port 443 are allowed.", "Der Server erreicht den Aussteller des Zertifikats nicht. Meist ist der gerade gestört, oder der Hoster sperrt den Weg hinaus. Eine Stunde warten, dann derselbe Befehl noch einmal; bleibt es dabei, beim Hoster fragen, ob ausgehende Aufrufe auf Port 443 erlaubt sind.") };
+  }
+  if (/acme:error:connection|timeout during connect/i.test(said)) {
     return { id: "connection", text: firewallLine(t("The issuer does not reach this server.", "Der Aussteller erreicht diesen Server nicht.")) };
   }
   if (/acme:error:(unauthorized|tls|incorrectResponse)/i.test(said)) {
@@ -478,9 +482,12 @@ export function openFailure(output) {
   return certificateFailure(said).id === "proxy" ? certificateFailure(said).text : t("Read the last lines of the server, fix what they name, then the same command again.", "Lies die letzten Zeilen des Servers, beheb, was sie nennen, danach derselbe Befehl noch einmal.");
 }
 
-/** Die letzten Zeilen des Geräts, ohne Farben und ohne leere. */
+/** Was Docker beim Umstellen mitschreibt. Es sagt nichts über den Grund. */
+const DOCKER_NOISE = /^(Container|Network|Volume|Image) \S+ +\w+$|^\[\+\]/;
+
+/** Die letzten Zeilen des Geräts, ohne Farben, ohne leere und ohne die von Docker. */
 export function lastWords(output, count = 4) {
-  return stripAnsi(String(output || "")).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(-count).map((line) => `  ${line.slice(0, 400)}`);
+  return stripAnsi(String(output || "")).split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !DOCKER_NOISE.test(line)).slice(-count).map((line) => `  ${line.slice(0, 400)}`);
 }
 
 // --- Das Angebot in `/device` ---------------------------------------------------------------------
@@ -510,7 +517,7 @@ export function noticeLines(name, { docker = "", back }) {
   return [
     t("What changes, to be read out before the yes:", "Was sich ändert, vor dem Ja vorzulesen:"),
     t(`- The server then stands on the internet: anybody can open the login page at https://${name}/. Nobody gets further without an account. For the beginning the private network stays the recommendation.`, `- Der Server steht dann im Internet: jeder kann unter https://${name}/ die Anmeldeseite öffnen. Weiter kommt ohne Konto niemand. Für den Anfang bleibt das private Netz die Empfehlung.`),
-    t("- Every administrator needs an authenticator app on the phone, also everyone who becomes one later. If the phone is gone and no recovery code is left, it can be switched off on the server itself.", "- Jeder Administrator braucht eine Authenticator-App auf dem Telefon, auch jeder, der später einer wird. Ist das Telefon weg und kein Wiederherstellungscode mehr da, lässt er sich am Server selbst ausschalten."),
+    t("- Every administrator needs an authenticator app on the phone, also everyone who becomes one later. If the phone is gone and no recovery code is left, the second factor can be switched off on the server itself.", "- Jeder Administrator braucht eine Authenticator-App auf dem Telefon, auch jeder, der später einer wird. Ist das Telefon weg und kein Wiederherstellungscode mehr da, lässt sich der zweite Faktor am Server selbst ausschalten."),
     t(`- The name ${name} then stands in public directories of certificates, for good. It should give nothing away that is nobody's business.`, `- Der Name ${name} steht danach in öffentlichen Verzeichnissen für Zertifikate, auf Dauer. Er sollte nichts verraten, was niemanden etwas angeht.`),
     t(`- IPv6 needs Docker 28 or newer, this server has ${docker || "an unknown version"}. Without it Arasul answers over IPv4, that is enough.`, `- IPv6 braucht Docker ab 28, dieser Server hat ${docker || "eine unbekannte Fassung"}. Ohne das antwortet Arasul über IPv4, das genügt.`),
     t("- Whoever has a second factor gets a password of its own for the company folder, in the settings. Computers already connected go on.", "- Wer einen zweiten Faktor hat, bekommt für den Firmenordner ein eigenes Passwort, in den Einstellungen. Schon verbundene Rechner laufen weiter."),

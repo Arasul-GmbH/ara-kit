@@ -176,7 +176,8 @@ if (text(arg.domain)) {
 }
 
 const facts = await probe(wanted || noted);
-if (!facts.dir) {
+// Ohne Docker liefe die Umstellung am Gerät halb: dann lieber gar nicht.
+if (!facts.dir || facts.rights === "no") {
   fail(
     facts.rights === "no"
       ? t(`${ssh.label} may not use Docker, so Arasul cannot be found. The user who runs Arasul belongs into the file as ssh_user.`, `${ssh.label} darf Docker nicht benutzen, darum ist Arasul nicht zu finden. Der Benutzer, unter dem Arasul läuft, gehört als ssh_user in die Akte.`)
