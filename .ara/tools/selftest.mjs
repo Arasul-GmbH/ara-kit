@@ -12792,7 +12792,11 @@ await checkAsync("Eine Rechnung entsteht aus einer Kundenakte, mit Nummer und An
     assert(/Kunde springt ab/.test(read("business/invoices.md")), "der Grund fehlt");
     run = await forkTool([]);
     assert(!/Lücke/.test(run.stdout), `der Kreis meldet eine Luecke: ${run.stdout}`);
-    assert(/Nächste wäre 2026-0004/.test(run.stdout), "nach einer Stornierung wird die Nummer neu vergeben");
+    // Die nächste Nummer gilt dem laufenden Jahr: im Jahr der Belege ist es die vierte, danach beginnt der Kreis neu.
+    const naechste = today().startsWith("2026-") ? "2026-0004" : `${today().slice(0, 4)}-0001`;
+    assert(run.stdout.includes(`Nächste wäre ${naechste}`), `die nächste Nummer ist nicht ${naechste}: ${run.stdout}`);
+    run = await forkTool(["--customer", "luecke", "--new", "--date", "2026-08-30", "--empty"]);
+    assert(/2026-0004/.test(run.stdout), `nach einer Stornierung wird die Nummer neu vergeben: ${run.stdout}`);
 
     // 7. Drucken, und der Anhang muss aus dem fertigen PDF zurueckkommen.
     run = await forkTool(["--pdf", beleg]);

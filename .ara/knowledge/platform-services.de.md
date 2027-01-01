@@ -120,8 +120,6 @@ wird. Eine App, die auf ein Gedächtnis am Gerät baut, baut auf nichts.
 
 **Womit das Gerät rechnet**, sagt der Kontrakt unter `ki.stand`: selbst, über einen Anbieter oder gar nicht.
 Die App fragt es im Betrieb (`geraet.betriebsart()`), weil der Administrator es ändern kann. Ohne KI läuft
-ein Flow bis zum Ende, wenn er nur Werkzeuge ruft, etwa eine Freigabe; sein Ergebnis ist dann die Ausgabe
-der Schritte, ohne Schlusssatz. Ein Flow ohne `schritte`, mit einem Schritt an eine Rolle oder mit einem
-Dokument als Ausgabe braucht KI: sein Vorgang geht zurück in Arbeit, und die App sagt, warum. Nennt
-`ki.stand` kein `flows_ohne_ki`, ist das Gerät älter und bricht ohne KI jeden Flow ab. `--check` nennt die
-Flows beider Arten.
+ein Flow, der nur Werkzeuge ruft, etwa eine Freigabe, bis zum Ende; sein Ergebnis ist die Ausgabe der
+Schritte. Jeder andere (`ki.regeln`) bricht ab, und jeder überhaupt, wenn `ki.stand` kein `flows_ohne_ki`
+nennt; der Vorgang geht zurück in Arbeit. `--check` nennt die Flows.
