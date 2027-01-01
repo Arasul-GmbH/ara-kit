@@ -77,7 +77,7 @@ GPL und der LGPL.
 | Auslesen von Dokumenten | pdfplumber, python-docx, pdf2image, PyYAML, Flask, Flask-CORS, Pillow, pytesseract, Tesseract | MIT, BSD-3-Clause, HPND, Apache-2.0 |
 | Lokale KI und Einbettungen | sentence-transformers, transformers, flashrank, einops, numpy, protobuf, gunicorn | Apache-2.0, MIT, BSD-3-Clause |
 | Messwerte und Selbstheilung | aiohttp, psutil, pynvml, python-dotenv, docker, requests | Apache-2.0, MIT, BSD-3-Clause |
-| Verwaltung | Express und Erweiterungen, pg, axios, zod, winston, jsonwebtoken, bcrypt, multer, helmet, dockerode, docx, pdfkit, js-yaml, tar, dotenv | MIT, Apache-2.0, BSD-2-Clause, BlueOak-1.0.0 |
+| Verwaltung | Express und Erweiterungen, pg, axios, zod, winston, jsonwebtoken, bcrypt, multer, helmet, dockerode, docx, pdfkit, js-yaml, tar, dotenv | MIT, Apache-2.0, BSD-2-Clause, `BlueOak-1.0.0` |
 | Oberfläche | React, React Router, Radix UI, TanStack Query, Tailwind CSS, Recharts, PDF.js, lucide, zustand | MIT, Apache-2.0, ISC |
 
 Quelltext und Lizenztext jeder Komponente stehen in ihrem öffentlichen Verzeichnis.
