@@ -1647,11 +1647,13 @@ function ausprobierenNachziehen(text, { mitAkten, wort, formular, staende, namen
   // Ohne `WARTET_AUF` entscheidet kein Nachtrag, ob eine Stufe kommt: dann kein Satz dazu (Fremdtest 13 nach K36 nannte die
   // Gutschrift, die erst nach der Entscheidung gebucht wird, und die Bedingung las den Schadenswert).
   const spaeter = (formular?.felder ?? []).filter((f) => gewartet.has(f.name) && !danach.has(f.name)).map((f) => `„${f.bezeichnung || f.name}“`);
+  // Ein Feld, das „Neu“ fragt und das leer bleiben darf, steht dort auch (Fremdtest 11 nach K38, Runde 1).
+  const nurDanach = (formular?.felder ?? []).filter((f) => gewartet.has(f.name) && !danach.has(f.name)).every((f) => f.nachher);
   const alt = " Entsteht der Wert erst später, ihn am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird.";
   const neuSatz = spaeter.length
-    ? ` ${spaeter.join(", ")} ${spaeter.length > 1 ? "stehen" : "steht"} nicht in „Neu“: den Fall ohne diese Angabe anlegen und einreichen, dann am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird; erst damit entscheidet sich, ob die Stufe kommt.`
+    ? ` ${spaeter.join(", ")} ${nurDanach ? `${spaeter.length > 1 ? "stehen" : "steht"} nicht in „Neu“` : `${spaeter.length > 1 ? "dürfen" : "darf"} in „Neu“ leer bleiben`}: den Fall ohne diese Angabe anlegen und einreichen, dann am Vorgang unter „Nachtragen“ eintragen, auch schon, während entschieden wird; erst damit entscheidet sich, ob die Stufe kommt.`
     : "";
-  teil = teil.split(alt).join(neuSatz).replace(/ „[^“]+“(?:, „[^“]+“)* (?:steht|stehen) nicht in „Neu“: [^\n]*?ob die Stufe kommt\./g, neuSatz);
+  teil = teil.split(alt).join(neuSatz).replace(/ „[^“]+“(?:, „[^“]+“)* (?:(?:steht|stehen) nicht in „Neu“|(?:darf|dürfen) in „Neu“ leer bleiben): [^\n]*?ob die Stufe kommt\./g, neuSatz);
   if (spaeter.length) teil = teil.replace(/Einen solchen Fall anlegen und sehen/g, "Einen solchen Fall durchspielen und sehen");
   // Stand der Satz nie da (die Vorlage schrieb ihn nur bei einem Feld „nachher“), kommt er an die Zeile der späteren Stufe
   // (Fremdtest 14 nach K36, Runde 3: ohne geschätzten Betrag blieb „Gutschrift“ auf „Angabe fehlt“, und die README schwieg).
