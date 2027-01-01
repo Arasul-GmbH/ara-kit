@@ -11300,6 +11300,8 @@ process.stderr.write("geheimkonto@srv-muster.invalid: Permission denied (publick
     lage.zustimmung = false;
     await ruf("device.mjs", ["--where", "rent"]);
     await a.bis(6, "Server ohne Zustimmung");
+    // Gesendet wird nebenher: der Server hat die Anfrage, bevor das Kit seine Antwort in den Zustand schreibt.
+    for (let i = 0; i < 100 && a.zustand().off?.by !== "server"; i++) await new Promise((weiter) => setTimeout(weiter, 50));
     assert(a.zustand().off?.by === "server", "das Kit schaltet nach keine_zustimmung nicht ab");
     await ruf("device.mjs", ["--where", "rent"]);
     await a.keine(6, "nach keine_zustimmung");
