@@ -13,6 +13,16 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.123.0 (2027-01-01)
+
+Contract: up to 17
+
+- **Übergabeprotokoll and Nachweise describe the Arasul of today.** The record demonstrates what exists: second factor, apps per person, an approval in a flow, a copy of the backup outside the device. It no longer checks a document search. The Nachweis Datenverarbeitung names what the device computes with and what goes to an AI provider.
+- **Record and Leistungsbeschreibung fit together.** All ten protective measures get confirmed in the record. Nine functional areas have no line there, the checklist at the end of the Leistungsbeschreibung names them: if you want to promise one of them as "abgenommen", you add the line in your copy.
+- **The Leistungsbeschreibung is more precise in four places.** Without the recovery code the backup opens on no other device, loaded language models stay even after the factory reset, the look for a new version sends the installed one along, and the program for the relay network comes from tailscale.com.
+- **The handover checklist no longer demands a search in documents**, but an app only the right employee sees and a flow that stops at its approval.
+- **If a record for an upcoming handover already lies with you**, create it anew from the template. Signed ones stay as they are.
+
 ## 0.122.0 (2027-01-01)
 
 Contract: up to 17

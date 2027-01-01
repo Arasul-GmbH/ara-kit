@@ -4828,6 +4828,111 @@ check("Die Leistungsbeschreibung nennt nur, was es gibt, und verweist richtig", 
   return `${abschnitte.length} Abschnitte, Verweise treffen`;
 });
 
+check("Leistungsbeschreibung und Übergabeprotokoll gehören zusammen", () => {
+  if (!PARTNER_MATERIAL) return OHNE_PARTNERWARE;
+  // Beide werden unterschrieben. Ein Bereich, der hier zugesagt und dort nicht
+  // vorgeführt wird, ist ein Widerspruch zulasten dessen, der ausliefert. Das
+  // Protokoll kommt gespiegelt von Arasul, die Leistungsbeschreibung gehört dem
+  // Kit: ändert sich eine Seite, sagt diese Prüfung, was auf der anderen fehlt.
+  const lies = (...teile) => readFileSync(join(ROOT, ".ara", ...teile), "utf8");
+  const ohneKommentar = (text) => text.replace(/<!--[\s\S]*?-->/g, "");
+  const ohneHinweis = (text) => ohneKommentar(text).replace(/^>.*$/gm, "");
+  const abschnitt = (text, kopf) => {
+    const teil = text.split(new RegExp(`^## ${kopf}.*$`, "m"))[1];
+    assert(teil, `der Abschnitt "${kopf}" fehlt`);
+    return teil.split(/^## /m)[0];
+  };
+  const zeilen = (text, kopf) => {
+    const alle = text.split("\n").filter((z) => z.startsWith("|")).map((z) => z.split("|").slice(1, -1).map((s) => s.trim()));
+    const ab = alle.findIndex((z) => z[0] === kopf);
+    assert(ab >= 0, `keine Tabelle mit dem Kopf "${kopf}"`);
+    for (const z of alle.slice(ab)) assert(z.length === 3, `eine Zeile hat nicht drei Spalten: ${z[0]}`);
+    return alle.slice(ab + 2).map((z) => z[0]);
+  };
+  const gleich = (ist, soll, wo) => {
+    const fehlt = soll.filter((x) => !ist.includes(x));
+    const neu = ist.filter((x) => !soll.includes(x));
+    assert(!fehlt.length && !neu.length && ist.length === soll.length, `${wo}: fehlt ${JSON.stringify(fehlt)}, neu ${JSON.stringify(neu)}`);
+  };
+
+  const roh = lies("vorlagen", "leistungsbeschreibung.md");
+  const papier = ohneKommentar(roh);
+  const protokoll = ohneHinweis(lies("vorlagen", "uebergabeprotokoll.md"));
+
+  // Abschnitt 3: welcher Funktionsnachweis welchen Bereich vorführt. Eine leere
+  // Liste heißt: wird erklärt, belegt also kein "abgenommen".
+  const VORFUEHRUNG = {
+    "Gerät erreichbar im Kundennetz, im privaten Netz oder unter eigener Adresse": ["Eigene Adresse im Internet"],
+    "Anmeldung mit Administratorkonto und zweitem Faktor": ["Anmeldung, Nutzer und Rollen", "Zweiter Faktor bei der Anmeldung"],
+    "Ein Mitarbeiter sieht nur die Apps, die ihm freigegeben sind": ["Freigabe der Apps je Person"],
+    "Ein Ablauf hält an einer Freigabe an und läuft nach dem Ja weiter": ["Freigaben durch einen Menschen"],
+    "KI antwortet in einer App oder einem Ablauf, nur wenn eingerichtet": ["Lokale Sprachmodelle laden, wechseln und entfernen", "Externer KI-Anbieter"],
+    "Firmenordner gleicht ab, nur wenn eingerichtet": ["Firmenordner"],
+    "{Angebundenes System} liefert Daten": ["Ausgang ins Internet je App"],
+    "{Erster Ablauf} läuft durch": ["Abläufe und Automatisierung"],
+    "Datensicherung läuft und wurde einmal zurückgespielt": ["Datensicherung und Wiederherstellung"],
+    "Eine Kopie liegt außerhalb des Geräts": ["Sicherung außer Haus"],
+    "Updateweg erklärt": [],
+    "Verhalten bei Stromausfall erklärt": [],
+    "Not-Aus für die Fernwartung gezeigt": ["Fernwartungszugang"],
+    "Werksreset erklärt, auch dass die Oberfläche nicht alles löscht": [],
+  };
+  const bereiche = zeilen(abschnitt(papier, "3 "), "Funktionsbereich");
+  gleich(zeilen(abschnitt(protokoll, "Funktionsnachweise"), "Prüfpunkt"), Object.keys(VORFUEHRUNG), "Funktionsnachweise");
+  // Was das Protokoll nicht vorführt, nennt die Prüfliste der Leistungsbeschreibung.
+  const ohneZeile = [...roh.matchAll(/^ {6}\* (.+)$/gm)].map((m) => m[1]);
+  gleich(bereiche, [...new Set(Object.values(VORFUEHRUNG).flat()), ...ohneZeile], "Abschnitt 3 gegen Protokoll und Prüfliste");
+
+  // Abschnitt 8: jede Maßnahme wird im Protokoll bestätigt, und keine andere.
+  const MASSNAHMEN = {
+    "Vier-Augen-Prinzip": "Vier-Augen-Prinzip für wirkungsvolle Ausgaben",
+    "Benannte sachkundige Person": "Sachkundige Person je Vorgang benannt",
+    "Nachweisliche Unterweisung": "Unterweisung durchgeführt",
+    Rückfallebene: "Rückfallebene je unterstütztem Vorgang",
+    Zugänge: "Eigene Anmeldung je Person, kein geteiltes Passwort, zweiter Faktor für Administratoren",
+    "Schlüssel der Einrichtung abgelöst": "Kit-Schlüssel der Einrichtung widerrufen und ersetzt",
+    Datensicherung: "Sicherungsprotokoll wird wöchentlich geprüft",
+    Wiederherstellungscode: "Wiederherstellungscode getrennt vom Gerät verwahrt",
+    "Zutritt und Weitergabe": "Zutritt geschützt, Vorgehen vor Rückgabe oder Kündigung bekannt",
+    "Ausgeschlossene Verwendungen": "Ausgeschlossene Verwendungen im Haus bekannt gemacht",
+  };
+  const massnahmen = [...abschnitt(papier, "8 ").matchAll(/^- \[ \] (.*)$/gm)].map((m) => /^\*\*(.+?)\*\*/.exec(m[1])?.[1] ?? m[1]);
+  gleich(massnahmen, Object.keys(MASSNAHMEN), "Abschnitt 8");
+  gleich(zeilen(abschnitt(protokoll, "Schutzmaßnahmen"), "Maßnahme"), Object.values(MASSNAHMEN), "Schutzmaßnahmen im Protokoll");
+
+  // Was das Produkt nicht hat, steht auch in den gespiegelten Papieren nicht.
+  const gespiegelt = ["ki-einstufung.md", "datenverarbeitung.md"].map((n) => [n, lies("nachweise", n)]);
+  for (const [name, text] of [["uebergabeprotokoll.md", protokoll], ...gespiegelt.map(([n, t]) => [n, ohneHinweis(t)])]) {
+    const treffer = /Wissensgraph|Dokumentensuche|den Chat|Gesprächsverl|Kaufvertrag/i.exec(text);
+    assert(!treffer, `${name} nennt "${treffer?.[0]}"`);
+  }
+
+  // Die Verweise auf Abschnitte der Leistungsbeschreibung, je Papier.
+  const SPRUNG = [
+    [["vorlagen", "uebergabeprotokoll.md"], [3, 8]],
+    [["vorlagen", "bausteine", "W1-entwicklungsstand.md"], [2]],
+    [["vorlagen", "bausteine", "W3-zweckbestimmung.md"], [8]],
+    [["vorlagen", "bausteine", "W4-erweiterungen.md"], [6]],
+  ];
+  for (const [ort, soll] of SPRUNG) {
+    const ist = [...new Set([...ohneHinweis(lies(...ort)).matchAll(/Abschnitt\s+(\d+)/g)].map((m) => Number(m[1])))].sort();
+    assert(ist.join() === soll.join(), `${ort.at(-1)} verweist auf Abschnitt ${ist}, erwartet ${soll}`);
+  }
+  const daten = gespiegelt[1][1];
+  for (const [n, wort] of [[2, /nicht eingerichtet/], [3, /Messung/], [5, /Unterauftragsverarbeiter/]]) {
+    const titel = new RegExp(`^## ${n} (.+)$`, "m").exec(daten)?.[1] ?? "";
+    assert(wort.test(titel), `Abschnitt ${n} des Nachweises Datenverarbeitung heißt "${titel}"`);
+  }
+  // Und jede genannte Datei des Kits gibt es.
+  const papiere = ["vorlagen", "vorlagen/bausteine", "nachweise"].flatMap((o) => readdirSync(join(ROOT, ".ara", o)).filter((n) => n.endsWith(".md")).map((n) => `${o}/${n}`));
+  for (const name of papiere) {
+    for (const [, pfad] of lies(name).matchAll(/`(\.ara\/[\w./-]+)`/g)) {
+      assert(existsSync(join(ROOT, pfad)), `${name} verweist auf ${pfad}, das es nicht gibt`);
+    }
+  }
+  return `${bereiche.length} Bereiche, ${massnahmen.length} Maßnahmen, ${papiere.length} Papiere`;
+});
+
 check("Die Bildnachweise tragen die Leistungsbeschreibung", () => {
   if (!PARTNER_MATERIAL) return OHNE_PARTNERWARE;
   const ort = mkdtempSync(join(tmpdir(), "ara-nachweis-"));

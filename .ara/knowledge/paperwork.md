@@ -184,8 +184,10 @@ Seven steps:
 7. **Go through section 8 with the customer.** Those are duties they set up themselves, and they
    confirm them in the Übergabeprotokoll. A list they never read does not hold at the acceptance.
    Among them is the kit key from the setup: it gets revoked and replaced, `.ara/knowledge/device.md`.
-   Bring the functional evidence in the Übergabeprotokoll in line with section 3; strike the line
-   "Dokumentensuche" in your copy, Arasul has none.
+   Bring the functional evidence in the Übergabeprotokoll in line with section 3. Nine areas have no
+   line there, the checklist at the end of the Leistungsbeschreibung names them: if one of them is
+   `abgenommen`, you add a line in your copy. There you also enter by which way remote maintenance is
+   set up, and at the signature your company stands instead of Arasul.
 
 If you are missing the source for a value because the mirror is not reachable and no device answers:
 **say so and write nothing down.** An empty field in a draft can be repaired, an invented version

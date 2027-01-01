@@ -3,7 +3,7 @@
 > bearbeiten**, jede Änderung wird beim nächsten Spiegeln
 > überschrieben. Wer etwas geändert haben will, sagt es Arasul.
 >
-> Quelle: `templates/legal/nachweise/ki-einstufung.md` · Stand: 2026-08-25
+> Quelle: `templates/legal/nachweise/ki-einstufung.md` · Stand: 2027-01-01
 
 # Nachweis: Einstufung nach der KI-Verordnung
 
@@ -16,7 +16,7 @@
 > Angefordert von **4 von 6 Befragten** in der Partnerumfrage vom 24.08.2026,
 > Quelle: Partnerumfrage 003, Frage 9.
 >
-> Stand: 2026-08-25 · Rechtsquellen mit Abrufdatum am Ende. **Vor dem Vorzeigen
+> Stand: 2026-08-25, Beschreibung des Produkts 2027-01-01 · Rechtsquellen mit Abrufdatum am Ende. **Vor dem Vorzeigen
 > das Abrufdatum prüfen.** Recht ändert sich, dieses Blatt nicht von allein.
 
 ## Wer ist was in der Kette
@@ -42,9 +42,11 @@ die praktisch wichtigste Zeile dieses Blattes.
 
 ## Ist Arasul ein Hochrisiko-System
 
-**Im Auslieferungszustand nicht.** Das System ist eine Entwicklungs- und
-Arbeitsumgebung für Sprachmodelle auf eigener Hardware. Es fällt als solches
-weder unter Anhang I noch unter Anhang III der Verordnung.
+**Im Auslieferungszustand nicht.** Arasul betreibt die Apps und Abläufe eines
+Unternehmens auf dessen eigenem Server. KI arbeitet darin nur, wenn eine App oder
+ein Ablauf sie nutzt, mit einem Modell auf dem Gerät oder über einen Anbieter, den
+der Betreiber wählt. Als solches fällt das System weder unter Anhang I noch unter
+Anhang III der Verordnung.
 
 **Hochrisiko entsteht durch den Verwendungszweck, nicht durch die Technik.** Wer
 das System einsetzt, um über Bewerbungen, Kreditwürdigkeit, Zugang zu Bildung,
@@ -66,12 +68,13 @@ Anbieter und Betreiber fast gleich:
 | **Art. 50: Transparenz.** Ein Mensch muss erkennen können, dass er mit einem KI-System spricht. KI-erzeugte Inhalte werden als solche gekennzeichnet | Art. 50 Abs. 1 und 2 | Art. 50 Abs. 4, wenn er Inhalte veröffentlicht |
 | **Art. 4: KI-Kompetenz.** Wer das System betreibt, sorgt dafür, dass die damit arbeitenden Personen ausreichend eingewiesen sind | ja | ja |
 
-Praktisch heißt das drei Dinge: den Chat als KI kennzeichnen, KI-erzeugte Inhalte
-kennzeichnen, die Leute einweisen. Mehr nicht.
+Praktisch heißt das drei Dinge: eine App, in der Menschen mit einer KI sprechen,
+als solche kennzeichnen, KI-erzeugte Inhalte kennzeichnen, die Leute einweisen.
 
-**Was Arasul dazu liefert:** die Kennzeichnung im Gerät und die technische
-Dokumentation. **Was der Betreiber selbst tut:** die Einweisung seiner Leute und
-die Kennzeichnung dessen, was er nach außen veröffentlicht.
+**Was Arasul dazu liefert:** die technische Dokumentation. Arasul selbst hat keine
+Oberfläche für Gespräche mit einer KI. **Wer eine App baut,** kennzeichnet darin,
+wo eine KI spricht oder schreibt. **Was der Betreiber selbst tut:** die Einweisung
+seiner Leute und die Kennzeichnung dessen, was er nach außen veröffentlicht.
 
 ## Fristen, Stand 2026-08-25
 

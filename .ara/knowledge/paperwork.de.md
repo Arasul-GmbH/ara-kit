@@ -190,8 +190,10 @@ Sieben Schritte:
    und er bestätigt sie im Übergabeprotokoll. Eine Liste, die er nie gelesen hat, hält bei
    der Abnahme nicht. Darunter ist der Kit-Schlüssel aus der Einrichtung: er wird widerrufen
    und ersetzt, `.ara/knowledge/device.de.md`. Die Funktionsnachweise im Übergabeprotokoll
-   bringst du mit Abschnitt 3 überein; die Zeile „Dokumentensuche“ dort streichst du in deiner
-   Kopie, Arasul hat keine.
+   bringst du mit Abschnitt 3 überein. Neun Bereiche haben dort keine Zeile, die Prüfliste am
+   Ende der Leistungsbeschreibung nennt sie: Ist einer davon `abgenommen`, ergänzt du in deiner
+   Kopie eine. Dort trägst du auch ein, auf welchem Weg die Fernwartung eingerichtet ist, und
+   bei der Unterschrift steht statt Arasul deine Firma.
 
 Fehlt dir für einen Wert die Quelle, weil der Spiegel nicht erreichbar ist und kein Gerät
 antwortet: **sag es und schreib nichts hin.** Ein leeres Feld im Entwurf ist reparabel,

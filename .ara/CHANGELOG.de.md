@@ -15,6 +15,16 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.123.0 (2027-01-01)
+
+Kontrakt: bis 17
+
+- **Übergabeprotokoll und Nachweise beschreiben das heutige Arasul.** Das Protokoll führt vor, was es gibt: zweiter Faktor, Apps je Person, eine Freigabe im Ablauf, eine Kopie der Sicherung außerhalb des Geräts. Eine Dokumentensuche prüft es nicht mehr. Der Nachweis Datenverarbeitung nennt, womit das Gerät rechnet, und was an einen KI-Anbieter geht.
+- **Protokoll und Leistungsbeschreibung passen zusammen.** Alle zehn Schutzmaßnahmen werden im Protokoll bestätigt. Neun Funktionsbereiche haben dort keine Zeile, die Prüfliste am Ende der Leistungsbeschreibung nennt sie: Willst du einen davon als „abgenommen“ zusagen, ergänzt du die Zeile in deiner Kopie.
+- **Die Leistungsbeschreibung ist an vier Stellen genauer.** Ohne Wiederherstellungscode öffnet sich die Sicherung auf keinem anderen Gerät, geladene Sprachmodelle bleiben auch nach dem Werksreset, beim Blick nach einer neuen Fassung geht die installierte mit, und das Programm für das Vermittlungsnetz kommt von tailscale.com.
+- **Die Prüfliste zur Übergabe verlangt keine Suche in Dokumenten mehr**, sondern eine App, die nur der richtige Mitarbeiter sieht, und einen Ablauf, der an seiner Freigabe anhält.
+- **Liegt bei dir schon ein Protokoll für eine anstehende Übergabe**, leg es neu aus der Vorlage an. Unterschriebene bleiben, wie sie sind.
+
 ## 0.122.0 (2027-01-01)
 
 Kontrakt: bis 17

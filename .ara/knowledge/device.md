@@ -235,8 +235,8 @@ The phases of the runsheet and what applies in each:
   `.ara/knowledge/remote-access.md`. If port or login name change: pull them into `device.md`
   immediately.
 - **5 Evidence.** Checklist in `.ara/knowledge/handover.md`. Services healthy also after a restart,
-  a real question delivers a sensible answer, a test document is found again, remote access from
-  outside the network. The last point is skipped most often, a mobile connection is enough to
+  a real case with AI delivers a sensible answer where AI is set up, a flow stops at its approval and
+  goes on, remote access from outside the network. The last point is skipped most often, a mobile connection is enough to
   check.
 - **6 Handover.** `handover.md` out of the runsheet, short guide from
   `.ara/templates/quickstart.md`, hand over the access, show the emergency off. `status: live` and
