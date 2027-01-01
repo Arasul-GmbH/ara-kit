@@ -43,6 +43,8 @@ export interface Uebersicht {
   verwaltung: boolean;
   /** Ob dieser Mensch alle Mandanten sieht: die Verwaltung, wenn die App es so will. */
   alle?: boolean;
+  /** Ob dieser Mensch eine neue Akte anlegen darf: die Verwaltung, und wer laut Plan alle sieht. */
+  darf_anlegen?: boolean;
 }
 
 export interface Verwaltung {

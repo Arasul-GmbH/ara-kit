@@ -1898,3 +1898,208 @@ test("K38: ein Foto liest jeder mit dem Vorgang, ein Angebot oder ein PDF von de
   assert.deepEqual(await haenge("zettel.pdf", "application/pdf", false), []);
   for (const name of ["KV Meier.pdf", "Angebot_Meier.pdf", "Voranschlag Meier.png"]) assert.deepEqual(await haenge(name, "application/pdf", false), ["Reparaturkosten"], name);
 });
+
+// K52: die übrigen Funde aus den Fremdtests zu K38, je Fund ein fester Fall.
+import { Readable } from "node:stream";
+import { datensatzWege } from "../wege/datensaetze.mjs";
+import { angabenQuelle } from "../kern/suche.mjs";
+import { bisWann } from "../kern/frist.mjs";
+import { nachEinemNein } from "../kern/vorgaenge.mjs";
+
+/** Die Wege einer App, gerufen wie vom Gerät: `ruf("lenz", "PUT", "/datensaetze/1", { … })` gibt Status und Antwort. */
+function gerufen({ kern, vorgang, sicht = {}, rollen = {}, entscheider = {}, ablehnen = null, zugeordnet = [] }) {
+  const ablage = { alle: async () => [vorgang()], eines: async (id) => (id === vorgang().id ? vorgang() : null) };
+  const wege = datensatzWege({
+    kern,
+    sicht: () => ablage,
+    einreichen: async () => ({ status: 200, vorgang: { ...vorgang(), status: "wartet" } }),
+    ablehnen,
+    von: (anfrage) => anfrage.headers["x-wer"],
+    felder: (anfrage) => feldSicht({ benutzer: anfrage.headers["x-wer"] }, { sicht, rollen, entscheider, zugeordnet: zugeordnet.includes(anfrage.headers["x-wer"]) }),
+  });
+  return async (wer, method, pfad, rumpf = null, kopf = {}) => {
+    const anfrage = Object.assign(Readable.from(rumpf === null ? [] : [Buffer.from(JSON.stringify(rumpf))]), { method, headers: { "x-wer": wer, ...kopf } });
+    let status = 0;
+    let text = "";
+    await wege(anfrage, { writeHead: (s) => (status = s), end: (t) => (text = t ?? "") }, pfad);
+    return { status, ...JSON.parse(text || "{}") };
+  };
+}
+
+const lese = (a) => ({ angaben: { ...a } });
+
+test("K52: den zu niedrigen Schadenswert berichtigt, wer ihn sieht und eine Stufe entscheidet, nicht, wer ihn blind eintrug", async () => {
+  const felder = [{ name: "schaden", bezeichnung: "Schadenswert", typ: "betrag" }];
+  const weiterText = 'async function weiter({ nach, angaben }) { if (nach === "freigabe" && angaben.schaden > 50000) return "freigabe_gf"; return null; }';
+  const { ablage } = gespielt();
+  await ablage.schreiben({ vorgang: 1, stufe: "freigabe", positionen: [], angaben: { schaden: 8000 } });
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular: { titel: "Neu", felder, angabenLesen: lese, vollstaendig: () => true }, bezug: stufenBezug({ weiter: weiterText, felder }), ersterFlow: "freigabe", eilig: {} });
+  const ruf = gerufen({ kern, vorgang: () => ({ id: 1, status: "wartet", flow: "freigabe", von: "dispo" }), sicht: { schaden: { sehen: ["pruefung"], aendern: ["disposition"] } }, rollen: { pruefung: { stufe: "freigabe" }, disposition: { konten: ["dispo"] } }, entscheider: { freigabe: { konten: ["lenz"] } } });
+  assert.deepEqual((await ruf("lenz", "GET", "/datensaetze/1")).datensatz.darf.nachtragen, ["schaden"]);
+  assert.deepEqual((await ruf("dispo", "GET", "/datensaetze/1")).datensatz.darf.nachtragen, []);
+  assert.equal((await ruf("dispo", "PUT", "/datensaetze/1", { angaben: { schaden: 5000 } })).status, 403);
+  assert.equal((await ruf("gast", "PUT", "/datensaetze/1", { angaben: { schaden: 80000 } })).status, 403);
+  assert.equal((await ruf("lenz", "PUT", "/datensaetze/1", { angaben: { schaden: 5000 } })).status, 409, "nach unten hielte er eine Stufe fern");
+  const gut = await ruf("lenz", "PUT", "/datensaetze/1", { angaben: { schaden: 80000 } });
+  assert.equal(gut.status, 200, gut.fehler);
+  assert.equal((await ablage.eines(1)).angaben.schaden, 80000);
+});
+
+test("K52: aus der Klärung nach einem Nein geht es nach „Abgelehnt“, nur mit Grund; der alte Ausgang gilt nicht weiter", async () => {
+  const { ablage, stand, anschluss } = zweiStufen();
+  const setze = (id, was) => (ablage.zeilen.set(id, { ...ablage.zeilen.get(id), ...was }), ablage.zeilen.get(id));
+  ablage.zurueckInArbeit = async (id, { hinweis, flow = null }) => setze(id, { status: "in arbeit", lauf: null, flow, hinweis });
+  ablage.entscheiderMerken = async (id, flow, wer) => setze(id, { entschieden_je: { ...ablage.zeilen.get(id).entschieden_je, [flow]: wer } });
+  ablage.ausgangMerken = async (id, flow, ausgang) => setze(id, { ausgaenge: { ...ablage.zeilen.get(id).ausgaenge, [flow]: ausgang } });
+  const gemeldet = [];
+  const kern = vorgaenge({ ablage, geraet: anschluss("freigabe"), flow: "freigabe", name: "Probe", weiter: ({ nach }) => (nach === null ? "freigabe" : null), beiNein: { freigabe: "klaeren" }, ausgaenge: { pruefung: { gutschrift: { wort: "Gutschrift" }, ablehnung: { wort: "Zurückweisung", nein: true } } }, nachNeinFelder: () => ["Kleinere Gutschrift"], melden: async (e) => gemeldet.push(e.was) });
+  await kern.anlegen({ titel: "Palette", text: "", von: "anna" });
+  assert.equal((await kern.klaerungAblehnen(1, { wer: "anna", grund: "will nicht" })).status, 409, "ein Entwurf ist keine Klärung");
+  await kern.einreichen(1);
+  stand.set("1", "abgelehnt");
+  const [v] = await kern.auflisten();
+  assert.match(v.hinweis, /^„freigabe“ hat abgelehnt.*„Kleinere Gutschrift“ eintragen und neu einreichen\. Dann geht er wieder an „freigabe“/);
+  setze(1, { entschieden_je: { freigabe: "gf" }, ausgaenge: { pruefung: "gutschrift" } });
+  assert.ok(nachEinemNein(ablage.zeilen.get(1)));
+  assert.equal(nachEinemNein({ ...ablage.zeilen.get(1), entschieden_je: {} }), false, "eine abgelaufene Frist ist kein Nein");
+  assert.equal((await kern.klaerungAblehnen(1, { wer: "anna", grund: " " })).status, 400);
+  const { status, vorgang } = await kern.klaerungAblehnen(1, { wer: "anna", grund: "Kunde nimmt keine kleinere Gutschrift." });
+  assert.equal(status, 200);
+  assert.equal(vorgang.status, "abgelehnt");
+  assert.equal(vorgang.begruendung, "Kunde nimmt keine kleinere Gutschrift.");
+  assert.equal(ablage.zeilen.get(1).ausgaenge.pruefung, "ablehnung");
+  assert.ok(gemeldet.includes("abgelehnt"));
+});
+
+test("K52: am Board führt die Klärung nach „Abgelehnt“ für den, der sie führt oder eine Stufe entscheidet", async () => {
+  const { ablage } = gespielt();
+  const stufen = { ablauf: STUFEN.ablauf, aus: [STUFEN.aus[1], { id: "in_klaerung", name: "In Klärung", klaerung: true }] };
+  const felder = [{ name: "kleinere", bezeichnung: "Kleinere Gutschrift", typ: "betrag", nachNein: true }];
+  let v = { id: 1, status: "in arbeit", flow: "freigabe_gf", hinweis: "Nein", von: "anna", entschieden_je: { freigabe_gf: "chef" } };
+  const sicht = { kleinere: { sehen: ["qualitaet", "leitung"], aendern: ["qualitaet"] } };
+  const kern = datensatz({ ablage, stufen, auswahl: AUSWAHL, formular: { titel: "Neu", felder, angabenLesen: lese, vollstaendig: () => true }, eingeschraenkt: sicht, eilig: {}, klaerungAblehnbar: true });
+  const ruf = gerufen({ kern, vorgang: () => v, sicht, rollen: { qualitaet: { konten: ["qs"] }, leitung: { stufe: "freigabe_gf" } }, entscheider: { freigabe_gf: { konten: ["chef"] } }, ablehnen: async (_, id, wer, grund) => ({ status: 200, vorgang: (v = { ...v, status: "abgelehnt", begruendung: grund }) }) });
+  for (const [wer, darf] of [["qs", true], ["chef", true], ["anna", false]]) {
+    assert.equal((await ruf(wer, "GET", "/datensaetze/1")).datensatz.darf.nach.includes("abgelehnt"), darf, wer);
+  }
+  assert.deepEqual((await ruf("anna", "GET", "/datensaetze/1")).datensatz.klaert, ["qualitaet"], "wer klärt, steht an der Karte");
+  assert.equal((await ruf("anna", "POST", "/datensaetze/1/stufe", { stufe: "abgelehnt", grund: "x" })).status, 403);
+  assert.equal((await ruf("qs", "POST", "/datensaetze/1/stufe", { stufe: "abgelehnt" })).status, 400);
+  const weg = await ruf("qs", "POST", "/datensaetze/1/stufe", { stufe: "abgelehnt", grund: "Hersteller stimmt nicht zu" });
+  assert.equal(weg.status, 200, weg.fehler);
+  assert.equal(weg.datensatz.stufe, "abgelehnt");
+  assert.equal(weg.datensatz.grund, "Hersteller stimmt nicht zu");
+});
+
+test("K52: ein Haken lässt sich zurücknehmen, bis der Fall in der Spalte steht, die ihn verlangt; setzen darf ihn, wer dorthin zieht", async () => {
+  const { ablage } = gespielt();
+  const stufen = { ablauf: [STUFEN.ablauf[0], STUFEN.ablauf[1], STUFEN.ablauf[2], { id: "erledigt", name: "Erledigt", erstWenn: ["gebucht"], ziehen: ["buchhaltung"] }], aus: STUFEN.aus };
+  const felder = [{ name: "gebucht", bezeichnung: "Gutschrift gebucht", typ: "janein", nachher: true }];
+  const kern = datensatz({ ablage, stufen, auswahl: AUSWAHL, formular: { titel: "Neu", felder, angabenLesen: lese, vollstaendig: () => true }, eilig: {} });
+  await ablage.schreiben({ vorgang: 1, stufe: "freigegeben", positionen: [], angaben: {} });
+  const ruf = gerufen({ kern, vorgang: () => ({ id: 1, status: "genehmigt", von: "anna" }), rollen: { buchhaltung: { konten: ["weber"] } } });
+  const setze = async (wer, wert) => (await ruf(wer, "PUT", "/datensaetze/1", { angaben: { gebucht: wert } })).status;
+  assert.deepEqual((await ruf("weber", "GET", "/datensaetze/1")).datensatz.offen, ["Gutschrift gebucht"]);
+  assert.equal(await setze("anna", "ja"), 403);
+  assert.deepEqual((await ruf("anna", "GET", "/datensaetze/1")).datensatz.darf.nachtragen, []);
+  assert.equal(await setze("weber", "ja"), 200);
+  assert.deepEqual((await ruf("weber", "GET", "/datensaetze/1")).datensatz.darf.zuruecknehmen, ["gebucht"]);
+  assert.equal(await setze("weber", null), 200);
+  assert.equal((await ablage.eines(1)).angaben.gebucht, undefined);
+  assert.equal(await setze("weber", "ja"), 200);
+  assert.equal((await ruf("weber", "POST", "/datensaetze/1/stufe", { stufe: "erledigt" })).status, 200);
+  assert.equal(await setze("weber", null), 409, "in der Spalte bleibt er, erst zieht jemand den Fall zurück");
+  assert.equal((await ruf("weber", "POST", "/datensaetze/1/stufe", { stufe: "freigegeben" })).status, 200);
+  assert.equal(await setze("weber", null), 200);
+});
+
+test("K52: eine Zurückweisung ohne Brief nennt den Brief als offen und wird nach ihrer Frist überfällig", async () => {
+  const { ablage } = gespielt();
+  const stufen = { ablauf: [...STUFEN.ablauf.slice(0, 3), { id: "erledigt", name: "Erledigt", erstWenn: ["brief"] }], aus: [{ id: "abgelehnt", name: "Abgelehnt", abgelehnt: true, frist: { arbeitstage: 3 } }] };
+  const felder = [{ name: "brief", bezeichnung: "Brief raus", typ: "datum", nachher: true, nurWeg: "Zurückweisung" }];
+  let uhr = new Date("2027-01-04T09:00:00");
+  const kern = datensatz({ ablage, stufen, auswahl: AUSWAHL, formular: { titel: "Neu", felder, angabenLesen: lese, vollstaendig: () => true }, ausgaenge: { freigabe: { nein: { wort: "Zurückweisung", nein: true } } }, eilig: {}, jetzt: () => uhr });
+  const v = { id: 1, status: "abgelehnt", flow: "freigabe", ausgaenge: { freigabe: "nein" }, begruendung: "kein Mangel" };
+  const [d] = await kern.auflisten([v]);
+  assert.deepEqual(d.offen, ["Brief raus"]);
+  assert.equal(d.frist_bis, bisWann({ arbeitstage: 3 }, uhr));
+  uhr = new Date("2027-01-20T09:00:00");
+  const [spaeter] = await kern.auflisten([v]);
+  assert.equal(spaeter.frist_bis, d.frist_bis, "die Frist zählt ab dem Tag, an dem der Fall hineinkam");
+  assert.ok(Date.parse(spaeter.frist_bis) < uhr.getTime());
+  assert.equal((await kern.speichern(v, { angaben: { brief: "2027-01-20" } })).status, 200);
+  assert.deepEqual((await kern.holen(v)).offen, []);
+});
+
+test("K52: „vor der Entscheidung“: ohne den Kostenvoranschlag geht es nach dem Ja nicht weiter, die Karte wartet in ihrer Spalte, und der Notfall bleibt fristgebunden", async () => {
+  const { ablage, stand, gestartet, anschluss } = zweiStufen();
+  let fehlt = ["Kostenvoranschlag (Anhang)"];
+  const kern = vorgaenge({ ablage, geraet: anschluss("freigabe"), geraete: { freigabe_leitung: anschluss("freigabe_leitung") }, flow: "freigabe", name: "Probe", weiter: ({ nach }) => (nach === null ? "freigabe" : nach === "freigabe" ? "freigabe_leitung" : null), vorEntscheidung: async () => fehlt });
+  await kern.anlegen({ titel: "Heizung", text: "", von: "anna" });
+  await kern.einreichen(1);
+  stand.set("1", "genehmigt");
+  let [v] = await kern.auflisten();
+  assert.equal(v.status, "angabe fehlt");
+  assert.match(v.hinweis, /Vor der Freigabe fehlt noch Kostenvoranschlag/);
+  assert.deepEqual(gestartet, ["freigabe"]);
+  const board = jeStufe(STUFEN, { namen: { freigabe: "Bewertung", freigabe_leitung: "Leitung" }, erster: "freigabe", nachtrag: ["Kostenvoranschlag"] });
+  assert.deepEqual(board.ablauf.map((s) => s.name), ["Entwurf", "Freigabe", "Wartet auf Kostenvoranschlag", "Leitung", "Freigegeben", "Erledigt"]);
+  const daten = datensatz({ ablage: gespielt().ablage, stufen: board, auswahl: AUSWAHL, eilig: {} });
+  const karte = await daten.holen({ ...v, frist_bis: "2027-01-04T10:00:00.000Z" });
+  assert.equal(karte.stufe, "wartet_auf_angabe");
+  assert.equal(karte.frist_bis, "2027-01-04T10:00:00.000Z");
+  fehlt = [];
+  v = await kern.nachgetragen(1);
+  assert.equal(v.status, "wartet");
+  assert.deepEqual(gestartet, ["freigabe", "freigabe_leitung"]);
+  const f = formularAus({ titel: "Neu", felder: [{ name: "schaetzung", bezeichnung: "Schätzung", typ: "betrag", vorEntscheidung: true, nachher: true }], anhaenge: [{ name: "kv", bezeichnung: "Kostenvoranschlag", vorEntscheidung: true }] });
+  assert.deepEqual(f.vorEntscheidungFehlt({ angaben: {} }, []), ["Schätzung", "Kostenvoranschlag (Anhang)"]);
+  assert.deepEqual(f.vorEntscheidungFehlt({ angaben: { schaetzung: 100 } }, [{ name: "Kostenvoranschlag: a.pdf" }]), []);
+});
+
+test("K52: die Geldwort-Regel verbirgt keine Maße und Nummern, aber „2 300 sind viel“", () => {
+  for (const nein of ["Das machen wir kostenlos", "Auf ein Hundertstel genau", "Spiel von 0,05 mm am Lager", "Saal 214 ist gesperrt", "Nach 70.000 Kilometern verschlissen"]) assert.ok(!sprichtVonGeld(nein), nein);
+  for (const ja of ["2 300 sind viel", "2.300 sind zu viel", "ca. 450 Euro"]) assert.ok(sprichtVonGeld(ja), ja);
+  const felder = [{ name: "kosten", bezeichnung: "Kosten", typ: "betrag" }];
+  assert.deepEqual(erwaehnteFelder("kostenlos auf Garantie", { felder, sicht: { kosten: {} } }), []);
+});
+
+test("K52: ein PDF ohne Beträge gibt frei, wer sie sieht; ein Angebot bleibt geschützt", async () => {
+  const { ablage } = gespielt();
+  const felder = [{ name: "kosten", bezeichnung: "Reparaturkosten", typ: "betrag" }];
+  const kern = datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular: { titel: "Neu", felder, anhaenge: [{ name: "fotos", bezeichnung: "Fotos" }], angabenLesen: lese, vollstaendig: () => true }, eingeschraenkt: { kosten: {} } });
+  const haenge = async (name) => (await kern.anhaengen({ id: 1, status: "in arbeit" }, { name, typ: "application/pdf", inhalt: Buffer.from("x"), fuerAlle: true }, "technik", { sieht: () => true })).anhang.nur_fuer;
+  assert.deepEqual(await haenge("anleitung.pdf"), []);
+  assert.deepEqual(await haenge("Angebot Meier.pdf"), ["Reparaturkosten"]);
+});
+
+test("K52: Positionen und Summe folgen der Sicht je Feld, und ohne Feld „positionen“ gibt es keine", async () => {
+  const { ablage } = gespielt();
+  await ablage.schreiben({ vorgang: 1, stufe: "entwurf", positionen: [{ text: "Ventil", menge: 1, preis_cent: 5000 }], angaben: {} });
+  const mit = (felder) => datensatz({ ablage, stufen: STUFEN, auswahl: AUSWAHL, formular: { titel: "Neu", felder, angabenLesen: lese, vollstaendig: () => true }, eilig: {} });
+  const ruf = gerufen({ kern: mit([{ name: "positionen", bezeichnung: "Positionen", typ: "positionen" }]), vorgang: () => ({ id: 1, status: "in arbeit", von: "anna" }), sicht: { positionen: { sehen: ["buero"] } }, rollen: { buero: { konten: ["weber"] } } });
+  assert.equal((await ruf("weber", "GET", "/datensaetze/1")).datensatz.summe_cent, 5000);
+  const ohne = (await ruf("anna", "GET", "/datensaetze")).datensaetze[0];
+  assert.deepEqual([ohne.positionen, ohne.summe_cent], [[], 0]);
+  assert.equal((await ruf("anna", "PUT", "/datensaetze/1", { positionen: [] })).status, 403);
+  const fremd = await mit([{ name: "ort", bezeichnung: "Ort", typ: "text" }]).speichern({ id: 1, status: "in arbeit" }, { positionen: [{ text: "x", menge: 1, preis_cent: 1 }] });
+  assert.equal(fremd.status, 400);
+});
+
+test("K52: „die Zugeordneten“ ist, wer die Akte über seine Zuordnung sieht", () => {
+  const opt = { sicht: { termin: { sehen: ["objektleitung"] } }, rollen: { objektleitung: { zugeordnet: true } } };
+  assert.equal(feldSicht({ benutzer: "meier" }, { ...opt, zugeordnet: true }).aendert("termin"), true);
+  assert.equal(feldSicht({ benutzer: "meier" }, opt).aendert("termin"), false);
+});
+
+test("K52: die Suche findet die Wohnung und die Patientennummer, aber nichts in einem Feld, das der Suchende nicht sieht", async () => {
+  const felder = [{ name: "wohnung", bezeichnung: "Wohnung", typ: "text" }, { name: "diagnose", bezeichnung: "Diagnose", typ: "text" }, { name: "kosten", bezeichnung: "Kosten", typ: "betrag" }];
+  const quelle = angabenQuelle({ vorgaenge: () => ({ alle: async () => [{ id: 1, titel: "Wasserschaden", status: "wartet" }, { id: 2, titel: "3. OG", status: "wartet" }] }), datensaetze: () => ({ alle: async () => [{ vorgang: 1, angaben: { wohnung: "3. OG links", diagnose: "Karies", kosten: 4711 } }, { vorgang: 2, angaben: { wohnung: "3. OG links" } }] }), felder, sichtVon: (wer) => ({ sieht: (f) => f !== "diagnose" || wer === "arzt" }) });
+  const titel = async () => [{ titel: "3. OG", unterzeile: "", art: "Vorgang", pfad: "/?nr=2" }];
+  const { data } = await suchen({ quellen: [titel, quelle], wer: "anna", q: "3. og" });
+  assert.deepEqual(data.map((t) => t.pfad), ["/?nr=2", "/?nr=1"], "derselbe Fall steht einmal da");
+  assert.match(data[1].unterzeile, /^Wohnung: 3\. OG links · Vorgang 1/);
+  assert.equal((await suchen({ quellen: [quelle], wer: "anna", q: "karies" })).data.length, 0);
+  assert.equal((await suchen({ quellen: [quelle], wer: "arzt", q: "karies" })).data.length, 1);
+  assert.equal((await suchen({ quellen: [quelle], wer: "arzt", q: "4711" })).data.length, 0);
+});

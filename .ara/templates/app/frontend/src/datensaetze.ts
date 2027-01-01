@@ -19,6 +19,8 @@ export interface Stufe {
   freigabe?: boolean;
   /** Die Spalte einer Stufe, die nach der ersten entscheidet: ihre Flows (`jeStufe` in backend/kern/stufen.mjs). */
   wartet?: string[];
+  /** Die Spalte „Wartet auf …“: die Stufe hat entschieden, und eine Angabe fehlt noch. */
+  nachtrag?: boolean;
   /** Die Stufe daneben, in die das Gerät einen abgelehnten Vorgang legt. */
   abgelehnt?: boolean;
   /** Die Stufe daneben, in die ein Nein einen Fall zur Klärung legt; von Hand zieht niemand hinein. */
@@ -59,7 +61,16 @@ export interface Datensatz {
   anhaenge: number;
   /** Was dieser Mensch mit dem Datensatz darf, nach der Regel des Backends. */
   /** `nachtragen`: die Felder, die sich jetzt nachtragen lassen (ab Kit 0.108.0); fehlt es, entscheidet die Oberfläche selbst. */
-  darf: { aendern: boolean; nach: string[]; nachtragen?: string[] };
+  /** Was die Weichen gewählt haben, in Worten („Kulanz“). */
+  wege?: string[];
+  /** Was an diesem Fall als Nächstes fehlt („Brief raus“, „Kostenvoranschlag (Anhang)“), in Worten. */
+  offen?: string[];
+  /** Das Wort, an dem der Fall eilig ist („Notfall“), oder `null`. */
+  eilig?: string | null;
+  /** Wer in der Klärung nach einem Nein einträgt: die Rollen aus dem Plan. */
+  klaert?: string[];
+  /** `berichtigen`: ein Wert, der schon steht und sich ändern lässt; `zuruecknehmen`: einer, der sich wieder leeren lässt. */
+  darf: { aendern: boolean; nach: string[]; nachtragen?: string[]; berichtigen?: string[]; zuruecknehmen?: string[] };
 }
 
 /** `nur_fuer`: die Bezeichnungen der eingeschränkten Felder, auf die sich ein Eintrag bezieht; nur wer sie sieht, bekommt ihn (K37). */
@@ -113,7 +124,7 @@ function nachziehen(speicher: ReturnType<typeof useQueryClient>) {
 export function useSpeichern() {
   const speicher = useQueryClient();
   return useMutation({
-    mutationFn: ({ vorgang, ...daten }: { vorgang: number } & Partial<Pick<Datensatz, "auswahl" | "zustaendig" | "faellig" | "positionen">> & { angaben?: Record<string, string> }) =>
+    mutationFn: ({ vorgang, ...daten }: { vorgang: number } & Partial<Pick<Datensatz, "auswahl" | "zustaendig" | "faellig" | "positionen">> & { angaben?: Record<string, string | null> }) =>
       hole<{ datensatz: Datensatz }>(`api/datensaetze/${vorgang}`, { method: "PUT", body: JSON.stringify(daten) }),
     onSuccess: () => nachziehen(speicher),
   });
@@ -166,12 +177,13 @@ export function anhangAdresse(vorgang: number, anhang: number): string {
 /**
  * Eine Datei an einen Vorgang hängen. `art` ist ein Anhang des Plans (`name` aus `formular.anhaenge`): das Backend setzt seine
  * Bezeichnung vorn in den Namen („Frachtbrief: scan.pdf“), und daran erkennt es einen Pflichtanhang.
+ * `fuerAlle`: im PDF stehen keine Beträge, also liest es jeder mit dem Vorgang, nicht nur, wer die Beträge sieht.
  */
-export async function anhangHochladen(vorgang: number, datei: File, art?: string): Promise<Anhang | undefined> {
+export async function anhangHochladen(vorgang: number, datei: File, art?: string, fuerAlle = false): Promise<Anhang | undefined> {
   // Durch `hole` wie jeder Aufruf; die eigenen Kopfzeilen ersetzen die für JSON.
   const daten = await hole<{ anhang?: Anhang }>(`api/datensaetze/${vorgang}/anhaenge`, {
     method: "POST",
-    headers: { "content-type": datei.type || "application/octet-stream", "x-dateiname": encodeURIComponent(datei.name), ...(art ? { "x-anhang-art": art } : {}) },
+    headers: { "content-type": datei.type || "application/octet-stream", "x-dateiname": encodeURIComponent(datei.name), ...(art ? { "x-anhang-art": art } : {}), ...(fuerAlle ? { "x-fuer-alle": "ja" } : {}) },
     body: datei,
   });
   return daten?.anhang;
@@ -180,7 +192,7 @@ export async function anhangHochladen(vorgang: number, datei: File, art?: string
 export function useAnhaengen(vorgang: number) {
   const speicher = useQueryClient();
   return useMutation({
-    mutationFn: async ({ datei, art }: { datei: File; art?: string }) => anhangHochladen(vorgang, datei, art),
+    mutationFn: async ({ datei, art, fuerAlle }: { datei: File; art?: string; fuerAlle?: boolean }) => anhangHochladen(vorgang, datei, art, fuerAlle),
     onSuccess: () =>
       Promise.all([speicher.invalidateQueries({ queryKey: ["anhaenge", vorgang] }), speicher.invalidateQueries({ queryKey: ["datensaetze"] })]),
   });

@@ -33,6 +33,10 @@ export interface Feld {
   nachher?: boolean;
   /** Wird erst nach einem Nein eingetragen (ein zweiter Betrag, etwa eine kleinere Gutschrift), nicht im Formular „Neu“. */
   nachNein?: boolean;
+  /** Wird vor der Entscheidung gebraucht (Pflicht „vor der Entscheidung“): nachgetragen, solange die erste Stufe entscheidet. */
+  vorEntscheidung?: boolean;
+  /** Sieht das Feld laut Plan nicht jeder? */
+  eingeschraenkt?: boolean;
   /** Sieht die angemeldete Person dieses Feld? Das Backend sagt es (`kern/sicht.mjs`) und liefert den Wert sonst gar nicht. */
   sieht?: boolean;
   /** Darf sie es eintragen? Sonst steht es nicht in ihrem Formular, und das Backend weist es ab. */
@@ -76,6 +80,8 @@ export interface PlanAnhang {
   name: string;
   bezeichnung: string;
   pflicht?: boolean;
+  /** Wird vor der Entscheidung gebraucht, nicht schon beim Einreichen. */
+  vorEntscheidung?: boolean;
   beispiel?: string;
   /** Ob die Person ihn dazulegen darf (`SICHT` in kern/sicht.mjs); ohne Angabe darf es jeder. */
   aendert?: boolean;
@@ -117,6 +123,19 @@ export function titelAus(felder: Feld[], werte: Record<string, string>): string 
 /** Das erste Pflichtfeld ohne Wert, oder `null`. Positionen prüft ihr eigenes Feld. */
 export function erstesLeeres(felder: Feld[], werte: Record<string, string>): Feld | null {
   return felder.find((f) => istPflicht(f, werte) && f.typ !== "positionen" && !(werte[f.name] ?? "").trim()) ?? null;
+}
+
+/**
+ * Bis zu zwei Angaben, an denen man den Fall am Board erkennt: Wohnung und Schaden, Arbeit und Patientennummer (Fremdtests 11 und 12
+ * nach K38). Kurze Felder aus „Neu“ in der Reihenfolge des Plans, die der Mensch sieht, ohne das, was schon im Titel steht.
+ */
+export function kernAngaben(felder: Feld[], angaben: Record<string, unknown> | undefined, titel: string): string[] {
+  const schon = titel.toLowerCase();
+  return felder
+    .filter((f) => !EIGENE_PLAETZE.includes(f.name) && f.sieht !== false && !f.nachher && !f.nachNein && ["text", "auswahl", "zahl"].includes(f.typ))
+    .map((f) => wertText(f, angaben?.[f.name]).replace(/\s+/g, " ").trim())
+    .filter((w) => w && w.length <= 40 && !schon.includes(w.toLowerCase()))
+    .slice(0, 2);
 }
 
 /** Wie ein gespeicherter Wert in der Übersicht steht. */

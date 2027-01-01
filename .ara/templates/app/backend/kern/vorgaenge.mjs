@@ -866,7 +866,7 @@ export function vorgaenge({
    * eine Stufe Nein gesagt hat; eine abgelaufene Frist ist kein Nein.
    */
   async function klaerungAblehnenJetzt(id, { wer = null, grund = "" } = {}) {
-    const vorgang = await ablage.eines(id);
+    let vorgang = await ablage.eines(id);
     if (!vorgang) return { status: 404, vorgang: null, fehler: `Vorgang ${id} gibt es nicht.` };
     if (!nachEinemNein(vorgang, stammVon)) return { status: 409, vorgang, fehler: `Vorgang ${id} ist nicht in der Klärung nach einem Nein; ablehnen geht nur über die Freigabe.` };
     const satz = String(grund ?? "").trim().slice(0, 500);
@@ -876,7 +876,9 @@ export function vorgaenge({
     // was das Blatt dazu verlangt („Brief raus“); sonst keiner.
     for (const [flowDerWeiche, kennung] of Object.entries(vorgang.ausgaenge ?? {})) {
       const nein = Object.entries(ausgaenge[flowDerWeiche] ?? {}).find(([, a]) => a?.nein)?.[0] ?? null;
-      if (kennung !== nein && typeof ablage.ausgangMerken === "function") await ablage.ausgangMerken(id, flowDerWeiche, nein);
+      if (kennung === nein) continue;
+      if (typeof ablage.ausgangMerken === "function") await ablage.ausgangMerken(id, flowDerWeiche, nein);
+      vorgang = { ...vorgang, ausgaenge: { ...vorgang.ausgaenge, [flowDerWeiche]: nein } };
     }
     const nurFuer = (await geheim(stufe, satz, vorgang)) ?? [];
     await melde(vorgang, "abgelehnt", wer, { ...(stufe ? { flow: stufe } : {}), name: "Klärung", aus_klaerung: true, begruendung: satz });

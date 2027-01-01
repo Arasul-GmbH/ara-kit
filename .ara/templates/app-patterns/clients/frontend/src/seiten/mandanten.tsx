@@ -115,8 +115,13 @@ export function MandantWahl({ wert, aufWert }: { wert: string; aufWert: (wert: s
   useEffect(() => {
     if (einziger && !wert) aufWert(einziger);
   }, [einziger, wert, aufWert]);
+  const anlegen = useMandantAnlegen();
+  const [name, setName] = useState("");
+  const neue = () => {
+    if (name.trim()) anlegen.mutate(name.trim(), { onSuccess: ({ mandant }) => (setName(""), aufWert(String(mandant.id))) });
+  };
   return (
-    <Feldgruppe titel={WORT.einzahl} beschreibung="Zu wem der Vorgang gehört. Sehen und entscheiden können ihn nur die Zugeordneten.">
+    <Feldgruppe titel={WORT.einzahl} beschreibung="Wozu der Vorgang gehört. Ihn sehen die Zugeordneten, wer eine Stufe entscheidet und wer laut Plan alles sieht.">
       <AsyncBoundary abfrage={abfrage} laedt={`${WORT.mehrzahl} werden geholt`}>
         {({ mandanten }) =>
           mandanten.length ? (
@@ -137,6 +142,29 @@ export function MandantWahl({ wert, aufWert }: { wert: string; aufWert: (wert: s
           )
         }
       </AsyncBoundary>
+      {abfrage.data?.darf_anlegen && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="mandant-neu">{`${neu()}, falls ${er()} fehlt`}</Label>
+          <div className="flex gap-2">
+            <Input
+              id="mandant-neu"
+              value={name}
+              maxLength={120}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter legt hier die Akte an und schickt nicht das ganze Formular ab.
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                neue();
+              }}
+            />
+            <Button type="button" variant="outline" disabled={anlegen.isPending} onClick={neue} data-kennzeichen="mandant-anlegen-hier">
+              Anlegen
+            </Button>
+          </div>
+          {anlegen.isError && <p className="text-ui-sm">{satz(anlegen.error)}</p>}
+        </div>
+      )}
     </Feldgruppe>
   );
 }
