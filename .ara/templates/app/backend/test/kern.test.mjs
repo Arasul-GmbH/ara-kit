@@ -1173,8 +1173,14 @@ test("K37: bevor jemand an einem wartenden Vorgang etwas ändert, holt `aktuell`
 import { createServer as geraetServer } from "node:http";
 import { geraet as geraetAnschluss } from "../arasul.mjs";
 
-/** Ein Gerät zum Spielen, das seine Betriebsart unter `models` nennt; `ki: undefined` ist eines von früher. */
-async function mitGeraet(ki, tun, { kiStand = ki !== undefined, anbieter = null, modelsStatus = 200 } = {}) {
+/** Bricht dieses Gerät den Lauf ab? Ohne KI jeden, und nennt es `flows_ohne_ki`, nur die Flows mit KI-Schritt. */
+const brichtAb = (ki, kiFlows) => ki?.betriebsart === "ohne" && (!ki.flows_ohne_ki || kiFlows.includes("freigabe"));
+
+/**
+ * Ein Gerät zum Spielen, das seine Betriebsart unter `models` nennt; `ki: undefined` ist eines von früher.
+ * `stand` sind die Freigabe und der Lauf, wie das Gerät sie gerade führt: der Test entscheidet darüber.
+ */
+async function mitGeraet(ki, tun, { kiStand = ki !== undefined, anbieter = null, modelsStatus = 200, kiFlows = [], stand = { freigabe: { status: "offen" }, lauf: { status: "laeuft" } } } = {}) {
   const rufe = [];
   const server = geraetServer((anfrage, antwort) => {
     anfrage.resume();
@@ -1186,8 +1192,8 @@ async function mitGeraet(ki, tun, { kiStand = ki !== undefined, anbieter = null,
       if (pfad === "/auslesen") return json(200, { data: { aussteller: "Muster GmbH" }, model: "probe" });
       if (pfad === "/fragen") return json(200, { response: "gut", model: "probe" });
       if (pfad === "/lauf") return json(200, { run_id: 7 });
-      if (pfad === "/laeufe/7") return json(200, { id: 7, status: ki?.betriebsart === "ohne" ? "fehler" : "laeuft" });
-      if (pfad === "/entscheide") return json(200, { freigaben: ki?.betriebsart === "ohne" ? [] : [{ run_id: 7, status: "offen" }] });
+      if (pfad === "/laeufe/7") return json(200, { id: 7, ...(brichtAb(ki, kiFlows) ? { status: "fehler", error: "Kein KI-Modell eingerichtet." } : stand.lauf) });
+      if (pfad === "/entscheide") return json(200, { freigaben: brichtAb(ki, kiFlows) ? [] : [{ run_id: 7, ...stand.freigabe }] });
       return json(404, {});
     });
   });
@@ -1197,6 +1203,7 @@ async function mitGeraet(ki, tun, { kiStand = ki !== undefined, anbieter = null,
     umgebung: { basis: "BASIS", schluessel: "SCHLUESSEL" },
     kopf: "x-probe",
     ki_stand: kiStand,
+    ki_flows: kiFlows,
     wege: {
       flow_starten: weg("POST", "/lauf"), lauf_lesen: weg("GET", "/laeufe/{lauf}"), freigaben_lesen: weg("GET", "/entscheide"),
       dokument_auslesen: weg("POST", "/auslesen"), modell_fragen: weg("POST", "/fragen"), modelle_lesen: weg("GET", "/models"),
@@ -1213,6 +1220,7 @@ async function mitGeraet(ki, tun, { kiStand = ki !== undefined, anbieter = null,
 const LOKAL = { betriebsart: "lokal", text: true, bild: true, anbieter: null };
 const EXTERN = { betriebsart: "extern", text: true, bild: false, anbieter: "Beispiel KI" };
 const OHNE = { betriebsart: "ohne", text: false, bild: false, anbieter: null };
+const OHNE_NEU = { ...OHNE, flows_ohne_ki: true };
 const DATEI = { datei: Buffer.from("x"), name: "a.pdf", art: "application/pdf", schema: {}, anweisung: "" };
 
 test("Betriebsart: lokal und an einem Gerät von früher liest das Modell, ohne dass jemand etwas erlauben muss", async () => {
@@ -1260,6 +1268,55 @@ test("ohne KI: das Auslesen sagt es gleich, und ein eingereichter Vorgang ist so
     assert.equal(vorgang.text, "undicht");
     assert.equal(vorgang.flow, null);
     assert.match(vorgang.hinweis, /keine KI eingerichtet/);
+  });
+});
+
+test("ohne KI, und das Gerät führt Flows ohne KI-Schritt aus: der Vorgang läuft über die Freigabe bis zum Ende, ohne Warten", async () => {
+  const stand = { freigabe: { status: "offen" }, lauf: { status: "laeuft" } };
+  await mitGeraet(OHNE_NEU, async (g, rufe) => {
+    const { ablage } = zweiStufen();
+    ablage.zurueckInArbeit = async () => assert.fail("nicht zurück in Arbeit");
+    const kern = vorgaenge({ ablage, geraet: g, name: "Probe" });
+    await kern.anlegen({ titel: "Urlaub", von: "anna" });
+    const { status, vorgang } = await kern.einreichen(1);
+    assert.equal(status, 200);
+    assert.equal(vorgang.status, "wartet");
+    // Gewartet hätte die App, indem sie den Lauf immer wieder fragt: gezählt statt gestoppt, damit ein langsamer Rechner nichts ändert.
+    assert.ok(!rufe.includes("/laeufe/7"), `nach dem Einreichen fragte die App den Lauf ab: ${rufe.join(" ")}`);
+    stand.freigabe = { status: "bestaetigt", entschieden_von: "ben" };
+    // Ohne KI ist das Ergebnis die Ausgabe des Schritts, ohne Schlusssatz.
+    stand.lauf = { status: "fertig", result: "Bestätigt von ben" };
+    const [fertig] = await kern.auflisten();
+    assert.equal(fertig.status, "genehmigt");
+    assert.equal(fertig.entschieden_von, "ben");
+    assert.equal(fertig.bemerkung, "Bestätigt von ben");
+  }, { stand });
+});
+
+test("ohne KI an demselben Gerät: ein Flow mit KI-Schritt sagt gleich, was fehlt, und der Vorgang ist zurück in Arbeit", async () => {
+  await mitGeraet(OHNE_NEU, async (g) => {
+    const { ablage } = zweiStufen();
+    ablage.zurueckInArbeit = async (id, { hinweis, flow = null }) => (ablage.zeilen.set(id, { ...ablage.zeilen.get(id), status: "in arbeit", lauf: null, flow, hinweis }), ablage.zeilen.get(id));
+    const kern = vorgaenge({ ablage, geraet: g, name: "Probe" });
+    await kern.anlegen({ titel: "Beleg", text: "alles da", von: "anna" });
+    const { status, vorgang } = await kern.einreichen(1);
+    assert.equal(status, 409);
+    assert.equal(vorgang.status, "in arbeit");
+    assert.equal(vorgang.text, "alles da");
+    assert.match(vorgang.hinweis, /keine KI eingerichtet.*diesen Ablauf nicht.*Administrator/);
+  }, { kiFlows: ["freigabe"] });
+});
+
+test("ohne KI: scheitert ein Lauf, der keine braucht, schiebt die App es nicht auf die KI", async () => {
+  await mitGeraet(OHNE_NEU, async (g) => {
+    const { ablage } = zweiStufen();
+    ablage.zurueckInArbeit = async (id, { hinweis }) => (ablage.zeilen.set(id, { ...ablage.zeilen.get(id), status: "in arbeit", hinweis }), ablage.zeilen.get(id));
+    const kern = vorgaenge({ ablage, geraet: { ...g, freigaben: async () => ({ eintraege: [], fehler: null }), lauf: async () => ({ status: "fehler" }) }, name: "Probe" });
+    await kern.anlegen({ titel: "Urlaub", von: "anna" });
+    await kern.einreichen(1);
+    const [danach] = await kern.auflisten();
+    assert.match(danach.hinweis, /vorher abgebrochen.*Administrator/);
+    assert.doesNotMatch(danach.hinweis, /KI/);
   });
 });
 

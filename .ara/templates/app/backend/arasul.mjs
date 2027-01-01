@@ -432,15 +432,16 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
   }
 
   /**
-   * Womit das Gerät gerade rechnet: `{ art, text, bild, anbieter, erwartet }`.
+   * Womit das Gerät gerade rechnet: `{ art, text, bild, anbieter, flows_ohne_ki, erwartet }`.
    *
    * `art` ist `lokal`, `extern` oder `ohne`, und `null`, wenn das Gerät es nicht sagt.
+   * `flows_ohne_ki` heißt: ein Flow ohne KI-Schritt läuft dort auch ohne KI bis zum Ende.
    * `erwartet` heißt: sein Kontrakt nennt die Betriebsart, die Auskunft fehlt also nur gerade.
    * Gefragt wird jedes Mal und nichts gemerkt: der Administrator kann einen Anbieter eintragen,
    * während die App läuft, und danach gingen Inhalte an einen anderen Ort.
    */
   async function betriebsart() {
-    const unbekannt = { art: null, text: null, bild: null, anbieter: null, erwartet: vereinbarung.ki_stand === true };
+    const unbekannt = { art: null, text: null, bild: null, anbieter: null, flows_ohne_ki: false, erwartet: vereinbarung.ki_stand === true };
     if (!basis || !schluessel || !kopf || !wege.modelle_lesen) return unbekannt;
     const { code, daten } = await rufen("modelle_lesen", {}, null, { frist: 10_000, pausen: [] });
     const ki = gelungen(code) ? daten?.ki ?? inhalt(daten).ki : null;
@@ -450,6 +451,7 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
       text: ki.text === true,
       bild: ki.bild === true,
       anbieter: typeof ki.anbieter === "string" && ki.anbieter.trim() ? ki.anbieter.trim() : null,
+      flows_ohne_ki: ki.flows_ohne_ki === true,
       erwartet: true,
     };
   }
@@ -592,11 +594,16 @@ export function geraet(vereinbarung, umgebung, { name, flow, abholenAlleMs = ABH
     kiSperre: gesperrt,
 
     /**
-     * Fehlt die KI am Gerät ganz? Dann bricht es jeden Lauf ab, bevor ein Mensch gefragt wird,
+     * Bricht das Gerät einen Lauf dieses Flows ab, weil ihm eine KI fehlt? Dann wird niemand gefragt,
      * und der Kern holt den Vorgang gleich zurück, statt ihn warten zu lassen.
+     *
+     * Ein Gerät, das `flows_ohne_ki` nennt, bricht nur ab, was eine KI braucht; welche Flows das sind,
+     * schreibt das Kit beim Einspielen nach `ki_flows`. Eines, das es nicht nennt, bricht jeden Lauf ab.
      */
-    async ohneKi() {
-      return (await betriebsart()).art === "ohne";
+    async fehltKi() {
+      const ki = await betriebsart();
+      if (ki.art !== "ohne") return false;
+      return !ki.flows_ohne_ki || (Array.isArray(vereinbarung.ki_flows) && vereinbarung.ki_flows.includes(flow));
     },
 
     /** Ein Satz für das Protokoll beim Start. Der Schlüssel steht nicht darin, nur sein Name. */

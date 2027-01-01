@@ -29,6 +29,7 @@
     "modelle_lesen": null
   },
   "ki_stand": false,
+  "ki_flows": null,
   "freigaben": {
     "einreicher": false,
     "regel": false,

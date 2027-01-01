@@ -55,7 +55,8 @@ import {
 import { homedir, platform, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { kiAnwenden, kiAusPlan, kiDerApp, kiFindings, kiHints, kiSection, kiStand } from "./lib/ki.mjs";
+import { flowBrauchtKi, kiAnwenden, kiAusPlan, kiDerApp, kiFindings, kiHints, kiSection, kiStand, kiStellen } from "./lib/ki.mjs";
+import { kurzbericht } from "./lib/kurzbericht.mjs";
 import {
   PROBE,
   arasulRunning,
@@ -6301,10 +6302,12 @@ const KI_STAENDE = {
   lokal: { betriebsart: "lokal", lokal: true, extern: false, text: true, bild: true, einbettung: true, anbieter: null },
   extern: { betriebsart: "extern", lokal: false, extern: true, text: true, bild: false, einbettung: false, anbieter: "Beispiel KI" },
   ohne: { betriebsart: "ohne", lokal: false, extern: false, text: false, bild: false, einbettung: false, anbieter: null },
+  // Ohne KI, und ein Flow ohne KI-Schritt läuft trotzdem; `ohne` ist ein Gerät von davor.
+  ohneNeu: { betriebsart: "ohne", lokal: false, extern: false, text: false, bild: false, einbettung: false, anbieter: null, flows_ohne_ki: true },
 };
 const kontraktMitKi = (betrieb, kontrakt = VORLAGE_KONTRAKT) => ({
   ...kontrakt,
-  ki: { betriebsarten: Object.keys(KI_STAENDE), lesen: { kontrakt: "ki.stand", models: "ki" }, regeln: ["Das Gerät wechselt nie von selbst nach außen."], stand: KI_STAENDE[betrieb] },
+  ki: { betriebsarten: ["lokal", "extern", "ohne"], lesen: { kontrakt: "ki.stand", models: "ki" }, regeln: ["Das Gerät wechselt nie von selbst nach außen."], stand: KI_STAENDE[betrieb] },
   endpunkte: [...kontrakt.endpunkte, { verb: "GET", pfad: "/api/v1/external/models", was: "Modelle" }],
 });
 
@@ -6314,6 +6317,8 @@ await checkAsync("Dieselbe App läuft lokal, über einen Anbieter und ohne KI: e
   let betrieb = "lokal";
   let laeufe = 0;
   const laufArt = new Map();
+  const entschieden = new Set();
+  const gefragt = [];
   const gelesen = [];
   const geraet = createServer((anfrage, antwort) => {
     anfrage.resume();
@@ -6323,14 +6328,19 @@ await checkAsync("Dieselbe App läuft lokal, über einen Anbieter und ohne KI: e
       if (weg === "/models") return json(200, { success: true, models: [], ki: KI_STAENDE[betrieb] });
       if (weg === "/document/extract-structured") {
         // Wie das echte Gerät: ohne Modell ein 503 mit einem Satz.
-        if (betrieb === "ohne") return json(503, { error: { code: "SERVICE_UNAVAILABLE", message: "Kein KI-Modell eingerichtet." } });
+        if (betrieb.startsWith("ohne")) return json(503, { error: { code: "SERVICE_UNAVAILABLE", message: "Kein KI-Modell eingerichtet." } });
         gelesen.push(betrieb);
         return json(200, { success: true, model: `modell-${betrieb}`, data: { belegdatum: "2026-09-01", betrag_brutto: 119, aussteller: "Probe GmbH" } });
       }
       if (weg === "/flows/freigabe/run") return laufArt.set(++laeufe, betrieb), json(200, { data: { run_id: laeufe } });
       const lauf = /^\/flows\/runs\/(\d+)$/.exec(weg);
-      if (lauf) return json(200, { data: { id: Number(lauf[1]), status: laufArt.get(Number(lauf[1])) === "ohne" ? "fehler" : "wartend" } });
-      if (weg === "/freigaben") return json(200, { data: { freigaben: [...laufArt].filter(([, art]) => art !== "ohne").map(([id]) => ({ run_id: id, status: "offen" })) } });
+      if (lauf) {
+        const nr = Number(lauf[1]);
+        gefragt.push(nr);
+        if (laufArt.get(nr) === "ohne") return json(200, { data: { id: nr, status: "fehler" } });
+        return json(200, { data: entschieden.has(nr) ? { id: nr, status: "fertig", result: "Bestätigt von berta" } : { id: nr, status: "wartend" } });
+      }
+      if (weg === "/freigaben") return json(200, { data: { freigaben: [...laufArt].filter(([, art]) => art !== "ohne").map(([id]) => (entschieden.has(id) ? { run_id: id, status: "bestaetigt", entschieden_von: "berta" } : { run_id: id, status: "offen" })) } });
       json(404, {});
     });
   });
@@ -6355,7 +6365,7 @@ await checkAsync("Dieselbe App läuft lokal, über einen Anbieter und ohne KI: e
   try {
     appVorlage(work, "probe", "Probe");
     addPatterns(work, ["documents", "extract"], { id: "probe", name: "Probe" });
-    writeFileSync(join(work, "backend", ARRANGEMENT_FILE), arrangementFile(appArrangement(kontraktMitKi("lokal"), { device: "selbsttest", date: today() })));
+    writeFileSync(join(work, "backend", ARRANGEMENT_FILE), arrangementFile(appArrangement(kontraktMitKi("lokal"), { device: "selbsttest", date: today(), kiFlows: kiStellen(work).mitKi })));
     kiAnwenden(work, "## KI über einen Anbieter\n\n- Antwort: ja\n");
     let basis = await starten();
     const ruf = async (pfad, rumpf, kopf = {}) => {
@@ -6372,8 +6382,9 @@ await checkAsync("Dieselbe App läuft lokal, über einen Anbieter und ohne KI: e
     assert(r.code === 201, `das Dokument kam nicht an: ${JSON.stringify(r.daten)}`);
     const id = r.daten.dokument.id;
 
-    for (const art of ["lokal", "extern", "ohne"]) {
-      betrieb = art;
+    for (const fall of ["lokal", "extern", "ohne", "ohneNeu"]) {
+      betrieb = fall;
+      const art = KI_STAENDE[fall].betriebsart;
       const lage = (await ruf("/auslesen")).daten;
       assert((await ruf("/lage")).daten.ki?.art === art, `/lage nennt die Betriebsart ${art} nicht`);
       assert(lage.kann === (art !== "ohne") && lage.anbieter === (art === "extern" ? "Beispiel KI" : null) && lage.felder.length > 0, `${art}: die Lage stimmt nicht: ${JSON.stringify(lage)}`);
@@ -6387,8 +6398,15 @@ await checkAsync("Dieselbe App läuft lokal, über einen Anbieter und ohne KI: e
       assert(r.code === 201 && hand.modell === "von Hand" && hand.von === "dora" && hand.felder.belegdatum === "2026-01-14" && hand.felder.betrag_brutto === 1234.5, `${art}: der Eintrag von Hand kam nicht an: ${JSON.stringify(r.daten)}`);
       assert(hand.maengel.length === 1 && /Steuersatz 16 %/.test(hand.maengel[0]), `${art}: der Eintrag von Hand wurde nicht geprüft: ${JSON.stringify(hand.maengel)}`);
       const vorgang = (await ruf("/vorgaenge", { titel: `Vorgang ${art}`, text: "alles da" })).daten.vorgang;
-      assert(vorgang.status === (art === "ohne" ? "in arbeit" : "wartet") && vorgang.text === "alles da", `${art}: der Vorgang steht falsch: ${JSON.stringify(vorgang)}`);
-      if (art === "ohne") assert(/keine KI eingerichtet/.test(vorgang.hinweis) && vorgang.lauf === null, `ohne KI sagt der Vorgang nicht, warum: ${vorgang.hinweis}`);
+      assert(vorgang.status === (fall === "ohne" ? "in arbeit" : "wartet") && vorgang.text === "alles da", `${art}: der Vorgang steht falsch: ${JSON.stringify(vorgang)}`);
+      if (fall === "ohne") assert(/keine KI eingerichtet/.test(vorgang.hinweis) && vorgang.lauf === null, `ohne KI sagt der Vorgang nicht, warum: ${vorgang.hinweis}`);
+      if (fall === "ohneNeu") {
+        // Die Freigabe läuft ohne KI bis zum Ende, und beim Einreichen fragte die App den Lauf nicht ab: sie wartete nicht.
+        assert(!gefragt.includes(laeufe), "nach dem Einreichen wartete die App auf ein Scheitern, das nicht kommt");
+        entschieden.add(laeufe);
+        const fertig = (await ruf("/vorgaenge")).daten.vorgaenge.find((v) => v.id === vorgang.id);
+        assert(fertig.status === "genehmigt" && fertig.entschieden_von === "berta" && fertig.bemerkung === "Bestätigt von berta", `ohne KI endet die Freigabe nicht: ${JSON.stringify(fertig)}`);
+      }
     }
     assert(gelesen.join() === "lokal,extern", `gelesen wurde ${gelesen.join()}`);
     r = await ruf(`/dokumente/${id}/felder`, { felder: { aussteller: "  " } });
@@ -6447,7 +6465,31 @@ check("Die Antwort zum Anbieter steht im Plan, kommt in die App, und --deploy h�
     assert(!kiFindings(extern, work).length, "ohne KI-Schritt hält das Einspielen an");
     addPatterns(work, ["documents", "extract"], { id: "probe", name: "Probe" });
     assert(/kern\/auslesen\.mjs/.test(kiFindings(extern, work)[0]), "das Auslesen widerspricht „kein KI-Schritt“, und nichts hält an");
-    assert(/startet hier erst/.test(kiHints(kontraktMitKi("ohne"), work)[0]), "ohne KI fehlt der Hinweis zu den Flows");
+    // Ein Gerät von davor bricht ohne KI jeden Lauf ab, eines mit `flows_ohne_ki` nur die mit KI-Schritt.
+    const [davor, neu] = ["ohne", "ohneNeu"].map((art) => kiHints(kontraktMitKi(art), work).join(" "));
+    assert(/Erst mit einer KI.*starten: freigabe\..*neuere Fassung/.test(davor) && !/bis zum Ende laufen/.test(davor), `Gerät von davor: ${davor}`);
+    assert(/bis zum Ende laufen: freigabe\..*Ausgabe der Schritte/.test(neu) && !/Erst mit einer KI|neuere Fassung/.test(neu), `Gerät mit Flows ohne KI: ${neu}`);
+    // Der kurze Bericht kürzt einen langen Hinweis: der Name des Flows muss auch dort noch stehen.
+    for (const [art, was] of [["ohne", /starten: freigabe\./], ["ohneNeu", /laufen: freigabe\./]]) {
+      const kurz = kurzbericht({ ergebnis: "x", halte: [], hinweise: kiHints(kontraktMitKi(art), work), weiter: [], ganz: "y" }).join("\n");
+      assert(was.test(kurz) && !/…/.test(kurz), `${art}: der kurze Bericht kürzt den Hinweis: ${kurz}`);
+    }
+    const kopf = (rest) => `---\nname: probe\n${rest}\n---\n\nEin Satz.\n`;
+    const freigabe = "  - name: a\n    typ: werkzeug\n    werkzeug: freigabe_anfordern\n    parameter:\n      typ: urlaub";
+    for (const [text, soll, was] of [
+      [kopf(`schritte:\n${freigabe}`), false, "nur Werkzeuge"],
+      [kopf(`schritte:\n${freigabe}\ngrenzen:\n  zeitlimit_s: 60`).replace(/\n/g, "\r\n"), false, "Windows-Zeilen"],
+      [kopf(`schritte:\n- typ: "werkzeug" # fragt\n  name: a`), false, "anderer Einzug"],
+      [kopf(`ausgabe:\n  format: text\nschritte:\n${freigabe}`), false, "Ausgabe ohne Dokument"],
+      [kopf(`schritte:\n${freigabe}\n  - name: b\n    typ: subagent\n    rolle: leser`), true, "ein Schritt an eine Rolle"],
+      [kopf(`ausgabe:\n  format: pdf\nschritte:\n${freigabe}`), true, "ein Dokument"],
+      [kopf("werkzeuge: [freigabe_anfordern]"), true, "keine Schritte"],
+      ["ohne Kopf", true, "nicht lesbar"],
+    ]) assert(flowBrauchtKi(text) === soll, `${was}: braucht KI ${!soll}`);
+    writeFileSync(join(work, "flows", "lesen.md"), kopf("werkzeuge: []"));
+    const beide = kiHints(kontraktMitKi("ohneNeu"), work).join(" ");
+    assert(/bis zum Ende laufen: freigabe\./.test(beide) && /Erst mit einer KI.*starten: lesen\./.test(beide), `beide Arten: ${beide}`);
+    assert(JSON.parse(arrangementFile(appArrangement(kontraktMitKi("ohneNeu"), { kiFlows: kiStellen(work).mitKi }))).ki_flows.join() === "lesen", "die App erfährt nicht, welcher Flow eine KI braucht");
   } finally {
     rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
@@ -12756,7 +12798,11 @@ await checkAsync("Eine Rechnung entsteht aus einer Kundenakte, mit Nummer und An
     assert(/Kunde springt ab/.test(read("business/invoices.md")), "der Grund fehlt");
     run = await forkTool([]);
     assert(!/Lücke/.test(run.stdout), `der Kreis meldet eine Luecke: ${run.stdout}`);
-    assert(/Nächste wäre 2026-0004/.test(run.stdout), "nach einer Stornierung wird die Nummer neu vergeben");
+    // Die nächste Nummer gilt dem laufenden Jahr: im Jahr der Belege ist es die vierte, danach beginnt der Kreis neu.
+    const naechste = today().startsWith("2026-") ? "2026-0004" : `${today().slice(0, 4)}-0001`;
+    assert(run.stdout.includes(`Nächste wäre ${naechste}`), `die nächste Nummer ist nicht ${naechste}: ${run.stdout}`);
+    run = await forkTool(["--customer", "luecke", "--new", "--date", "2026-08-30", "--empty"]);
+    assert(/2026-0004/.test(run.stdout), `nach einer Stornierung wird die Nummer neu vergeben: ${run.stdout}`);
 
     // 7. Drucken, und der Anhang muss aus dem fertigen PDF zurueckkommen.
     run = await forkTool(["--pdf", beleg]);

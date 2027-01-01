@@ -77,7 +77,8 @@ hast**, mit Datum und mit dem Weg, auf dem du es gesehen hast.
 
 **Ein Gerät ohne lokale KI ist nicht gestört.** Es rechnet über einen Anbieter oder gar nicht, sein
 Kontrakt sagt es, bei älteren Fassungen `ai: provider` in der Akte. Die Statuszeile nennt es, und dass der
-Dienst für Sprachmodelle dort steht, ist kein Befund und nichts zu heilen. Soll KI dazukommen, richtet der
+Dienst für Sprachmodelle dort steht, ist kein Befund und nichts zu heilen. Freigaben laufen dort ohne KI, nur
+an einer älteren Fassung nicht: `app.mjs --check` sagt es je Flow. Soll KI dazukommen, richtet der
 Administrator sie in der Verwaltung ein, Seite KI-Zugang.
 
 ## Was geklärt sein muss

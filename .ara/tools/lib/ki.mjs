@@ -25,8 +25,10 @@ const KI_DATEI = join("backend", "kern", "ki.mjs");
 const VORLAGE = join(ROOT, ".ara", "templates", "app", KI_DATEI);
 
 /**
- * Der Stand aus dem Kontrakt: `{ art, text, bild, einbettung, anbieter }`, oder `null`, wenn dieses
- * Gerät seine Betriebsart nicht nennt. Eine Betriebsart, die das Kit nicht kennt, ist keine Auskunft.
+ * Der Stand aus dem Kontrakt: `{ art, text, bild, einbettung, anbieter, flowsOhneKi }`, oder `null`, wenn
+ * dieses Gerät seine Betriebsart nicht nennt. Eine Betriebsart, die das Kit nicht kennt, ist keine Auskunft.
+ * `flowsOhneKi` heißt: ein Flow ohne KI-Schritt läuft ohne KI bis zum Ende. Nennt das Gerät es nicht,
+ * bricht es ohne KI jeden Lauf ab.
  */
 export function kiStand(contract) {
   const stand = contract?.ki?.stand;
@@ -37,6 +39,7 @@ export function kiStand(contract) {
     bild: stand.bild === true,
     einbettung: stand.einbettung === true,
     anbieter: typeof stand.anbieter === "string" && stand.anbieter.trim() ? stand.anbieter.trim() : null,
+    flowsOhneKi: stand.flows_ohne_ki === true,
   };
 }
 
@@ -44,10 +47,15 @@ export function kiStand(contract) {
 export function kiSatz(stand) {
   const wer = stand.anbieter ? ` (${stand.anbieter})` : "";
   if (stand.art === "ohne") {
-    return t(
-      "No AI is set up on this device. That is an operating mode, not a fault: apps run, and their fields are filled in by hand.",
-      "An diesem Gerät ist keine KI eingerichtet. Das ist eine Betriebsart und keine Störung: Apps laufen, und ihre Felder werden von Hand ausgefüllt."
-    );
+    return stand.flowsOhneKi
+      ? t(
+          "No AI is set up on this device. That is an operating mode, not a fault: apps run, approvals without an AI step too, and fields are filled in by hand.",
+          "An diesem Gerät ist keine KI eingerichtet. Das ist eine Betriebsart und keine Störung: Apps laufen, auch Freigaben ohne KI-Schritt, und Felder werden von Hand ausgefüllt."
+        )
+      : t(
+          "No AI is set up on this device. That is an operating mode, not a fault: apps run, and their fields are filled in by hand.",
+          "An diesem Gerät ist keine KI eingerichtet. Das ist eine Betriebsart und keine Störung: Apps laufen, und ihre Felder werden von Hand ausgefüllt."
+        );
   }
   if (stand.art === "extern") {
     return t(
@@ -161,15 +169,49 @@ function quellen(dir) {
   });
 }
 
+/** Die Formate von `ausgabe`, bei denen das Gerät ein Dokument schreibt: Text und Prüfung kommen vom Modell. */
+const DOKUMENTE = ["markdown", "pdf", "docx"];
+
+/** Die Zeilen unter einem Schlüssel ganz links im Kopf, mit dem, was hinter ihm auf seiner Zeile steht. */
+function unter(kopf, schluessel) {
+  const zeilen = kopf.split("\n").map((z) => z.replace(/\s+#.*$/, ""));
+  const ab = zeilen.findIndex((z) => z.startsWith(`${schluessel}:`));
+  if (ab < 0) return null;
+  const bis = zeilen.findIndex((z, i) => i > ab && /^[^\s#-]/.test(z));
+  return { hier: zeilen[ab].slice(schluessel.length + 1).trim(), zeilen: zeilen.slice(ab + 1, bis < 0 ? undefined : bis) };
+}
+
 /**
- * Wo in dieser App ein Modell arbeitet: `{ flows, direkt }`. `flows` sind die Dateien unter `flows/`,
- * jeder Lauf braucht am Gerät ein Modell; `direkt` die Quelldateien, die ein Dokument oder eine Frage
- * selbst an eines geben.
+ * Braucht dieser Flow am Gerät ein Modell? Die Regel steht im Kontrakt unter `ki.regeln`: er nennt keine
+ * `schritte`, ein Schritt geht an eine Rolle, oder er verlangt ein Dokument. Was sich nicht lesen lässt,
+ * gilt als Ja: ein Flow, der wartet, obwohl das Gerät ihn abgebrochen hat, wäre der teurere Irrtum.
+ */
+export function flowBrauchtKi(text) {
+  const kopf = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1].replace(/\r/g, "");
+  if (!kopf) return true;
+  const ausgabe = unter(kopf, "ausgabe");
+  const format = /\bformat:\s*["']?(\w+)/.exec([ausgabe?.hier ?? "", ...(ausgabe?.zeilen ?? [])].join("\n"))?.[1];
+  if (DOKUMENTE.includes(format)) return true;
+  const zeilen = unter(kopf, "schritte")?.zeilen ?? [];
+  const einzug = /^( *)- /.exec(zeilen.find((z) => /^ *- /.test(z)) ?? "")?.[1];
+  if (einzug === undefined) return true;
+  const schritte = zeilen.filter((z) => z.startsWith(`${einzug}- `)).length;
+  // Nur der Schlüssel des Schritts selbst: auch ein Parameter kann `typ` heißen, der steht tiefer.
+  const werkzeuge = zeilen.filter((z) => new RegExp(`^${einzug}(?:- |  )typ:\\s*["']?werkzeug["']?\\s*$`).test(z)).length;
+  return werkzeuge !== schritte;
+}
+
+/**
+ * Wo in dieser App ein Modell arbeitet: `{ flows, mitKi, direkt }`. `flows` sind alle Dateien unter
+ * `flows/`: gibt es ein Modell, schreibt es jedem Lauf den Schlusssatz. `mitKi` sind die, die ohne eines
+ * nicht laufen; `direkt` die Quelldateien, die ein Dokument oder eine Frage selbst an eines geben.
  */
 export function kiStellen(dir) {
   const flowOrdner = join(dir, "flows");
+  const flows = existsSync(flowOrdner) ? readdirSync(flowOrdner).filter((n) => n.endsWith(".md")).map((n) => n.replace(/\.md$/, "")) : [];
   return {
-    flows: existsSync(flowOrdner) ? readdirSync(flowOrdner).filter((n) => n.endsWith(".md")).map((n) => n.replace(/\.md$/, "")) : [],
+    flows,
+    mitKi: flows.filter((name) => flowBrauchtKi(readFileSync(join(flowOrdner, `${name}.md`), "utf8"))),
     direkt: quellen(join(dir, "backend"))
       .filter((pfad) => !pfad.endsWith(join("backend", "arasul.mjs")) && /\.(?:auslesen|fragen)\(\s*\{/.test(readFileSync(pfad, "utf8")))
       .map((pfad) => pfad.slice(dir.length + 1).split("\\").join("/")),
@@ -216,20 +258,38 @@ export function kiFindings(contract, dir) {
   ];
 }
 
-/** Was man vor dem Einspielen wissen sollte und was nichts anhält. */
+/**
+ * Was man vor dem Einspielen wissen sollte und was nichts anhält. Je Satz ein Hinweis: der kurze Bericht
+ * kürzt einen langen, und dann fehlte der Name des Flows.
+ */
 export function kiHints(contract, dir) {
   const stand = kiStand(contract);
   if (!stand || stand.art === "lokal") return [];
-  const { flows, direkt } = kiStellen(dir);
+  const { flows, mitKi, direkt } = kiStellen(dir);
   if (!flows.length && !direkt.length) return [];
   if (stand.art === "extern") return [kiSatz(stand)];
+  // Ein Gerät, das `flows_ohne_ki` nicht nennt, bricht ohne KI jeden Lauf ab.
+  const steht = stand.flowsOhneKi ? mitKi : flows;
+  const laeuft = flows.filter((name) => !steht.includes(name));
   return [
-    kiSatz(stand) +
-      (flows.length
-        ? t(
-            ` A flow does not start here until the administrator has set up an AI: a case that is submitted goes back into work, with everything in it.`,
-            ` Ein Flow startet hier erst, wenn der Administrator eine KI eingerichtet hat: ein eingereichter Vorgang geht zurück in Arbeit, mit allem, was darin steht.`
-          )
-        : ""),
-  ];
+    kiSatz(stand),
+    laeuft.length
+      ? t(
+          `Without AI these flows run to the end: ${laeuft.join(", ")}. The closing sentence is missing there, the result is what the steps return.`,
+          `Ohne KI bis zum Ende laufen: ${laeuft.join(", ")}. Den Schlusssatz schreibt dort niemand, das Ergebnis ist die Ausgabe der Schritte.`
+        )
+      : null,
+    steht.length
+      ? t(
+          `These flows do not start here until the administrator has set up an AI: ${steht.join(", ")}. A case that is submitted there goes back into work, with everything in it.`,
+          `Erst mit einer KI, die der Administrator einrichtet, starten: ${steht.join(", ")}. Ein dort eingereichter Vorgang geht zurück in Arbeit, mit allem, was darin steht.`
+        )
+      : null,
+    steht.some((name) => !mitKi.includes(name))
+      ? t(
+          "A newer version of Arasul also runs approvals without AI: update the device, then this falls away for every flow without an AI step.",
+          "Eine neuere Fassung von Arasul holt Freigaben auch ohne KI ein: nach einem Update des Geräts entfällt das für jeden Flow ohne KI-Schritt."
+        )
+      : null,
+  ].filter(Boolean);
 }

@@ -307,7 +307,7 @@ export function vorgaenge({
   /**
    * Ein wartender Vorgang, zu dem keine Freigabe da ist: hat das Gerät den Lauf abgebrochen, bevor
    * es jemanden gefragt hat? Dann wartet niemand auf ihn, und stünde er weiter auf „wartet“, fände
-   * das erst jemand, der nachfragt. Ohne KI am Gerät geht das jedem Lauf so.
+   * das erst jemand, der nachfragt. Ohne KI am Gerät geht das jedem Lauf so, der eine braucht.
    *
    * Der Vorgang geht zurück in Arbeit, mit allem, was darin steht, und neu eingereicht an dieselbe
    * Stufe. Läuft der Lauf noch oder sagt das Gerät nichts, bleibt alles, wie es ist.
@@ -321,26 +321,28 @@ export function vorgaenge({
     // Zwischen der Liste und dieser Frage kann eine Freigabe dazugekommen sein: dann gilt sie.
     const neu = await geraet.freigaben();
     if (neu.fehler || neu.eintraege.some((eintrag) => String(eintrag.lauf) === String(vorgang.lauf))) return vorgang;
-    const ohneKi = typeof geraet.ohneKi === "function" && (await geraet.ohneKi());
-    await melde(vorgang, "nicht angefragt", null, { flow: stammVon(jetzt), grund: ohneKi ? "keine KI am Gerät" : "Lauf gescheitert" });
+    const fehltKi = typeof anschluss.fehltKi === "function" && (await anschluss.fehltKi());
+    await melde(vorgang, "nicht angefragt", null, { flow: stammVon(jetzt), grund: fehltKi ? "keine KI am Gerät" : "Lauf gescheitert" });
     return await ablage.zurueckInArbeit(vorgang.id, {
       // Beim ersten Einreichen fragt `weiter` danach neu, mit den Angaben, wie sie dann sind.
       flow: Object.values(klaerung).includes(jetzt) ? jetzt : (await stufeDavor(vorgang, jetzt)) === null ? null : stammVon(jetzt),
       hinweis:
         `„${nameVon(jetzt)}“ wurde nicht gefragt: ` +
-        (ohneKi
-          ? "an diesem Gerät ist keine KI eingerichtet, und ohne sie startet es keinen Ablauf. Der Administrator richtet sie am Gerät ein. "
+        (fehltKi
+          ? "an diesem Gerät ist keine KI eingerichtet, und ohne sie startet es diesen Ablauf nicht. Der Administrator richtet sie am Gerät ein. "
           : "das Gerät hat den Ablauf vorher abgebrochen. Den Grund sieht der Administrator am Gerät. ") +
         "Der Vorgang ist zurück in Arbeit, alle Angaben sind noch da, und er lässt sich danach neu einreichen.",
     });
   }
 
   /**
-   * Gleich nach dem Einreichen an einem Gerät ohne KI: der Lauf scheitert in Sekundenbruchteilen, und
-   * der Mensch steht noch vor dem Formular. Er soll es dort erfahren und nicht erst beim nächsten Öffnen.
+   * Gleich nach dem Einreichen, wenn dem Gerät für diesen Flow eine KI fehlt: der Lauf scheitert in
+   * Sekundenbruchteilen, und der Mensch steht noch vor dem Formular. Er soll es dort erfahren und nicht
+   * erst beim nächsten Öffnen. Jeder andere Lauf wartet auf seine Freigabe, und hier wartet niemand.
    */
   async function gleichGescheitert(vorgang) {
-    if (typeof geraet.ohneKi !== "function" || !(await geraet.ohneKi())) return vorgang;
+    const anschluss = anschlussFuer(vorgang.flow) ?? geraet;
+    if (typeof anschluss.fehltKi !== "function" || !(await anschluss.fehltKi())) return vorgang;
     for (let mal = 0; mal < 5; mal += 1) {
       const danach = await ohneFreigabe(vorgang);
       if (danach.status !== "wartet") return danach;

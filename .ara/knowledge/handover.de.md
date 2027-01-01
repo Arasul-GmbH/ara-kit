@@ -33,7 +33,8 @@ Jeder Punkt bekommt eines von drei Ergebnissen: **erfüllt**, **nicht erfüllt**
 
 **Rechnet das Gerät über einen Anbieter**, gilt dieselbe Probe, und in den Laufzettel kommt, welcher es ist.
 **Ist keine KI eingerichtet**, entfällt dieser Punkt und der nächste, mit dem Grund „ohne KI vereinbart“ statt
-„nicht geprüft“. Geprüft wird dann, dass eine App ihre Felder von Hand annimmt. Dokumente nach ihrem Inhalt
+„nicht geprüft“. Geprüft wird dann, dass eine App ihre Felder von Hand annimmt und eine Freigabe bis zum Ende
+entschieden wird; eine ältere Fassung, deren Kontrakt kein `flows_ohne_ki` nennt, braucht dafür KI. Dokumente nach ihrem Inhalt
 durchsuchen geht nur mit KI am Gerät selbst.
 
 ### 3. Dokumente werden gefunden

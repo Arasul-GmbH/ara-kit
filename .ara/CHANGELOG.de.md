@@ -15,6 +15,16 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.116.0 (2027-01-01)
+
+Kontrakt: bis 17
+
+- **Freigaben laufen auch auf einem Server ohne jede KI.** Ein Urlaubsantrag wird dort eingereicht, entschieden und abgeschlossen wie überall, und beim Einreichen wartet niemand. Das Gerät braucht dafür Arasul 0.12.2; ein älteres verhält sich wie bisher.
+- **Ein Flow, der eine KI braucht, sagt weiter gleich, was fehlt**, und der Vorgang geht zurück in Arbeit. Scheitert ein Flow, der keine braucht, schiebt die App es nicht mehr auf die KI.
+- **`--check` und `--deploy` nennen die Flows beim Namen**: welche ohne KI bis zum Ende laufen und welche erst mit einer KI starten. An einem älteren Gerät steht dabei, dass ein Update hilft.
+- **Den Schlusssatz eines Flows schreibt die KI.** Ohne sie steht am Vorgang, was die Schritte ergeben haben, etwa wer entschieden hat.
+- **Apps, die es schon gibt, laufen unverändert weiter.** Auf einem Server ohne KI warten sie beim Einreichen höchstens anderthalb Sekunden; das entfällt mit der neuen Vorlage.
+
 ## 0.115.0 (2026-12-31)
 
 Kontrakt: bis 17
