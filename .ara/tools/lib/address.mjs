@@ -383,7 +383,7 @@ export function peopleLines(facts) {
     );
   }
   if (facts.refuses && facts.admins.length && !facts.start.length) {
-    lines.push(t("Arasul says that it cannot be opened yet because of the accounts. Who is meant is said on the server by: ./arasul zugang pruefen", "Arasul sagt, dass es wegen der Konten noch nicht geöffnet werden kann. Wer gemeint ist, sagt am Server: ./arasul zugang pruefen"));
+    lines.push(t("Arasul says that it cannot be opened yet because of the accounts. Who is meant is said on the server by \`./arasul zugang pruefen\`.", "Arasul sagt, dass es wegen der Konten noch nicht geöffnet werden kann. Wer gemeint ist, sagt am Server \`./arasul zugang pruefen\`."));
   }
   const without = facts.admins.filter((a) => !a.factor).map((a) => a.name);
   if (without.length) {
