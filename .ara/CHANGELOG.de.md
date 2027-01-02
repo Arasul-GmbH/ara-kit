@@ -15,6 +15,17 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.126.0 (2027-01-02)
+
+Kontrakt: bis 17
+
+- **Nach der Installation sagt das Kit, wie es weitergeht, auch in der Firma:** die Adresse für den Browser, den Benutzernamen und wo das Startpasswort liegt. Bisher stand das nur bei einem gemieteten Server da, und der Benutzername nirgends.
+- **Verlangt sudo am Server ein Passwort, hält das Kit vorher an.** So kommt jeder gewöhnliche Ubuntu Server aus der Installation. Das Kit ändert nichts und nennt eine Zeile, die der Mensch einmal selbst am Terminal aufruft.
+- **Nach der ersten Anmeldung gilt das Startpasswort nicht mehr.** Weist das Gerät es ab, nennt das Kit den Befehl, mit dem der Mensch das neue ablegt.
+- **Die Liste nach der Installation trägt nur noch, was etwas sagt.** Hinweise aus fremden Paketen und bloße Zählzeilen fallen weg. Ist kein Schritt ausgefallen, heißt sie „Was dem Installer auffiel“.
+- **Eine App freigeben, die noch nicht am Gerät ist:** das Kit sagt es und nennt den Befehl für den Teststand, statt „Invalid reference“.
+- **Die Installation wird auf einem leeren Ubuntu geprüft**, in der Firma und gemietet, vom ersten Befehl bis zur App live, mit Gegenproben zum Installationscode (`.github/workflows/fresh-server.yml`).
+
 ## 0.125.0 (2027-01-02)
 
 Kontrakt: bis 17
