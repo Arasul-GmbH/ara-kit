@@ -149,6 +149,7 @@ const onServer = (command, { as = login, input = "" } = {}) => spawnSync("ssh", 
 const footprint = () =>
   // Was das System selbst anlegt (ein Zwischenspeicher, der Merker des ersten sudo), gehört nicht dazu.
   onServer("ls -A ~ | grep -vxE '\\.cache|\\.sudo_as_admin_successful'; ls -A /home /opt /srv; (docker ps -aq; docker images -q; docker volume ls -q) 2>/dev/null; ss -Hltn | awk '{print $4}' | sort").stdout;
+const stored = (name) => (readFileSync(join(kit, ".env"), "utf8").match(new RegExp(`^${name}=(.*)$`, "m")) || [])[1]?.replace(/^["']|["']$/g, "");
 const frontmatter = (name) => (readFileSync(join(kit, "devices", "server", "device.md"), "utf8").match(new RegExp(`^${name}:[ \\t]*(.*)$`, "m")) || [])[1]?.replace(/^["']|["']$/g, "").trim() || "";
 
 // --- Los -------------------------------------------------------------------------
@@ -278,6 +279,15 @@ check("sagt, dass es am Portal liegt und was hilft", /Portal/.test(said.text) &&
 check("am Server hat sich nichts verändert", footprint() === silent);
 finish();
 }
+// In der Firma liegt schon ein Startpasswort da, das der Installer abwiese: der Rest eines gescheiterten
+// Versuchs mit einem Kit bis 0.128.0. Auf dem gemieteten Server würfelt das Kit selbst.
+const UNFIT = "nur-kleine-buchstaben-und-7";
+const startEntry = () => stored("ARASUL_START_SERVER") || "";
+if (!rented) {
+  secrets.add(UNFIT);
+  await ara("Nur für die Probe: ein unpassendes Startpasswort ablegen", ["secrets.mjs", "--set", "ARASUL_START_SERVER", "--confirm-env"], { named: false, input: UNFIT });
+  check("es liegt in der Ablage", startEntry() === UNFIT);
+}
 human("bestätigt die Installation");
 const began = Date.now();
 const installed = await ara("Arasul installieren", ["device.mjs", "--name", "server", "--install", "arasul"]);
@@ -288,6 +298,8 @@ if (existsSync(join(kit, ".env"))) for (const line of readFileSync(join(kit, ".e
 }
 if ([...secrets].some((secret) => secret.length > 12 && installed.text.includes(secret))) check("kein Geheimnis in der Ausgabe der Installation", false);
 if (installed.status !== 0) stop("die Installation ist durch");
+if (!rented) check("das Kit hat das unpassende Startpasswort ersetzt und sagt es", startEntry() !== UNFIT && /noch kein Konto entstanden, darum ersetzt/.test(installed.text));
+check("das Startpasswort hat Großbuchstabe, Kleinbuchstabe und Ziffer", [/[A-Z]/, /[a-z]/, /[0-9]/].every((kind) => kind.test(startEntry())));
 login = { user: frontmatter("ssh_user"), port: frontmatter("ssh_port") };
 check("die Akte sagt: installiert, Arasul läuft", frontmatter("status") === "installed" && frontmatter("arasul") === "running", `${frontmatter("status")}, ${frontmatter("arasul")}`);
 check("ohne lokale KI", frontmatter("ai") === "provider", frontmatter("ai"));
@@ -310,11 +322,12 @@ const url = (first.match(/https:\/\/[^\s/]+\//) || [])[0];
 const account = (first.match(/Benutzernamen? „?([a-z0-9._-]+)/i) || [])[1];
 const ref = (first.match(/ARASUL_START_[A-Z0-9_]+/) || [])[0];
 check("das Kit nennt Adresse, Benutzername und wo das Startpasswort liegt", Boolean(url && account && ref), `${url}, ${account}, ${ref}`);
-const stored = (name) => (readFileSync(join(kit, ".env"), "utf8").match(new RegExp(`^${name}=(.*)$`, "m")) || [])[1]?.replace(/^["']|["']$/g, "");
 const address = url || `https://${rented ? PRIVATE : host}/`;
 const admin = account || "admin";
 const start = stored(ref || "ARASUL_START_SERVER");
-const own = `Probe-${randomBytes(8).toString("hex")}-9`;
+// Arasul erlaubt als eigenes Passwort auch eines ohne Großbuchstaben, der Installer nicht. In der Firma
+// wählt der Mensch so eines: daran zeigt sich, dass das Kit das Passwort eines Kontos nie ersetzt.
+const own = `${rented ? "Probe" : "probe"}-${randomBytes(8).toString("hex")}-9`;
 secrets.add(own);
 
 const { chromium } = createRequire(join(process.env.PLAYWRIGHT_HOME || out, "x.js"))("playwright");
@@ -401,6 +414,21 @@ try {
   check("die App öffnet sich live im Browser", false, error.message.split("\n")[0]);
 }
 await browser.close();
+
+if (!rented) {
+  chapter("Gegenprobe: das Passwort eines Kontos bleibt");
+  // Die Firewall von Arasul weist ab der sechsten Verbindung in 30 Sekunden ab.
+  await new Promise((done) => setTimeout(done, 30_000));
+  human("hält Arasul am Server an", "die Datenbank mit dem Konto bleibt liegen");
+  onServer("docker stop $(docker ps -q)");
+  check("am Server läuft nichts mehr", onServer("docker ps -q").stdout.trim() === "");
+  await new Promise((done) => setTimeout(done, 30_000));
+  said = await ara("Noch einmal installieren, über das Vorhandene", ["device.mjs", "--name", "server", "--install", "arasul", "--despite-traces"], { named: false });
+  check("sagt, dass das Passwort bleibt und warum", /Es bleibt, wie es ist/.test(said.text) && /arasul-postgres/.test(said.text));
+  check("in der Ablage liegt noch das Passwort des Menschen", startEntry() === own);
+  await new Promise((done) => setTimeout(done, 30_000));
+  await ara("Und es gilt noch: noch einmal freigeben", ["app.mjs", "--device", "server", "--app", "antrag", "--share", admin, "--stand", "live"]);
+}
 
 if (rented) {
   // Ab Arasul 0.23.0 nennt das Gerät selbst, wer vor dem Öffnen noch etwas tun muss, und merkt sich eine

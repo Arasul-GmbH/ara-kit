@@ -224,7 +224,6 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, fstatSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
@@ -297,6 +296,7 @@ import {
   unlockLines,
 } from "./lib/licence.mjs";
 import {
+  accountOnDevice,
   existingData,
   fetchMirror,
   hardeningNotice,
@@ -317,10 +317,12 @@ import {
   movePort,
   releaseData,
   revokeKey,
+  rollStartPassword,
   runInstaller,
   scrub,
   settleDeployKey,
   ship,
+  startPasswordFits,
   refused,
 } from "./lib/install.mjs";
 import {
@@ -2204,14 +2206,52 @@ function netName() {
  *
  * Am Gerät steht es danach zusätzlich in der Erstausgabe, die der Installer
  * schreibt. Das ist die Fassung, die dem Administrator des Geräts gehört.
+ *
+ * Ein abgelegtes, das der Installer abwiese, wird ersetzt, aber nur, wenn am Gerät sicher noch kein
+ * Konto entstanden ist (`account`, siehe `unfitStartPassword`). Sonst bleibt es: Arasul selbst
+ * erlaubt später auch ein Passwort ohne Großbuchstaben, und dann ist es das gültige.
  */
-function startPassword(ref) {
+function startPassword(ref, account = null) {
   const existing = getSecret(ref);
-  if (existing) return { password: existing, fresh: false };
-  // base64url, damit kein Zeichen darin die Shell am Gerät beschäftigt.
-  const password = randomBytes(18).toString("base64url");
+  const replace = Boolean(existing) && !startPasswordFits(existing) && account?.state === "none";
+  if (existing && !replace) return { password: existing, origin: t("from the store", "aus der Ablage") };
+  const password = rollStartPassword();
   setSecret(ref, password);
-  return { password, fresh: true };
+  return { password, origin: replace ? t("rolled anew in place of the old one", "statt des alten neu gewürfelt") : t("freshly rolled", "neu gewürfelt") };
+}
+
+/**
+ * Liegt ein Startpasswort in der Ablage, das der Installer abwiese, entscheidet das Gerät, was damit
+ * geschieht. Passt es oder gibt es keines, wird niemand gefragt, und es kommt `null`.
+ */
+function unfitStartPassword(ref, call) {
+  const stored = getSecret(ref);
+  if (!stored || startPasswordFits(stored)) return null;
+  const account = accountOnDevice(sshArgs, run.transport);
+  const rule = t("at least 8 characters with an upper case letter, a lower case letter and a digit", "mindestens 8 Zeichen mit Großbuchstabe, Kleinbuchstabe und Ziffer");
+  if (account.state === "unknown") {
+    fault("sonstiges");
+    fail(
+      t(
+        `The start password under ${ref} does not fit the installer's rule: ${rule}. The kit replaces it only when no account exists on ${place} yet, and that could not be read because Docker does not answer there. Nothing was changed.\n` +
+          `Next: check on the server whether Docker runs (docker volume ls), then the same command again: ${call} --install arasul`,
+        `Das Startpasswort unter ${ref} passt nicht zur Regel des Installers: ${rule}. Das Kit ersetzt es nur, wenn auf ${place} noch kein Konto entstanden ist, und das ließ sich nicht lesen, weil Docker dort nicht antwortet. Geändert wurde nichts.\n` +
+          `Als Nächstes: am Server nachsehen, ob Docker läuft (docker volume ls), dann derselbe Befehl noch einmal: ${call} --install arasul`
+      )
+    );
+  }
+  console.log(
+    account.state === "none"
+      ? t(
+          `The start password under ${ref} does not fit the installer's rule: ${rule}. No account exists on ${place} yet, so the kit replaces it with a new one. The old one was never in use.`,
+          `Das Startpasswort unter ${ref} passt nicht zur Regel des Installers: ${rule}. Auf ${place} ist noch kein Konto entstanden, darum ersetzt das Kit es durch ein neues. Das alte war nie in Gebrauch.`
+        )
+      : t(
+          `The password under ${ref} does not fit the installer's rule for a new setup: ${rule}. It stays as it is, because an account may already exist on ${place}: ${account.found.join(", ")}. If the installer stops at "Administrator-Konto", this is the reason.`,
+          `Das Passwort unter ${ref} passt nicht zur Regel des Installers für eine neue Einrichtung: ${rule}. Es bleibt, wie es ist, denn auf ${place} kann schon ein Konto bestehen: ${account.found.join(", ")}. Hält der Installer bei „Administrator-Konto“ an, liegt es daran.`
+        )
+  );
+  return account;
 }
 
 /**
@@ -2317,6 +2357,8 @@ async function installArasul() {
   if (!keepSsh) needSudo("arasul");
   if (!hasSecret("ARASUL_TOKEN")) drop();
   if (!hasSecret("ARASUL_TOKEN")) fail(codeQuestion());
+  // Vor dem Herunterladen: kann das Gerät nicht antworten, hält es hier an und nicht erst danach.
+  const account = unfitStartPassword(startRef, where);
 
   if (found.verdict !== "supported") {
     console.log(
@@ -2382,7 +2424,7 @@ async function installArasul() {
   done("ok");
   reportStep("installieren", { device: deviceClass(found), arasul: state.version });
 
-  const secret = startPassword(startRef);
+  const secret = startPassword(startRef, account);
   const command = installCommand(entry, { password: secret.password, netName: net, keepSsh, option: ai.option, more: access.options });
   // Die Härtung wird angesagt, bevor der Installer läuft, mit dem Port aus dem
   // Artefakt, das gerade geholt wurde. Am Orin lag SSH nach einem Durchlauf
@@ -2392,13 +2434,13 @@ async function installArasul() {
   console.log(
     t(
       `\nThe installer runs on the device: ${command.shown}. That takes a while and wants reading along.\n` +
-        `Network name ${net}, start password ${secret.fresh ? "freshly rolled" : "from the store"} and stored under ${startRef}. ` +
+        `Network name ${net}, start password ${secret.origin} and stored under ${startRef}. ` +
         "Its plain text is not displayed.\n" +
         "The installer's output is read along and masked while doing so: it prints keys and\n" +
         "passwords into its first output, and neither belongs on the screen. The kit key the\n" +
         "installer creates is replaced afterwards by one in the kit's name and revoked.\n",
       `\nInstaller läuft auf dem Gerät: ${command.shown}. Das dauert und will mitgelesen werden.\n` +
-        `Netzname ${net}, Startpasswort ${secret.fresh ? "neu gewürfelt" : "aus der Ablage"} und hinterlegt unter ${startRef}. ` +
+        `Netzname ${net}, Startpasswort ${secret.origin} und hinterlegt unter ${startRef}. ` +
         "Sein Klartext wird nicht angezeigt.\n" +
         "Die Ausgabe des Installers wird mitgelesen und dabei maskiert: er druckt Schlüssel und\n" +
         "Passwort in seine Erstausgabe, und beides gehört nicht auf den Bildschirm. Den Kit-Schlüssel,\n" +

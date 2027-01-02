@@ -22,6 +22,7 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, mirrorDir } from "./kit.mjs";
@@ -717,6 +718,73 @@ export function installCommand(entry, { password, netName, keepSsh = false, opti
   parts.push(...more);
   const command = parts.join(" ");
   return { command, shown: scrub(command) };
+}
+
+// --- Das Startpasswort --------------------------------------------------------
+
+/**
+ * Nimmt der Installer dieses Startpasswort an?
+ *
+ * Die Regel steht in `validate_password` seines Einrichtungsskripts und ist von 0.1.0 bis 0.24.0
+ * Wort für Wort dieselbe: acht Zeichen, ein Großbuchstabe, ein Kleinbuchstabe, eine Ziffer, nur
+ * A-Z, a-z und 0-9. Was sie nicht erfüllt, weist er ohne ein Wort ab: er endet bei
+ * „Administrator-Konto“. Darum prüft das Kit vorher selbst.
+ */
+export function startPasswordFits(value) {
+  const text = String(value ?? "");
+  return text.length >= 8 && /[A-Z]/.test(text) && /[a-z]/.test(text) && /[0-9]/.test(text);
+}
+
+/**
+ * Würfelt ein Startpasswort, das der Installer annimmt.
+ *
+ * Passt eine Ziehung nicht, wird sie ganz verworfen und neu gezogen. Es wird kein Zeichen ersetzt
+ * oder angehängt: so bleibt jedes passende Passwort gleich wahrscheinlich. Das Verwerfen kostet
+ * weniger als ein Hundertstel Bit, und die 21 Bytes (168 Bit) liegen über den 18 von früher.
+ * base64url, damit kein Zeichen darin die Shell am Gerät beschäftigt.
+ */
+export function rollStartPassword(random = randomBytes) {
+  for (let draw = 0; draw < 1000; draw += 1) {
+    const password = random(21).toString("base64url");
+    if (startPasswordFits(password)) return password;
+  }
+  // Tausend Fehlgriffe hintereinander sind kein Pech, sondern ein kaputter Zufall.
+  throw new Error(t("This computer's random generator does not work.", "Der Zufallsgenerator dieses Rechners arbeitet nicht."));
+}
+
+/**
+ * Liest am Gerät, ob dort schon ein Konto entstanden sein kann. Ändert nichts.
+ *
+ * Das Konto steht in der Datenbank, also in ihrem Volume, auch wenn nichts läuft. Die `.env` schreibt
+ * der Installer erst, nachdem er das Startpasswort angenommen hat; liegt sie da, gilt ihres.
+ */
+const ACCOUNT_PROBE = `
+for d in /opt/arasul "$HOME/arasul" "$HOME"/arasul-* "$(sed -n 1p "$HOME/.arasul/installation" 2>/dev/null)"; do
+  [ -n "$d" ] && [ -e "$d/.env" ] && echo "@found=$d/.env"
+done
+if command -v docker >/dev/null 2>&1; then
+  if v="$(docker volume ls -q 2>/dev/null)" || v="$(sudo -n docker volume ls -q 2>/dev/null)"; then
+    printf '%s\\n' "$v" | grep -E '(^|_)arasul-postgres$' | sed 's/^/@found=/'
+  else
+    echo @unread=docker
+  fi
+fi
+echo @done=ja
+`;
+
+/**
+ * Kann am Gerät schon ein Konto mit einem Passwort entstanden sein?
+ *
+ * `state` ist `none` (sicher keines), `there` (Spuren davon, `found` nennt sie) oder `unknown`.
+ * Ersetzt wird ein abgelegtes Passwort nur bei `none`.
+ */
+export function accountOnDevice(sshArgs, transport) {
+  const run = runRemote(sshArgs, transport, "sh -s", { input: ACCOUNT_PROBE });
+  const lines = run.stdout.split(/\r?\n/);
+  const found = [...new Set(lines.filter((line) => line.startsWith("@found=")).map((line) => line.slice(7).trim()))];
+  if (found.length) return { state: "there", found };
+  const read = run.status === 0 && lines.includes("@done=ja") && !lines.includes("@unread=docker");
+  return { state: read ? "none" : "unknown", found };
 }
 
 // --- Am Gerät ----------------------------------------------------------------

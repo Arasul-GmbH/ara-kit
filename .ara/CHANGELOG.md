@@ -13,6 +13,14 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.129.0 (2027-01-02)
+
+Contract: up to 17
+
+- **The start password now always fits the installer's rule:** an upper case letter, a lower case letter and a digit. So far one of them was missing in about one of 60 cases. The installation then ended at "Administrator-Konto" without naming a reason. This holds for older versions of Arasul too.
+- **If an unfitting start password still lies in the store, the kit replaces it on the next attempt** and says so. So far every further attempt failed at the same entry.
+- **The kit does not touch the password of an existing account.** It only replaces when no account can exist on the device yet. If that cannot be read, the kit stops beforehand.
+
 ## 0.128.0 (2027-01-02)
 
 Contract: up to 17

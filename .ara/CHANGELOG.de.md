@@ -15,6 +15,14 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.129.0 (2027-01-02)
+
+Kontrakt: bis 17
+
+- **Das Startpasswort passt jetzt immer zur Regel des Installers:** Großbuchstabe, Kleinbuchstabe und Ziffer. Bisher fehlte in etwa einem von 60 Fällen eines davon. Dann endete die Installation bei „Administrator-Konto“, ohne einen Grund zu nennen. Das gilt auch für ältere Fassungen von Arasul.
+- **Liegt noch ein unpassendes Startpasswort in der Ablage, ersetzt das Kit es beim nächsten Versuch** und sagt das. Bisher scheiterte jeder weitere Versuch am selben Eintrag.
+- **Das Passwort eines bestehenden Kontos fasst das Kit nicht an.** Ersetzt wird nur, wenn am Gerät sicher noch kein Konto entstanden ist. Lässt sich das nicht lesen, hält das Kit vorher an.
+
 ## 0.128.0 (2027-01-02)
 
 Kontrakt: bis 17

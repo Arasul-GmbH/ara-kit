@@ -131,6 +131,8 @@ import {
   troubles,
   validLine,
   refused,
+  rollStartPassword,
+  startPasswordFits,
 } from "./lib/install.mjs";
 import { lastStand, movePlan, nextSteps } from "./lib/appfile.mjs";
 import { APP_WAYS, ARRANGEMENT_FILE, appArrangement, arrangementFile, arrangementLines, closingKey, releaseLines } from "./lib/appways.mjs";
@@ -10681,6 +10683,134 @@ await checkAsync("Mietserver: von root und einer öffentlichen Adresse bis zur e
     if (savedState === null) rmSync(stateFile, { force: true });
     else writeFileSync(stateFile, savedState);
   }
+});
+
+await checkAsync("Das Startpasswort passt immer zur Regel des Installers, und ein unpassendes wird nur ohne Konto ersetzt", async () => {
+  // K56: in 1,68 Prozent der Ziehungen fehlte eine Zeichenart. Der Installer endete ohne ein Wort bei
+  // „Administrator-Konto“, und weil das Kit den Eintrag wiederverwendete, jeder weitere Versuch auch.
+  const zahl = 200_000;
+  const gesehen = new Set();
+  let laenge = Infinity;
+  for (let i = 0; i < zahl; i += 1) {
+    const wort = rollStartPassword();
+    // Hier steht die Regel noch einmal aus, damit die Prüfung nicht mit dem Werkzeug zusammen falsch wird.
+    assert(/[A-Z]/.test(wort) && /[a-z]/.test(wort) && /[0-9]/.test(wort) && /^[A-Za-z0-9_-]+$/.test(wort), `Ziehung ${i} passt nicht`);
+    gesehen.add(wort);
+    laenge = Math.min(laenge, wort.length);
+  }
+  assert(gesehen.size === zahl && laenge >= 24, `Ziehungen wiederholen sich oder sind kürzer als früher: ${gesehen.size}, ${laenge}`);
+  // Eine unpassende Ziehung wird ganz verworfen, nicht geflickt, und ein kaputter Zufall hält an.
+  const gut = Buffer.from("Ab1-".repeat(7), "base64url");
+  let zuege = 0;
+  assert(rollStartPassword((n) => (zuege += 1) < 4 ? Buffer.alloc(n) : gut) === gut.toString("base64url") && zuege === 4, "eine unpassende Ziehung wird nicht ganz verworfen");
+  let steht = false;
+  try { rollStartPassword((n) => Buffer.alloc(n)); } catch { steht = true; }
+  assert(steht, "ein Zufall, der nur Nullen gibt, läuft ewig oder geht durch");
+  for (const [wort, passt] of [["Abcdefg1", true], ["Abcdef1", false], ["abcdefg1", false], ["ABCDEFG1", false], ["Abcdefgh", false], ["ÄÖÜäöüß1", false], ["", false], [null, false]])
+    assert(startPasswordFits(wort) === passt, `falsch beurteilt: ${wort}`);
+  if (WINDOWS) return `${zahl} Ziehungen passen; der Lauf gegen Attrappen braucht eine POSIX-Shell`;
+
+  // Dasselbe Urteil wie die echte Funktion aus dem Installer, auch an den Grenzen.
+  const regel = readFileSync(join(ROOT, ".ara", "tools", "samples", "install-0.24.0-validate-password.sh"), "utf8");
+  const proben = [...[...gesehen].slice(0, 60), "Abcdefg1", "Abcdef1", "abcdefg1", "ABCDEFG1", "Abcdefgh"];
+  const urteil = spawnSync("bash", ["-c", `${regel}\nwhile IFS= read -r wort; do if validate_password "$wort" 8 >/dev/null; then echo ja; else echo nein; fi; done`], { input: `${proben.join("\n")}\n`, encoding: "utf8" }).stdout.trim().split("\n");
+  assert(urteil.length === proben.length && proben.every((wort, i) => (urteil[i] === "ja") === startPasswordFits(wort)), "das Kit urteilt anders als der Installer");
+
+  // Und der ganze Aufruf gegen Attrappen für ssh, Docker und Portal, mit der echten Regel im Installer.
+  const work = mkdtempSync(join(tmpdir(), "ara-startpasswort-"));
+  const stateFile = join(ROOT, ".ara", "state.json");
+  const savedState = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null;
+  const paket = join(work, "paket", "arasul");
+  mkdirSync(paket, { recursive: true });
+  writeFileSync(join(paket, "arasul-release.json"), JSON.stringify({ fassung: "0.24.0", einstiegspunkt: "install.sh" }));
+  // Wie der echte: unter `set -e` endet er an der Zuweisung, ehe er den Grund nennt. Liegt schon eine
+  // .env da, fragt er nach keinem Passwort.
+  writeFileSync(
+    join(paket, "install.sh"),
+    `#!/bin/bash\nset -euo pipefail\nfehler() { echo "$*" >&2; }\n${installerSagt("options.sh")}\n${regel}\necho "$PASSWORT" > "$HOME/bekommen"\n` +
+      `[ ! -e "$HOME/arasul-0.24.0/.env" ] || exit 0\necho "Administrator-Konto"\npw_error=$(validate_password "$PASSWORT" 8)\ntouch "$HOME/angenommen"\n`,
+    { mode: 0o755 }
+  );
+  assert(spawnSync("tar", ["-czf", join(work, "paket.tgz"), "-C", join(work, "paket"), "arasul"]).status === 0, "das Artefakt ließ sich nicht packen");
+  const server = createServer((request, response) => {
+    if (!request.url.startsWith("/api/download")) return response.writeHead(503).end("{}");
+    if (/pruefen=1/.test(request.url)) return response.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true,"artefakt":"bereit"}');
+    response.writeHead(200, { "Content-Type": "application/gzip" });
+    response.end(readFileSync(join(work, "paket.tgz")));
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  try {
+    const bin = join(work, "bin");
+    const heim = join(work, "heim");
+    mkdirSync(bin);
+    writeFileSync(join(work, "befunde"), `${MIETE.replace("@uid=0", "@uid=1000").replace("203.0.113.10", "10.0.0.9")}@sudo=ohne Passwort\n${MIT_DOCKER}@done=ja\n`);
+    // Die Prüfung des Geräts kommt aus einer Datei, jeder andere Befehl läuft wirklich, im Heim der Probe.
+    ausfuehrbar(
+      join(bin, "ssh"),
+      `#!/bin/sh\nfor last; do :; done\nif [ "$last" = "sh -s" ]; then cat > "${join(work, "skript")}"\n` +
+        `if grep -q "volume ls -q" "${join(work, "skript")}"; then echo gefragt >> "${join(work, "gefragt")}"; HOME="${heim}" exec sh "${join(work, "skript")}"; fi\n` +
+        `cat "${join(work, "befunde")}"; exit 0; fi\nHOME="${heim}" exec sh -c "$last"\n`
+    );
+    ausfuehrbar(join(bin, "sudo"), '#!/bin/sh\n[ "$1" = "-n" ] && shift\nexec "$@"\n');
+    ausfuehrbar(join(bin, "docker"), `#!/bin/sh\n[ "$1 $2" = "volume ls" ] || exit 0\n[ -e "${join(work, "volumes")}" ] || exit 1\ncat "${join(work, "volumes")}"\n`);
+    // Der Zufall der Probe: die erste lange Ziehung besteht nur aus Nullen, also aus lauter A.
+    writeFileSync(
+      join(work, "zufall.mjs"),
+      'import crypto from "node:crypto";\nimport { syncBuiltinESMExports } from "node:module";\nconst echt = crypto.randomBytes;\nlet erste = true;\n' +
+        "crypto.randomBytes = (n, ...rest) => (n >= 18 && erste ? ((erste = false), Buffer.alloc(n)) : echt(n, ...rest));\nsyncBuiltinESMExports();\n"
+    );
+    const EINTRAG = "ARASUL_START_PW";
+    const abgelegt = () => (readFileSync(join(work, "env"), "utf8").match(new RegExp(`^${EINTRAG}=(.*)$`, "m")) || [])[1] || "";
+    const lauf = async ({ alt = "", volumes = "", ordner = false, env = false, mehr = [], zufall = false }) => {
+      for (const n of ["devices", "customers", "heim", "spiegel", "gefragt", "volumes"]) rmSync(join(work, n), { recursive: true, force: true });
+      for (const n of ["devices", "customers", "heim"]) mkdirSync(join(work, n));
+      writeFileSync(join(work, "env"), `ARASUL_BASIS=http://127.0.0.1:${server.address().port}\nARASUL_TOKEN=ara_${"5".repeat(32)}\n${alt ? `${EINTRAG}=${alt}\n` : ""}`);
+      if (volumes !== null) writeFileSync(join(work, "volumes"), volumes);
+      if (ordner || env) mkdirSync(join(heim, "arasul-0.24.0"));
+      if (env) {
+        writeFileSync(join(heim, "arasul-0.24.0", ".env"), "ADMIN_PASSWORD=x\n");
+      }
+      const run = await toolAsync("device.mjs", ["--host", "10.0.0.9", "--user", "probe", "--name", "pw", "--install", "arasul", ...mehr], {
+        ...pfadVorn(bin), ARA_ENV_FILE: join(work, "env"), ARA_DEVICES: join(work, "devices"), ARA_CUSTOMERS: join(work, "customers"), ARA_MIRROR: join(work, "spiegel"),
+        ...(zufall ? { NODE_OPTIONS: `--import=${pathToFileURL(join(work, "zufall.mjs")).href}` } : {}),
+      });
+      const alles = run.stdout + run.stderr;
+      const jetzt = abgelegt();
+      for (const wort of [alt, jetzt]) assert(!wort || !alles.includes(wort), `ein Passwort steht in der Ausgabe (${alt ? "abgelegt" : "gewürfelt"})`);
+      return { alles, jetzt, status: run.status, angenommen: existsSync(join(heim, "angenommen")), bekommen: existsSync(join(heim, "bekommen")) ? readFileSync(join(heim, "bekommen"), "utf8").trim() : null, gefragt: existsSync(join(work, "gefragt")) };
+    };
+    const UNPASSEND = "nur-kleine-buchstaben-und-7";
+
+    // Frisch gewürfelt, und der erste Wurf taugt nicht.
+    let s = await lauf({ zufall: true });
+    assert(s.angenommen && s.bekommen === s.jetzt && !s.gefragt, `der Installer weist das gewürfelte Startpasswort ab:\n${s.alles}`);
+    // Ein unpassendes liegt von einem gescheiterten Versuch da, am Gerät nur dessen Ordner.
+    s = await lauf({ alt: UNPASSEND, ordner: true, mehr: ["--despite-traces"], volumes: "arasul-platform_arasul-llm-models\nandere_postgres\n" });
+    assert(s.angenommen && s.jetzt !== UNPASSEND && s.bekommen === s.jetzt, `ein unpassendes Startpasswort bleibt liegen:\n${s.alles}`);
+    assert(/noch kein Konto entstanden, darum ersetzt/.test(s.alles) && s.alles.includes(EINTRAG) && /statt des alten neu gewürfelt/.test(s.alles), `das Ersetzen wird nicht gesagt:\n${s.alles}`);
+    // Ein passendes bleibt, und niemand fragt das Gerät danach.
+    s = await lauf({ alt: "Eigenes-Passwort-7" });
+    assert(s.angenommen && s.jetzt === "Eigenes-Passwort-7" && !s.gefragt, `ein passendes Startpasswort wird angefasst:\n${s.alles}`);
+    // Eine Datenbank oder eine .env am Gerät: dann kann es das gültige Passwort eines Kontos sein.
+    for (const [was, lage] of [
+      ["Datenbank", { volumes: "arasul-platform_arasul-postgres\n" }],
+      ["Datenbank aus einem alten Ordner", { volumes: "arasul-jet_arasul-postgres\n" }],
+      [".env", { env: true, mehr: ["--despite-traces"] }],
+    ]) {
+      s = await lauf({ alt: UNPASSEND, ...lage });
+      assert(s.jetzt === UNPASSEND && s.bekommen === UNPASSEND, `${was}: das Passwort eines Kontos wurde ersetzt:\n${s.alles}`);
+      assert(/Es bleibt, wie es ist/.test(s.alles), `${was}: warum es bleibt, steht nicht da:\n${s.alles}`);
+    }
+    // Antwortet Docker nicht, ist es offen: nichts ändern, nichts installieren.
+    s = await lauf({ alt: UNPASSEND, volumes: null });
+    assert(s.status !== 0 && s.jetzt === UNPASSEND && s.bekommen === null && /Geändert wurde nichts/.test(s.alles) && /Als Nächstes/.test(s.alles), `ohne Antwort von Docker wird weitergemacht:\n${s.alles}`);
+  } finally {
+    server.close();
+    rmSync(work, { recursive: true, force: true });
+    if (savedState === null) rmSync(stateFile, { force: true });
+    else writeFileSync(stateFile, savedState);
+  }
+  return `${zahl} Ziehungen passen, ersetzt nur ohne Konto, sonst nie`;
 });
 
 check("Die erste Anmeldung nennt Adresse, Benutzername und wo das Startpasswort liegt, in der Firma und gemietet", () => {
