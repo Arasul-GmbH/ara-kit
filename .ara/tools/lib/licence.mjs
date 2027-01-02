@@ -23,12 +23,12 @@
  *
  *   - arasul-website, apps/web/docs/api-download.md: GET /api/download?token=…, mit pruefen=1
  *     nur die Auskunft. `fehler`: token_fehlt 400, token_ungueltig 403 (unbekannt, widerrufen
- *     oder noch nicht bezahlt), wartung_beendet 403 (Abo beendet), artefakt_fehlt 503,
+ *     oder noch nicht bezahlt), wartung_beendet 403 (Abo oder Gratiszeit beendet), artefakt_fehlt 503,
  *     dienst_aus 503, quelle_weg 502.
  *   - arasul-website, apps/web/docs/api-license.md: POST /api/license/issue mit
  *     {token, fingerprint}, 200 {license, tier, customer, art, expires_at}, sonst `fehler`:
  *     anfrage_ungueltig 400, token_unbekannt 401, abo_offen 402, nicht_bezahlt 403,
- *     abo_beendet 403, anderes_geraet 409, zu_viele_anfragen 429, dienst_aus 503.
+ *     abo_beendet 403 (Abo oder Gratiszeit), anderes_geraet 409, zu_viele_anfragen 429, dienst_aus 503.
  *   - arasul-jet, scripts/util/lizenz-geraet.sh: fingerabdruck, status,
  *     einspielen (Lizenz auf STDIN), je genau eine Zeile JSON.
  *
@@ -108,7 +108,7 @@ export function tokenShape(token) {
  * antwortet, ist kein ungültiger Code: das steht dann als `reachable: false`
  * da, und die Entscheidung bleibt beim Menschen.
  */
-export async function checkToken(token, base = portalBase()) {
+export async function checkToken(token, base = portalBase(), kind = null) {
   const url = new URL("/api/download", base);
   url.searchParams.set("token", token);
   url.searchParams.set("pruefen", "1");
@@ -138,7 +138,7 @@ export async function checkToken(token, base = portalBase()) {
       ok: false,
       reachable: true,
       status: response.status,
-      message: codeAdvice(null, response.status),
+      message: codeAdvice(null, response.status, kind),
     };
   }
   if (data.ok === true) {
@@ -162,7 +162,7 @@ export async function checkToken(token, base = portalBase()) {
     };
   }
   const error = typeof data.fehler === "string" ? data.fehler : null;
-  return { ok: false, reachable: true, status: response.status, error, message: codeAdvice(error, response.status) };
+  return { ok: false, reachable: true, status: response.status, error, message: codeAdvice(error, response.status, kind) };
 }
 
 /** Diese Antworten sagen: der Code gilt, es hängt an etwas anderem. Er wird darum hinterlegt. */
@@ -174,8 +174,40 @@ export const CODE_REFUSED = Object.freeze(["token_fehlt", "token_ungueltig", "wa
 /** Wo eine Firma ihr Abo erneuert und einen Code vom alten Gerät löst. */
 export const PORTAL_PAGE = "https://www.arasul.de/portal";
 
-/** Je Antwort von /api/download: ein Satz, was ist, und der nächste Schritt. */
-export function codeAdvice(error, status = null) {
+/**
+ * Der Satz zu einem Code, dessen Zeit vorbei ist. Das Portal antwortet bei Abo und Gratismonaten
+ * gleich, `kind` kommt aus `codeKind` in lib/telemetry.mjs. In den Gratismonaten gibt es nichts zu
+ * erneuern, und wenn das Kit es nicht sicher weiß, nennt es beides.
+ */
+function endedText(kind, again = null) {
+  if (kind === "free") {
+    return t(
+      "The free months behind this installation code are over. They ended by themselves, nothing is charged. Next: to keep working, take out a subscription and paste its new code: node .ara/tools/device.mjs --licence --buy",
+      "Die Gratismonate zu diesem Installationscode sind zu Ende. Sie endeten von selbst, abgebucht wird nichts. Als Nächstes: wer weiterarbeiten will, schließt ein Abo ab und fügt dessen neuen Code ein: node .ara/tools/device.mjs --licence --buy"
+    );
+  }
+  const what =
+    kind === "paid"
+      ? t("The subscription behind this installation code has ended.", "Das Abo zu diesem Installationscode ist beendet.")
+      : t("The time of this installation code is over, a subscription or the free months.", "Die Zeit zu diesem Installationscode ist beendet, ein Abo oder die Gratismonate.");
+  const next = again
+    ? kind === "paid"
+      ? t(`Next: renew it at ${PORTAL_PAGE}, then again: ${again}`, `Als Nächstes: unter ${PORTAL_PAGE} erneuern, dann noch einmal: ${again}`)
+      : t(
+          `Next: ${PORTAL_PAGE} says which. A subscription can be renewed there, then again: ${again}. After the free months a new subscription helps: node .ara/tools/device.mjs --licence --buy`,
+          `Als Nächstes: welches von beiden, steht unter ${PORTAL_PAGE}. Ein Abo lässt sich dort erneuern, dann noch einmal: ${again}. Nach den Gratismonaten hilft ein neues Abo: node .ara/tools/device.mjs --licence --buy`
+        )
+    : kind === "paid"
+      ? t(`Next: renew it at ${PORTAL_PAGE}, or buy a new one and paste its code.`, `Als Nächstes: erneuere es unter ${PORTAL_PAGE}, oder schließ ein neues ab und füg dessen Code ein.`)
+      : t(
+          `Next: ${PORTAL_PAGE} says which. A subscription can be renewed there; after the free months take out a new one and paste its code.`,
+          `Als Nächstes: welches von beiden, steht unter ${PORTAL_PAGE}. Ein Abo lässt sich dort erneuern; nach den Gratismonaten schließ ein neues ab und füg dessen Code ein.`
+        );
+  return `${what} ${next}`;
+}
+
+/** Je Antwort von /api/download: ein Satz, was ist, und der nächste Schritt. `kind` wie bei `endedText`. */
+export function codeAdvice(error, status = null, kind = null) {
   switch (error) {
     case "token_fehlt":
       return t(
@@ -183,6 +215,12 @@ export function codeAdvice(error, status = null) {
         "Beim Portal kam kein Installationscode an. Füg ihn noch einmal ein."
       );
     case "token_ungueltig":
+      if (kind === "free") {
+        return t(
+          "The portal does not accept this installation code: it is mistyped or withdrawn. Next: copy it again from the page or from the mail.",
+          "Das Portal nimmt diesen Installationscode nicht an: er ist vertippt oder widerrufen. Als Nächstes: kopier ihn noch einmal von der Seite oder aus der Mail."
+        );
+      }
       return t(
         "The portal does not accept this installation code: it is mistyped, withdrawn, or the payment has not arrived yet. " +
           "Next: copy it again from the page after the payment or from the mail; a direct debit can take a few days, the same code works after that.",
@@ -190,10 +228,7 @@ export function codeAdvice(error, status = null) {
           "Als Nächstes: kopier ihn noch einmal von der Seite nach der Zahlung oder aus der Mail; eine Lastschrift kann ein paar Tage brauchen, danach gilt derselbe Code."
       );
     case "wartung_beendet":
-      return t(
-        `The subscription behind this installation code has ended. Next: renew it at ${PORTAL_PAGE}, or buy a new one and paste its code.`,
-        `Das Abo zu diesem Installationscode ist beendet. Als Nächstes: erneuere es unter ${PORTAL_PAGE}, oder schließ ein neues ab und füg dessen Code ein.`
-      );
+      return endedText(kind);
     case "artefakt_fehlt":
       return t(
         "The code holds, but the portal has no version of Arasul ready right now. Next: the same installation again in a few minutes, the code does not have to be pasted again.",
@@ -440,7 +475,7 @@ export const ISSUE_PATH = "/api/license/issue";
  * Was das Kit auf jeden `fehler` des Portals sagt, nach der Tabelle im Kontrakt: ein Satz,
  * was ist, und der nächste Schritt. `again` ist der Aufruf, mit dem es noch einmal geht.
  */
-function portalAdvice(error, again) {
+function portalAdvice(error, again, kind = null) {
   switch (error) {
     case "anfrage_ungueltig":
       return t(
@@ -458,10 +493,7 @@ function portalAdvice(error, again) {
         `Die letzte Zahlung des Abos ist noch offen, eine Lizenz, die schon am Gerät liegt, gilt weiter. Als Nächstes: die Zahlung unter ${PORTAL_PAGE} prüfen, dann noch einmal: ${again}`
       );
     case "abo_beendet":
-      return t(
-        `The subscription behind this installation code has ended. Next: renew it at ${PORTAL_PAGE}, then again: ${again}`,
-        `Das Abo zu diesem Installationscode ist beendet. Als Nächstes: unter ${PORTAL_PAGE} erneuern, dann noch einmal: ${again}`
-      );
+      return endedText(kind, again);
     case "anderes_geraet":
       return t(
         `This installation code is bound to another device. Next: if that device is no longer in use, press „Gerät lösen“ at ${PORTAL_PAGE}, then again: ${again}. ` +
@@ -551,15 +583,18 @@ export function deviceAnswer(run) {
  * Das Ergebnis trägt weder Code noch Lizenz. `outcome` ist die Stufe, die das
  * Gerät danach meldet, oder `failed`; `reason` sagt, warum es community blieb:
  * `no_code` (kein Code da) oder `not_paid` (das Portal sagt nicht_bezahlt).
+ *
+ * `kindOf(ende)` sagt, woher der Code stammt: `free`, `paid` oder `null`, wenn es nicht sicher ist
+ * (`codeKind` in lib/telemetry.mjs). Danach richtet sich, was das Kit zum Ende sagt.
  */
-export async function unlock({ run, token, again, base = portalBase() }) {
+export async function unlock({ run, token, again, base = portalBase(), kindOf = () => null }) {
   const secrets = [token].filter(Boolean);
   const hide = (text) => {
     let out = String(text || "");
     for (const s of secrets) out = out.split(s).join("…");
     return out;
   };
-  const result = { ok: false, outcome: "failed", reason: null, step: null, tier: null, customer: null, until: null, usage: null, portal: null, message: "" };
+  const result = { ok: false, outcome: "failed", reason: null, step: null, tier: null, customer: null, until: null, kind: null, usage: null, portal: null, message: "" };
   const readUsage = () => {
     const status = deviceAnswer(run("status"));
     if (status && status.stufe) {
@@ -592,12 +627,13 @@ export async function unlock({ run, token, again, base = portalBase() }) {
       return { ...result, ok: true, outcome: result.tier || "community", reason: "not_paid", message: hide(issued.meldung) };
     }
     result.step = "portal";
-    result.message = `${hide(issued.message)} ${portalAdvice(issued.error, again)}`.trim();
+    result.message = `${hide(issued.message)} ${portalAdvice(issued.error, again, kindOf(null))}`.trim();
     return result;
   }
   secrets.push(issued.licence);
   result.customer = issued.customer;
   result.until = issued.until;
+  result.kind = kindOf(issued.until);
 
   const installed = deviceAnswer(run("einspielen", issued.licence));
   if (!installed || installed.ok !== true) {
@@ -622,6 +658,22 @@ function limitText(pair) {
 }
 
 /**
+ * Bis wann die Lizenz gilt. Wer gratis startet und „Bezahlt bis“ liest, fürchtet eine Abbuchung: in den
+ * Gratismonaten steht hier darum weder Zahlung noch Verlängerung, und was das Kit nicht sicher weiß,
+ * behauptet es nicht.
+ */
+function untilLine({ until, kind }, again) {
+  if (kind === "free") return t(`  Free until ${until}, ends by itself.`, `  Gratis bis ${until}, endet von selbst.`);
+  if (kind === "paid") {
+    return t(
+      `  Paid until ${until}. With every extension the licence gets a new end; after that date the same call fetches it: ${again}`,
+      `  Bezahlt bis ${until}. Mit jeder Verlängerung bekommt die Lizenz ein neues Ende; nach diesem Tag holt es derselbe Aufruf: ${again}`
+    );
+  }
+  return t(`  Valid until ${until}. To look again after that day: ${again}`, `  Gültig bis ${until}. Nach diesem Tag neu nachsehen: ${again}`);
+}
+
+/**
  * Die Zeilen zum Stand der Lizenz, aus dem, was das Gerät meldet. Die Grenzen
  * kommen vom Gerät und nicht aus dem Kit: das Kit kennt die Stufen, der Wert
  * gehört dem Produkt.
@@ -642,14 +694,7 @@ export function unlockLines(result, { place, again }) {
         `- Licence: ${place} is unlocked, level ${result.outcome}${result.customer ? `, for ${result.customer}` : ""}. ${usage}`,
         `- Lizenz: ${place} ist freigeschaltet, Stufe ${result.outcome}${result.customer ? `, für ${result.customer}` : ""}. ${usage}`
       ),
-      ...(result.until
-        ? [
-            t(
-              `  Paid until ${result.until}. With every extension the licence gets a new end; after that date the same call fetches it: ${again}`,
-              `  Bezahlt bis ${result.until}. Mit jeder Verlängerung bekommt die Lizenz ein neues Ende; nach diesem Tag holt es derselbe Aufruf: ${again}`
-            ),
-          ]
-        : []),
+      ...(result.until ? [untilLine(result, again)] : []),
     ];
   }
   const accounts = result.usage?.accounts?.grenze;

@@ -94,7 +94,7 @@ device need SSH as it is, port 22, a password login or open ports. If so, the ca
 
 **Unlocking belongs to the installation.** After the installer the tool fetches the fingerprint
 from the device, the licence from the portal, plays it in and shows level, limits and the end of
-the paid period under "Licence". Say in the confirmation that the installation code gets bound to
+the licence under "Licence", which you pass on in its words. Say in the confirmation that the installation code gets bound to
 this device in the process. A code without a payment ends on community without an error; then you
 offer the purchase dialog, `--licence --buy`. On a device where Arasul already runs, `--license` is
 the same step on its own, level 2, with `--pipe` for a pasted code. Code and licence you never

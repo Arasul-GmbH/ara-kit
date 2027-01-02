@@ -341,7 +341,7 @@ schreibst sie in keine Akte und kein Verfahren. Zu den Stufen gehört:
 |---|---|---|
 | Form stimmt nicht | unvollständig kopiert | noch einmal vollständig einfügen |
 | `token_ungueltig` | vertippt, widerrufen oder noch nicht bezahlt; das Portal unterscheidet das nicht | neu kopieren; bei Lastschrift ein paar Tage warten, danach gilt derselbe Code |
-| `wartung_beendet` | das Abo ist beendet | unter <https://www.arasul.de/portal> erneuern oder neu abschließen |
+| `wartung_beendet` | das Abo oder die Gratismonate sind beendet, das Portal unterscheidet es nicht | das Abo unter <https://www.arasul.de/portal> erneuern oder neu abschließen; nach den Gratismonaten ein Abo abschließen |
 | `artefakt_fehlt`, `quelle_weg` | der Code gilt und wird hinterlegt, nur der Download geht gerade nicht | dieselbe Installation in ein paar Minuten |
 | `dienst_aus`, keine Antwort | über den Code sagt das nichts | später noch einmal, Verbindung prüfen |
 | an ein anderes Gerät gebunden | zeigt sich erst beim Freischalten, nach der Installation | siehe „Die Lizenz" |
@@ -614,8 +614,11 @@ Installationscode:
 4. **Zurückgelesen**: `lizenz-geraet.sh status`, Stufe und Grenzen, wie das Gerät sie meldet.
    Die Stufe landet in der Akte unter `license`, der Vorgang im Protokoll der Akte.
 
-Die Lizenz trägt das Ende des bezahlten Zeitraums, und das Werkzeug nennt es. Nach einer
-Verlängerung holt derselbe Aufruf die neue Datei. Die Bestätigung der Installation schließt die
+Die Lizenz trägt ihr Ende, und das Werkzeug nennt es. **Sag es mit seinen Worten**, sie hängen daran,
+woher der Code stammt: aus den Gratismonaten „Gratis bis, endet von selbst“, ohne ein Wort von Zahlung
+oder Verlängerung; beim Abo „Bezahlt bis“, und nach einer Verlängerung holt derselbe Aufruf die neue
+Datei; weiß es das Kit nicht sicher, „Gültig bis“. Sind es dann doch die Gratismonate:
+`node .ara/tools/telemetry.mjs --ask`, danach weiß es das Kit. Die Bestätigung der Installation schließt die
 Freischaltung ein: sag vorher, dass der Code dabei an dieses Gerät gebunden wird.
 
 **Ein Code ohne Zahlung ist kein Fehler.** Das Portal antwortet `nicht_bezahlt`, das Gerät bleibt
@@ -637,7 +640,7 @@ nichts. Ohne `--name` ist `--licence` weiter der Kaufweg von oben.
 **Was das Portal ablehnt, sagt das Werkzeug mit dem Weg heraus**, nach dem Kontrakt der
 Website: `token_unbekannt` (den Code gibt es nicht), `anderes_geraet` (der Code ist an ein
 anderes Gerät gebunden: unter <https://www.arasul.de/portal> „Gerät lösen", oder ein eigenes Abo für
-dieses), `abo_offen` (die letzte Zahlung ist offen), `abo_beendet` (erneuern),
+dieses), `abo_offen` (die letzte Zahlung ist offen), `abo_beendet` (erneuern, nach den Gratismonaten ein Abo abschließen),
 `zu_viele_anfragen` (eine Minute warten), `dienst_aus` (später noch einmal). **Ein Partner mit
 mehreren Kunden braucht je Kunde ein Abo und je Gerät einen Code.** Die Installation selbst gilt auch
 dann als gelungen, das Gerät läuft auf community, bis der richtige Code eingespielt ist.

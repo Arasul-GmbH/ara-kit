@@ -276,6 +276,7 @@ import {
   BUY_URL,
   CODE_HOLDS,
   STORE_CALL,
+  STORE_FREE_CALL,
   beforeBuyingLines,
   buyLines,
   checkToken,
@@ -333,6 +334,7 @@ import {
   changeState,
   classFromFile,
   classify,
+  codeKind,
   codeMark,
   deviceClass,
   done,
@@ -340,7 +342,9 @@ import {
   fault,
   freeEnd,
   freeLines,
+  incomingKind,
   mute,
+  noteCheckout,
   noteCode,
   noteFreeEnd,
   post,
@@ -494,6 +498,7 @@ async function licencePath() {
     if (free && yearly) fail(t("--free and --yearly exclude each other: the free months end by themselves.", "--free und --yearly schließen sich aus: die Gratismonate enden von selbst."));
     if (free && !FREE_OFFER) fail(t("There is no free offer at the moment.", "Ein Gratisangebot gibt es gerade nicht."));
     const url = checkoutUrl(plan, { base: portalBase(), language: language(), yearly, free, client: Boolean(client) });
+    noteCheckout({ free });
     const opened = arg.open ? openInBrowser(url) : null;
     if (arg.json) console.log(JSON.stringify({ stage: plan.id, yearly, free, customer: client, checkout: url, opened }, null, 2));
     else console.log([t("# Buying Arasul", "# Arasul kaufen"), "", ...checkoutLines(plan, { yearly, free, opened, client }), ...(inCloud() ? ["", ...cloudLines()] : [])].join("\n"));
@@ -509,12 +514,12 @@ async function licencePath() {
       fault("code_abgelehnt");
       fail(
         t(
-          `That is not an installation code: ${shape.reason}. Next: copy it completely from the page after the payment or from the mail and paste it once more. `,
-          `Das ist kein Installationscode: ${shape.reason}. Als Nächstes: kopier ihn vollständig von der Seite nach der Zahlung oder aus der Mail und füg ihn noch einmal ein. `
-        ) + handInLine()
+          `That is not an installation code: ${shape.reason}. Next: copy it completely from the page or from the mail and paste it once more. `,
+          `Das ist kein Installationscode: ${shape.reason}. Als Nächstes: kopier ihn vollständig von der Seite oder aus der Mail und füg ihn noch einmal ein. `
+        ) + handInLine(arg.free ? STORE_FREE_CALL : STORE_CALL)
       );
     }
-    const check = await abortable(checkToken(token));
+    const check = await abortable(checkToken(token, portalBase(), incomingKind(token, { free: Boolean(arg.free) })));
     result.checked = { ok: check.ok, reachable: check.reachable, status: check.status, error: check.error || null, message: check.message };
     if (!check.ok && !CODE_HOLDS.includes(check.error)) {
       fault(portalFault(check));
@@ -583,7 +588,7 @@ async function licencePath() {
       t("- A further device needs a subscription of its own: node .ara/tools/device.mjs --licence --buy", "- Ein weiteres Gerät braucht ein eigenes Abo: node .ara/tools/device.mjs --licence --buy"),
       ...(mine ? freeLines({ always: true }).map((line) => `- ${line}`) : []),
       ...(known && (questionOpen(telemetryState(), known) || !telemetryState().consent)
-        ? [t(`- Is the code from the three free months? Then one question is open: ${TELEMETRY_CALL} --ask`, `- Ist der Code aus den drei Gratismonaten? Dann ist eine Frage offen: ${TELEMETRY_CALL} --ask`)]
+        ? [mine ? t(`- One question on technical feedback is open: ${TELEMETRY_CALL} --ask`, `- Eine Frage zur technischen Rückmeldung ist offen: ${TELEMETRY_CALL} --ask`) : t(`- Is the code from the three free months? Then one question is open: ${TELEMETRY_CALL} --ask`, `- Ist der Code aus den drei Gratismonaten? Dann ist eine Frage offen: ${TELEMETRY_CALL} --ask`)]
         : []),
       "",
       ...targetLines()
@@ -1963,7 +1968,7 @@ async function unlockDevice(code, { settle = 0 } = {}) {
   while (settle && !deviceAnswer(runner("fingerabdruck"))?.fingerabdruck && Date.now() < until) {
     await new Promise((weiter) => setTimeout(weiter, 10_000));
   }
-  const result = await unlock({ run: runner, token: code.token, again: unlockCall });
+  const result = await unlock({ run: runner, token: code.token, again: unlockCall, kindOf: (until) => codeKind(code.token, until) });
   noteFreeEnd(code.token, result.until);
   return { ...result, source: code.source, script: located.script };
 }
@@ -2331,7 +2336,7 @@ async function installArasul() {
   const fetched = fetchMirror();
   if (!fetched.ok) {
     // mirror.mjs antwortet in Sätzen: welcher es ist, sagt der Vergleich, nicht der Wortlaut.
-    const refused = ["token_fehlt", "token_ungueltig", "wartung_beendet", "artefakt_fehlt", "quelle_weg", "dienst_aus"].find((id) => fetched.message.includes(codeAdvice(id)));
+    const refused = ["token_fehlt", "token_ungueltig", "wartung_beendet", "artefakt_fehlt", "quelle_weg", "dienst_aus"].find((id) => fetched.message.includes(codeAdvice(id, null, codeKind(storedCode()))));
     fault(refused ? portalFault({ error: refused }) : classify(fetched.message, { allow: ["pruefsumme_falsch", "platte_zu_klein", "programm_fehlt", "netz_unterbrochen"], fallback: "portal_nicht_erreichbar" }));
     fail(t(`The installer could not be fetched.\n${fetched.message}`, `Der Installer ließ sich nicht holen.\n${fetched.message}`));
   }

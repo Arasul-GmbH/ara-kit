@@ -99,7 +99,7 @@ der Aufruf `--keep-ssh`, und der Installer lässt SSH und Firewall in Ruhe.
 
 **Die Freischaltung gehört zur Installation.** Nach dem Installer holt das Werkzeug den
 Fingerabdruck vom Gerät, die Lizenz vom Portal, spielt sie ein und zeigt Stufe, Grenzen und das
-Ende des bezahlten Zeitraums unter „Lizenz". Sag in der Bestätigung, dass der Installationscode
+Ende der Lizenz unter „Lizenz", das du mit seinen Worten weitergibst. Sag in der Bestätigung, dass der Installationscode
 dabei an dieses Gerät gebunden wird. Ein Code ohne Zahlung endet ohne Fehler auf community; dann
 bietest du den Kaufdialog an, `--licence --buy`. Auf einem Gerät, auf dem Arasul schon läuft, ist
 `--license` derselbe Schritt für sich, Stufe 2, mit `--pipe` für einen eingefügten Code. Code

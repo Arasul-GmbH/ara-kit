@@ -215,10 +215,10 @@ try {
 } catch (error) {
   write(`- nicht gemessen: das echte Portal antwortete nicht lesbar (${error.message})`);
 }
-human("fügt den Code eines beendeten Abos ein", "Gegenprobe");
+human("fügt den Code abgelaufener Gratismonate ein", "Gegenprobe");
 handIn(ended);
-said = await ara("Gegenprobe: beendetes Abo", ["device.mjs", "--licence", "--store", "--free"], { fails: true });
-check("nennt das Ende und den Weg", /ist beendet/.test(said.text) && /arasul\.de\/portal/.test(said.text));
+said = await ara("Gegenprobe: abgelaufene Gratismonate", ["device.mjs", "--licence", "--store", "--free"], { fails: true });
+check("nennt das Ende und den Weg, und nichts zum Erneuern", /Gratismonate .* sind zu Ende/.test(said.text) && /--licence --buy/.test(said.text) && !/erneuer/.test(said.text));
 }
 human("fügt den gültigen Code ein");
 handIn(good);
