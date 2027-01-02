@@ -398,11 +398,16 @@ sich prüfen lässt, nimmst du den Eintrag von Hand wieder heraus.
 dem Namen, den die Akte in `start_password_ref` trägt. Es steht in keinem Protokoll, in
 keiner Ausgabe und in keiner Datei des Kits. Am Gerät steht es zusätzlich in der
 Erstausgabe, die der Installer schreibt: das ist die Fassung, die dem Administrator des
-Geräts gehört. Wer ein eigenes vergeben will, legt es vorher selbst ab:
+Geräts gehört. Wer ein eigenes vergeben will, legt es vorher selbst ab, mit mindestens 8 Zeichen,
+Großbuchstabe, Kleinbuchstabe und Ziffer, sonst nimmt der Installer es nicht an:
 
 ```
 printf '%s' "<passwort>" | node .ara/tools/secrets.mjs --set <eintrag>
 ```
+
+Passt ein abgelegtes nicht zu dieser Regel, ersetzt das Kit es vor der Installation und sagt das, aber nur,
+solange am Gerät noch kein Konto entstanden sein kann. Liegt dort schon eine Datenbank oder eine `.env` von
+Arasul, bleibt der Eintrag, wie er ist.
 
 **Die erste Anmeldung macht der Mensch.** Nach der Installation nennt das Werkzeug alles dafür: die Adresse,
 den Benutzernamen und wo das Startpasswort liegt. Gib alle drei weiter und sag dazu, dass der Browser beim

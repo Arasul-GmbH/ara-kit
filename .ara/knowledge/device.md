@@ -380,11 +380,16 @@ device gets a certificate later that can be verified, you take the entry out aga
 the file carries in `start_password_ref`. It stands in no log, in no output and in no file of the
 kit. On the device it additionally stands in the first output the installer writes: that is the
 version that belongs to the device's administrator. Whoever wants to assign their own puts it there
-themselves beforehand:
+themselves beforehand, with at least 8 characters, an upper case letter, a lower case letter and a digit,
+otherwise the installer does not take it:
 
 ```
 printf '%s' "<password>" | node .ara/tools/secrets.mjs --set <entry>
 ```
+
+If a stored one does not fit this rule, the kit replaces it before the installation and says so, but only
+as long as no account can exist on the device yet. If a database or an `.env` of Arasul already lies there,
+the entry stays as it is.
 
 **The first login is the human's.** After the installation the tool names everything for it: the address to
 open, the user name and where the start password lies. Pass all three on, and say that the browser warns
