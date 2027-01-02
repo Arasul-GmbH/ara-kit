@@ -1735,7 +1735,7 @@ await checkAsync("Die Freischaltung: Fingerabdruck, Portal, einspielen, Stufe, u
   const ablehnungen = [
     [400, "anfrage_ungueltig", /nicht lesen/],
     [402, "abo_offen", /noch offen/],
-    [403, "abo_beendet", /beendet.*erneuern/],
+    [403, "abo_beendet", /Die Zeit zu diesem Installationscode ist beendet, ein Abo oder die Gratismonate.*erneuern/],
     [429, "zu_viele_anfragen", /eine Minute warten/],
     [503, "dienst_aus", /später noch einmal/],
   ];
@@ -1788,7 +1788,7 @@ await checkAsync("Die Freischaltung: Fingerabdruck, Portal, einspielen, Stufe, u
   try {
     // Bezahlt: Lizenz über die Standardeingabe ans Gerät, Stufe und Grenzen zurück.
     let g = geraet();
-    let r = await unlock({ run: g.run, token: bezahlt, again, base });
+    let r = await unlock({ run: g.run, token: bezahlt, again, base, kindOf: () => "paid" });
     assert(r.ok && r.outcome === "professional", `bezahlt, aber nicht freigeschaltet: ${JSON.stringify(r)}`);
     const anfrage = anfragen.at(-1);
     assert(anfrage.method === "POST" && anfrage.path === ISSUE_PATH, `falscher Aufruf am Portal: ${anfrage.method} ${anfrage.path}`);
@@ -2893,7 +2893,7 @@ await checkAsync("Spiegel holt und packt aus", async () => {
     // wenn ein anderer Code hilft.
     for (const [wert, satz, dialog] of [
       ["ungueltig", /nimmt diesen Installationscode nicht an/, true],
-      ["beendet", /Abo zu diesem Installationscode ist beendet/, true],
+      ["beendet", /Die Zeit zu diesem Installationscode ist beendet, ein Abo oder die Gratismonate/, true],
       ["fehlt", /Der Code gilt/, false],
       ["weg", /Der Code gilt/, false],
       ["aus", /kann gerade keine Codes prüfen/, false],
@@ -11195,7 +11195,11 @@ function meldungNachVertrag(b) {
 
 /** arasul.de als Attrappe, dazu eine eigene Ablage und ein eigener Zustand je Prüfung. */
 async function arasulAttrappe() {
-  const lage = { posts: [], stumm: false, aus: false, zustimmung: true, offen: 0, falsch: [] };
+  const lage = {
+    posts: [], stumm: false, aus: false, zustimmung: true, offen: 0, falsch: [],
+    pruefung: [200, { ok: true, typ: "commercial", artefakt: "bereit", fassung: "1.0.0" }],
+    lizenz: [503, { ok: false, fehler: "dienst_aus", meldung: "x" }],
+  };
   const server = createServer((request, response) => {
     const teile = [];
     request.on("data", (d) => teile.push(d));
@@ -11209,6 +11213,7 @@ async function arasulAttrappe() {
       if (request.method === "POST") {
         const roh = Buffer.concat(teile).toString("utf8");
         const b = JSON.parse(roh);
+        if (pfad === ISSUE_PATH) return senden(...lage.lizenz);
         lage.posts.push({ pfad, b, roh });
         if (lage.stumm) return void lage.offen++;
         if (lage.aus) return nein(503, "dienst_aus");
@@ -11236,7 +11241,7 @@ async function arasulAttrappe() {
         return nein(404, "unbekannt");
       }
       if (lage.stumm) return void lage.offen++;
-      senden(200, { ok: true, typ: "commercial", artefakt: "bereit", fassung: "1.0.0" });
+      senden(...lage.pruefung);
     });
   });
   await new Promise((bereit) => server.listen(0, "127.0.0.1", bereit));
@@ -11609,6 +11614,101 @@ await checkAsync("Vor dem Ende der Gratismonate sagt das Kit, was danach gilt", 
     assert(!a.zustand().free, "nach dem Kauf wird weiter ans Ende der Gratismonate erinnert");
     assert(/30 Tage/.test(FREE_END.de) && /exportieren/.test(FREE_END.de) && /30 days/.test(FREE_END.en) && /export/.test(FREE_END.en), "der Satz weicht von Ziffer 6 der Bedingungen ab");
     return "beim Einlösen, drei Wochen vorher, einmal am Tag, danach";
+  } finally {
+    a.zu();
+  }
+});
+
+await checkAsync("In den Gratismonaten spricht das Kit beim Freischalten weder von Zahlung noch von Verlängerung", async () => {
+  const a = await arasulAttrappe();
+  const { ruf, lage } = a;
+  const ABO = `ara_${"8".repeat(32)}`;
+  const GELD = /bezahlt|zahlung|abgebucht|verlänger|erneuer|\bpaid\b|payment|charged|extension|renew/i;
+  const tag = (n) => new Date(Date.now() + n * 86_400_000).toISOString();
+  try {
+    // Der Server ist eine Attrappe: er meldet ein laufendes Arasul und spielt jede Lizenz ein.
+    const heim = join(a.work, "heim", "arasul-9.9.9");
+    mkdirSync(heim, { recursive: true });
+    writeFileSync(join(heim, "lizenz-geraet.sh"), `case "$1" in
+fingerabdruck) echo '{"fingerabdruck":"0123456789abcdef0123456789abcdef"}';;
+einspielen) cat >/dev/null; echo '{"ok":true,"stufe":"professional"}';;
+*) echo '{"stufe":"professional","konten":{"belegt":1,"grenze":5},"apps":{"belegt":0,"grenze":-1}}';;
+esac
+`);
+    writeFileSync(join(a.work, "befunde"), ATTRAPPEN.x86vm.replace("@done", "@docker_names=dashboard-backend dashboard-frontend\n@done") + "\n");
+    ausfuehrbar(join(a.work, "bin", "ssh"), `#!/bin/sh\nfor last; do :; done\nif [ "$last" = "sh -s" ]; then cat >/dev/null; cat "${join(a.work, "befunde")}"; exit 0; fi\nHOME="${join(a.work, "heim")}" exec sh -c "$last"\n`);
+    const pfad = pfadVorn(join(a.work, "bin"));
+    let run = await ruf("device.mjs", ["--host", "10.0.0.9", "--user", "bauer", "--name", "kanzlei"], pfad);
+    assert(existsSync(join(a.work, "devices", "kanzlei", "device.md")), `keine Akte: ${run.stdout}${run.stderr}`);
+    const frei = (sprache, ...mehr) => ruf("device.mjs", ["--name", "kanzlei", "--license", ...mehr], { ...pfad, ARA_LANGUAGE: sprache });
+    /** Die Zeilen unter der Überschrift, in beiden Sprachen. */
+    const sagt = async (bis, de, en, wo) => {
+      lage.lizenz = [200, { license: "bGl6ZW56.c2ln", tier: "professional", customer: "Muster GmbH", art: "abo", expires_at: bis }];
+      const aus = [];
+      for (const [sprache, satz] of [["de", de], ["en", en]]) {
+        run = await frei(sprache);
+        assert(run.status === 0 && run.stdout.includes(satz), `${wo}, ${sprache}: „${satz}“ fehlt:\n${run.stdout}${run.stderr}`);
+        aus.push(run.stdout);
+      }
+      return aus.join("\n");
+    };
+    const bald = tag(80);
+    const datum = bald.slice(0, 10);
+    const gratis = [`Gratis bis ${datum}, endet von selbst.`, `Free until ${datum}, ends by itself.`];
+    const bezahlt = [`Bezahlt bis ${datum}. Mit jeder Verlängerung bekommt die Lizenz ein neues Ende`, `Paid until ${datum}. With every extension the licence gets a new end`];
+    const offen = [`Gültig bis ${datum}.`, `Valid until ${datum}.`];
+
+    // Aus den Gratismonaten: der eine Satz, kein Wort von Geld, auch nicht im Stand und in der Akte.
+    await a.einloesen();
+    let text = await sagt(bald, ...gratis, "gratis");
+    assert(!GELD.test(text) && !/neu nachsehen|look again/.test(text), `gratis, und das Kit spricht von Zahlung oder Verlängerung:\n${text}`);
+    assert(!GELD.test(readFileSync(join(a.work, "devices", "kanzlei", "device.md"), "utf8").split("Lizenz: Stufe").slice(1).join("")), "die Akte spricht von Zahlung oder Verlängerung");
+    run = await ruf("device.mjs", ["--licence"]);
+    assert(run.stdout.includes(`enden am ${datum}`) && !/Bezahlt bis|Verlängerung|Ist der Code aus/.test(run.stdout), `der Stand widerspricht:\n${run.stdout}`);
+
+    // Vorbei: Portal und Download sagen dasselbe wie beim Abo, das Kit nicht.
+    lage.lizenz = [403, { ok: false, fehler: "abo_beendet", meldung: "x" }];
+    run = await frei("de");
+    assert(run.status === 1 && /Die Gratismonate .* sind zu Ende/.test(run.stdout) && !/erneuer|Das Abo zu/.test(run.stdout), `nach den Gratismonaten soll jemand erneuern:\n${run.stdout}`);
+    assert(/The free months .* are over/.test((await frei("en")).stdout), "englisch fehlt das Ende");
+    lage.pruefung = [403, { ok: false, fehler: "wartung_beendet", meldung: "x" }];
+    run = await a.einloesen();
+    assert(run.status === 1 && /Die Gratismonate .* sind zu Ende/.test(run.stderr), `beim Hinterlegen: ${run.stderr}`);
+    lage.pruefung = [403, { ok: false, fehler: "token_ungueltig", meldung: "x" }];
+    run = await a.einloesen();
+    assert(/nimmt diesen Installationscode nicht an/.test(run.stderr) && !GELD.test(run.stderr), `eine Absage spricht von Zahlung: ${run.stderr}`);
+    lage.pruefung = [200, { ok: true, typ: "commercial", artefakt: "bereit", fassung: "1.0.0" }];
+
+    // Ein Abo: der Satz wie bisher.
+    await a.einloesen(ABO, []);
+    await sagt(bald, ...bezahlt, "Abo");
+    lage.lizenz = [403, { ok: false, fehler: "abo_beendet", meldung: "x" }];
+    assert(/Das Abo zu diesem Installationscode ist beendet\. Als Nächstes: unter .* erneuern/.test((await frei("de")).stdout), "beim Abo fehlt das Erneuern");
+
+    // Nicht sicher: ein Stand von früher, ein nur eingefügter Code, und der Gratis-Link ohne --free danach.
+    a.setzen({ paid: undefined });
+    text = await sagt(bald, ...offen, "älterer Stand");
+    assert(!GELD.test(text) && !/gratis|\bfree\b/i.test(text), `nicht sicher, und das Kit behauptet etwas:\n${text}`);
+    a.setzen({ paid: "0".repeat(16) });
+    writeFileSync(a.env.ARA_CODE_FILE, GRATIS_CODE);
+    run = await frei("de", "--pipe");
+    assert(run.stdout.includes(offen[0]), `nur eingefügt:\n${run.stdout}`);
+    await ruf("device.mjs", ["--licence", "--stage", "team", "--free"]);
+    await a.einloesen(ABO, []);
+    await sagt(bald, ...offen, "Gratis-Link, dann ohne --free");
+    await ruf("device.mjs", ["--licence", "--stage", "team"]);
+    await a.einloesen(ABO, []);
+    await sagt(bald, ...bezahlt, "Link zum Abo");
+
+    // Weiter als drei Monate voraus endet kein Gratis-Code: dann war --free ein Irrtum.
+    await a.einloesen(GRATIS_CODE, ["--free"]);
+    await sagt(tag(360), "Bezahlt bis", "Paid until", "Jahr");
+    assert(!a.zustand().free, "ein Jahresabo gilt weiter als gratis");
+
+    // Nachträglich gesagt, es sind die Gratismonate.
+    await ruf("telemetry.mjs", ["--ask"]);
+    await sagt(bald, ...gratis, "nachträglich");
+    return "gratis, vorbei, Abo, dreimal nicht sicher, Jahr, je deutsch und englisch";
   } finally {
     a.zu();
   }

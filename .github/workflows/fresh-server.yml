@@ -1,7 +1,7 @@
 # K53: ein frischer x86-Server bekommt Arasul allein über das Kit, bis zur Anmeldung und einer App live.
 # Der Server ist eine VM auf dem Läufer, das Portal eine Gegenstelle mit dem echten Archiv der
 # Veröffentlichung. Kein Secret, kein echter Installationscode. Läuft von Hand und wenn sich der
-# Installationsweg ändert, nicht an jedem PR: ein Lauf dauert rund eine halbe Stunde.
+# Installationsweg ändert, nicht an jedem PR: ein Lauf dauert rund fünf Minuten.
 name: fresh-server
 
 on:
@@ -10,7 +10,7 @@ on:
       version:
         description: "Veröffentlichte Fassung von Arasul, ohne v"
         required: false
-        default: "0.19.0"
+        default: "0.22.0"
   push:
     paths:
       - ".github/workflows/fresh-server.yml"
@@ -44,7 +44,7 @@ jobs:
           - { name: "Gemietet, nur root", place: miete, part: way }
           - { name: "Gegenproben", place: firma, part: counter }
     env:
-      VERSION: ${{ inputs.version || '0.19.0' }}
+      VERSION: ${{ inputs.version || '0.22.0' }}
     steps:
       - uses: actions/checkout@v4
         with:

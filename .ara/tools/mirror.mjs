@@ -59,6 +59,7 @@ import { ROOT, fail, helpOnly, parseArgs, readDevice, sshArgs } from "./lib/kit.
 import { APPLEDOUBLE, packEnv, releaseVersion } from "./lib/install.mjs";
 import { getSecret } from "./lib/secrets.mjs";
 import { CODE_REFUSED, buyLines, codeAdvice, peopleOnFile, portalBase } from "./lib/licence.mjs";
+import { codeKind, storedCode } from "./lib/telemetry.mjs";
 import { FIND_DOCS } from "./lib/upgrade.mjs";
 
 // ARA_MIRROR weicht vom Standardort ab. Wird vom Selbsttest genutzt, damit er
@@ -105,7 +106,7 @@ async function fetchMirror(base, token) {
     } catch {
       if (text && text.length < 400 && !text.startsWith("<")) throw new Error(text);
     }
-    const refusal = new Error(codeAdvice(error, response.status));
+    const refusal = new Error(codeAdvice(error, response.status, codeKind(storedCode())));
     refusal.refused = CODE_REFUSED.includes(error);
     throw refusal;
   }

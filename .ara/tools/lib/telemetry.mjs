@@ -422,18 +422,57 @@ function monthsLater(date, months) {
   return `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`;
 }
 
+/** Welchen Link zur Kasse das Kit zuletzt genannt hat. Gemerkt wird nur der zu den Gratismonaten. */
+export function noteCheckout({ free = false } = {}) {
+  if (Boolean(telemetryState().free_link) !== free) changeState({ free_link: free || undefined });
+}
+
+/**
+ * Woher ein Code stammt, der gerade mit --store hereinkommt: `free`, `paid` oder `null`. Ohne --free
+ * ist es ein gekaufter. Zuletzt den Gratis-Link genannt und dann ohne --free hinterlegt, das passt
+ * nicht zusammen: dann weiß das Kit es nicht.
+ */
+export function incomingKind(code, { free = false } = {}) {
+  const state = telemetryState();
+  if (free || state.free?.code === codeMark(code)) return "free";
+  return state.free_link ? null : "paid";
+}
+
+/** Länger als drei Monate voraus endet kein Gratis-Code. */
+const FREE_DAYS_MAX = 93;
+
+/**
+ * Woher ein hinterlegter oder eingefügter Code stammt, soweit das Kit es sicher weiß: `free`, `paid`
+ * oder `null`. Das Portal antwortet bei beiden gleich. `null` heißt: von Hand oder von einem Kit vor
+ * 0.127.0 hinterlegt, nur für einen Aufruf eingefügt, oder die Angaben passen nicht zusammen. Ein Ende
+ * weiter als drei Monate voraus entscheidet für das Abo, was immer notiert ist.
+ */
+export function codeKind(code, until = null) {
+  if (!code) return null;
+  if (until && daysUntil(until) > FREE_DAYS_MAX) return "paid";
+  const state = telemetryState();
+  const mark = codeMark(code);
+  return state.free?.code === mark ? "free" : state.paid === mark ? "paid" : null;
+}
+
 /** Ein Code ist hinterlegt. Ein Gratis-Code fängt eine Gratiszeit an, ein anderer beendet sie. */
 export function noteCode(code, { free = false, since = today() } = {}) {
   const state = telemetryState();
   const mark = codeMark(code);
-  if (free) changeState({ free: state.free?.code === mark ? state.free : { code: mark, ...(since ? { since } : {}) } });
-  else if (state.free && state.free.code !== mark) changeState({ free: undefined, noticed: undefined });
+  const kind = incomingKind(code, { free });
+  const changes = { paid: kind === "paid" ? mark : undefined };
+  if (free) Object.assign(changes, { free: state.free?.code === mark ? state.free : { code: mark, ...(since ? { since } : {}) }, free_link: undefined });
+  else if (state.free && state.free.code !== mark) Object.assign(changes, { free: undefined, noticed: undefined });
+  if (Object.entries(changes).some(([key, value]) => state[key] !== value)) changeState(changes);
 }
 
 /** Das Ende, wie es die Lizenz sagt. Nur für den Code, zu dem die Gratiszeit gehört. */
 export function noteFreeEnd(code, until) {
   const { free } = telemetryState();
-  if (until && code && free?.code === codeMark(code) && free.until !== until) changeState({ free: { ...free, until } });
+  if (!until || !code || free?.code !== codeMark(code)) return;
+  // Als gratis hinterlegt, aber das Ende sagt Abo: dann endet hier auch nichts von selbst.
+  if (codeKind(code, until) === "paid") changeState({ free: undefined, noticed: undefined, paid: codeMark(code) });
+  else if (free.until !== until) changeState({ free: { ...free, until } });
 }
 
 /**

@@ -327,7 +327,7 @@ into no file and no procedure. What belongs to the stages:
 |---|---|---|
 | The form is wrong | copied incompletely | paste it completely once more |
 | `token_ungueltig` | mistyped, withdrawn or not paid yet; the portal does not tell these apart | copy it again; with a direct debit wait a few days, then the same code works |
-| `wartung_beendet` | the subscription has ended | renew it at <https://www.arasul.de/portal> or buy a new one |
+| `wartung_beendet` | the subscription or the free months have ended, the portal does not tell these apart | renew the subscription at <https://www.arasul.de/portal> or buy a new one; after the free months take out a subscription |
 | `artefakt_fehlt`, `quelle_weg` | the code holds and gets stored, only the download does not work right now | the same installation in a few minutes |
 | `dienst_aus`, no answer | says nothing about the code | later again, check the connection |
 | bound to another device | only shows when unlocking, after the installation | see "The licence" |
@@ -583,8 +583,11 @@ Binding is what the terms on arasul.de say.
 4. **Read back**: `lizenz-geraet.sh status`, level and limits as the device reports them.
    The level lands in the file under `license`, the step in the file's log.
 
-The licence carries the end of the paid period, and the tool names it. After an extension the same call
-fetches the new file. The confirmation of the installation includes the unlocking: say beforehand that
+The licence carries its end, and the tool names it. **Say it in the tool's words**, they depend on where
+the code comes from: out of the free months "Free until, ends by itself", without a word about payment or
+extension; with a subscription "Paid until", and after an extension the same call fetches the new file; if
+the kit is not sure, "Valid until". If it is the free months after all: `node .ara/tools/telemetry.mjs
+--ask`, after that the kit knows. The confirmation of the installation includes the unlocking: say beforehand that
 the code gets bound to this device in the process.
 
 **A code without a payment is no error.** The portal answers `nicht_bezahlt`, the device stays on
@@ -606,7 +609,7 @@ Without `--name`, `--licence` stays the buying way from above.
 **What the portal refuses, the tool says with the way out**, following the website's
 contract: `token_unbekannt` (the code does not exist), `anderes_geraet` (the code is bound to
 another device: at <https://www.arasul.de/portal> "Gerät lösen", or a subscription of its own for this
-one), `abo_offen` (the last payment is open), `abo_beendet` (renew), `zu_viele_anfragen` (wait a
+one), `abo_offen` (the last payment is open), `abo_beendet` (renew, after the free months take out a subscription), `zu_viele_anfragen` (wait a
 minute), `dienst_aus` (again later). **A partner with several customers needs one subscription per
 customer and one code per device.** The installation itself still counts as done, the device runs on
 community until the right code is played in.

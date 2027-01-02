@@ -15,6 +15,14 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.127.0 (2027-01-02)
+
+Kontrakt: bis 17
+
+- **In den Gratismonaten spricht das Kit nicht mehr von Bezahlung.** Nach dem Freischalten sagt es „Gratis bis <Datum>, endet von selbst“ und nennt keinen Aufruf für eine Verlängerung. Bisher stand dort „Bezahlt bis“, und wer gratis gestartet war, musste eine Abbuchung fürchten.
+- **Beim Abo bleibt der Satz, wie er war.** Weiß das Kit nicht sicher, woher der Code stammt, sagt es „Gültig bis <Datum>“: bei einem Code, den ein älteres Kit hinterlegt hat oder der nur für einen Aufruf eingefügt wurde.
+- **Sind die Gratismonate vorbei,** sagt das Kit, dass sie von selbst endeten und wie es zu einem Abo kommt, statt zum Erneuern eines Abos aufzufordern, das es nie gab.
+
 ## 0.126.0 (2027-01-02)
 
 Kontrakt: bis 17

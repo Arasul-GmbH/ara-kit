@@ -13,6 +13,14 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.127.0 (2027-01-02)
+
+Contract: up to 17
+
+- **In the free months the kit no longer speaks of payment.** After unlocking it says "Free until <date>, ends by itself" and names no call for an extension. So far it said "Paid until" there, and whoever started for free had to fear a charge.
+- **With a subscription the sentence stays as it was.** If the kit is not sure where the code comes from, it says "Valid until <date>": for a code stored by an older kit, or one pasted for a single call only.
+- **When the free months are over,** the kit says that they ended by themselves and how to take out a subscription, instead of telling people to renew one they never had.
+
 ## 0.126.0 (2027-01-02)
 
 Contract: up to 17
