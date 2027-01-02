@@ -273,16 +273,33 @@ function troubleKey(line) {
     .toLowerCase();
 }
 
+/**
+ * Zeilen mit einem dieser Worte, die trotzdem nichts melden. Auf einem frischen Ubuntu standen elf davon
+ * in der Liste und drängten die zwei hinaus, die etwas sagen (K53): das Paket fail2ban übersetzt beim
+ * Einrichten seine eigenen Tests, und Python druckt zu jeder Auffälligkeit Ort und Quellzeile. Und eine
+ * Zeile, die nur zählt („Warnings: 0“), sagt nicht, was war: die gezählte Warnung steht für sich.
+ */
+const PYTHON_NOTE = /\.py:\d+: \w*Warning: /;
+const ONLY_COUNTS = /^\W*(?:configuration has )?(?:\d+ warning\(?s?\)?(?: found)?|warnings\s*:\s*\d+|(?:failed|failures|skipped)\s*:\s*0(?: checks)?)\W*$/i;
+
+/** Steht in der Liste ein Schritt, der nicht stattfand, oder nur, was dem Installer auffiel? */
+export const refused = (lines) => (lines || []).some((line) => REFUSAL.test(line));
+
 export function troubles(text, { limit = 12 } = {}) {
   const refusals = [];
   const warnings = [];
   const seen = new Set();
+  let quoted = false;
   for (const raw of String(text || "").split(/\r?\n/)) {
     // Farbcodes sind keine Worte: sie stehen dem Lesen im Weg und sonst nichts.
     const line = scrub(raw)
       .replace(/\x1B\[[0-9;]*m/g, "")
       .replace(/\s+/g, " ")
       .trim();
+    // Nach dem Hinweis von Python kommt die Quellzeile, um die es geht, und sonst nichts.
+    const isQuote = quoted;
+    quoted = PYTHON_NOTE.test(line);
+    if (isQuote || quoted || ONLY_COUNTS.test(line)) continue;
     if (!line || !TROUBLE.test(line)) continue;
     const key = troubleKey(line);
     if (seen.has(key)) continue;

@@ -130,6 +130,7 @@ import {
   stripAnsi,
   troubles,
   validLine,
+  refused,
 } from "./lib/install.mjs";
 import { lastStand, movePlan, nextSteps } from "./lib/appfile.mjs";
 import { APP_WAYS, ARRANGEMENT_FILE, appArrangement, arrangementFile, arrangementLines, closingKey, releaseLines } from "./lib/appways.mjs";
@@ -217,7 +218,7 @@ import { FREE_END, FREE_OFFER, PLANS, REFUND, YEAR_IN_MONTHS, recommendPlan } fr
 import { buildInquiry, chooseLocalAi, failureReport } from "./lib/server.mjs";
 import * as ADR from "./lib/address.mjs";
 import * as OFF from "./lib/offsite.mjs";
-import { hardeningLeft, withSshPort, accessFrom, accessOptions, addressKind, moveUser, newUserFrom, placeOf, usablePrivate } from "./lib/access.mjs";
+import { hardeningLeft, withSshPort, accessFrom, accessOptions, addressKind, firstLoginLines, moveUser, newUserFrom, placeOf, sudoLines, usablePrivate } from "./lib/access.mjs";
 import { keychainAvailable } from "./lib/secrets.mjs";
 
 helpOnly(import.meta.url);
@@ -2842,6 +2843,11 @@ await checkAsync("Spiegel holt und packt aus", async () => {
       response.end(JSON.stringify({ ok: false, fehler: treffer[1], meldung: "Meldung." }));
       return;
     }
+    if (new URL(request.url, "http://x").searchParams.get("token") === "abriss") {
+      response.writeHead(200, { "Content-Type": "application/gzip", "Content-Length": packet.length });
+      response.write(packet.subarray(0, 40), () => setTimeout(() => response.destroy(), 50));
+      return;
+    }
     response.writeHead(200, { "Content-Type": "application/gzip" });
     response.end(packet);
   });
@@ -2898,6 +2904,22 @@ await checkAsync("Spiegel holt und packt aus", async () => {
       assert(!/"fehler"/.test(aus), `${wert}: rohes JSON in der Ausgabe`);
       assert(/Welche Stufe passt\?/.test(aus) === dialog, `${wert}: Kaufdialog ${dialog ? "fehlt" : "steht zu Unrecht da"}`);
     }
+
+    // K53: reißt die Verbindung mitten im Paket ab oder antwortet niemand, steht ein Satz da und kein „fetch failed“.
+    const abriss = mitToken("abriss");
+    const stumm = async (env, fall) => {
+      run = await toolAsync("mirror.mjs", ["--refresh"], env);
+      const aus = run.stdout + run.stderr;
+      assert(run.status !== 0 && /antwortet nicht, oder die Verbindung ist abgerissen/.test(aus) && /Als Nächstes/.test(aus), `${fall}: Satz oder Schritt fehlt:\n${aus}`);
+      assert(!/fetch failed|terminated|\n\s+at /.test(aus) && !/Welche Stufe passt/.test(aus), `${fall}: Absturz, Technik oder Kaufdialog:\n${aus}`);
+    };
+    await stumm(abriss, "abgerissen");
+    const frei = createServer();
+    await new Promise((ready) => frei.listen(0, "127.0.0.1", ready));
+    const zu = frei.address().port;
+    await new Promise((fertig) => frei.close(fertig));
+    writeFileSync(envFile, `ARASUL_TOKEN=gueltig\nARASUL_BASIS=http://127.0.0.1:${zu}\n`);
+    await stumm({ ARA_MIRROR: targetMirror, ARA_ENV_FILE: envFile }, "niemand da");
   } finally {
     server.close();
     rmSync(work, { recursive: true, force: true });
@@ -4103,6 +4125,8 @@ await checkAsync("app.mjs spielt ein Paket ein, schaltet live und wieder zurück
 
     run = await toolAsync("app.mjs", ["--device", name, "--app", "probeapp", "--live"], env);
     assert(run.status === 0, `Live schalten fehlgeschlagen: ${run.stdout}${run.stderr}`);
+    // K53: live sieht die App niemand, bevor sie dort freigegeben ist, und das stand nirgends.
+    assert(/--app probeapp --share <\w+> --stand live/.test(run.stdout), `nach dem Live-Schalten fehlt die Freigabe für live: ${run.stdout}`);
     run = await toolAsync("app.mjs", ["--device", name, "--app", "probeapp", "--back"], env);
     assert(run.status === 0, `Zurückschalten fehlgeschlagen: ${run.stdout}${run.stderr}`);
     assert(gesehen.geschaltet.join(",") === "live,zurueck", `falsch geschaltet: ${gesehen.geschaltet}`);
@@ -4432,9 +4456,11 @@ await checkAsync("Eine App wird einem Konto im Teststand freigegeben und wieder 
       if (anfrage.method === "POST" && url.pathname === "/api/auth/login") {
         return rumpf?.username === "anna" && rumpf?.password === "geheim-anna" ? json(200, { token: "sitzung-anna" }) : json(401, { error: "nein" });
       }
+      if (url.pathname === "/api/v1/external/apps/nochnicht") return json(404, { error: "gibt es nicht" });
       if (anfrage.headers.authorization !== "Bearer sitzung-anna") return json(401, { error: "ohne Sitzung" });
       if (anfrage.method === "GET" && url.pathname === "/api/konto") return json(200, { data: [{ id: 3, username: "anna" }, { id: 7, username: "bernd" }] });
       if (anfrage.method === "POST" && url.pathname === "/api/teilen") {
+        if (rumpf.app === "nochnicht") return json(400, { error: "Invalid reference" });
         geteilt.set(`${rumpf.app}/${rumpf.konto_id}`, rumpf.stand ?? "live");
         return json(201, { data: rumpf, neu: true });
       }
@@ -4477,6 +4503,10 @@ await checkAsync("Eine App wird einem Konto im Teststand freigegeben und wieder 
     assert(run.status === 0 && !geteilt.has("probe/7") && gesehen.some((g) => g.verb === "DELETE" && g.weg === "/api/teilen/probe/7"), `zurücknehmen: ${run.stdout}${run.stderr}`);
     run = await toolAsync("app.mjs", ["--device", name, "--app", "probe", "--unshare", "bernd", ...anna], env);
     assert(run.status === 0 && /Nichts zurückzunehmen|Nothing to take back/.test(run.stdout), `ein zweites Zurücknehmen: ${run.stdout}${run.stderr}`);
+
+    // K53: eine App, die noch nicht am Gerät ist, hieß dort nur „Invalid reference“.
+    run = await toolAsync("app.mjs", ["--device", name, "--app", "nochnicht", "--share", "bernd", ...anna], env);
+    assert(run.status !== 0 && /noch nicht auf|not on/.test(run.stderr) && /--app nochnicht --deploy/.test(run.stderr) && !/Invalid reference/.test(run.stderr), `eine App, die noch fehlt: ${run.stderr}`);
 
     run = await toolAsync("app.mjs", ["--device", name, "--app", "probe", "--share", "carla", ...anna], env);
     assert(run.status !== 0 && /carla/.test(run.stderr) && /bernd/.test(run.stderr), `ein Konto, das es nicht gibt: ${run.stderr}`);
@@ -9894,7 +9924,28 @@ await checkAsync("Was der Installer nicht konnte, sagt das Kit noch einmal", asy
   );
   // Abgeschnitten wird nicht verschwiegen.
   const eng = troubles(laut, { limit: 3 });
-  assert(eng.length === 4 && /4 weitere Zeilen/.test(eng[3]), `das Abschneiden wird nicht gesagt: ${JSON.stringify(eng)}`);
+  assert(eng.length === 4 && /2 weitere Zeilen/.test(eng[3]), `das Abschneiden wird nicht gesagt: ${JSON.stringify(eng)}`);
+
+  // K53, auf einem frischen Ubuntu: von zwanzig Zeilen sagten drei etwas. fail2ban übersetzt beim
+  // Einrichten seine Tests, und eine zitierte Quellzeile („test failed.dns.ch“) galt als Absage.
+  const frisch = [
+    "[] Configuration has 1 warning(s)",
+    "⚠ 1 warning(s) found",
+    "Warnings:       0",
+    "Failed: 0",
+    "[1;33m[WARNING][0m Der Browser warnt, bis das CA-Zertifikat verteilt ist (docs/ops/NETZNAME_UND_ZERTIFIKAT.md)",
+    "    /usr/lib/python3/dist-packages/fail2ban/tests/fail2banregextestcase.py:443: SyntaxWarning: invalid escape sequence '\\S'",
+    `      "1490349000 test failed.dns.ch", "^\\s*test <F-ID>\\S+</F-ID>"`,
+    "    /usr/lib/python3/dist-packages/fail2ban/tests/servertestcase.py:1375: SyntaxWarning: invalid escape sequence '\\s'",
+    `      "nft -a list chain inet f2b-table f2b-chain",`,
+    "[WARNUNG] SSH-Port geaendert: 22 -> 2222. Das Ara-Kit erreicht dieses Geraet ab jetzt mit --port 2222.",
+  ];
+  const ausFrisch = troubles(frisch.join("\n"));
+  assert(ausFrisch.length === 2 && /Browser warnt/.test(ausFrisch[0]) && /SSH-Port/.test(ausFrisch[1]), `auf einem frischen Server steht Beiwerk in der Liste: ${JSON.stringify(ausFrisch)}`);
+  assert(!refused(ausFrisch) && refused(gefunden), "Warnung und Absage werden verwechselt");
+  // Eine Absage direkt nach einer Quellzeile und eine gezählte, die nicht null ist, bleiben.
+  const danach = troubles([...frisch.slice(5, 7), "WARNUNG: SSH-Hardening fehlgeschlagen", "Failed: 2"].join("\n"));
+  assert(danach.length === 2, `eine echte Absage ging mit verloren: ${JSON.stringify(danach)}`);
 
   // Am laufenden Installer, nicht nur am Text.
   const original = process.stdout.write.bind(process.stdout);
@@ -10275,15 +10326,26 @@ await checkAsync("Vom gewöhnlichen Linux-Server bis zum Installer: ohne lokale 
       `#!/bin/sh\nfor last; do :; done\nif [ "$last" = "sh -s" ]; then cat >/dev/null; cat "${join(work, "befunde")}"; exit 0; fi\nHOME="${heim}" exec sh -c "$last"\n`
     );
     const env = { ...pfadVorn(bin), ARA_ENV_FILE: join(work, "env"), ARA_DEVICES: join(work, "devices"), ARA_CUSTOMERS: join(work, "customers"), ARA_MIRROR: join(work, "spiegel") };
+    let sudo = "@sudo=ohne Passwort\n";
     const lauf = (name, attrappe, ...mehr) => {
-      writeFileSync(join(work, "befunde"), ATTRAPPEN[attrappe] + "\n");
+      writeFileSync(join(work, "befunde"), ATTRAPPEN[attrappe].replace("@done", `${sudo}@done`) + "\n");
       return toolAsync("device.mjs", ["--host", "10.0.0.9", "--user", "bauer", "--name", name, "--install", "arasul", ...mehr], env);
     };
     const aufruf = () => (existsSync(join(heim, "aufruf")) ? readFileSync(join(heim, "aufruf"), "utf8") : "");
     const akte = (name) => readFrontmatter(join(work, "devices", name, "device.md")).fields;
 
-    // Der gewöhnliche Server: ein Aufruf, ohne Schalter des Menschen, und der Installer hört --ohne-lokale-ki.
+    // Ein Ubuntu Server von der CD verlangt für sudo ein Passwort. Das Kit hält vorher an, mit einer Zeile (K53).
+    sudo = "";
     let run = await lauf("vps", "x86vm");
+    assert(run.status !== 0 && !aufruf() && /verlangt sudo von bauer ein Passwort/.test(run.stderr), `sudo mit Passwort hält nicht an: ${run.stdout}${run.stderr}`);
+    assert(/^  ssh -t bauer@10\.0\.0\.9 "echo 'bauer ALL=\(ALL\) NOPASSWD:ALL' \| sudo tee \/etc\/sudoers\.d\/90-arasul/m.test(run.stderr) && /Dann: node .*--name vps --install arasul/.test(run.stderr), `der eine Befehl fehlt: ${run.stderr}`);
+    run = await lauf("vps", "x86vm", "--keep-ssh");
+    assert(aufruf(), `mit --keep-ssh braucht der Installer kein root, und das Kit hält trotzdem an: ${run.stderr}`);
+    rmSync(join(heim, "aufruf"));
+    sudo = "@sudo=ohne Passwort\n";
+
+    // Der gewöhnliche Server: ein Aufruf, ohne Schalter des Menschen, und der Installer hört --ohne-lokale-ki.
+    run = await lauf("vps", "x86vm");
     assert(/--ohne-lokale-ki/.test(aufruf()), `der Installer wurde ohne den Schalter gerufen: „${aufruf()}“\n${run.stdout}${run.stderr}`);
     assert(/noch nicht erprobt/.test(run.stdout), "dass es dort niemand erprobt hat, wird nicht gesagt");
     assert(akte("vps").ai === "provider" && akte("vps").local_ai === "no" && akte("vps").verdict === "fits", `die Akte trägt die Betriebsart nicht: ${JSON.stringify(akte("vps"))}`);
@@ -10479,7 +10541,7 @@ await checkAsync("Docker Compose ab 5: das Kit nimmt die Fassung, mit der der In
     for (const n of ["devices", "customers", "leer"]) mkdirSync(join(work, n));
     writeFileSync(join(work, "env"), "");
     // Ob Docker da ist, sagt die Datei `da`; das Skript von Docker selbst setzt sie.
-    const befunde = "@uname=Linux 6.8.0-49-generic x86_64\n@hostname=probe\n@os_release=Ubuntu 24.04.1 LTS\n@dmi_vendor=QEMU\n@dmi_model=Standard PC\n@mem_kb=8130000\n@disk_free_kb=70000000\n@cores=4\n@bits=64\n@systemd=ja\n@cgroup_memory=ja\n@uid=1000\n@net=ens3 10.0.0.9\n";
+    const befunde = "@uname=Linux 6.8.0-49-generic x86_64\n@hostname=probe\n@os_release=Ubuntu 24.04.1 LTS\n@dmi_vendor=QEMU\n@dmi_model=Standard PC\n@mem_kb=8130000\n@disk_free_kb=70000000\n@cores=4\n@bits=64\n@systemd=ja\n@cgroup_memory=ja\n@uid=1000\n@sudo=ohne Passwort\n@net=ens3 10.0.0.9\n";
     writeFileSync(join(work, "befunde"), befunde);
     writeFileSync(join(work, "mit-docker"), "@docker_bin=/usr/bin/docker\n@docker_server=27.3.1\n@compose=5.8.1\n");
     ausfuehrbar(join(bin, "curl"), `#!/bin/sh\necho 'touch "${join(work, "da")}"'\n`);
@@ -10619,6 +10681,22 @@ await checkAsync("Mietserver: von root und einer öffentlichen Adresse bis zur e
     if (savedState === null) rmSync(stateFile, { force: true });
     else writeFileSync(stateFile, savedState);
   }
+});
+
+check("Die erste Anmeldung nennt Adresse, Benutzername und wo das Startpasswort liegt, in der Firma und gemietet", () => {
+  // K53: auf einem Server in der Firma stand nach der Installation nichts davon da, gemietet fehlte der Name.
+  const firma = firstLoginLines({ access: null, url: "https://192.168.77.10", account: "chefin", startRef: "ARASUL_START_X", store: "env", call: "x" });
+  assert(firma.length === 1 && /https:\/\/192\.168\.77\.10\/ im Browser/.test(firma[0]) && /Benutzernamen chefin/.test(firma[0]) && /\.env im Ordner des Kits, Zeile ARASUL_START_X/.test(firma[0]) && /Firmennetz/.test(firma[0]), firma.join("\n"));
+  const bund = firstLoginLines({ access: null, url: "https://192.168.77.10", startRef: "ARASUL_START_X", store: "keychain", call: "x" });
+  assert(/Geheimnis-Ablage unter ARASUL_START_X/.test(bund[0]) && !/\.env/.test(bund[0]), bund[0]);
+  const miete = firstLoginLines({ access: { access: "private", address: "10.99.0.1" }, url: "https://203.0.113.10", reached: true, startRef: "ARASUL_START_X", store: "env", call: "x" });
+  assert(/https:\/\/10\.99\.0\.1\//.test(miete[0]) && /privaten Netz/.test(miete[0]) && /Benutzernamen admin/.test(miete[0]) && !/203\.0/.test(miete.join("")), miete.join("\n"));
+  assert(firstLoginLines({ access: null, url: null, call: "x" }).length === 0, "ohne Adresse wird eine erfunden");
+  // Ein anderer Port und ein benannter Schlüssel gehören in die Zeile, die der Mensch abschreibt.
+  const zeile = sudoLines({ user: "bauer", host: "10.0.0.9", port: "2222", key: "werk", again: "x" }).find((z) => z.startsWith("  "));
+  assert(/ssh -t -p 2222 -i ~\/\.ssh\/werk bauer@10\.0\.0\.9 "/.test(zeile), zeile);
+  assert(/^  echo 'bauer/.test(sudoLines({ user: "bauer", host: "localhost", local: true, again: "x" }).find((z) => z.startsWith("  "))), "am Gerät selbst braucht es kein ssh");
+  return "Firma, gemietet, .env, Schlüsselbund, ohne Adresse, sudo-Zeile";
 });
 
 // --- Die eigene Adresse eines gemieteten Servers (K47) --------------------------------------

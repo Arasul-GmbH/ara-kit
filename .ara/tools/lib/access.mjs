@@ -389,10 +389,15 @@ export function rootNotice(place) {
   );
 }
 
-/** Die erste Anmeldung im Browser, unter der privaten Adresse. */
-export function firstLoginLines({ access, reached, startRef, call }) {
-  if (access?.access !== "private") return [];
-  if (!access.address) {
+/**
+ * Die erste Anmeldung im Browser: Adresse, Benutzername und wo das Startpasswort liegt. In der Firma
+ * unter der Adresse des Geräts, auf einem gemieteten Server unter der privaten. Bis 0.125.0 stand das
+ * nur nach einer Installation auf einem gemieteten Server da, und ohne den Benutzernamen: die Probe auf
+ * einem frischen Server (K53) kam ohne Vorwissen nicht hinein.
+ */
+export function firstLoginLines({ access, url = null, account = "admin", reached, startRef, store = null, call }) {
+  const rented = access?.access === "private";
+  if (rented && !access.address) {
     return [
       t(
         `Arasul is installed and closed: it stands on the internet and has no private network yet. Set it up, after a confirmation: ${call} --install ${NETWORK}. Arasul then opens there by itself within a minute, and ${call} reads the address.`,
@@ -400,14 +405,44 @@ export function firstLoginLines({ access, reached, startRef, call }) {
       ),
     ];
   }
-  const url = `https://${access.address}/`;
+  const page = rented ? `https://${access.address}/` : url ? `${String(url).replace(/\/+$/, "")}/` : null;
+  if (!page) return [];
+  const from = rented ? t("the private network", "im privaten Netz") : t("the company network", "im Firmennetz");
+  const lies = store === "env" ? t(`in the file .env in the folder of the kit, line ${startRef}`, `in der Datei .env im Ordner des Kits, Zeile ${startRef}`) : t(`in the secret store under ${startRef}`, `in der Geheimnis-Ablage unter ${startRef}`);
   return [
-    ...(reached === false ? [notInNetwork(access.address)] : []),
+    ...(rented && reached === false ? [notInNetwork(access.address)] : []),
     t(
-      `The first login: open ${url} in the browser, on a computer in the private network. The browser warns about the certificate the first time, because the device issued it itself. Log in as the administrator with the start password; Arasul asks for a new one right away.` +
-        (startRef ? ` The start password lies in the secret store under ${startRef} and on the server in the first output of the installation. The human reads it there, never you.` : ""),
-      `Die erste Anmeldung: ${url} im Browser öffnen, an einem Rechner im privaten Netz. Der Browser warnt beim ersten Mal vor dem Zertifikat, weil das Gerät es selbst ausgestellt hat. Anmelden als Administrator mit dem Startpasswort; Arasul verlangt sofort ein neues.` +
-        (startRef ? ` Das Startpasswort liegt in der Geheimnis-Ablage unter ${startRef} und am Server in der Erstausgabe der Installation. Dort liest es der Mensch, nie du.` : "")
+      `The first login: open ${page} in the browser, on a computer in ${from}. The browser warns about the certificate the first time, because the device issued it itself. Log in with the user name ${account} and the start password; Arasul asks for a new one right away.` +
+        (startRef ? ` The start password lies ${lies}, and on the device in the first output of the installation. The human reads it there, never you.` : ""),
+      `Die erste Anmeldung: ${page} im Browser öffnen, an einem Rechner ${from}. Der Browser warnt beim ersten Mal vor dem Zertifikat, weil das Gerät es selbst ausgestellt hat. Anmelden mit dem Benutzernamen ${account} und dem Startpasswort; Arasul verlangt sofort ein neues.` +
+        (startRef ? ` Das Startpasswort liegt ${lies}, und am Gerät in der Erstausgabe der Installation. Dort liest es der Mensch, nie du.` : "")
     ),
+  ];
+}
+
+/**
+ * sudo verlangt ein Passwort, wie nach jeder gewöhnlichen Installation von Ubuntu Server. Ara hat kein
+ * Terminal, um es einzugeben, und fragt nicht danach. Der Mensch erlaubt es einmal, mit einer Zeile an
+ * seinem eigenen Terminal. Dasselbe richtet der Installer auf einem gemieteten Server selbst ein.
+ */
+export function sudoLines({ user, host, port = "22", key = "", local = false, again }) {
+  const file = "/etc/sudoers.d/90-arasul";
+  const allow = `echo '${user} ALL=(ALL) NOPASSWD:ALL' | sudo tee ${file} >/dev/null && sudo chmod 440 ${file}`;
+  const ssh = `ssh -t${String(port) === "22" ? "" : ` -p ${port}`}${key ? ` -i ${key.includes("/") ? key : `~/.ssh/${key}`}` : ""} ${user}@${host}`;
+  return [
+    t(
+      `On this server sudo asks ${user} for a password, and the kit cannot type one. Nothing was changed. Never ask for the password in the chat.`,
+      `Auf diesem Server verlangt sudo von ${user} ein Passwort, und das Kit kann keines eingeben. Verändert wurde nichts. Frag nie im Chat nach dem Passwort.`
+    ),
+    t(
+      "Next: the human opens a terminal of their own on this computer, runs this line once and types the password there:",
+      "Als Nächstes: der Mensch öffnet auf diesem Rechner ein eigenes Terminal, ruft einmal diese Zeile auf und gibt dort das Passwort ein:"
+    ),
+    `  ${local ? allow : `${ssh} "${allow}"`}`,
+    t(
+      `After that ${user} may do everything on this server without a password. Arasul needs that for the firewall and for updates. The way back: delete ${file}.`,
+      `Danach darf ${user} auf diesem Server alles ohne Passwort. Arasul braucht das für die Firewall und für Aktualisierungen. Der Weg zurück: ${file} löschen.`
+    ),
+    t(`Then: ${again}`, `Dann: ${again}`),
   ];
 }

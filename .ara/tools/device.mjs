@@ -263,7 +263,7 @@ import {
   writeState,
 } from "./lib/kit.mjs";
 import { language, localized, t } from "./lib/i18n.mjs";
-import { forgetSecret, getSecret, hasSecret, otherStore, setSecret } from "./lib/secrets.mjs";
+import { activeStore, forgetSecret, getSecret, hasSecret, otherStore, setSecret } from "./lib/secrets.mjs";
 import { baseUrl, call, certificateKind, reason } from "./lib/arasul.mjs";
 import { KIT_SCOPE, createKeyApi, listKeysApi, maskSecrets, revokeKeyApi } from "./lib/kitkey-api.mjs";
 import { CONTRACT_PATH, catchUpLines, checkVersion } from "./lib/contract.mjs";
@@ -320,6 +320,7 @@ import {
   scrub,
   settleDeployKey,
   ship,
+  refused,
 } from "./lib/install.mjs";
 import {
   CALL as TELEMETRY_CALL,
@@ -367,6 +368,7 @@ import {
   placeOf,
   reaches,
   rentedSteps,
+  sudoLines,
   rootNotice,
   usablePrivate,
   whyNetwork,
@@ -980,10 +982,14 @@ async function openSession() {
         t(
           `${place} refuses the login (${answer.status}). Two reasons come into question: the\n` +
             `administrator is not called "${spec.user}" there (then --login-user <name>), or the\n` +
-            `password from ${ref} no longer holds because it was changed on the device.\n`,
+            `password from ${ref} no longer holds because it was changed on the device, as after every first login.\n` +
+            `Next: the human puts the one that holds today in, at a terminal of their own, where it is asked for hidden and never in the chat: node .ara/tools/secrets.mjs --set ${ref}\n` +
+            "Then the same call again.\n",
           `${place} weist die Anmeldung ab (${answer.status}). Zwei Gründe kommen infrage: der\n` +
             `Administrator heißt dort nicht "${spec.user}" (dann --login-user <name>), oder das\n` +
-            `Passwort aus ${ref} gilt nicht mehr, weil es am Gerät geändert wurde.\n`
+            `Passwort aus ${ref} gilt nicht mehr, weil es am Gerät geändert wurde, wie nach jeder ersten Anmeldung.\n` +
+            `Als Nächstes: der Mensch legt das heute gültige ab, an einem eigenen Terminal, dort wird es verdeckt gefragt, und nie im Chat: node .ara/tools/secrets.mjs --set ${ref}\n` +
+            "Dann derselbe Aufruf noch einmal.\n"
         ) + reason(answer)
       );
     }
@@ -2027,6 +2033,17 @@ function licenceJson(result) {
 
 if (wantsLicence) await unlockOnly();
 
+/**
+ * sudo mit Passwort hält den Lauf an, bevor etwas geschieht: ohne Terminal scheiterte er mittendrin,
+ * an einer Zeile des fremden Skripts. Am Terminal eines Menschen geht es weiter, dort fragt sudo ihn.
+ */
+function needSudo(what) {
+  if (run.transport === "none" || site.root || svc.sudo || process.stdin.isTTY) return;
+  fault("rechte_fehlen");
+  const again = `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""} --install ${what}`;
+  fail(sudoLines({ user, host, port, key, local: run.transport === "local", again }).join("\n"));
+}
+
 // --- Optional: Docker und Ollama aufsetzen -----------------------------------
 
 const wanted = str(arg.install)
@@ -2082,6 +2099,7 @@ if (install.length) {
   // Nur dann geht Compose zurück: jede neuere Fassung läuft mit dem, was Docker liefert.
   const compose2 = needsCompose2();
   const composeOnly = compose2 && svc.docker.state !== "missing" && composeTooNew(facts.compose) && svc.arasul.state !== "running";
+  if (composeOnly || install.some((what) => svc[what]?.state === "missing")) needSudo(install.join(","));
   if (compose2) steps.docker = composeOnly ? COMPOSE_2 : `${steps.docker} && { ${COMPOSE_2}; }`;
   for (const what of install) {
     // Was da ist, wird nicht noch einmal aufgesetzt, und der Satz sagt, was
@@ -2290,6 +2308,8 @@ async function installArasul() {
       )
     );
   }
+  // Mit --keep-ssh bleibt die Härtung aus, und nur sie braucht beim Installer root.
+  if (!keepSsh) needSudo("arasul");
   if (!hasSecret("ARASUL_TOKEN")) drop();
   if (!hasSecret("ARASUL_TOKEN")) fail(codeQuestion());
 
@@ -2910,7 +2930,7 @@ const entry = [
           (arasul.model ? ` Standardmodell laut Installer: ${arasul.model.line}` : ""),
         ...(arasul.troubles?.length
           ? [
-              "Was der Installer nicht konnte, wörtlich aus seiner Ausgabe:",
+              refused(arasul.troubles) ? "Was der Installer nicht konnte, wörtlich aus seiner Ausgabe:" : "Was dem Installer auffiel, wörtlich aus seiner Ausgabe:",
               ...arasul.troubles.map((line) => `- ${line}`),
             ]
           : []),
@@ -3129,8 +3149,9 @@ function nextSteps() {
     );
   } else if (arasulRunning(svc.arasul.state)) {
     // Ein Server im Internet: erst die Adresse, unter der man hineinkommt. Bei jedem anderen nichts.
-    if (access?.access === "private" && (arasul?.ok || !access.address || reached === false)) {
-      steps.push(...firstLoginLines({ access, reached, startRef: startPwRef, call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}` }));
+    // In der Firma steht sie nach der Installation da, auf einem Server im Internet auch, solange etwas fehlt.
+    if (arasul?.ok || (access?.access === "private" && (!access.address || reached === false))) {
+      steps.push(...firstLoginLines({ access, url: apiNow(), account: loginSpec(releaseData()).user, reached, startRef: startPwRef, store: activeStore(), call: `node .ara/tools/device.mjs --name ${name}${customer ? ` --customer ${customer}` : ""}` }));
     }
     if (arasul?.recoveryFile) {
       steps.push(
@@ -3343,6 +3364,17 @@ function closingLines() {
  */
 function troubleSection() {
   if (!arasul?.troubles?.length) return [];
+  // Nur Warnungen heißt: kein Schritt ist ausgefallen. Dann steht hier auch nicht, dass einer fehlt.
+  if (!refused(arasul.troubles)) {
+    return [
+      "",
+      t("## What the installer noticed", "## Was dem Installer auffiel"),
+      "",
+      ...arasul.troubles.map((line) => `- ${line}`),
+      "",
+      t("No step failed. It also stands in the file, under Prüfungen.", "Kein Schritt ist fehlgeschlagen. Es steht auch in der Akte, unter Prüfungen."),
+    ];
+  }
   return [
     "",
     t("## What the installer could not do", "## Was der Installer nicht konnte"),
@@ -3351,12 +3383,12 @@ function troubleSection() {
     "",
     ...t(
       [
-        "The kit caught up on none of it. Go through it before the device goes into a customer network:",
+        "The kit caught up on none of it. Go through it before anybody works with the device:",
         "harden access along .ara/knowledge/remote-access.md, everything else on the device with root rights.",
         "It also stands in the file, under Prüfungen.",
       ],
       [
-        "Das Kit hat nichts davon nachgeholt. Geh es durch, bevor das Gerät in ein Kundennetz geht:",
+        "Das Kit hat nichts davon nachgeholt. Geh es durch, bevor jemand mit dem Gerät arbeitet:",
         "Zugang härten nach .ara/knowledge/remote-access.de.md, alles andere am Gerät mit Root-Rechten.",
         "Es steht auch in der Akte, unter Prüfungen.",
       ]

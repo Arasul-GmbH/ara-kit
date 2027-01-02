@@ -183,6 +183,10 @@ und nutzt die Installationswege der Hersteller. Auf einem Mac bleibt es Handarbe
 sagt das Werkzeug selbst. Nach der Installation prüft es erneut, damit die Akte den
 Zustand trägt, nicht die Absicht.
 
+**Verlangt sudo auf dem Server ein Passwort**, wie nach jeder gewöhnlichen Installation von Ubuntu Server,
+hält das Kit an, bevor es etwas ändert, und nennt eine Zeile. Der Mensch ruft sie einmal an einem eigenen
+Terminal auf und gibt das Passwort dort ein, nie dir. Dasselbe gilt vor `--install arasul`.
+
 **Docker Compose bleibt, wie Docker es liefert.** Nur ältere Fassungen von Arasul brechen mit Compose 5
 mittendrin ab. Ob das geholte Artefakt dazugehört, liest das Kit darin nach: dann hält `--install arasul`
 vor der Installation an und nennt `--install docker`, und das nimmt die jüngste 2er-Fassung aus der
@@ -400,6 +404,12 @@ Geräts gehört. Wer ein eigenes vergeben will, legt es vorher selbst ab:
 printf '%s' "<passwort>" | node .ara/tools/secrets.mjs --set <eintrag>
 ```
 
+**Die erste Anmeldung macht der Mensch.** Nach der Installation nennt das Werkzeug alles dafür: die Adresse,
+den Benutzernamen und wo das Startpasswort liegt. Gib alle drei weiter und sag dazu, dass der Browser beim
+ersten Mal vor dem Zertifikat warnt. Das Passwort liest du nie aus. Danach ist der Eintrag in der Ablage
+veraltet, denn Arasul verlangt sofort ein neues: vor dem ersten `--share` legt der Mensch seines an einem
+eigenen Terminal ab, `node .ara/tools/secrets.mjs --set <eintrag>`.
+
 **Der Netzname** ist ohne Angabe der Name der Akte. `--net-name <name>` setzt einen
 anderen. Er landet in `net_name` in der Geräteakte.
 
@@ -419,6 +429,7 @@ Adresse und Konto, und nennt, was als Nächstes kommt.
 Der Installer erledigt nicht alles, und er sagt das mitten in mehreren hundert Zeilen. Das
 Kit liest seine Ausgabe mit, sammelt diese Zeilen und legt sie am Ende noch einmal hin,
 unter **„Was der Installer nicht konnte"**, dazu in die Akte unter Prüfungen.
+Fiel kein Schritt aus und gab es nur Warnungen, heißt die Überschrift „Was dem Installer auffiel“.
 
 **„Nicht kritisch" sagt der Installer über seinen eigenen Lauf, nicht über das Gerät beim
 Kunden.** Eine fehlgeschlagene SSH-Härtung und eine nicht eingerichtete Firewall sind für

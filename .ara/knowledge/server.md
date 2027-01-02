@@ -87,7 +87,7 @@ leaves the firewall out.
 ### The first login
 
 The human opens the private address in the browser, on a computer in the private network, and logs in with
-the start password. Arasul asks for a new one right away. Then check from outside, with a phone on mobile
+the user name and the start password, the kit names both after the installation. Arasul asks for a new one right away. Then check from outside, with a phone on mobile
 data and without the private network, that no page answers under the public address.
 
 ### On request: an own address
