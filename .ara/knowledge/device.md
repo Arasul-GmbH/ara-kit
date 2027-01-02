@@ -174,6 +174,10 @@ beforehand and have it confirmed. It runs on Linux only, needs root on the devic
 manufacturers' installation routes. On a Mac it stays manual work, the tool says so itself. After
 the installation it checks again, so that the file carries the state and not the intention.
 
+**If sudo asks for a password on the server**, as after every ordinary installation of Ubuntu Server, the kit
+stops before it changes anything and prints one line. The human runs it once at a terminal of their own and
+types the password there, never in the chat. The same applies before `--install arasul`.
+
 **Docker Compose stays as Docker delivers it.** Only older versions of Arasul stop in the middle with
 Compose 5. Whether the fetched artifact is one of them the kit reads in it: then `--install arasul` stops
 before the installation and names `--install docker`, and that takes the newest 2 version from Docker's
@@ -381,6 +385,12 @@ themselves beforehand:
 ```
 printf '%s' "<password>" | node .ara/tools/secrets.mjs --set <entry>
 ```
+
+**The first login is the human's.** After the installation the tool names everything for it: the address to
+open, the user name and where the start password lies. Pass all three on, and say that the browser warns
+about the certificate the first time. You never read the password out. Afterwards the entry in the store is
+stale, because Arasul asks for a new password right away: before the first `--share` the human puts theirs in
+at a terminal of their own, `node .ara/tools/secrets.mjs --set <entry>`.
 
 **The network name** is, without an entry, the name of the file. `--net-name <name>` sets a
 different one. It lands in `net_name` in the device file.
