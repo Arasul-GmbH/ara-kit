@@ -402,6 +402,38 @@ try {
 }
 await browser.close();
 
+if (rented) {
+  // Ab Arasul 0.23.0 nennt das Gerät selbst, wer vor dem Öffnen noch etwas tun muss, und merkt sich eine
+  // von Hand genannte private Adresse. Hier antwortet ein echtes Arasul, keine Attrappe.
+  chapter("Eine Adresse im Internet, und zurück");
+  const arasul = (call) => onServer(`cd ~/arasul* && ./arasul ${call}`);
+  const setting = (name) => onServer(`sed -n 's/^${name}=//p' ~/arasul*/.env`).stdout.trim();
+  const knows = onServer("grep -q '^zugang_pruefen()' ~/arasul*/arasul").status === 0;
+  write(`- Dieses Arasul ${knows ? "kennt" : "kennt noch nicht"}: zugang pruefen`);
+  said = await ara("Wer noch etwas tun muss", ["address.mjs", "--device", "server"], {
+    answers: [{ asks: /unter welchem Namen Arasul erreichbar/, question: "Unter welchem Namen soll Arasul erreichbar sein?", answer: "noch unter keinem, erst einmal im privaten Netz" }],
+  });
+  check("nennt den Administrator ohne zweiten Faktor", said.text.includes(`ohne zweiten Faktor: ${admin}.`));
+  check("und niemanden mit Startpasswort", !/jemand anderes gesetzt hat/.test(said.text));
+  if (knows) {
+    const line = arasul("zugang pruefen --json").stdout.trim();
+    let device = {};
+    try { device = JSON.parse(line); } catch { /* die Prüfung darunter sagt es */ }
+    check("das Gerät sagt dasselbe", [device.startpasswort, device.ohne_zweiten_faktor].map(String).join("|") === `|${admin}`, line);
+    const HAND = "10.77.0.1";
+    onServer(`sudo sh -c 'ip link add probe0 type dummy && ip addr add ${HAND}/24 dev probe0 && ip link set probe0 up'`);
+    human(`nennt am Server die private Adresse ${HAND} von Hand und öffnet ihn`, "neben dem Netz der Firma, das Arasul von selbst fände");
+    check("privat auf der genannten Adresse", arasul(`zugang privat ${HAND}`).status === 0 && setting("ARASUL_BIND_ADRESSE") === HAND, setting("ARASUL_BIND_ADRESSE"));
+    check("geöffnet", arasul("zugang oeffentlich").status === 0 && setting("ARASUL_ZUGANG") === "oeffentlich", setting("ARASUL_ZUGANG"));
+    said = await ara("Was der Rückweg ändert", ["address.mjs", "--device", "server", "--back"], { named: false });
+    check("nennt vorher die genannte Adresse", said.text.includes(`https://${HAND}/`) && !said.text.includes(PRIVATE));
+    human("bestätigt den Rückweg");
+    await ara("Zurück ins private Netz", ["address.mjs", "--device", "server", "--back", "--yes"]);
+    check("das Gerät fand zur genannten Adresse zurück", `${setting("ARASUL_ZUGANG")} ${setting("ARASUL_BIND_ADRESSE")}` === `privat ${HAND}`, setting("ARASUL_BIND_ADRESSE"));
+    check("unter der öffentlichen Adresse antwortet Arasul nicht mehr", spawnSync("curl", ["-sk", "--max-time", "8", `https://${host}/`]).status !== 0);
+  }
+}
+
 chapter("Was die Gegenstelle des Portals gesehen hat");
 for (const entry of portal.calls) write(`- ${entry}`);
 check("nur die zwei bekannten Wege", portal.calls.every((entry) => /^(GET \/api\/download|POST \/api\/license\/issue)/.test(entry)));

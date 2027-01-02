@@ -37,6 +37,7 @@ node .ara/tools/address.mjs --device <gerät> --domain <name>
 3. **Der zweite Faktor, für jeden Administrator, noch im privaten Netz.** Nach der Anmeldung mit dem
    Passwort fragt Arasul dann nach einem Code vom Telefon. Das Werkzeug nennt, wem er fehlt. Solange einer
    fehlt oder irgendwo ein Startpasswort gilt, wird nicht umgeschaltet, und dafür gibt es keinen Schalter.
+   Ab Arasul 0.23.0 sagt das Gerät selbst, wem etwas fehlt, ein älteres fragt das Werkzeug über die Datenbank.
 4. **Das Ja.** Steht alles auf „erledigt“, druckt das Werkzeug, was sich ändert. Lies es vor und frag über
    das Interview-Werkzeug. Das ist Stufe 2 nach `.ara/knowledge/security.de.md`, bis auf einen Punkt, der
    bleibt: der Name steht danach auf Dauer in öffentlichen Verzeichnissen.
@@ -61,7 +62,10 @@ Das Werkzeug sagt zu jedem Halt, woran es liegt, was jetzt gilt und was als Näc
   Zertifikat angefragt wird.
 - **Kein Zertifikat.** Der Aussteller erlaubt nur wenige Fehlversuche. Erst die Ursache beheben, dann ein
   neuer Versuch, nie mehrere hintereinander.
-- **Der Server ist dann schon offen, nur ohne gültiges Zertifikat.** Ausgesperrt ist niemand. Ist die Ursache
+- **Zertifikat da, aber Arasul antwortet unter dem Namen noch nicht.** Das meldet ein Gerät ab Arasul 0.23.0.
+  Meist startet Arasul noch: zwei Minuten warten, dann derselbe Befehl, er verbraucht keinen Versuch beim
+  Aussteller. Bleibt es dabei, `/maintain`.
+- **Ohne Zertifikat ist der Server schon offen, der Browser warnt nur.** Ausgesperrt ist niemand. Ist die Ursache
   nicht am selben Tag zu beheben, empfiehl den Weg zurück.
 - **Telefon weg, kein Wiederherstellungscode mehr.** Am Server selbst, nach Bestätigung und nur, wenn du weißt,
   dass die Bitte wirklich von dieser Person kommt. `<ordner>` ist der Ordner von Arasul am Server:
@@ -76,7 +80,8 @@ node .ara/tools/address.mjs --device <gerät> --back --yes
 ```
 
 Der erste Aufruf sagt, was dann gilt, der zweite tut es und prüft von außen, dass nichts mehr antwortet. Gibt
-es kein privates Netz mehr, hält er an, sonst käme niemand mehr hinein. Die Konten behalten ihren zweiten
+es kein privates Netz mehr, hält er an, sonst käme niemand mehr hinein. Hat jemand die private Adresse von Hand
+genannt, gilt sie wieder: ab Arasul 0.23.0 merkt sie sich das Gerät, bei einem älteren steht sie in der Akte. Die Konten behalten ihren zweiten
 Faktor. Den DNS-Eintrag löscht der Mensch beim Anbieter.
 
 ## Danach

@@ -271,11 +271,12 @@ const word = (text) => {
 /**
  * Was der Ablauf vom Gerät wissen muss. Liest nur.
  *
- * Ob jeder Administrator den zweiten Faktor hat, sagt keine Schnittstelle und kein Befehl des Geräts,
- * bevor es öffentlich ist. Das Kit stellt darum dieselben zwei Fragen an die Datenbank wie
- * `./arasul zugang oeffentlich` selbst (`startpasswoerter`, `ohne_zweiten_faktor`), nur mit den
- * Namen: ohne sie wüsste niemand, wen er ansprechen muss. Antwortet sie nicht, fehlt `people`, und
- * dann wird nichts geöffnet.
+ * Wer vor dem Öffnen noch etwas tun muss, sagt das Gerät ab Arasul 0.23.0 selbst, mit Namen
+ * (`./arasul zugang pruefen --json`). Ob es den Befehl kennt, steht in seinem Skript, nicht in einer
+ * Versionsnummer. Ein älteres kennt ihn nicht: dort stellt das Kit dieselben zwei Fragen an die
+ * Datenbank wie `./arasul zugang oeffentlich` (`startpasswoerter`, `ohne_zweiten_faktor`), nur mit
+ * den Namen. Kommt keine Antwort, fehlt `people`, und dann wird nichts geöffnet. Ein Gerät, das den
+ * Befehl kennt, wird nie an ihm vorbei gefragt.
  */
 export function deviceProbe(name = null) {
   return `
@@ -297,11 +298,16 @@ if [ -n "$dir" ]; then
   e() { sed -n "s/^$1=//p" .env 2>/dev/null | tail -1 | tr -d "\\"'"; }
   p access "$(e ARASUL_ZUGANG)"
   p bind_address "$(e ARASUL_BIND_ADRESSE)"
+  p private_address "$(e ARASUL_PRIVATE_ADRESSE)"
   p domain "$(e ARASUL_DOMAIN)"
   p https_port "$(e HTTPS_PORT)"
   p acme "$(sed -n "s/^ *caServer: *//p" config/traefik/traefik.yml 2>/dev/null | head -1 | tr -d "\\"'")"
+  grep -q '^zugang_pruefen()' arasul && checks=yes || checks=""
+  p checks "$checks"
   q() { $d compose exec -T postgres-db psql -U arasul -d arasul_db -tA -v ON_ERROR_STOP=1 -c "$1" </dev/null 2>/dev/null; }
-  if start="$(q "SELECT username FROM admin_users WHERE passwort_vom_admin AND is_active ORDER BY 1")" &&
+  if [ -n "$checks" ]; then
+    p people_json "$(./arasul zugang pruefen --json </dev/null 2>/dev/null | grep '^{' | tail -1)"
+  elif start="$(q "SELECT username FROM admin_users WHERE passwort_vom_admin AND is_active ORDER BY 1")" &&
     admins="$(q "SELECT CASE WHEN EXISTS (SELECT 1 FROM zweiter_faktor z WHERE z.user_id = u.id AND z.aktiv_seit IS NOT NULL) THEN 'yes' ELSE 'no' END || ' ' || u.username FROM admin_users u WHERE u.role = 'admin' AND u.is_active ORDER BY u.username")"; then
     p people yes
     printf '%s\\n' "$start" | while read -r line; do p start "$line"; done
@@ -324,7 +330,33 @@ export function readProbe(output) {
     else facts[m[1]] = value;
   }
   facts.admins = facts.admin.map((line) => ({ name: line.replace(/^\S+ /, ""), factor: line.startsWith("yes ") }));
-  return facts;
+  return Object.assign(facts, readPeople(facts.people_json));
+}
+
+/**
+ * Die Zeile von `./arasul zugang pruefen --json`. Felder kommen dort hinzu, keines fällt weg. Fehlt
+ * trotzdem eines der drei mit den Namen, gilt die Antwort als nicht gelesen.
+ */
+function readPeople(line) {
+  let said = null;
+  try { said = JSON.parse(line || "null"); } catch { /* keine lesbare Antwort */ }
+  const lists = [said?.startpasswort, said?.administratoren, said?.ohne_zweiten_faktor];
+  if (!lists.every((list) => Array.isArray(list) && list.every((name) => typeof name === "string"))) return {};
+  const [start, admins, without] = lists;
+  return { people: "yes", start, admins: admins.map((name) => ({ name, factor: !without.includes(name) })), refuses: said.oeffentlich_moeglich === false };
+}
+
+/**
+ * Wohin `zugang privat` führt, und ob das Kit die Adresse mitgeben muss. Ab Arasul 0.23.0 merkt sich
+ * das Gerät eine von Hand genannte Adresse auch, während es öffentlich ist, und sie geht dem
+ * gefundenen Netz vor. Ein älteres vergisst sie beim Öffnen, und eines, das vor seiner Aktualisierung
+ * geöffnet wurde, hat sie schon vergessen: dann gilt, was die Akte behalten hat (`kept`).
+ */
+export function wayBack(facts, { network = null, kept = null } = {}) {
+  const here = (address) => Boolean(address) && facts.net.some((line) => line.endsWith(` ${address}`));
+  const own = facts.checks === "yes" && here(facts.private_address) ? facts.private_address : network;
+  if (own) return { address: own, name: "" };
+  return here(kept) ? { address: String(kept), name: String(kept) } : { address: null, name: "" };
 }
 
 /** Ein Befehl an `./arasul`. Nur diese drei, und nur mit geprüften Wörtern. */
@@ -349,6 +381,9 @@ export function peopleLines(facts) {
         `Noch mit einem Passwort, das jemand anderes gesetzt hat: ${facts.start.join(", ")}. Jede dieser Personen meldet sich einmal im privaten Netz an und wählt ein eigenes. Vorher öffnet Arasul nicht.`
       )
     );
+  }
+  if (facts.refuses && facts.admins.length && !facts.start.length) {
+    lines.push(t("Arasul says that it cannot be opened yet because of the accounts. Who is meant is said on the server by: ./arasul zugang pruefen", "Arasul sagt, dass es wegen der Konten noch nicht geöffnet werden kann. Wer gemeint ist, sagt am Server: ./arasul zugang pruefen"));
   }
   const without = facts.admins.filter((a) => !a.factor).map((a) => a.name);
   if (without.length) {
@@ -440,6 +475,13 @@ export function firewallLine(what) {
 }
 
 // --- Was das Gerät sagt ------------------------------------------------------------------------
+
+/**
+ * Ab Arasul 0.23.0 endet `domain` auch dann mit einem Fehler, wenn das Zertifikat da ist und Arasul
+ * unter dem Namen noch nicht antwortet. Die Domain bleibt dabei gesetzt, und ein weiterer Aufruf holt
+ * kein neues Zertifikat.
+ */
+export const certificateButSilent = (output) => /Zertifikat fuer \S+ ist da, aber Arasul antwortet/i.test(String(output || ""));
 
 /** Warum kein Zertifikat kam, und der nächste Schritt. Die Kennungen sind die des ACME-Standards. */
 export function certificateFailure(output) {

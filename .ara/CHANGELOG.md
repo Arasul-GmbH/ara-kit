@@ -13,6 +13,14 @@ Structure of an entry: `## <number> (<date>)`, below it the contract line and th
 The tool reads exactly this shape, see `.ara/tools/lib/version.mjs`. The German version of this file
 is `.ara/CHANGELOG.de.md` and carries the same numbers and the same points.
 
+## 0.128.0 (2027-01-02)
+
+Contract: up to 17
+
+- **Before an address on the internet the kit asks the device itself** who still has a start password or no second factor. That works from Arasul 0.23.0 on. An older device is asked by the kit as before.
+- **Back into the private network:** from Arasul 0.23.0 on the device remembers the private address somebody named by hand, and the kit relies on it. It also names it beforehand when another private network runs beside it.
+- **If the certificate is there but Arasul does not answer under the name yet,** the kit says exactly that and what comes next. So far it would have said "no certificate" and named a wrong cause.
+
 ## 0.127.0 (2027-01-02)
 
 Contract: up to 17

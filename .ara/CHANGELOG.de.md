@@ -15,6 +15,14 @@ die Punkte als Aufzählung. Das Werkzeug liest genau diese Form, siehe
 `.ara/tools/lib/version.mjs`. Die englische Fassung dieser Datei ist
 `.ara/CHANGELOG.md` und trägt dieselben Nummern und dieselben Punkte.
 
+## 0.128.0 (2027-01-02)
+
+Kontrakt: bis 17
+
+- **Vor einer Adresse im Internet fragt das Kit das Gerät selbst,** wer noch ein Startpasswort oder keinen zweiten Faktor hat. Das geht ab Arasul 0.23.0. Ein älteres Gerät fragt das Kit wie bisher.
+- **Zurück ins private Netz:** Ab Arasul 0.23.0 merkt sich das Gerät die private Adresse, die jemand von Hand genannt hat, und das Kit verlässt sich darauf. Es nennt sie auch vorher, wenn daneben ein anderes privates Netz läuft.
+- **Ist das Zertifikat da, aber Arasul antwortet unter dem Namen noch nicht,** sagt das Kit genau das und was als Nächstes kommt. Bisher hätte es „kein Zertifikat“ gesagt und eine falsche Ursache genannt.
+
 ## 0.127.0 (2027-01-02)
 
 Kontrakt: bis 17
