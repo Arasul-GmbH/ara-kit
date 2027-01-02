@@ -22,6 +22,8 @@ Contract: up to 17
 - **After the first login the start password no longer holds.** If the device refuses it, the kit names the command with which the human stores the new one.
 - **The list after the installation carries only what says something.** Notes from foreign packages and lines that merely count are gone. If no step failed, it is called "Was dem Installer auffiel".
 - **Sharing an app that is not on the device yet:** the kit says so and names the command for staging, instead of "Invalid reference".
+- **After switching live** the kit names the address of the app and the command that shares it for live: a share in staging does not count there.
+- **If the portal does not answer, or the download breaks off,** the kit says so and what helps, instead of "fetch failed".
 - **The installation is checked on an empty Ubuntu**, in the company and rented, from the first command to the app live, with counter-checks on the installation code (`.github/workflows/fresh-server.yml`).
 
 ## 0.125.0 (2027-01-02)

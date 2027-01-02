@@ -147,8 +147,8 @@ const SSH = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "Use
 const onServer = (command, { as = login, input = "" } = {}) => spawnSync("ssh", [...SSH, "-p", as.port, `${as.user}@${host}`, command], { encoding: "utf8", input });
 /** Was eine Installation hinterließe: Dateien, Container, Images, Volumes, offene Ports. */
 const footprint = () =>
-  // Was das System selbst anlegt (ein Zwischenspeicher, die flüchtigen Ports), gehört nicht dazu.
-  onServer("ls -A ~ | grep -vx .cache; ls -A /home /opt /srv; (docker ps -aq; docker images -q; docker volume ls -q) 2>/dev/null; ss -Hltn | awk '{print $4}' | sort").stdout;
+  // Was das System selbst anlegt (ein Zwischenspeicher, der Merker des ersten sudo), gehört nicht dazu.
+  onServer("ls -A ~ | grep -vxE '\\.cache|\\.sudo_as_admin_successful'; ls -A /home /opt /srv; (docker ps -aq; docker images -q; docker volume ls -q) 2>/dev/null; ss -Hltn | awk '{print $4}' | sort").stdout;
 const frontmatter = (name) => (readFileSync(join(kit, "devices", "server", "device.md"), "utf8").match(new RegExp(`^${name}:[ \\t]*(.*)$`, "m")) || [])[1]?.replace(/^["']|["']$/g, "").trim() || "";
 
 // --- Los -------------------------------------------------------------------------
@@ -307,7 +307,7 @@ chapter("Die erste Anmeldung im Browser");
 // Adresse, Konto und Ort des Startpassworts kommen aus dem, was das Kit dem Menschen sagt.
 const first = installed.text.split("\n").find((line) => /erste Anmeldung: https:/.test(line)) || "";
 const url = (first.match(/https:\/\/[^\s/]+\//) || [])[0];
-const account = (first.match(/Benutzername „?([a-z0-9._-]+)/i) || [])[1];
+const account = (first.match(/Benutzernamen? „?([a-z0-9._-]+)/i) || [])[1];
 const ref = (first.match(/ARASUL_START_[A-Z0-9_]+/) || [])[0];
 check("das Kit nennt Adresse, Benutzername und wo das Startpasswort liegt", Boolean(url && account && ref), `${url}, ${account}, ${ref}`);
 const stored = (name) => (readFileSync(join(kit, ".env"), "utf8").match(new RegExp(`^${name}=(.*)$`, "m")) || [])[1]?.replace(/^["']|["']$/g, "");
@@ -385,9 +385,9 @@ await ara("Freigeben, Teststand", ["app.mjs", "--device", "server", "--app", "an
 human("sieht sich die App im Teststand an und sagt: live");
 const live = await ara("Live schalten", ["app.mjs", "--device", "server", "--app", "antrag", "--live"]);
 await ara("Freigeben, live", ["app.mjs", "--device", "server", "--app", "antrag", "--share", admin, "--stand", "live"]);
-const state = await ara("Welche Fassung wo steht", ["app.mjs", "--device", "server", "--app", "antrag", "--status"]);
+const state = await ara("Welche Fassung wo steht", ["app.mjs", "--device", "server", "--app", "antrag", "--status"], { named: false });
 check("die App steht live", /live.*0\.1\.0/i.test(state.text));
-const appUrl = (`${live.text}\n${state.text}`.match(/https:\/\/[^\s)„“"]*\/apps\/antrag[^\s)„“",.]*/) || [])[0];
+const appUrl = (live.text.match(/https:\/\/[^\s)„“"]*\/apps\/antrag[^\s)„“",.]*/) || [])[0];
 check("das Kit nennt die Adresse der App", Boolean(appUrl), appUrl);
 try {
   await page.goto(appUrl || `${address}apps/antrag/`);
@@ -395,7 +395,7 @@ try {
   await picture("3-app-live");
   const text = await page.evaluate(() => document.body.innerText);
   write(`- Auf der Seite steht: ${text.replace(/\s+/g, " ").slice(0, 300)}`);
-  check("die App öffnet sich live im Browser", /Urlaubsantrag|Neu/.test(text) && !/403|502|nicht freigegeben/i.test(text));
+  check("die App öffnet sich live im Browser", /Urlaubsantrag|Neu/.test(text) && !/403|502|nicht freigegeben|nur ihre Tester/i.test(text));
 } catch (error) {
   await picture("app-fehler").catch(() => {});
   check("die App öffnet sich live im Browser", false, error.message.split("\n")[0]);

@@ -2843,6 +2843,11 @@ await checkAsync("Spiegel holt und packt aus", async () => {
       response.end(JSON.stringify({ ok: false, fehler: treffer[1], meldung: "Meldung." }));
       return;
     }
+    if (new URL(request.url, "http://x").searchParams.get("token") === "abriss") {
+      response.writeHead(200, { "Content-Type": "application/gzip", "Content-Length": packet.length });
+      response.write(packet.subarray(0, 40), () => setTimeout(() => response.destroy(), 50));
+      return;
+    }
     response.writeHead(200, { "Content-Type": "application/gzip" });
     response.end(packet);
   });
@@ -2899,6 +2904,22 @@ await checkAsync("Spiegel holt und packt aus", async () => {
       assert(!/"fehler"/.test(aus), `${wert}: rohes JSON in der Ausgabe`);
       assert(/Welche Stufe passt\?/.test(aus) === dialog, `${wert}: Kaufdialog ${dialog ? "fehlt" : "steht zu Unrecht da"}`);
     }
+
+    // K53: reißt die Verbindung mitten im Paket ab oder antwortet niemand, steht ein Satz da und kein „fetch failed“.
+    const abriss = mitToken("abriss");
+    const stumm = async (env, fall) => {
+      run = await toolAsync("mirror.mjs", ["--refresh"], env);
+      const aus = run.stdout + run.stderr;
+      assert(run.status !== 0 && /antwortet nicht, oder die Verbindung ist abgerissen/.test(aus) && /Als Nächstes/.test(aus), `${fall}: Satz oder Schritt fehlt:\n${aus}`);
+      assert(!/fetch failed|terminated|\n\s+at /.test(aus) && !/Welche Stufe passt/.test(aus), `${fall}: Absturz, Technik oder Kaufdialog:\n${aus}`);
+    };
+    await stumm(abriss, "abgerissen");
+    const frei = createServer();
+    await new Promise((ready) => frei.listen(0, "127.0.0.1", ready));
+    const zu = frei.address().port;
+    await new Promise((fertig) => frei.close(fertig));
+    writeFileSync(envFile, `ARASUL_TOKEN=gueltig\nARASUL_BASIS=http://127.0.0.1:${zu}\n`);
+    await stumm({ ARA_MIRROR: targetMirror, ARA_ENV_FILE: envFile }, "niemand da");
   } finally {
     server.close();
     rmSync(work, { recursive: true, force: true });
@@ -4104,6 +4125,8 @@ await checkAsync("app.mjs spielt ein Paket ein, schaltet live und wieder zurück
 
     run = await toolAsync("app.mjs", ["--device", name, "--app", "probeapp", "--live"], env);
     assert(run.status === 0, `Live schalten fehlgeschlagen: ${run.stdout}${run.stderr}`);
+    // K53: live sieht die App niemand, bevor sie dort freigegeben ist, und das stand nirgends.
+    assert(/--app probeapp --share <\w+> --stand live/.test(run.stdout), `nach dem Live-Schalten fehlt die Freigabe für live: ${run.stdout}`);
     run = await toolAsync("app.mjs", ["--device", name, "--app", "probeapp", "--back"], env);
     assert(run.status === 0, `Zurückschalten fehlgeschlagen: ${run.stdout}${run.stderr}`);
     assert(gesehen.geschaltet.join(",") === "live,zurueck", `falsch geschaltet: ${gesehen.geschaltet}`);

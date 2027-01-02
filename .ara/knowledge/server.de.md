@@ -88,7 +88,7 @@ privaten Adresse, `ssh_user` und `ssh_port`. `address` bleibt die öffentliche u
 ### Die erste Anmeldung
 
 Der Mensch öffnet die private Adresse im Browser, an einem Rechner im privaten Netz, und meldet sich mit
-dem Startpasswort an. Arasul verlangt sofort ein neues. Prüf danach von außen, mit einem Handy im
+dem Benutzernamen und dem Startpasswort an, beide nennt das Kit nach der Installation. Arasul verlangt sofort ein neues. Prüf danach von außen, mit einem Handy im
 Mobilfunk und ohne das private Netz, dass unter der öffentlichen Adresse keine Seite antwortet.
 
 ### Auf Wunsch: eine eigene Adresse

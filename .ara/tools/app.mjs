@@ -4583,12 +4583,21 @@ if (arg.live || arg.back) {
   if (arg.json) {
     showStand(switched.data);
   } else {
+    const weg = contract?.apps?.basis;
+    const freigeben = `node .ara/tools/app.mjs --device ${place} --app ${app} --share <${t("account", "konto")}> --stand live`;
     console.log(
       ziel === "live"
-        ? t(
-            `${app} is live on ${place}: version ${switched.data?.version ?? "?"}. Back works with --back, the previous version stays on the device.`,
-            `${app} ist live auf ${place}: Version ${switched.data?.version ?? "?"}. Zurück geht mit --back, die vorige Version bleibt am Gerät.`
-          )
+        ? [
+            t(
+              `${app} is live on ${place}: version ${switched.data?.version ?? "?"}. Back works with --back, the previous version stays on the device.`,
+              `${app} ist live auf ${place}: Version ${switched.data?.version ?? "?"}. Zurück geht mit --back, die vorige Version bleibt am Gerät.`
+            ),
+            ...(weg ? [t(`Look at it: ${base}${weg.replace("<id>", app)}`, `Ansehen: ${base}${weg.replace("<id>", app)}`)] : []),
+            t(
+              `A share in staging does not count for live. Whoever does not see it live yet: ${freigeben}`,
+              `Eine Freigabe im Teststand gilt nicht für live. Wer sie live noch nicht sieht: ${freigeben}`
+            ),
+          ].join("\n")
         : t(
             `${app} on ${place} stands at version ${switched.data?.version ?? "?"} again. Another --back swaps back.`,
             `${app} auf ${place} steht wieder auf Version ${switched.data?.version ?? "?"}. Noch einmal --back tauscht zurück.`

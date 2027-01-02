@@ -85,7 +85,16 @@ async function fetchMirror(base, token) {
   const url = new URL("/api/download", base);
   url.searchParams.set("token", token);
 
-  const response = await fetch(url, { redirect: "follow" });
+  const silent = () =>
+    new Error(
+      t(
+        `The portal at ${base} does not answer, or the connection broke off. That says nothing about the installation code. Next: check the internet connection, then the same call again.`,
+        `Das Portal unter ${base} antwortet nicht, oder die Verbindung ist abgerissen. Über den Installationscode sagt das nichts. Als Nächstes: die Internetverbindung prüfen, dann derselbe Aufruf noch einmal.`
+      )
+    );
+  const response = await fetch(url, { redirect: "follow" }).catch(() => {
+    throw silent();
+  });
   if (!response.ok) {
     // Das Portal antwortet mit JSON und einem Fehlernamen, und je Name gibt es einen Satz mit
     // dem nächsten Schritt. Alles andere ist Text, etwa von einem Proxy, und geht so weiter.
@@ -130,7 +139,14 @@ async function fetchMirror(base, token) {
             )
           )
     );
-    Readable.fromWeb(response.body).pipe(tar.stdin);
+    // Reißt die Verbindung mitten im Paket ab, steht hier ein Satz und kein Absturz.
+    const body = Readable.fromWeb(response.body);
+    body.on("error", () => {
+      failed(silent());
+      tar.kill();
+    });
+    tar.stdin.on("error", () => {});
+    body.pipe(tar.stdin);
   });
 
   // .gitkeep hält den Ordner im Repository. Das Auspacken räumt ihn mit weg, und

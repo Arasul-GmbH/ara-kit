@@ -24,6 +24,8 @@ Kontrakt: bis 17
 - **Nach der ersten Anmeldung gilt das Startpasswort nicht mehr.** Weist das Gerät es ab, nennt das Kit den Befehl, mit dem der Mensch das neue ablegt.
 - **Die Liste nach der Installation trägt nur noch, was etwas sagt.** Hinweise aus fremden Paketen und bloße Zählzeilen fallen weg. Ist kein Schritt ausgefallen, heißt sie „Was dem Installer auffiel“.
 - **Eine App freigeben, die noch nicht am Gerät ist:** das Kit sagt es und nennt den Befehl für den Teststand, statt „Invalid reference“.
+- **Nach dem Live-Schalten** nennt das Kit die Adresse der App und den Befehl, der sie für live freigibt: eine Freigabe im Teststand gilt dort nicht.
+- **Antwortet das Portal nicht, oder reißt das Herunterladen ab,** sagt das Kit das und was hilft, statt „fetch failed“.
 - **Die Installation wird auf einem leeren Ubuntu geprüft**, in der Firma und gemietet, vom ersten Befehl bis zur App live, mit Gegenproben zum Installationscode (`.github/workflows/fresh-server.yml`).
 
 ## 0.125.0 (2027-01-02)
