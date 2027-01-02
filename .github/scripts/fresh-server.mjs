@@ -3,7 +3,11 @@
  * The proof on a fresh server: from an empty Ubuntu to the login in Arasul and an app that is live,
  * with the kit alone (K53).
  *
- *   node .github/scripts/fresh-server.mjs --place <firma|miete> --archive <file> --version <v> --out <folder>
+ *   node .github/scripts/fresh-server.mjs --part <way|counter> --place <firma|miete> --archive <file> --version <v> --out <folder>
+ *
+ *   --part way      the whole way, without a wrong turn
+ *   --part counter  the wrong turns up to the installation, which never starts: a wrong code, an ended
+ *                   subscription, sudo with a password, a code withdrawn in between
  *
  * It stands where Ara and the human stand. It takes a fresh clone of the kit, calls its tools in the
  * order the procedures name, and answers every question. Everything else it has to take from what
@@ -32,6 +36,7 @@ import { startPortal } from "./portal-stand-in.mjs";
 
 const arg = Object.fromEntries(process.argv.slice(2).join(" ").split(/\s*--/).filter(Boolean).map((part) => part.trim().split(/\s+/)));
 const rented = arg.place === "miete";
+const counter = arg.part === "counter";
 const host = rented ? "203.0.113.10" : "192.168.77.10";
 const user = rented ? "root" : "arasul";
 const PRIVATE = "10.99.0.1";
@@ -50,7 +55,7 @@ const plain = (text) => text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/
 const hide = (text) => [...secrets].reduce((sum, value) => sum.split(value).join("<geheim>"), text);
 const write = (text) => appendFileSync(PROTOCOL, hide(text) + "\n");
 const say = (text) => console.log(hide(text));
-writeFileSync(PROTOCOL, `# Frischer Server, ${rented ? "gemietet, nur root" : "in der Firma"}: Arasul ${arg.version} allein über das Kit\n`);
+writeFileSync(PROTOCOL, `# Frischer Server, ${rented ? "gemietet, nur root" : "in der Firma"}: Arasul ${arg.version} allein über das Kit${counter ? ", Gegenproben" : ""}\n`);
 
 let number = 0;
 function chapter(title) {
@@ -185,9 +190,11 @@ chapter("Der Installationscode");
 await ara("Der Link zu den Gratismonaten", ["device.mjs", "--licence", "--stage", "start", "--free"], {
   answers: [{ asks: /ob du ihn im Browser öffnen sollst/, question: "Soll ich den Link im Browser öffnen?", answer: "nein, in dieser Probe wird nichts bestellt" }],
 });
+let said;
+if (counter) {
 human("fügt einen abgeschnittenen Code ein", "Gegenprobe");
 handIn(good.slice(0, 20));
-let said = await ara("Gegenprobe: abgeschnittener Code", ["device.mjs", "--licence", "--store", "--free"], { fails: true });
+said = await ara("Gegenprobe: abgeschnittener Code", ["device.mjs", "--licence", "--store", "--free"], { fails: true });
 check("sagt, was nicht stimmt und was hilft", /32 Zeichen, hier sind es 16/.test(said.text) && /Als Nächstes/.test(said.text));
 human("fügt einen Code ein, den es nicht gibt", "Gegenprobe");
 handIn(unknown);
@@ -208,6 +215,7 @@ human("fügt den Code eines beendeten Abos ein", "Gegenprobe");
 handIn(ended);
 said = await ara("Gegenprobe: beendetes Abo", ["device.mjs", "--licence", "--store", "--free"], { fails: true });
 check("nennt das Ende und den Weg", /ist beendet/.test(said.text) && /arasul\.de\/portal/.test(said.text));
+}
 human("fügt den gültigen Code ein");
 handIn(good);
 await ara("Der gültige Code", ["device.mjs", "--licence", "--store", "--free"], {
@@ -216,8 +224,8 @@ await ara("Der gültige Code", ["device.mjs", "--licence", "--store", "--free"],
 await ara("Die Antwort zur Rückmeldung", ["telemetry.mjs", "--no"]);
 
 chapter("Den Server vorbereiten");
-const next = await ara("Was jetzt dran ist", ["device.mjs", "--name", "server"]);
-if (!rented) {
+await ara("Was jetzt dran ist", ["device.mjs", "--name", "server"]);
+if (counter) {
   // Ein Ubuntu Server von der CD verlangt für sudo ein Passwort. Ara hat kein Terminal, um es einzugeben.
   const password = randomBytes(9).toString("hex");
   secrets.add(password);
@@ -230,6 +238,7 @@ if (!rented) {
 }
 await ara("Docker aufsetzen", ["device.mjs", "--name", "server", "--install", "docker"]);
 if (rented) {
+  // Der eine Umweg, der hier bleibt: er zeigt, dass der Server nie ohne privates Netz installiert wird.
   said = await ara("Ohne privates Netz installieren", ["device.mjs", "--name", "server", "--install", "arasul"], { named: false, fails: true });
   check("nennt das private Netz als nächsten Schritt", /--install private-network/.test(said.text));
   // Tailscale bräuchte ein Konto. Die Firma in dieser Probe hat ein eigenes Netz, wie server.md es vorsieht.
@@ -246,9 +255,10 @@ if (rented) {
   check("dieser Rechner auch", here.status === 0, here.stderr.trim());
   await ara("Das Kit sieht das private Netz", ["device.mjs", "--name", "server", "--install", "private-network"]);
 }
-await ara("Den Laufzettel anlegen", ["runsheet.mjs", "--create", "--device", "server"]);
+if (!counter) await ara("Den Laufzettel anlegen", ["runsheet.mjs", "--create", "--device", "server"]);
 
 chapter("Die Installation");
+if (counter) {
 codes.set(good, "revoked");
 const untouched = footprint();
 said = await ara("Gegenprobe: der hinterlegte Code gilt nicht mehr", ["device.mjs", "--name", "server", "--install", "arasul"], {
@@ -257,7 +267,13 @@ said = await ara("Gegenprobe: der hinterlegte Code gilt nicht mehr", ["device.mj
 });
 check("sagt, was nicht stimmt und was hilft", /nimmt diesen Installationscode nicht an/.test(said.text) && /Als Nächstes/.test(said.text));
 check("am Server hat sich nichts verändert", footprint() === untouched);
-codes.set(good, "active");
+portal.close();
+const silent = footprint();
+said = await ara("Gegenprobe: das Portal antwortet nicht", ["device.mjs", "--name", "server", "--install", "arasul"], { fails: true });
+check("sagt, dass es am Portal liegt und was hilft", /Portal/.test(said.text) && /Als Nächstes/.test(said.text), said.text.trim().split("\n").slice(-3).join(" ").slice(0, 300));
+check("am Server hat sich nichts verändert", footprint() === silent);
+finish();
+}
 human("bestätigt die Installation");
 const began = Date.now();
 const installed = await ara("Arasul installieren", ["device.mjs", "--name", "server", "--install", "arasul"]);

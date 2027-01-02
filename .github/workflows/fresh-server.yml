@@ -33,13 +33,16 @@ concurrency:
 
 jobs:
   server:
-    name: ${{ matrix.place == 'miete' && 'Gemietet, nur root' || 'In der Firma' }}
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        place: [firma, miete]
+        include:
+          - { name: "In der Firma", place: firma, part: way }
+          - { name: "Gemietet, nur root", place: miete, part: way }
+          - { name: "Gegenproben", place: firma, part: counter }
     env:
       VERSION: ${{ inputs.version || '0.19.0' }}
     steps:
@@ -67,13 +70,13 @@ jobs:
       - name: Vom leeren Server bis zur App, mit dem Kit
         env:
           PLAYWRIGHT_HOME: ${{ runner.temp }}/browser
-        run: node .github/scripts/fresh-server.mjs --place "${{ matrix.place }}" --archive "$RUNNER_TEMP/arasul-$VERSION.tar.gz" --version "$VERSION" --out "$RUNNER_TEMP/proof/out"
+        run: node .github/scripts/fresh-server.mjs --part "${{ matrix.part }}" --place "${{ matrix.place }}" --archive "$RUNNER_TEMP/arasul-$VERSION.tar.gz" --version "$VERSION" --out "$RUNNER_TEMP/proof/out"
       - name: Protokoll in die Übersicht
         if: ${{ !cancelled() }}
         run: grep -vE '^$' "$RUNNER_TEMP/proof/out/protocol.md" | grep -E '^#|^- |ROT|GRÜN|^  \*\*' >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: protokoll-${{ matrix.place }}
+          name: protokoll-${{ matrix.part }}-${{ matrix.place }}
           path: ${{ runner.temp }}/proof/out
           retention-days: 90
