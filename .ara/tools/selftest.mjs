@@ -10785,6 +10785,31 @@ check("Eigene Adresse: Name, Eintrag und jede Absage nennen den nächsten Schrit
     assert(warum.id === id && /danach|warten|dann/i.test(warum.text), `„${satz}“: ${JSON.stringify(warum)}`);
   }
   assert(ADR.lastWords("\x1b[0;31m[ERROR]\x1b[0m kein Zertifikat\n Container reverse-proxy Recreated\n Container reverse-proxy Started\n\n").join() === "  [ERROR] kein Zertifikat", "die Zeilen von Docker verdecken, was der Server sagt");
+  // Wortgleich aus Arasul 0.23.0: das Zertifikat ist da, Arasul antwortet noch nicht.
+  assert(ADR.certificateButSilent("[ERROR] Das Zertifikat fuer arasul.firma.de ist da, aber Arasul antwortet dort noch nicht."), "Zertifikat da, aber stumm: nicht erkannt");
+  assert(!ADR.certificateButSilent("[ERROR] Fuer arasul.firma.de kam kein Zertifikat. Es bleibt, wie es war."), "ein fehlendes Zertifikat gilt als vorhanden");
+  // Die Antwort von `zugang pruefen --json`, in der Form, die Arasul 0.23.0 beschreibt.
+  const antwort = (mehr) => ({ version: 1, konten: 3, startpasswort: ["petra"], administratoren: ["admin", "chefin"], ohne_zweiten_faktor: ["chefin"], oeffentlich_moeglich: false, ...mehr });
+  const leute = (json) => ADR.peopleLines(ADR.readProbe(`@checks=yes\n@people_json=${typeof json === "string" ? json : JSON.stringify(json)}\n@done=yes`));
+  const bereit = { startpasswort: [], ohne_zweiten_faktor: [], oeffentlich_moeglich: true };
+  const offen = leute(antwort()).join("\n");
+  assert(/gesetzt hat: petra\./.test(offen) && /ohne zweiten Faktor: chefin\./.test(offen), `die Namen fehlen: ${offen}`);
+  assert(leute(antwort({ ...bereit, neues_feld: { a: 1 } })).length === 0, "ein neues Feld stört, oder wer bereit ist, gilt nicht als bereit");
+  assert(/noch keinen Administrator/.test(leute(antwort({ ...bereit, konten: 0, administratoren: [], oeffentlich_moeglich: false })).join()), "ohne Konto fehlt der Hinweis");
+  assert(/zugang pruefen/.test(leute(antwort({ ...bereit, oeffentlich_moeglich: false })).join()), "das Gerät sagt nein, und das Kit übergeht es");
+  for (const kaputt of ["", "{", "null", "[]", '{"version":1}', antwort({ startpasswort: null }), antwort({ ohne_zweiten_faktor: "chefin" })]) {
+    assert(leute(kaputt) === null, `unlesbar gilt als bereit: ${JSON.stringify(kaputt)}`);
+  }
+  // Der Rückweg: ab 0.23.0 geht die gemerkte Adresse vor, sonst gilt das Netz, sonst die Akte.
+  const rueck = (facts, mehr) => {
+    const weg = ADR.wayBack({ net: ["ens3 203.0.113.10", "ens10 10.77.0.1", "wg0 10.99.0.1"], ...facts }, mehr);
+    return `${weg.address} ${weg.name}`.trim();
+  };
+  const netz = { network: "10.99.0.1", kept: "10.77.0.1" };
+  assert(rueck({ checks: "yes", private_address: "10.77.0.1" }, netz) === "10.77.0.1", "die gemerkte Adresse geht nicht vor");
+  assert(rueck({ private_address: "10.77.0.1" }, netz) === "10.99.0.1", "ein älteres Gerät merkt sich nichts");
+  assert(rueck({ checks: "yes", private_address: "10.5.5.5" }, netz) === "10.99.0.1", "die gemerkte Adresse gibt es nicht mehr, das gefundene Netz gilt");
+  for (const facts of [{}, { checks: "yes" }]) assert(rueck(facts, { kept: "10.77.0.1" }) === "10.77.0.1 10.77.0.1" && rueck(facts, { kept: "10.5.5.5" }) === "null", "die Adresse aus der Akte");
   // Ein Befehl am Gerät nimmt nur geprüfte Wörter.
   for (const boese of ["a;b", "$(id)", "a b", "`id`"]) {
     let hielt = false;
@@ -10795,12 +10820,13 @@ check("Eigene Adresse: Name, Eintrag und jede Absage nennen den nächsten Schrit
   for (const wort of [/im Internet/, /Authenticator-App/, /öffentlichen Verzeichnissen/, /Docker ab 28, dieser Server hat 27\.3\.1/, /private Netz die Empfehlung/, /ZURUECK/]) assert(wort.test(hinweis), `vor dem Ja fehlt ${wort}`);
   const angebot = (mehr) => ADR.ownAddressStep({ access: { access: "private" }, reached: true, domain: "", device: "vps", ...mehr }).length;
   assert(angebot({}) === 1 && !angebot({ domain: "declined" }) && !angebot({ reached: false }) && !angebot({ access: null }) && !angebot({ access: { access: "company" } }), "das Angebot kommt zur falschen Zeit");
-  return "Name, zehn Lagen im DNS, acht Absagen, Hinweise, Angebot";
+  return "Name, zehn Lagen im DNS, acht Absagen, Antwort des Geräts, Rückweg, Hinweise, Angebot";
 });
 
-await checkAsync("Eigene Adresse: vom privaten Netz ins Internet und zurück, ohne jemanden auszusperren", async () => {
+for (const ab23 of [false, true]) await checkAsync(`Eigene Adresse: ins Internet und zurück, Gerät ${ab23 ? "ab" : "vor"} Arasul 0.23.0`, async () => {
   // Gegen Attrappen für ssh, Docker, DNS und den Server. Das Prüfskript des Kits läuft wirklich, und
-  // was `./arasul` sagt, ist wortgleich aus 0.15.0.
+  // was `./arasul` sagt, ist wortgleich aus 0.15.0 und 0.23.0. Ab 0.23.0 nennt das Gerät selbst, wer
+  // noch etwas tun muss, merkt sich die private Adresse und wartet, bis es unter dem Namen antwortet.
   if (WINDOWS) return "übersprungen, die Attrappen brauchen eine POSIX-Shell";
   const work = mkdtempSync(join(tmpdir(), "ara-adresse-"));
   const NAME = "arasul.firma.example";
@@ -10811,7 +10837,20 @@ await checkAsync("Eigene Adresse: vom privaten Netz ins Internet und zurück, oh
     return "übersprungen, openssl stellt hier kein Zertifikat aus";
   }
   const lies = (datei) => readFileSync(join(work, datei), "utf8");
-  const schreib = (datei, text) => writeFileSync(join(work, datei), text);
+  const zeilen = (datei) => (existsSync(join(work, datei)) ? lies(datei).split("\n").filter(Boolean) : []);
+  const schreib = (datei, text) => {
+    writeFileSync(join(work, datei), text);
+    if (!["start", "admins"].includes(datei)) return;
+    // Dieselben Menschen, wie `zugang pruefen --json` sie nennt, mit den Leerzeichen von Postgres.
+    const start = zeilen("start");
+    const admins = zeilen("admins").map((zeile) => zeile.split(" "));
+    const liste = (namen) => `[${namen.map((name) => JSON.stringify(name)).join(", ")}]`;
+    const ohne = admins.filter(([hat]) => hat === "no").map(([, name]) => name);
+    writeFileSync(
+      join(work, "personen.json"),
+      `{"version" : 1, "konten" : ${admins.length + start.length}, "startpasswort" : ${liste(start)}, "administratoren" : ${liste(admins.map(([, name]) => name))}, "ohne_zweiten_faktor" : ${liste(ohne)}, "oeffentlich_moeglich" : ${!start.length}}\n`
+    );
+  };
   const arasul = join(work, "arasul");
   const einstellung = (key) => (lies("arasul/.env").match(new RegExp(`^${key}=(.*)$`, "m")) || [])[1] || "";
   mkdirSync(join(arasul, "config", "traefik"), { recursive: true });
@@ -10836,7 +10875,8 @@ await checkAsync("Eigene Adresse: vom privaten Netz ins Internet und zurück, oh
     const akteDatei = join(work, "devices", "vps", "device.md");
     writeFileSync(akteDatei, "---\nname: vps\naddress: 203.0.113.10\nssh_user: arasul\nssh_port: 22\naccess: private\napi_base: https://10.99.0.1\ntls: selfsigned\n---\n\n## Prüfungen\n");
     const akte = () => readFrontmatter(akteDatei).fields;
-    schreib("arasul/.env", "ARASUL_ZUGANG=privat\nARASUL_BIND_ADRESSE=10.99.0.1\nARASUL_DOMAIN=\nHTTPS_PORT=443\nDB_PASSWORT=streng-geheim\n");
+    schreib("arasul/.env", "ARASUL_ZUGANG=privat\nARASUL_BIND_ADRESSE=10.99.0.1\nARASUL_PRIVATE_ADRESSE=\nARASUL_DOMAIN=\nHTTPS_PORT=443\nDB_PASSWORT=streng-geheim\n");
+    const setze = (key, wert) => schreib("arasul/.env", lies("arasul/.env").replace(new RegExp(`^${key}=.*$`, "m"), `${key}=${wert}`));
     schreib("netz", "2: ens3    inet 203.0.113.10/32 scope global ens3\n3: wg0    inet 10.99.0.1/24 scope global wg0\n");
     schreib("start", "");
     schreib("admins", "no eva\nyes karl\n");
@@ -10844,19 +10884,26 @@ await checkAsync("Eigene Adresse: vom privaten Netz ins Internet und zurück, oh
     ausfuehrbar(join(bin, "ssh"), `#!/bin/sh\nfor last; do :; done\nPATH="${geraet}:$PATH" HOME="${work}" exec sh -c "$last"\n`);
     ausfuehrbar(
       join(geraet, "docker"),
-      `#!/bin/sh\ncase "$*" in\n  *working_dir*) echo "${arasul}" ;;\n  version*) echo 29.1.0 ;;\n  *passwort_vom_admin*) [ -e "${join(work, "db-weg")}" ] && exit 1; cat "${join(work, "start")}" ;;\n  *zweiter_faktor*) cat "${join(work, "admins")}" ;;\nesac\nexit 0\n`
+      `#!/bin/sh\ncase "$*" in *psql*) echo frage >> "${join(work, "sql.log")}" ;; esac\ncase "$*" in\n  *working_dir*) echo "${arasul}" ;;\n  version*) echo 29.1.0 ;;\n  *passwort_vom_admin*) [ -e "${join(work, "db-weg")}" ] && exit 1; cat "${join(work, "start")}" ;;\n  *zweiter_faktor*) cat "${join(work, "admins")}" ;;\nesac\nexit 0\n`
     );
     ausfuehrbar(join(geraet, "ip"), `#!/bin/sh\ncase "$*" in *wireguard*) ;; *) cat "${join(work, "netz")}" ;; esac\n`);
     ausfuehrbar(join(geraet, "getent"), `#!/bin/sh\n[ -e "${join(work, "sieht-nicht")}" ] || echo "203.0.113.10 STREAM $2"\n`);
+    // Ab 0.23.0 gibt `zugang pruefen --json` eine Zeile aus, ohne Datenbank nichts. Davor kennt das Gerät es nicht.
+    const pruefen = ab23
+      ? `  [ ! -e "${join(work, "db-weg")}" ] || { echo "[ERROR] Die Datenbank antwortet nicht; wer noch etwas tun muss, ist offen." >&2; exit 1; }\n  cat "${join(work, "personen.json")}"; exit 0\n`
+      : `  echo "[ERROR] Aufruf: ./arasul zugang [privat [adresse] | firmennetz | oeffentlich [name]]"; exit 1\n`;
     const befehl = (kopf) =>
       ausfuehrbar(
         join(arasul, "arasul"),
-        `#!/bin/bash\n${kopf}cd "${arasul}"\nsetze() { sed "s#^$1=.*#$1=$2#" .env > neu && mv neu .env; }\necho "$*" >> "${join(work, "arasul.log")}"\n` +
+        `#!/bin/bash\n${kopf}cd "${arasul}"\nsetze() { sed "s#^$1=.*#$1=$2#" .env > neu && mv neu .env; }\nwert() { sed -n "s/^$1=//p" .env; }\n` +
+          `if [ "$1 $2" = "zugang pruefen" ]; then\n  echo "$*" >> "${join(work, "pruefen.log")}"\n${pruefen}fi\necho "$*" >> "${join(work, "arasul.log")}"\n` +
           `case "$1 $2" in\n"zugang oeffentlich")\n  if [ -s "${join(work, "start")}" ]; then echo "[ERROR] Noch 1 Person(en) mit Startpasswort. Oeffentlich wird Arasul erst danach."; exit 1; fi\n` +
-          `  setze ARASUL_ZUGANG oeffentlich; setze ARASUL_BIND_ADRESSE 0.0.0.0; echo "Zugang: oeffentlich, auf allen IPv4-Adressen dieses Rechners" ;;\n` +
-          `"zugang privat")\n  adresse=127.0.0.1; grep -q wg0 "${join(work, "netz")}" && adresse=10.99.0.1\n  setze ARASUL_ZUGANG privat; setze ARASUL_BIND_ADRESSE "\${3:-$adresse}"; setze ARASUL_DOMAIN "" ;;\n` +
-          `"domain "*)\n  if [ -s "${join(work, "acme")}" ]; then echo "[ERROR] Fuer $2 kam kein Zertifikat. Es bleibt, wie es war."; cat "${join(work, "acme")}"; exit 1; fi\n` +
-          `  setze ARASUL_DOMAIN "$2"; echo "[SUCCESS] https://$2/ hat ein oeffentliches Zertifikat. Es erneuert sich von selbst." ;;\nesac\n`
+          `  ${ab23 ? "" : 'setze ARASUL_PRIVATE_ADRESSE ""; '}setze ARASUL_ZUGANG oeffentlich; setze ARASUL_BIND_ADRESSE 0.0.0.0; echo "Zugang: oeffentlich, auf allen IPv4-Adressen dieses Rechners" ;;\n` +
+          `"zugang privat")\n  adresse=127.0.0.1; grep -q wg0 "${join(work, "netz")}" && adresse=10.99.0.1\n  genannt="$3"${ab23 ? '; [ -n "$genannt" ] || genannt="$(wert ARASUL_PRIVATE_ADRESSE)"' : ""}\n` +
+          `  setze ARASUL_PRIVATE_ADRESSE "$genannt"; setze ARASUL_ZUGANG privat; setze ARASUL_BIND_ADRESSE "\${genannt:-$adresse}"; setze ARASUL_DOMAIN "" ;;\n` +
+          `"domain "*)\n  if [ -s "${join(work, "acme")}" ]; then echo "[ERROR] Fuer $2 kam kein Zertifikat. Es bleibt, wie es war."; cat "${join(work, "acme")}"; exit 1; fi\n  setze ARASUL_DOMAIN "$2"\n` +
+          `  if [ -e "${join(work, "stumm")}" ]; then echo "[ERROR] Das Zertifikat fuer $2 ist da, aber Arasul antwortet dort noch nicht."; echo "[INFO] Die Domain bleibt gesetzt. Nachsehen: ./arasul status, danach noch einmal ./arasul domain $2"; exit 1; fi\n` +
+          `  echo "[SUCCESS] https://$2/ hat ein oeffentliches Zertifikat. Es erneuert sich von selbst." ;;\nesac\n`
       );
     befehl("");
     const env = {
@@ -10875,7 +10922,8 @@ await checkAsync("Eigene Adresse: vom privaten Netz ins Internet und zurück, oh
     // 1. Ein älteres Arasul: erst die Aktualisierung. Ohne Namen fragt das Werkzeug danach.
     let run = await lauf();
     assert(run.status === 0 && /upgrade\.mjs --device vps/.test(run.alles) && /0\.15\.0/.test(run.alles), `die Aktualisierung fehlt: ${run.alles}`);
-    befehl("cmd_domain() { :; }\ncmd_zugang() { :; }\n");
+    befehl(`cmd_domain() { :; }\ncmd_zugang() { :; }\n${ab23 ? "zugang_pruefen() { :; }\n" : ""}`);
+    rmSync(join(work, "sql.log"), { force: true });
     run = await lauf();
     assert(/unter welchem Namen/.test(run.alles) && /empfohlene Antwort/.test(run.alles) && /ohne zweiten Faktor: eva\./.test(run.alles) && !/upgrade/.test(run.alles), `der Stand stimmt nicht: ${run.alles}`);
 
@@ -10916,6 +10964,17 @@ await checkAsync("Eigene Adresse: vom privaten Netz ins Internet und zurück, oh
     assert(run.status === 1 && /mindestens eine Stunde/.test(run.alles) && /rateLimited/.test(run.alles) && /--back --yes/.test(run.alles) && zugang() === "oeffentlich", `kein Zertifikat: ${run.alles}`);
     schreib("acme", "");
 
+    // Zertifikat da, aber Arasul antwortet unter dem Namen noch nicht. So endet `domain` erst ab 0.23.0.
+    if (ab23) {
+      schreib("stumm", "");
+      run = await lauf("--domain", NAME, "--open", "--yes");
+      assert(run.status === 1 && run.alles.includes(`Das Zertifikat für ${NAME} ist da, aber Arasul antwortet unter diesem Namen noch nicht`), `Zertifikat da, aber stumm: ${run.alles}`);
+      assert(!/kam kein Zertifikat|ohne gültiges Zertifikat/.test(run.alles), `es klingt nach einem fehlenden Zertifikat: ${run.alles}`);
+      assert(run.alles.includes(`--domain ${NAME} --open --yes`) && /\/maintain/.test(run.alles) && /--back --yes/.test(run.alles), `der nächste Schritt fehlt: ${run.alles}`);
+      assert(akte().domain === NAME && akte().access === "public" && akte().api_base === "https://10.99.0.1" && /antwortet unter dem Namen noch nicht/.test(readFileSync(akteDatei, "utf8")), `die Akte, solange Arasul stumm ist: ${JSON.stringify(akte())}`);
+      rmSync(join(work, "stumm"));
+    }
+
     // 6. Und durch: Zertifikat, Prüfung von außen, Akte. Umgeschaltet wurde dabei nur einmal.
     run = await lauf("--domain", NAME, "--open", "--yes");
     assert(run.status === 0 && /antwortet von außen mit einem gültigen Zertifikat/.test(run.alles) && /Mobilfunk/.test(run.alles) && zugang() === `oeffentlich ${NAME}`, `der Weg geht nicht durch: ${run.alles}`);
@@ -10937,18 +10996,36 @@ await checkAsync("Eigene Adresse: vom privaten Netz ins Internet und zurück, oh
     assert(run.status === 0 && /dort antwortet nichts mehr/.test(run.alles) && /DNS-Eintrag/.test(run.alles) && zugang() === "privat", `zurück: ${run.alles}`);
     assert(akte().access === "private" && !akte().domain && akte().api_base === "https://10.99.0.1" && akte().tls === "selfsigned", `die Akte nach dem Rückweg: ${JSON.stringify(akte())}`);
 
-    // Eine von Hand genannte private Adresse an einer gewöhnlichen Karte: die Akte hat sie behalten.
+    // Eine von Hand genannte private Adresse an einer gewöhnlichen Karte. Ein älteres Gerät vergisst sie
+    // beim Öffnen, die Akte hat sie behalten. Ab 0.23.0 braucht es die Akte nur noch, wenn das Gerät vor
+    // seiner Aktualisierung geöffnet wurde: dann hat es sich nichts gemerkt.
+    const rueckruf = () => zeilen("arasul.log").filter((zeile) => zeile.startsWith("zugang privat")).at(-1);
     schreib("netz", mitNetz.replaceAll("wg0", "ens10"));
     await lauf("--domain", NAME, "--open", "--yes");
     run = await lauf("--back", "--yes");
-    assert(run.status === 0 && /^zugang privat 10\.99\.0\.1$/m.test(lies("arasul.log")), `die genannte Adresse ging verloren: ${run.alles}`);
+    assert(run.status === 0 && rueckruf() === "zugang privat 10.99.0.1" && einstellung("ARASUL_BIND_ADRESSE") === "10.99.0.1", `die genannte Adresse ging verloren: ${run.alles}`);
+    if (ab23) {
+      // Gemerkt: das Gerät findet allein zurück, auch wenn daneben ein anderes privates Netz steht.
+      schreib("netz", `${mitNetz}4: ens10    inet 10.77.0.1/24 scope global ens10\n`);
+      setze("ARASUL_PRIVATE_ADRESSE", "10.77.0.1");
+      setze("ARASUL_BIND_ADRESSE", "10.77.0.1");
+      await lauf("--domain", NAME, "--open", "--yes");
+      run = await lauf("--back");
+      assert(run.alles.includes("https://10.77.0.1/") && !run.alles.includes("10.99.0.1"), `vor dem Rückweg steht die falsche Adresse: ${run.alles}`);
+      run = await lauf("--back", "--yes");
+      assert(run.status === 0 && rueckruf() === "zugang privat" && akte().api_base === "https://10.77.0.1", `die gemerkte Adresse gilt nicht: ${rueckruf()} ${run.alles}`);
+    }
+
+    // Jedes Gerät wird auf genau einem Weg gefragt.
+    const befragt = [zeilen("pruefen.log").length > 0, zeilen("sql.log").length > 0].join();
+    assert(befragt === (ab23 ? "true,false" : "false,true"), `das Gerät wurde auf dem falschen Weg gefragt (Befehl, Datenbank): ${befragt}`);
 
     // 8. Nein heißt nein, und aus den Einstellungen kommt nichts auf den Bildschirm.
     assert((await lauf("--decline")).status === 0 && akte().domain === "declined", "das Nein steht nicht in der Akte");
     assert(!gesagt.join("").includes("streng-geheim"), "ein Geheimnis aus der Einstellungsdatei steht in der Ausgabe");
     const englisch = await toolAsync("address.mjs", ["--device", "vps", "--domain", NAME], { ...env, ARA_LANGUAGE: "en" });
     assert(/What changes, to be read out/.test(englisch.stdout), `englisch: ${englisch.stdout}${englisch.stderr}`);
-    return "alte Fassung, DNS, zweiter Faktor, Startpasswort, Firewall, kein Zertifikat, offen, zurück";
+    return `${ab23 ? "zugang pruefen --json, Zertifikat ohne Antwort, gemerkte Adresse" : "Abfrage wie bisher, Adresse aus der Akte"}, DNS, zweiter Faktor, Startpasswort, Firewall, kein Zertifikat, offen, zurück`;
   } finally {
     dns.close();
     aussen.close();

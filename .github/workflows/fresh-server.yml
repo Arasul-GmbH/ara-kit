@@ -10,15 +10,17 @@ on:
       version:
         description: "Veröffentlichte Fassung von Arasul, ohne v"
         required: false
-        default: "0.22.0"
+        default: "0.23.0"
   push:
     paths:
       - ".github/workflows/fresh-server.yml"
       - ".github/scripts/fresh-server*"
       - ".github/scripts/portal-stand-in.mjs"
+      - ".ara/tools/address.mjs"
       - ".ara/tools/device.mjs"
       - ".ara/tools/mirror.mjs"
       - ".ara/tools/lib/access.mjs"
+      - ".ara/tools/lib/address.mjs"
       - ".ara/tools/lib/device.mjs"
       - ".ara/tools/lib/install.mjs"
       - ".ara/tools/lib/licence.mjs"
@@ -44,7 +46,7 @@ jobs:
           - { name: "Gemietet, nur root", place: miete, part: way }
           - { name: "Gegenproben", place: firma, part: counter }
     env:
-      VERSION: ${{ inputs.version || '0.22.0' }}
+      VERSION: ${{ inputs.version || '0.23.0' }}
     steps:
       - uses: actions/checkout@v4
         with:

@@ -36,7 +36,8 @@ node .ara/tools/address.mjs --device <device> --domain <name>
    first what that is: overwriting it can cost the company its website.
 3. **The second factor, for every administrator, still in the private network.** After the password Arasul
    then asks for a code from the phone. The tool names who lacks it. As long as one is missing or a start
-   password applies anywhere, nothing gets switched, and there is no option to skip that.
+   password applies anywhere, nothing gets switched, and there is no option to skip that. From Arasul 0.23.0
+   on the device itself says who lacks something, an older one the tool asks through the database.
 4. **The yes.** When everything says "done", the tool prints what changes. Read it out and ask through the
    interview tool. That is level 2 along `.ara/knowledge/security.md`, except for one point that stays: the
    name then stands in public directories for good.
@@ -61,7 +62,10 @@ At every stop the tool says what the cause is, what applies now and what comes n
   before the certificate is requested.
 - **No certificate.** The issuer allows only a few failed attempts. Fix the cause first, then one new
   attempt, never several in a row.
-- **The server is then already open, only without a valid certificate.** Nobody is locked out. If the cause
+- **Certificate there, but Arasul does not answer under the name yet.** A device from Arasul 0.23.0 on reports
+  that. Mostly Arasul is still starting: wait two minutes, then the same command, it uses up no attempt at the
+  issuer. If it stays like that, `/maintain`.
+- **Without a certificate the server is already open, the browser only warns.** Nobody is locked out. If the cause
   cannot be fixed the same day, recommend the way back.
 - **Phone gone, no recovery code left.** On the server itself, after a confirmation and only when you know
   that the request really comes from that person. `<folder>` is the folder of Arasul on the server:
@@ -76,7 +80,9 @@ node .ara/tools/address.mjs --device <device> --back --yes
 ```
 
 The first call says what applies then, the second does it and checks from outside that nothing answers any
-more. If there is no private network any longer, it stops, otherwise nobody would get in. The accounts keep
+more. If there is no private network any longer, it stops, otherwise nobody would get in. If somebody named the
+private address by hand, it applies again: from Arasul 0.23.0 on the device remembers it, for an older one it
+stands in the file. The accounts keep
 their second factor. The human deletes the DNS entry at the provider.
 
 ## Afterwards

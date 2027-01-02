@@ -53,6 +53,7 @@ import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { placeOf, reaches, usablePrivate } from "./lib/access.mjs";
 import {
+  certificateButSilent,
   certificateFailure,
   deviceCall,
   deviceProbe,
@@ -69,6 +70,7 @@ import {
   peopleLines,
   publicAddresses,
   readProbe,
+  wayBack,
 } from "./lib/address.mjs";
 import { stopInCloud } from "./lib/cloud.mjs";
 import { t } from "./lib/i18n.mjs";
@@ -188,11 +190,9 @@ if (!facts.dir || facts.rights === "no") {
 // --- Zurück --------------------------------------------------------------------------
 
 if (arg.back) {
-  const network = privateOn(facts);
-  // Eine von Hand genannte private Adresse vergisst das Gerät beim Öffnen. Die Akte hat sie behalten.
-  const kept = fields.private_address && facts.net.some((line) => line.endsWith(` ${fields.private_address}`)) ? String(fields.private_address) : null;
+  const way = wayBack(facts, { network: privateOn(facts), kept: fields.private_address });
   if (facts.access === "firmennetz" || !facts.access) fail(t(`${place} is not open through this way, there is nothing to take back.`, `${place} ist nicht auf diesem Weg offen, es gibt nichts zurückzunehmen.`));
-  if (!network && !kept && !arg.close) {
+  if (!way.address && !arg.close) {
     fail(
       t(
         `${place} has no private network any more. Back now would mean: nobody reaches Arasul in the browser. First set the network up: ${deviceTool} --install private-network, then ${backCall}. If it has to be closed at once all the same: ${backCall} --close`,
@@ -203,14 +203,14 @@ if (arg.back) {
   if (!arg.yes) {
     say(
       t(`Back into the private network: ${place}`, `Zurück ins private Netz: ${place}`),
-      t(`- Arasul then only answers at https://${network || kept || "127.0.0.1"}/, for computers in the private network.`, `- Arasul antwortet dann nur noch unter https://${network || kept || "127.0.0.1"}/, für Rechner im privaten Netz.`),
+      t(`- Arasul then only answers at https://${way.address || "127.0.0.1"}/, for computers in the private network.`, `- Arasul antwortet dann nur noch unter https://${way.address || "127.0.0.1"}/, für Rechner im privaten Netz.`),
       ...(facts.domain ? [t(`- https://${facts.domain}/ is off. Whoever works without the private network gets no further.`, `- https://${facts.domain}/ ist aus. Wer ohne das private Netz arbeitet, kommt nicht weiter.`)] : []),
       t("- Accounts, apps and data stay. Second factors stay on.", "- Konten, Apps und Daten bleiben. Zweite Faktoren bleiben an."),
       t(`Nothing has been changed. Have it confirmed, then: ${backCall}${arg.close ? " --close" : ""}`, `Geändert ist nichts. Lass es bestätigen, dann: ${backCall}${arg.close ? " --close" : ""}`)
     );
     process.exit(0);
   }
-  const run = await onDevice(deviceCall(facts.dir, "back", network ? "" : kept || ""));
+  const run = await onDevice(deviceCall(facts.dir, "back", way.name));
   const after = await probe(null);
   if (after.access !== "privat") {
     fail([t("The server did not go back, it is still open.", "Der Server ging nicht zurück, er ist noch offen."), ...lastWords(run.output), t("Next: the same command again. If it fails again, /maintain.", "Als Nächstes: derselbe Befehl noch einmal. Scheitert er wieder, /maintain.")].join("\n"));
@@ -386,8 +386,20 @@ if (!(await patiently(() => knocks(target), Boolean))) {
   fail([firewallLine(t(`${target} does not answer on port 443. The certificate was not requested yet, so no attempt is used up.`, `${target} antwortet auf Port 443 nicht. Das Zertifikat ist noch nicht angefragt, es ist also kein Versuch verbraucht.`)), stays()].join("\n"));
 }
 
-say(t("3. The server gets the certificate. That takes up to three minutes.", "3. Der Server holt das Zertifikat. Das dauert bis zu drei Minuten."));
+say(t("3. The server gets the certificate. That takes up to six minutes.", "3. Der Server holt das Zertifikat. Das dauert bis zu sechs Minuten."));
 const run = await onDevice(deviceCall(facts.dir, "domain", name));
+if (run.status !== 0 && certificateButSilent(run.output)) {
+  record({ domain: name }, t(`The certificate for ${name} is there, but Arasul does not answer under the name yet.`, `Das Zertifikat für ${name} ist da, aber Arasul antwortet unter dem Namen noch nicht.`));
+  fail(
+    [
+      t(`The certificate for ${name} is there, but Arasul does not answer under this name yet.`, `Das Zertifikat für ${name} ist da, aber Arasul antwortet unter diesem Namen noch nicht.`),
+      t(`Mostly Arasul is still starting. Wait two minutes, then the same command again: ${openCall} --yes. It uses up no attempt at the issuer. If it stays like that, /maintain looks for the cause.`, `Meist startet Arasul noch. Zwei Minuten warten, dann derselbe Befehl noch einmal: ${openCall} --yes. Er verbraucht keinen Versuch beim Aussteller. Bleibt es dabei, sucht /maintain die Ursache.`),
+      t("The server says:", "Der Server sagt:"),
+      ...lastWords(run.output),
+      t(`The server is open on the internet, and the name stays set. The private network works as before. Back into the private network: ${backCall}`, `Der Server ist im Internet offen, und der Name bleibt gesetzt. Das private Netz geht wie vorher. Zurück ins private Netz: ${backCall}`),
+    ].join("\n")
+  );
+}
 if (run.status !== 0) {
   const why = certificateFailure(run.output);
   record({}, t(`No certificate for ${name}: ${why.id}.`, `Kein Zertifikat für ${name}: ${why.id}.`));
