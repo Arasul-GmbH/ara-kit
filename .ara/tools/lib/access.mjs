@@ -426,7 +426,8 @@ export function firstLoginLines({ access, url = null, account = "admin", reached
  * seinem eigenen Terminal. Dasselbe richtet der Installer auf einem gemieteten Server selbst ein.
  */
 export function sudoLines({ user, host, port = "22", key = "", local = false, again }) {
-  const allow = `echo '${user} ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/90-arasul >/dev/null && sudo chmod 440 /etc/sudoers.d/90-arasul`;
+  const file = "/etc/sudoers.d/90-arasul";
+  const allow = `echo '${user} ALL=(ALL) NOPASSWD:ALL' | sudo tee ${file} >/dev/null && sudo chmod 440 ${file}`;
   const ssh = `ssh -t${String(port) === "22" ? "" : ` -p ${port}`}${key ? ` -i ${key.includes("/") ? key : `~/.ssh/${key}`}` : ""} ${user}@${host}`;
   return [
     t(
@@ -439,8 +440,8 @@ export function sudoLines({ user, host, port = "22", key = "", local = false, ag
     ),
     `  ${local ? allow : `${ssh} "${allow}"`}`,
     t(
-      `After that ${user} may do everything on this server without a password. Arasul needs that for the firewall and for updates. The way back: delete /etc/sudoers.d/90-arasul.`,
-      `Danach darf ${user} auf diesem Server alles ohne Passwort. Arasul braucht das für die Firewall und für Aktualisierungen. Der Weg zurück: /etc/sudoers.d/90-arasul löschen.`
+      `After that ${user} may do everything on this server without a password. Arasul needs that for the firewall and for updates. The way back: delete ${file}.`,
+      `Danach darf ${user} auf diesem Server alles ohne Passwort. Arasul braucht das für die Firewall und für Aktualisierungen. Der Weg zurück: ${file} löschen.`
     ),
     t(`Then: ${again}`, `Dann: ${again}`),
   ];

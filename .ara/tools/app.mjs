@@ -4498,6 +4498,16 @@ async function share() {
     });
   }
   if (!answer.ok) {
+    // Eine App, die es am Gerät nicht gibt, weist das Gerät nur mit „Invalid reference“ ab (K53).
+    const absent = !revoking && (await endpoint("GET", `/api/v1/external/apps/${app}`)).status === 404;
+    if (absent) {
+      fail(
+        t(
+          `${app} is not on ${place} yet, so there is nothing to share. First into staging: node .ara/tools/app.mjs --device ${place} --app ${app} --deploy`,
+          `${app} ist noch nicht auf ${place}, darum gibt es nichts freizugeben. Zuerst in den Teststand: node .ara/tools/app.mjs --device ${place} --app ${app} --deploy`
+        )
+      );
+    }
     fail(
       t(
         `${place} did not ${revoking ? "take back" : "accept"} the share.\n`,

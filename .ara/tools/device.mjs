@@ -320,6 +320,7 @@ import {
   scrub,
   settleDeployKey,
   ship,
+  refused,
 } from "./lib/install.mjs";
 import {
   CALL as TELEMETRY_CALL,
@@ -2929,7 +2930,7 @@ const entry = [
           (arasul.model ? ` Standardmodell laut Installer: ${arasul.model.line}` : ""),
         ...(arasul.troubles?.length
           ? [
-              "Was der Installer nicht konnte, wörtlich aus seiner Ausgabe:",
+              refused(arasul.troubles) ? "Was der Installer nicht konnte, wörtlich aus seiner Ausgabe:" : "Was dem Installer auffiel, wörtlich aus seiner Ausgabe:",
               ...arasul.troubles.map((line) => `- ${line}`),
             ]
           : []),
@@ -3363,6 +3364,17 @@ function closingLines() {
  */
 function troubleSection() {
   if (!arasul?.troubles?.length) return [];
+  // Nur Warnungen heißt: kein Schritt ist ausgefallen. Dann steht hier auch nicht, dass einer fehlt.
+  if (!refused(arasul.troubles)) {
+    return [
+      "",
+      t("## What the installer noticed", "## Was dem Installer auffiel"),
+      "",
+      ...arasul.troubles.map((line) => `- ${line}`),
+      "",
+      t("No step failed. It also stands in the file, under Prüfungen.", "Kein Schritt ist fehlgeschlagen. Es steht auch in der Akte, unter Prüfungen."),
+    ];
+  }
   return [
     "",
     t("## What the installer could not do", "## Was der Installer nicht konnte"),
@@ -3371,12 +3383,12 @@ function troubleSection() {
     "",
     ...t(
       [
-        "The kit caught up on none of it. Go through it before the device goes into a customer network:",
+        "The kit caught up on none of it. Go through it before anybody works with the device:",
         "harden access along .ara/knowledge/remote-access.md, everything else on the device with root rights.",
         "It also stands in the file, under Prüfungen.",
       ],
       [
-        "Das Kit hat nichts davon nachgeholt. Geh es durch, bevor das Gerät in ein Kundennetz geht:",
+        "Das Kit hat nichts davon nachgeholt. Geh es durch, bevor jemand mit dem Gerät arbeitet:",
         "Zugang härten nach .ara/knowledge/remote-access.de.md, alles andere am Gerät mit Root-Rechten.",
         "Es steht auch in der Akte, unter Prüfungen.",
       ]

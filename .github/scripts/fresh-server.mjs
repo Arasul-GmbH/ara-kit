@@ -28,7 +28,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -108,7 +108,9 @@ async function ara(title, call, { fails = false, input = null, answers = [], nam
   if (named) {
     // Nur Werkzeug und Schalter: Werte wie Namen und Texte setzt der Mensch ein.
     const needed = [call[0], ...call.filter((part) => part.startsWith("--"))];
-    const line = heard.split(/\n|(?=node \.ara\/tools\/)/).some((part) => needed.every((word) => part.includes(word)));
+    // „derselbe Aufruf mit --free“ nennt einen Schalter zu einem Aufruf, der schon dasteht.
+    const same = needed.filter((word) => word.startsWith("--") && heard.includes(`derselbe Aufruf mit ${word}`));
+    const line = heard.split(/\n|(?=node \.ara\/tools\/)/).some((part) => needed.every((word) => part.includes(word) || same.includes(word)));
     check("das Kit hat diesen Aufruf vorher selbst genannt", line);
   }
   const since = Date.now();
@@ -145,7 +147,8 @@ const SSH = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "Use
 const onServer = (command, { as = login, input = "" } = {}) => spawnSync("ssh", [...SSH, "-p", as.port, `${as.user}@${host}`, command], { encoding: "utf8", input });
 /** Was eine Installation hinterließe: Dateien, Container, Images, Volumes, offene Ports. */
 const footprint = () =>
-  onServer("ls -A ~; ls -A /home /opt /srv; (docker ps -aq; docker images -q; docker volume ls -q) 2>/dev/null; ss -Hltn | awk '{print $4}' | sort").stdout;
+  // Was das System selbst anlegt (ein Zwischenspeicher, die flüchtigen Ports), gehört nicht dazu.
+  onServer("ls -A ~ | grep -vx .cache; ls -A /home /opt /srv; (docker ps -aq; docker images -q; docker volume ls -q) 2>/dev/null; ss -Hltn | awk '{print $4}' | sort").stdout;
 const frontmatter = (name) => (readFileSync(join(kit, "devices", "server", "device.md"), "utf8").match(new RegExp(`^${name}:[ \\t]*(.*)$`, "m")) || [])[1]?.replace(/^["']|["']$/g, "").trim() || "";
 
 // --- Los -------------------------------------------------------------------------
@@ -184,7 +187,8 @@ await ara("Den Server prüfen", ["device.mjs", "--host", host, "--user", user, "
   ],
 });
 check("Urteil: passt", frontmatter("verdict") === "fits", frontmatter("verdict"));
-check("die Prüfung hat am Server nichts verändert", footprint() === before);
+const after = footprint();
+check("die Prüfung hat am Server nichts verändert", after === before, after === before ? "" : `vorher ${before.replace(/\s+/g, " ")} nachher ${after.replace(/\s+/g, " ")}`);
 
 chapter("Der Installationscode");
 await ara("Der Link zu den Gratismonaten", ["device.mjs", "--licence", "--stage", "start", "--free"], {
@@ -251,7 +255,7 @@ if (rented) {
     input: `[Interface]\nAddress = ${PRIVATE}/24\nPrivateKey = ${theirs}\nListenPort = 51820\n[Peer]\nPublicKey = ${keyOf(mine)}\nAllowedIPs = 10.99.0.2/32\n`,
   });
   check("der Server ist im Netz der Firma", joined.status === 0, joined.stderr.trim().split("\n").pop());
-  const here = spawnSync("sudo", ["sh", "-c", `ip link add kitwg type wireguard && wg set kitwg private-key /dev/stdin peer ${keyOf(theirs)} allowed-ips ${PRIVATE}/32 endpoint ${host}:51820 persistent-keepalive 5 && ip addr add 10.99.0.2/24 dev kitwg && ip link set kitwg up`], { input: mine, encoding: "utf8" });
+  const here = spawnSync("sudo", ["sh", "-c", `ip link add kitwg type wireguard && umask 077 && cat > /run/kitwg.key && wg set kitwg private-key /run/kitwg.key && rm /run/kitwg.key && wg set kitwg peer ${keyOf(theirs)} allowed-ips ${PRIVATE}/32 endpoint ${host}:51820 persistent-keepalive 5 && ip addr add 10.99.0.2/24 dev kitwg && ip link set kitwg up`], { input: mine, encoding: "utf8" });
   check("dieser Rechner auch", here.status === 0, here.stderr.trim());
   await ara("Das Kit sieht das private Netz", ["device.mjs", "--name", "server", "--install", "private-network"]);
 }
@@ -291,9 +295,11 @@ const release = onServer(`cat ~/arasul*/arasul-release.json`).stdout;
 check(`am Server liegt ${arg.version}`, release.includes(`"${arg.version}"`), (release.match(/"(?:fassung|version)": *"[^"]+"/) || ["nicht gelesen"])[0]);
 const containers = onServer("docker ps --format '{{.Names}} {{.Status}}'").stdout.trim().split("\n");
 check("alle Container laufen, keiner ist krank", containers.length > 5 && containers.every((line) => / Up /.test(line) && !/unhealthy/.test(line)), `${containers.length} Container`);
-check("SSH nimmt nur noch den Schlüssel", /passwordauthentication no/.test(onServer("sudo sshd -T").stdout));
+// Von außen gefragt: was bietet der Server jemandem ohne Schlüssel an?
+const offered = spawnSync("ssh", [...SSH, "-o", "PubkeyAuthentication=no", "-p", login.port, `${login.user}@${host}`, "true"], { encoding: "utf8" }).stderr.trim();
+check("SSH nimmt nur noch den Schlüssel", /\(publickey\)/.test(offered), offered.split("\n").pop());
 if (rented) check("unter der öffentlichen Adresse antwortet Arasul nicht", spawnSync("curl", ["-sk", "--max-time", "8", `https://${host}/`]).status !== 0);
-check("das Kit sagt nach der Installation nichts, was der Installer nicht konnte", !/## Was der Installer nicht konnte/.test(installed.text));
+check("der Installer konnte alles, und das Kit sagt nichts anderes", !/## Was der Installer nicht konnte/.test(installed.text));
 await ara("Noch einmal prüfen", ["device.mjs", "--name", "server"]);
 await ara("Der Kontrakt", ["app.mjs", "--device", "server", "--contract"]);
 
@@ -344,7 +350,29 @@ try {
 }
 
 chapter("Eine App aus der Vorlage, bis live");
+/** Der Plan, wie Ara ihn nach dem Gespräch schreibt: unter jeder Überschrift eine Antwort oder eine Annahme. */
+function answered(text) {
+  const said = {
+    "Wozu": "Ein Urlaubsantrag geht heute auf Papier durch das Büro. Künftig stellt ihn jeder in der App.",
+    "Wer es benutzt": "Alle Beschäftigten stellen Anträge, das Büro entscheidet.",
+    "Die Schritte": "Antrag ausfüllen.\nDas Büro sagt Ja oder Nein.\nDer Antrag steht auf genehmigt oder abgelehnt.",
+    "Verbindungen": "Nichts verlässt das Gerät.",
+    "KI über einen Anbieter": "- Antwort: nein\n\nEin Mensch füllt die Felder aus.",
+    "Woran man erkennt, dass es fertig ist": "Ein Antrag geht durch, jemand bestätigt ihn, er steht auf genehmigt.",
+  };
+  return text.split(/^## /m).map((part, at) => {
+    if (!at) return part;
+    const title = part.split("\n")[0].trim();
+    return `${title}\n\n${said[title] || "Annahme: wie in der Vorlage."}\n\n`;
+  }).join("## ");
+}
 await ara("Die App anlegen", ["app.mjs", "--app", "antrag", "--new", "--titel", "Urlaubsantrag"], { named: false });
+await ara("Den Plan anlegen", ["app.mjs", "--app", "antrag", "--plan", "Urlaub beantragen"]);
+human("beantwortet die Fragen von Ara zum Plan, was er offen lässt, steht als Annahme da");
+const plans = join(kit, "apps", "antrag", "plans", "offen");
+const plan = readdirSync(plans)[0];
+writeFileSync(join(plans, plan), answered(readFileSync(join(plans, plan), "utf8")));
+await ara("Der Plan gilt", ["app.mjs", "--app", "antrag", "--plan-aktiv", plan]);
 await ara("Die App bauen", ["app.mjs", "--app", "antrag", "--build"]);
 await ara("Gegen das Gerät prüfen", ["app.mjs", "--device", "server", "--app", "antrag", "--check"]);
 await ara("In den Teststand", ["app.mjs", "--device", "server", "--app", "antrag", "--deploy", "--aenderungstext", "Die erste Fassung: einen Urlaub beantragen und freigeben."]);

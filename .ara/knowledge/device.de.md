@@ -185,7 +185,7 @@ Zustand trägt, nicht die Absicht.
 
 **Verlangt sudo auf dem Server ein Passwort**, wie nach jeder gewöhnlichen Installation von Ubuntu Server,
 hält das Kit an, bevor es etwas ändert, und nennt eine Zeile. Der Mensch ruft sie einmal an einem eigenen
-Terminal auf und gibt das Passwort dort ein, nie im Chat. Dasselbe gilt vor `--install arasul`.
+Terminal auf und gibt das Passwort dort ein, nie dir. Dasselbe gilt vor `--install arasul`.
 
 **Docker Compose bleibt, wie Docker es liefert.** Nur ältere Fassungen von Arasul brechen mit Compose 5
 mittendrin ab. Ob das geholte Artefakt dazugehört, liest das Kit darin nach: dann hält `--install arasul`
@@ -429,6 +429,7 @@ Adresse und Konto, und nennt, was als Nächstes kommt.
 Der Installer erledigt nicht alles, und er sagt das mitten in mehreren hundert Zeilen. Das
 Kit liest seine Ausgabe mit, sammelt diese Zeilen und legt sie am Ende noch einmal hin,
 unter **„Was der Installer nicht konnte"**, dazu in die Akte unter Prüfungen.
+Fiel kein Schritt aus und gab es nur Warnungen, heißt die Überschrift „Was dem Installer auffiel“.
 
 **„Nicht kritisch" sagt der Installer über seinen eigenen Lauf, nicht über das Gerät beim
 Kunden.** Eine fehlgeschlagene SSH-Härtung und eine nicht eingerichtete Firewall sind für

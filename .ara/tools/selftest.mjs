@@ -130,6 +130,7 @@ import {
   stripAnsi,
   troubles,
   validLine,
+  refused,
 } from "./lib/install.mjs";
 import { lastStand, movePlan, nextSteps } from "./lib/appfile.mjs";
 import { APP_WAYS, ARRANGEMENT_FILE, appArrangement, arrangementFile, arrangementLines, closingKey, releaseLines } from "./lib/appways.mjs";
@@ -4432,9 +4433,11 @@ await checkAsync("Eine App wird einem Konto im Teststand freigegeben und wieder 
       if (anfrage.method === "POST" && url.pathname === "/api/auth/login") {
         return rumpf?.username === "anna" && rumpf?.password === "geheim-anna" ? json(200, { token: "sitzung-anna" }) : json(401, { error: "nein" });
       }
+      if (url.pathname === "/api/v1/external/apps/nochnicht") return json(404, { error: "gibt es nicht" });
       if (anfrage.headers.authorization !== "Bearer sitzung-anna") return json(401, { error: "ohne Sitzung" });
       if (anfrage.method === "GET" && url.pathname === "/api/konto") return json(200, { data: [{ id: 3, username: "anna" }, { id: 7, username: "bernd" }] });
       if (anfrage.method === "POST" && url.pathname === "/api/teilen") {
+        if (rumpf.app === "nochnicht") return json(400, { error: "Invalid reference" });
         geteilt.set(`${rumpf.app}/${rumpf.konto_id}`, rumpf.stand ?? "live");
         return json(201, { data: rumpf, neu: true });
       }
@@ -4477,6 +4480,10 @@ await checkAsync("Eine App wird einem Konto im Teststand freigegeben und wieder 
     assert(run.status === 0 && !geteilt.has("probe/7") && gesehen.some((g) => g.verb === "DELETE" && g.weg === "/api/teilen/probe/7"), `zurücknehmen: ${run.stdout}${run.stderr}`);
     run = await toolAsync("app.mjs", ["--device", name, "--app", "probe", "--unshare", "bernd", ...anna], env);
     assert(run.status === 0 && /Nichts zurückzunehmen|Nothing to take back/.test(run.stdout), `ein zweites Zurücknehmen: ${run.stdout}${run.stderr}`);
+
+    // K53: eine App, die noch nicht am Gerät ist, hieß dort nur „Invalid reference“.
+    run = await toolAsync("app.mjs", ["--device", name, "--app", "nochnicht", "--share", "bernd", ...anna], env);
+    assert(run.status !== 0 && /noch nicht auf|not on/.test(run.stderr) && /--app nochnicht --deploy/.test(run.stderr) && !/Invalid reference/.test(run.stderr), `eine App, die noch fehlt: ${run.stderr}`);
 
     run = await toolAsync("app.mjs", ["--device", name, "--app", "probe", "--share", "carla", ...anna], env);
     assert(run.status !== 0 && /carla/.test(run.stderr) && /bernd/.test(run.stderr), `ein Konto, das es nicht gibt: ${run.stderr}`);
@@ -9894,7 +9901,28 @@ await checkAsync("Was der Installer nicht konnte, sagt das Kit noch einmal", asy
   );
   // Abgeschnitten wird nicht verschwiegen.
   const eng = troubles(laut, { limit: 3 });
-  assert(eng.length === 4 && /4 weitere Zeilen/.test(eng[3]), `das Abschneiden wird nicht gesagt: ${JSON.stringify(eng)}`);
+  assert(eng.length === 4 && /2 weitere Zeilen/.test(eng[3]), `das Abschneiden wird nicht gesagt: ${JSON.stringify(eng)}`);
+
+  // K53, auf einem frischen Ubuntu: von zwanzig Zeilen sagten drei etwas. fail2ban übersetzt beim
+  // Einrichten seine Tests, und eine zitierte Quellzeile („test failed.dns.ch“) galt als Absage.
+  const frisch = [
+    "[] Configuration has 1 warning(s)",
+    "⚠ 1 warning(s) found",
+    "Warnings:       0",
+    "Failed: 0",
+    "[1;33m[WARNING][0m Der Browser warnt, bis das CA-Zertifikat verteilt ist (docs/ops/NETZNAME_UND_ZERTIFIKAT.md)",
+    "    /usr/lib/python3/dist-packages/fail2ban/tests/fail2banregextestcase.py:443: SyntaxWarning: invalid escape sequence '\\S'",
+    `      "1490349000 test failed.dns.ch", "^\\s*test <F-ID>\\S+</F-ID>"`,
+    "    /usr/lib/python3/dist-packages/fail2ban/tests/servertestcase.py:1375: SyntaxWarning: invalid escape sequence '\\s'",
+    `      "nft -a list chain inet f2b-table f2b-chain",`,
+    "[WARNUNG] SSH-Port geaendert: 22 -> 2222. Das Ara-Kit erreicht dieses Geraet ab jetzt mit --port 2222.",
+  ];
+  const ausFrisch = troubles(frisch.join("\n"));
+  assert(ausFrisch.length === 2 && /Browser warnt/.test(ausFrisch[0]) && /SSH-Port/.test(ausFrisch[1]), `auf einem frischen Server steht Beiwerk in der Liste: ${JSON.stringify(ausFrisch)}`);
+  assert(!refused(ausFrisch) && refused(gefunden), "Warnung und Absage werden verwechselt");
+  // Eine Absage direkt nach einer Quellzeile und eine gezählte, die nicht null ist, bleiben.
+  const danach = troubles([...frisch.slice(5, 7), "WARNUNG: SSH-Hardening fehlgeschlagen", "Failed: 2"].join("\n"));
+  assert(danach.length === 2, `eine echte Absage ging mit verloren: ${JSON.stringify(danach)}`);
 
   // Am laufenden Installer, nicht nur am Text.
   const original = process.stdout.write.bind(process.stdout);
